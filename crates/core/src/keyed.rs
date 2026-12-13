@@ -16,6 +16,7 @@
 //! 必ず経由する。diff 関数はキー列・`Node` 木の比較のみで HTML を組み立てない。サブモジュール [`template`] は
 //! Insert 対象アイテム群の構造同型判定と束縛点パス導出を担う（詳細は [`template`] の doc）。
 use crate::{classify_tag, HtmlWriter, Node, TagClass};
+use std::borrow::Borrow;
 
 pub mod template;
 
@@ -543,12 +544,12 @@ fn write_item_list<T>(
 ///
 /// `Remove`/`Insert`/`Move`/`Update` の 4 variant。`index` は操作適用後の「新しい並び」における位置で、
 /// 挿入・移動先の決定的な位置決め（DOM 適用層が `insert_before` の参照ノードを求める入力）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum KeyedOp {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyedOp<'a> {
     /// 当該キーの既存ノードを削除する。
     Remove {
         /// 削除対象のキー。
-        key: String,
+        key: &'a str,
     },
     /// 当該キーに対応する新規ノードを `index` の位置へ挿入する
     /// （旧キー列に存在しなかったキー）。
@@ -556,7 +557,7 @@ pub enum KeyedOp {
         /// 挿入先の位置（新しい並びでのインデックス）。
         index: usize,
         /// 挿入するキー。
-        key: String,
+        key: &'a str,
     },
     /// 当該キーに対応する既存ノードを `index` の位置へ移動する（旧キー列に
     /// 存在したが位置が変わったキー）。既存 DOM ノードを再生成せず参照を
@@ -566,7 +567,7 @@ pub enum KeyedOp {
         /// 移動先の位置（新しい並びでのインデックス）。
         index: usize,
         /// 移動するキー。
-        key: String,
+        key: &'a str,
     },
     /// 当該キーの既存ノードの内容（属性・子要素）だけが変わったことを表す
     /// （設計書 §3.1・§4.2）。
@@ -582,7 +583,7 @@ pub enum KeyedOp {
     /// の `new_items` 順で並ぶ（設計書 §3.4）。
     Update {
         /// 内容が変化したキー。
-        key: String,
+        key: &'a str,
     },
 }
 
@@ -596,21 +597,39 @@ pub enum KeyedOp {
 /// 出現を保持して 2 件目以降は op なしでスキップする（`index` の正規化は `insert_or_move_pass`）。
 ///
 /// 前段スキップ: `trimmed_bounds` の共通接頭辞・接尾辞を除いた中間区間にだけ 2 パスを適用する（`base_index`
-/// で位置補正）。完全一致なら `HashMap`/`HashSet` を作らず空の `ops` を返す。適用は新旧とも内部に重複が無い
+/// で位置補正）。完全一致なら `FxStrMap`/`FxStrSet` を作らず空の `ops` を返す。適用は新旧とも内部に重複が無い
 /// とき（`has_duplicate_keys`）に限る。重複が接頭辞・接尾辞に閉じる `old=["a","a","c"], new=["a","a","d"]` は
 /// 中間区間のみの diff だと `remove_pass` の自己修復を取りこぼすため、全域スローパスへ戻す。
 ///
 /// # Errors
 ///
-/// 生の `&[String]` を受け取る公開 API のため、構築前に上限ゲート `enforce_key_limits` を適用する。
+/// 生の `&[K]`（`K: AsRef<str>`）を受け取る公開 API のため、`&str` 列の構築前に上限ゲート `enforce_key_limits` を適用する。
 /// - [`KeyedListError::TooManyItems`][]: 要素数が [`MAX_KEYED_LIST_ITEMS`] 超。
 /// - [`KeyedListError::KeyBytesExceeded`][]: キー合計バイト数が [`MAX_KEYED_LIST_KEY_BYTES`] 超。
 ///
 /// wasm クライアントでは戻り値を `.expect()`/`.unwrap()` せず `?`/`match` で扱う（`Debug` 整形が約 6KB 増える）。
-pub fn diff_keys(old_keys: &[String], new_keys: &[String]) -> Result<Vec<KeyedOp>, KeyedListError> {
-    enforce_key_limits(old_keys.len(), old_keys.iter().map(String::len).sum())?;
-    enforce_key_limits(new_keys.len(), new_keys.iter().map(String::len).sum())?;
+pub fn diff_keys<'a, K: AsRef<str>>(
+    old_keys: &'a [K],
+    new_keys: &'a [K],
+) -> Result<Vec<KeyedOp<'a>>, KeyedListError> {
+    enforce_key_limits(
+        old_keys.len(),
+        old_keys.iter().map(|k| k.as_ref().len()).sum(),
+    )?;
+    enforce_key_limits(
+        new_keys.len(),
+        new_keys.iter().map(|k| k.as_ref().len()).sum(),
+    )?;
+    let old_keys: Vec<&'a str> = old_keys.iter().map(AsRef::as_ref).collect();
+    let new_keys: Vec<&'a str> = new_keys.iter().map(AsRef::as_ref).collect();
+    diff_str_keys(&old_keys, &new_keys)
+}
 
+/// [`diff_keys`] の `&str` 列版（総称の入口が 1 回だけ作った借用列を受ける。上限ゲートは入口で適用済み）。
+fn diff_str_keys<'a>(
+    old_keys: &[&'a str],
+    new_keys: &[&'a str],
+) -> Result<Vec<KeyedOp<'a>>, KeyedListError> {
     let (prefix, suffix) = trimmed_bounds(old_keys, new_keys);
     let mid_old_len = old_keys.len() - prefix - suffix;
     let mid_new_len = new_keys.len() - prefix - suffix;
@@ -618,17 +637,17 @@ pub fn diff_keys(old_keys: &[String], new_keys: &[String]) -> Result<Vec<KeyedOp
     if mid_old_len == 0 && mid_new_len == 0 {
         // 完全一致（新旧キー列が要素ごとに同一。CSR update ワークロードの
         // 典型）。old_keys に重複がなければ new_keys も要素ごとに同一の
-        // ため重複はなく、安全に空 ops を返せる（HashMap/HashSet 構築ゼロ）。
+        // ため重複はなく、安全に空 ops を返せる（キーマップを構築しない）。
         // 重複があれば remove_pass の自己修復が必要なため下段の全域
         // スローパスへフォールバックする（本関数 doc「前段スキップ」節）。
-        if !has_duplicate_keys(old_keys.iter().map(String::as_str)) {
+        if !has_duplicate_keys(old_keys.iter().copied()) {
             return Ok(Vec::new());
         }
     } else if prefix > 0 || suffix > 0 {
         // 中間区間のみの diff（前段スキップ、本関数 doc 参照）。安全性
         // 検証ゲート（重複キーなし）を通過したときのみ適用する。
-        if !has_duplicate_keys(old_keys.iter().map(String::as_str))
-            && !has_duplicate_keys(new_keys.iter().map(String::as_str))
+        if !has_duplicate_keys(old_keys.iter().copied())
+            && !has_duplicate_keys(new_keys.iter().copied())
         {
             let mid_old = &old_keys[prefix..old_keys.len() - suffix];
             let mid_new = &new_keys[prefix..new_keys.len() - suffix];
@@ -684,13 +703,13 @@ fn trimmed_bounds<T: PartialEq>(old: &[T], new: &[T]) -> (usize, usize) {
 /// 比較し、`Node`（`.1`）の内容比較は行わない（前段スキップの境界判定は
 /// キー一致のみに基づく。内容比較は [`diff_keyed_items`] の Update
 /// 判定パスが別途担う）。
-fn trimmed_bounds_items(old: &[(String, Node)], new: &[(String, Node)]) -> (usize, usize) {
+fn trimmed_bounds_items<K: AsRef<str>, N>(old: &[(K, N)], new: &[(K, N)]) -> (usize, usize) {
     // trimmed_bounds と同じ理由（添字アクセスの panic 整形機構回避、
     // イシュー #1388）で zip/take_while イテレータ化する。
     let prefix = old
         .iter()
         .zip(new.iter())
-        .take_while(|(a, b)| a.0 == b.0)
+        .take_while(|(a, b)| a.0.as_ref() == b.0.as_ref())
         .count();
 
     let remaining_old = old.len() - prefix;
@@ -701,7 +720,7 @@ fn trimmed_bounds_items(old: &[(String, Node)], new: &[(String, Node)]) -> (usiz
         .rev()
         .zip(new.iter().rev())
         .take(max_suffix)
-        .take_while(|(a, b)| a.0 == b.0)
+        .take_while(|(a, b)| a.0.as_ref() == b.0.as_ref())
         .count();
 
     (prefix, suffix)
@@ -712,29 +731,33 @@ fn trimmed_bounds_items(old: &[(String, Node)], new: &[(String, Node)]) -> (usiz
 ///
 /// # 実装
 ///
-/// `&str` をソートせず、各キーを [`crate::fx_hash::FxBuildHasher`]（[`FxStrMap`]/[`FxStrSet`] と同じ一次ハッシュ、
-/// `BuildHasher::hash_one`）で `u64` にして、その `u64` だけをソートする。`&str` のソートは長い共通接頭辞を持つ
-/// キー列で比較バイト総量が `O(総キーバイト数 × log n)` に劣化し、[`crate::fx_hash`] の線形拘束を破る。
-/// `u64` の比較は定数時間なので、全体は `O(総キーバイト数 + n log n)` に収まる（上限は [`enforce_key_limits`]）。
-///
-/// 隣接する `u64` が一致したら `&str` を比較せず `true`（重複あり）を返す。一致が真の重複でも一次ハッシュ
-/// 衝突でも、呼び出し元は `true` を「全域スローパスへフォールバックせよ」の合図にしか使わない。
-/// フォールバック先は同じ衝突検知を持つ [`FxStrMap`]/[`FxStrSet`] なので、衝突は
+/// 各キーを [`crate::fx_hash::FxBuildHasher`]（[`FxStrMap`]/[`FxStrSet`] と同じ一次ハッシュ）で `u64` にし、
+/// 容量を事前確保した `u64` 集合へ入れる。既に同じ `u64` があれば `&str` を比較せず `true` を返す。
+/// 一致が真の重複でも一次ハッシュ衝突でも、呼び出し元は `true` を「全域スローパスへフォールバックせよ」の
+/// 合図にしか使わない。フォールバック先は同じ衝突検知を持つ [`FxStrMap`]/[`FxStrSet`] なので、衝突は
 /// [`KeyedListError::KeyHashCollision`] で拒否され、真の重複は自己修復ロジックが処理する。
 /// 偽陰性は起きず、偽陽性は前段スキップを 1 回逃すだけで安全。
+///
+/// 文字列を比較しないため総コストは `O(総キーバイト数 + n)` で、[`crate::fx_hash`] の線形拘束を保つ
+/// （件数・バイト数の上限は [`enforce_key_limits`]）。容量の事前確保は再ハッシュによる割り当てを 1 回に抑える。
 fn has_duplicate_keys<'a>(keys: impl Iterator<Item = &'a str>) -> bool {
-    let hasher = crate::fx_hash::FxBuildHasher::default();
-    let mut hashes: Vec<u64> = keys
-        .map(|key| std::hash::BuildHasher::hash_one(&hasher, key))
-        .collect();
-    hashes.sort_unstable();
-    // `windows(2)` + 添字（`pair[0]`/`pair[1]`）は panic 整形機構
-    // （`panic_bounds_check`）を wasm へ引き込むため、隣接ペアの比較を
-    // `zip` イテレータで表現する（イシュー #1388）。
-    hashes
-        .iter()
-        .zip(hashes.iter().skip(1))
-        .any(|(a, b)| a == b)
+    has_duplicate_keys_with(keys, crate::fx_hash::FxBuildHasher::default())
+}
+
+/// [`has_duplicate_keys`] のハッシャ注入版（テストで一次ハッシュ衝突を再現するための継ぎ目）。
+fn has_duplicate_keys_with<'a, S: std::hash::BuildHasher + Clone>(
+    keys: impl Iterator<Item = &'a str>,
+    hasher: S,
+) -> bool {
+    let mut seen: std::collections::HashSet<u64, S> =
+        std::collections::HashSet::with_capacity_and_hasher(keys.size_hint().0, hasher.clone());
+    for key in keys {
+        // 添字アクセスや `unwrap` は使わない（panic 整形機構を wasm へ引き込まない、イシュー #1388）。
+        if !seen.insert(hasher.hash_one(key)) {
+            return true;
+        }
+    }
+    false
 }
 
 /// [`diff_keys`] 第 1 パス: `new_keys` に存在しないキーを [`KeyedOp::Remove`] として記録し、
@@ -751,17 +774,17 @@ fn has_duplicate_keys<'a>(keys: impl Iterator<Item = &'a str>) -> bool {
 ///
 /// これにより `working` は重複を含まず、後続の [`insert_or_move_pass`] が余剰ノードを取りこぼさない。
 /// [`diff_keyed_items`] の Update 判定（`old_by_key`）も、保持される最後の出現に合わせて上書き挿入で構築する。
-fn remove_pass(
-    old_keys: &[String],
-    new_keys: &[String],
-    ops: &mut Vec<KeyedOp>,
-) -> Result<Vec<String>, KeyedListError> {
+fn remove_pass<'a>(
+    old_keys: &[&'a str],
+    new_keys: &[&'a str],
+    ops: &mut Vec<KeyedOp<'a>>,
+) -> Result<Vec<&'a str>, KeyedListError> {
     // 一次ハッシュ衝突は [`crate::fx_hash::FxStrMap`]/[`crate::fx_hash::FxStrSet`] が fail-closed 検出する
     // （`fx_hash` モジュール doc 参照）。
     let mut new_set: crate::fx_hash::FxStrSet<'_> =
         crate::fx_hash::FxStrSet::with_capacity(new_keys.len());
-    for key in new_keys.iter() {
-        new_set.insert(key.as_str())?;
+    for &key in new_keys.iter() {
+        new_set.insert(key)?;
     }
 
     // 各キーの「最後の出現インデックス」を先に求める。ループ中に
@@ -770,17 +793,17 @@ fn remove_pass(
     // 構築してから本走査に使う。
     let mut last_index_of: crate::fx_hash::FxStrMap<'_, usize> =
         crate::fx_hash::FxStrMap::with_capacity(old_keys.len());
-    for (index, key) in old_keys.iter().enumerate() {
-        last_index_of.insert(key.as_str(), index)?;
+    for (index, &key) in old_keys.iter().enumerate() {
+        last_index_of.insert(key, index)?;
     }
 
-    let mut working: Vec<String> = Vec::with_capacity(old_keys.len());
-    for (index, key) in old_keys.iter().enumerate() {
-        let is_last_occurrence = last_index_of.get(key.as_str())? == Some(&index);
-        if new_set.contains(key.as_str())? && is_last_occurrence {
-            working.push(key.clone());
+    let mut working: Vec<&'a str> = Vec::with_capacity(old_keys.len());
+    for (index, &key) in old_keys.iter().enumerate() {
+        let is_last_occurrence = last_index_of.get(key)? == Some(&index);
+        if new_set.contains(key)? && is_last_occurrence {
+            working.push(key);
         } else {
-            ops.push(KeyedOp::Remove { key: key.clone() });
+            ops.push(KeyedOp::Remove { key });
         }
     }
     Ok(working)
@@ -802,10 +825,10 @@ fn remove_pass(
 /// 前段スキップで中間区間だけを対象にするとき、`working`/`new_keys` は元配列の `[p..len-s)` で、
 /// `Insert`/`Move` の `index` は「新しい並び全体」での位置でなければならない。`out_index` の初期値を
 /// `base_index`（共通接頭辞長 `p`。全域スローパスは 0）にしてオフセットを補正する。
-fn insert_or_move_pass(
-    working: Vec<String>,
-    new_keys: &[String],
-    ops: &mut Vec<KeyedOp>,
+fn insert_or_move_pass<'a>(
+    working: Vec<&'a str>,
+    new_keys: &[&'a str],
+    ops: &mut Vec<KeyedOp<'a>>,
     base_index: usize,
 ) -> Result<(), KeyedListError> {
     let n = working.len();
@@ -824,13 +847,13 @@ fn insert_or_move_pass(
     let mut out_index: usize = base_index;
 
     if n == 0 {
-        for key in new_keys.iter() {
-            if !seen_new.insert(key.as_str())? {
+        for &key in new_keys.iter() {
+            if !seen_new.insert(key)? {
                 continue;
             }
             ops.push(KeyedOp::Insert {
                 index: out_index,
-                key: key.clone(),
+                key,
             });
             out_index += 1;
         }
@@ -851,14 +874,14 @@ fn insert_or_move_pass(
     // 一次ハッシュ衝突は [`crate::fx_hash::FxStrMap`] が fail-closed 検出する（`fx_hash` モジュール doc 参照）。
     let mut queue: crate::fx_hash::FxStrMap<'_, std::collections::VecDeque<usize>> =
         crate::fx_hash::FxStrMap::with_capacity(n);
-    for (i, key) in working.iter().enumerate() {
+    for (i, &key) in working.iter().enumerate() {
         queue
-            .get_or_insert_with(key.as_str(), std::collections::VecDeque::new)?
+            .get_or_insert_with(key, std::collections::VecDeque::new)?
             .push_back(i);
     }
 
-    for key in new_keys.iter() {
-        if !seen_new.insert(key.as_str())? {
+    for &key in new_keys.iter() {
+        if !seen_new.insert(key)? {
             // 2 件目以降の重複キーは無条件にスキップする（op を発行せず、
             // `out_index` も進めない。上記コメント参照）。
             continue;
@@ -871,9 +894,9 @@ fn insert_or_move_pass(
         // 到達不能分岐（`None`）は「操作を発行せず次のキーへ進む」
         // fail-closed に倒す。
         if let Some(h) = head {
-            if working.get(h) == Some(key) {
+            if working.get(h) == Some(&key) {
                 // 先頭ノードが期待キーと一致: 操作を発行せず消費するのみ。
-                if let Some(q) = queue.get_mut(key.as_str())? {
+                if let Some(q) = queue.get_mut(key)? {
                     q.pop_front();
                 }
                 head = next.get(h).copied().flatten();
@@ -882,7 +905,7 @@ fn insert_or_move_pass(
             }
         }
 
-        let found = queue.get_mut(key.as_str())?.and_then(|q| q.pop_front());
+        let found = queue.get_mut(key)?.and_then(|q| q.pop_front());
         if let Some(node) = found {
             // 連結リストから O(1) で取り外す（`Vec::remove` の O(n) シフトを避ける）。
             let node_prev = prev.get(node).copied().flatten();
@@ -902,12 +925,12 @@ fn insert_or_move_pass(
             }
             ops.push(KeyedOp::Move {
                 index: out_index,
-                key: key.clone(),
+                key,
             });
         } else {
             ops.push(KeyedOp::Insert {
                 index: out_index,
-                key: key.clone(),
+                key,
             });
         }
         out_index += 1;
@@ -941,8 +964,8 @@ fn insert_or_move_pass(
 /// assert_eq!(
 ///     ops,
 ///     vec![
-///         KeyedOp::Move { index: 0, key: "b".to_string() },
-///         KeyedOp::Update { key: "b".to_string() },
+///         KeyedOp::Move { index: 0, key: "b" },
+///         KeyedOp::Update { key: "b" },
 ///     ],
 /// );
 /// ```
@@ -958,17 +981,17 @@ fn insert_or_move_pass(
 ///   [`MAX_KEYED_LIST_ITEMS`]、キー合計バイト数が [`MAX_KEYED_LIST_KEY_BYTES`] を超えている。
 ///
 /// wasm クライアントでは戻り値を `.expect()`/`.unwrap()` せず `?`/`match` で扱う（`Debug` 整形が約 6KB 増える）。
-pub fn diff_keyed_items(
-    old_items: &[(String, Node)],
-    new_items: &[(String, Node)],
-) -> Result<Vec<KeyedOp>, KeyedListError> {
+pub fn diff_keyed_items<'a, K: AsRef<str>, N: Borrow<Node>>(
+    old_items: &'a [(K, N)],
+    new_items: &'a [(K, N)],
+) -> Result<Vec<KeyedOp<'a>>, KeyedListError> {
     enforce_key_limits(
         old_items.len(),
-        old_items.iter().map(|(k, _)| k.len()).sum(),
+        old_items.iter().map(|(k, _)| k.as_ref().len()).sum(),
     )?;
     enforce_key_limits(
         new_items.len(),
-        new_items.iter().map(|(k, _)| k.len()).sum(),
+        new_items.iter().map(|(k, _)| k.as_ref().len()).sum(),
     )?;
 
     let (prefix, suffix) = trimmed_bounds_items(old_items, new_items);
@@ -980,16 +1003,16 @@ pub fn diff_keyed_items(
     if mid_old_len == 0 && mid_new_len == 0 {
         // 完全一致（キー列が要素ごとに同一）。重複キーがなければ構造 op は
         // 発生しない（diff_keys 側と同じ理由）。Update 判定のみ、全位置を
-        // 直接比較する（HashMap/HashSet 構築ゼロ）。
-        if !has_duplicate_keys(old_items.iter().map(|(k, _)| k.as_str())) {
+        // 直接比較する（キーマップを構築しない）。
+        if !has_duplicate_keys(old_items.iter().map(|(k, _)| k.as_ref())) {
             let mut ops = Vec::new();
             // 添字（`old_items[i]`/`new_items[i]`）は panic 整形機構
             // （`panic_bounds_check`）を wasm へ引き込むため zip イテレータで
             // 表現する（イシュー #1388）。
             for ((_, old_node), (new_key, new_node)) in old_items.iter().zip(new_items.iter()) {
-                if old_node != new_node {
+                if old_node.borrow() != new_node.borrow() {
                     ops.push(KeyedOp::Update {
-                        key: new_key.clone(),
+                        key: new_key.as_ref(),
                     });
                 }
             }
@@ -998,14 +1021,16 @@ pub fn diff_keyed_items(
     } else if prefix > 0 || suffix > 0 {
         // 中間区間のみの diff（前段スキップ、本関数 doc 参照）。安全性
         // 検証ゲート（重複キーなし）を通過したときのみ適用する。
-        if !has_duplicate_keys(old_items.iter().map(|(k, _)| k.as_str()))
-            && !has_duplicate_keys(new_items.iter().map(|(k, _)| k.as_str()))
+        if !has_duplicate_keys(old_items.iter().map(|(k, _)| k.as_ref()))
+            && !has_duplicate_keys(new_items.iter().map(|(k, _)| k.as_ref()))
         {
             let mid_old_items = &old_items[prefix..old_len - suffix];
             let mid_new_items = &new_items[prefix..new_len - suffix];
-            // 中間区間分のみキーを clone する。
-            let mid_old_keys: Vec<String> = mid_old_items.iter().map(|(k, _)| k.clone()).collect();
-            let mid_new_keys: Vec<String> = mid_new_items.iter().map(|(k, _)| k.clone()).collect();
+            // 中間区間分のキーだけを借用列にする。
+            let mid_old_keys: Vec<&'a str> =
+                mid_old_items.iter().map(|(k, _)| k.as_ref()).collect();
+            let mid_new_keys: Vec<&'a str> =
+                mid_new_items.iter().map(|(k, _)| k.as_ref()).collect();
 
             let mut ops = Vec::new();
             let working = remove_pass(&mid_old_keys, &mid_new_keys, &mut ops)?;
@@ -1014,9 +1039,9 @@ pub fn diff_keyed_items(
             // Update 判定（本関数 doc「前段スキップ」節）: 接頭辞 → 中間 →
             // 接尾辞の順で new_items 全体の順序を維持する。
             for (old_item, new_item) in old_items.iter().zip(new_items.iter()).take(prefix) {
-                if old_item.1 != new_item.1 {
+                if old_item.1.borrow() != new_item.1.borrow() {
                     ops.push(KeyedOp::Update {
-                        key: new_item.0.clone(),
+                        key: new_item.0.as_ref(),
                     });
                 }
             }
@@ -1025,17 +1050,18 @@ pub fn diff_keyed_items(
             let mut old_by_key: crate::fx_hash::FxStrMap<'_, &Node> =
                 crate::fx_hash::FxStrMap::with_capacity(mid_old_items.len());
             for (key, node) in mid_old_items {
-                old_by_key.insert(key.as_str(), node)?;
+                old_by_key.insert(key.as_ref(), node.borrow())?;
             }
             let mut seen_new_keys: crate::fx_hash::FxStrSet<'_> =
                 crate::fx_hash::FxStrSet::with_capacity(mid_new_items.len());
             for (key, new_node) in mid_new_items {
-                if !seen_new_keys.insert(key.as_str())? {
+                let key: &'a str = key.as_ref();
+                if !seen_new_keys.insert(key)? {
                     continue;
                 }
-                if let Some(old_node) = old_by_key.get(key.as_str())? {
-                    if *old_node != new_node {
-                        ops.push(KeyedOp::Update { key: key.clone() });
+                if let Some(old_node) = old_by_key.get(key)? {
+                    if *old_node != new_node.borrow() {
+                        ops.push(KeyedOp::Update { key });
                     }
                 }
             }
@@ -1045,9 +1071,9 @@ pub fn diff_keyed_items(
             let old_suffix_items = &old_items[old_len - suffix..];
             let new_suffix_items = &new_items[new_len - suffix..];
             for (old_item, new_item) in old_suffix_items.iter().zip(new_suffix_items.iter()) {
-                if old_item.1 != new_item.1 {
+                if old_item.1.borrow() != new_item.1.borrow() {
                     ops.push(KeyedOp::Update {
-                        key: new_item.0.clone(),
+                        key: new_item.0.as_ref(),
                     });
                 }
             }
@@ -1057,8 +1083,8 @@ pub fn diff_keyed_items(
     }
 
     // 全域スローパス（トリムの余地がない場合、または重複キー混入によるフォールバック）。
-    let old_keys: Vec<String> = old_items.iter().map(|(k, _)| k.clone()).collect();
-    let new_keys: Vec<String> = new_items.iter().map(|(k, _)| k.clone()).collect();
+    let old_keys: Vec<&'a str> = old_items.iter().map(|(k, _)| k.as_ref()).collect();
+    let new_keys: Vec<&'a str> = new_items.iter().map(|(k, _)| k.as_ref()).collect();
 
     let mut ops = Vec::new();
     let working = remove_pass(&old_keys, &new_keys, &mut ops)?;
@@ -1074,20 +1100,21 @@ pub fn diff_keyed_items(
     let mut old_by_key: crate::fx_hash::FxStrMap<'_, &Node> =
         crate::fx_hash::FxStrMap::with_capacity(old_items.len());
     for (key, node) in old_items {
-        old_by_key.insert(key.as_str(), node)?;
+        old_by_key.insert(key.as_ref(), node.borrow())?;
     }
 
     let mut seen_new_keys: crate::fx_hash::FxStrSet<'_> =
         crate::fx_hash::FxStrSet::with_capacity(new_items.len());
     for (key, new_node) in new_items {
+        let key: &'a str = key.as_ref();
         // new_items 側の重複キーも最初の 1 件のみを対象とする（同一防御を
         // 対称に適用する）。
-        if !seen_new_keys.insert(key.as_str())? {
+        if !seen_new_keys.insert(key)? {
             continue;
         }
-        if let Some(old_node) = old_by_key.get(key.as_str())? {
-            if *old_node != new_node {
-                ops.push(KeyedOp::Update { key: key.clone() });
+        if let Some(old_node) = old_by_key.get(key)? {
+            if *old_node != new_node.borrow() {
+                ops.push(KeyedOp::Update { key });
             }
         }
     }
@@ -1534,10 +1561,7 @@ mod tests {
         let new = keys(&["a", "b", "c"]);
         assert_eq!(
             diff_keys(&old, &new).unwrap(),
-            vec![KeyedOp::Insert {
-                index: 2,
-                key: "c".to_string()
-            }]
+            vec![KeyedOp::Insert { index: 2, key: "c" }]
         );
     }
 
@@ -1548,10 +1572,7 @@ mod tests {
         let new = keys(&["a", "b", "c"]);
         assert_eq!(
             diff_keys(&old, &new).unwrap(),
-            vec![KeyedOp::Insert {
-                index: 0,
-                key: "a".to_string()
-            }]
+            vec![KeyedOp::Insert { index: 0, key: "a" }]
         );
     }
 
@@ -1562,9 +1583,7 @@ mod tests {
         let new = keys(&["a", "c"]);
         assert_eq!(
             diff_keys(&old, &new).unwrap(),
-            vec![KeyedOp::Remove {
-                key: "b".to_string()
-            }]
+            vec![KeyedOp::Remove { key: "b" }]
         );
     }
 
@@ -1575,14 +1594,7 @@ mod tests {
         let new: Vec<String> = Vec::new();
         assert_eq!(
             diff_keys(&old, &new).unwrap(),
-            vec![
-                KeyedOp::Remove {
-                    key: "a".to_string()
-                },
-                KeyedOp::Remove {
-                    key: "b".to_string()
-                },
-            ]
+            vec![KeyedOp::Remove { key: "a" }, KeyedOp::Remove { key: "b" },]
         );
     }
 
@@ -1594,14 +1606,8 @@ mod tests {
         assert_eq!(
             diff_keys(&old, &new).unwrap(),
             vec![
-                KeyedOp::Insert {
-                    index: 0,
-                    key: "a".to_string()
-                },
-                KeyedOp::Insert {
-                    index: 1,
-                    key: "b".to_string()
-                },
+                KeyedOp::Insert { index: 0, key: "a" },
+                KeyedOp::Insert { index: 1, key: "b" },
             ]
         );
     }
@@ -1613,13 +1619,7 @@ mod tests {
         let old = keys(&["a", "b"]);
         let new = keys(&["b", "a"]);
         let ops = diff_keys(&old, &new).unwrap();
-        assert_eq!(
-            ops,
-            vec![KeyedOp::Move {
-                index: 0,
-                key: "b".to_string()
-            }]
-        );
+        assert_eq!(ops, vec![KeyedOp::Move { index: 0, key: "b" }]);
     }
 
     /// 末尾要素を先頭へ移動。
@@ -1628,13 +1628,7 @@ mod tests {
         let old = keys(&["a", "b", "c"]);
         let new = keys(&["c", "a", "b"]);
         let ops = diff_keys(&old, &new).unwrap();
-        assert_eq!(
-            ops,
-            vec![KeyedOp::Move {
-                index: 0,
-                key: "c".to_string()
-            }]
-        );
+        assert_eq!(ops, vec![KeyedOp::Move { index: 0, key: "c" }]);
     }
 
     /// 削除・挿入・移動が同時に起きる複合ケースでも、無関係キーの操作は
@@ -1645,17 +1639,15 @@ mod tests {
         let new = keys(&["d", "a", "e", "c"]);
         let ops = diff_keys(&old, &new).unwrap();
         // "b" は new に存在しないため削除される。
-        assert!(ops.contains(&KeyedOp::Remove {
-            key: "b".to_string()
-        }));
+        assert!(ops.contains(&KeyedOp::Remove { key: "b" }));
         // "e" は old に存在しない新規キーのため挿入される。
         assert!(ops
             .iter()
-            .any(|op| matches!(op, KeyedOp::Insert { key, .. } if key == "e")));
+            .any(|op| matches!(op, KeyedOp::Insert { key, .. } if *key == "e")));
         // "d" は末尾から先頭へ移動する。
         assert!(ops
             .iter()
-            .any(|op| matches!(op, KeyedOp::Move { key, .. } if key == "d")));
+            .any(|op| matches!(op, KeyedOp::Move { key, .. } if *key == "d")));
     }
 
     /// 重複キーが混入していても panic しない（DOM 改ざん等の異常系に対する
@@ -1687,13 +1679,13 @@ mod tests {
                     }
                 }
                 KeyedOp::Insert { index, key } => {
-                    result.insert((*index).min(result.len()), key.clone());
+                    result.insert((*index).min(result.len()), (*key).to_string());
                 }
                 KeyedOp::Move { index, key } => {
                     if let Some(pos) = result.iter().position(|k| k == key) {
                         result.remove(pos);
                     }
-                    result.insert((*index).min(result.len()), key.clone());
+                    result.insert((*index).min(result.len()), (*key).to_string());
                 }
                 KeyedOp::Update { .. } => {}
             }
@@ -1770,7 +1762,7 @@ mod tests {
 
         assert!(
             !ops.iter()
-                .any(|op| matches!(op, KeyedOp::Insert { key, .. } if key == "a")),
+                .any(|op| matches!(op, KeyedOp::Insert { key, .. } if *key == "a")),
             "new_keys 側の重複キーに対して Insert を発行してはならない: {ops:?}"
         );
         let applied = apply_ops(&old, &ops);
@@ -1793,7 +1785,7 @@ mod tests {
 
         let insert_count_for_a = ops
             .iter()
-            .filter(|op| matches!(op, KeyedOp::Insert { key, .. } if key == "a"))
+            .filter(|op| matches!(op, KeyedOp::Insert { key, .. } if *key == "a"))
             .count();
         assert_eq!(
             insert_count_for_a, 1,
@@ -1818,18 +1810,9 @@ mod tests {
         assert_eq!(
             ops,
             vec![
-                KeyedOp::Insert {
-                    index: 0,
-                    key: "a".to_string(),
-                },
-                KeyedOp::Insert {
-                    index: 1,
-                    key: "c".to_string(),
-                },
-                KeyedOp::Insert {
-                    index: 2,
-                    key: "b".to_string(),
-                },
+                KeyedOp::Insert { index: 0, key: "a" },
+                KeyedOp::Insert { index: 1, key: "c" },
+                KeyedOp::Insert { index: 2, key: "b" },
             ],
             "重複でスキップした要素の分だけ後続 Insert の index を詰めるはず: {ops:?}"
         );
@@ -1870,7 +1853,7 @@ mod tests {
         let ops = diff_keys(&old, &new).unwrap();
         let insert_count_for_a = ops
             .iter()
-            .filter(|op| matches!(op, KeyedOp::Insert { key, .. } if key == "a"))
+            .filter(|op| matches!(op, KeyedOp::Insert { key, .. } if *key == "a"))
             .count();
         assert_eq!(
             insert_count_for_a, 0,
@@ -1893,11 +1876,12 @@ mod tests {
 
         assert_eq!(ops.len(), N, "空 → N 行は Insert ちょうど N 件のみのはず");
         for (i, op) in ops.iter().enumerate() {
+            let expected = format!("k{i}");
             assert_eq!(
                 op,
                 &KeyedOp::Insert {
                     index: i,
-                    key: format!("k{i}"),
+                    key: &expected,
                 },
                 "Insert の index は 0..N の昇順で欠けないはず"
             );
@@ -1919,7 +1903,7 @@ mod tests {
             ops,
             vec![KeyedOp::Insert {
                 index: 0,
-                key: "new".to_string(),
+                key: "new",
             }]
         );
     }
@@ -1939,7 +1923,7 @@ mod tests {
             ops,
             vec![KeyedOp::Insert {
                 index: N,
-                key: "new".to_string(),
+                key: "new",
             }]
         );
     }
@@ -2023,9 +2007,7 @@ mod tests {
 
         assert_eq!(
             diff_keyed_items(&old, &new).unwrap(),
-            vec![KeyedOp::Update {
-                key: "a".to_string()
-            }]
+            vec![KeyedOp::Update { key: "a" }]
         );
     }
 
@@ -2051,20 +2033,10 @@ mod tests {
         assert_eq!(
             ops,
             vec![
-                KeyedOp::Remove {
-                    key: "b".to_string()
-                },
-                KeyedOp::Move {
-                    index: 0,
-                    key: "c".to_string()
-                },
-                KeyedOp::Insert {
-                    index: 2,
-                    key: "d".to_string()
-                },
-                KeyedOp::Update {
-                    key: "c".to_string()
-                },
+                KeyedOp::Remove { key: "b" },
+                KeyedOp::Move { index: 0, key: "c" },
+                KeyedOp::Insert { index: 2, key: "d" },
+                KeyedOp::Update { key: "c" },
             ]
         );
     }
@@ -2079,13 +2051,8 @@ mod tests {
         assert_eq!(
             ops,
             vec![
-                KeyedOp::Move {
-                    index: 0,
-                    key: "b".to_string()
-                },
-                KeyedOp::Update {
-                    key: "b".to_string()
-                },
+                KeyedOp::Move { index: 0, key: "b" },
+                KeyedOp::Update { key: "b" },
             ]
         );
     }
@@ -2099,14 +2066,7 @@ mod tests {
         let ops = diff_keyed_items(&old, &new).unwrap();
         assert_eq!(
             ops,
-            vec![
-                KeyedOp::Update {
-                    key: "a".to_string()
-                },
-                KeyedOp::Update {
-                    key: "b".to_string()
-                },
-            ]
+            vec![KeyedOp::Update { key: "a" }, KeyedOp::Update { key: "b" },]
         );
     }
 
@@ -2117,13 +2077,7 @@ mod tests {
         let new = vec![item("b", "v"), item("a", "v")];
 
         let ops = diff_keyed_items(&old, &new).unwrap();
-        assert_eq!(
-            ops,
-            vec![KeyedOp::Move {
-                index: 0,
-                key: "b".to_string()
-            }]
-        );
+        assert_eq!(ops, vec![KeyedOp::Move { index: 0, key: "b" }]);
     }
 
     /// Insert された新規キーには Update が発行されない（old 側に存在しない
@@ -2134,13 +2088,7 @@ mod tests {
         let new = vec![item("a", "v"), item("b", "v")];
 
         let ops = diff_keyed_items(&old, &new).unwrap();
-        assert_eq!(
-            ops,
-            vec![KeyedOp::Insert {
-                index: 1,
-                key: "b".to_string()
-            }]
-        );
+        assert_eq!(ops, vec![KeyedOp::Insert { index: 1, key: "b" }]);
     }
 
     /// 重複キー混入（old 側）でも panic しない（fail-closed 防御の継承）。
@@ -2172,14 +2120,7 @@ mod tests {
 
         assert_eq!(
             ops,
-            vec![
-                KeyedOp::Remove {
-                    key: "a".to_string()
-                },
-                KeyedOp::Update {
-                    key: "a".to_string()
-                },
-            ],
+            vec![KeyedOp::Remove { key: "a" }, KeyedOp::Update { key: "a" },],
             "保持される最後の出現（v2）が new の要求する内容（v1）と \
              食い違うため Update が必要: {ops:?}"
         );
@@ -2295,10 +2236,13 @@ mod tests {
     /// しないリファレンス実装）。等価性テスト
     /// （[`diff_keys_fast_path_matches_slow_path_reference_for_all_duplicate_free_pairs`]
     /// 等）が「トリム適用時の出力」と比較する基準として使う。
-    fn diff_keys_slow_path_reference(
-        old_keys: &[String],
-        new_keys: &[String],
-    ) -> Result<Vec<KeyedOp>, KeyedListError> {
+    fn diff_keys_slow_path_reference<'a>(
+        old_keys: &'a [String],
+        new_keys: &'a [String],
+    ) -> Result<Vec<KeyedOp<'a>>, KeyedListError> {
+        let old_keys: Vec<&str> = old_keys.iter().map(String::as_str).collect();
+        let new_keys: Vec<&str> = new_keys.iter().map(String::as_str).collect();
+        let (old_keys, new_keys) = (&old_keys[..], &new_keys[..]);
         let mut ops = Vec::new();
         let working = remove_pass(old_keys, new_keys, &mut ops)?;
         insert_or_move_pass(working, new_keys, &mut ops, 0)?;
@@ -2316,13 +2260,8 @@ mod tests {
         assert_eq!(
             diff_keys(&old, &new).unwrap(),
             vec![
-                KeyedOp::Remove {
-                    key: "c".to_string()
-                },
-                KeyedOp::Insert {
-                    index: 2,
-                    key: "x".to_string()
-                },
+                KeyedOp::Remove { key: "c" },
+                KeyedOp::Insert { index: 2, key: "x" },
             ]
         );
     }
@@ -2338,7 +2277,7 @@ mod tests {
         // 共有端（先頭 "a"・末尾 "e"）に対する op は存在しない。
         assert!(ops
             .iter()
-            .all(|op| !matches!(op, KeyedOp::Remove { key } | KeyedOp::Insert { key, .. } | KeyedOp::Move { key, .. } if key == "a" || key == "e")));
+            .all(|op| !matches!(op, KeyedOp::Remove { key } | KeyedOp::Insert { key, .. } | KeyedOp::Move { key, .. } if *key == "a" || *key == "e")));
         // 適用結果は new と一致する（apply_ops は本モジュール tests 内の
         // 既存ヘルパー）。
         assert_eq!(apply_ops(&old, &ops), new);
@@ -2352,9 +2291,7 @@ mod tests {
         let new = keys(&["b", "c"]);
         assert_eq!(
             diff_keys(&old, &new).unwrap(),
-            vec![KeyedOp::Remove {
-                key: "a".to_string()
-            }]
+            vec![KeyedOp::Remove { key: "a" }]
         );
     }
 
@@ -2365,9 +2302,7 @@ mod tests {
         let new = keys(&["a", "b"]);
         assert_eq!(
             diff_keys(&old, &new).unwrap(),
-            vec![KeyedOp::Remove {
-                key: "c".to_string()
-            }]
+            vec![KeyedOp::Remove { key: "c" }]
         );
     }
 
@@ -2382,10 +2317,7 @@ mod tests {
         let new = keys(&["a", "x", "b"]);
         assert_eq!(
             diff_keys(&old, &new).unwrap(),
-            vec![KeyedOp::Insert {
-                index: 1,
-                key: "x".to_string()
-            }]
+            vec![KeyedOp::Insert { index: 1, key: "x" }]
         );
     }
 
@@ -2465,6 +2397,38 @@ mod tests {
         all_sequences
     }
 
+    #[test]
+    fn has_duplicate_keys_detects_duplicates_anywhere() {
+        let dup = |ks: &[&str]| has_duplicate_keys(ks.iter().copied());
+        assert!(!dup(&[]));
+        assert!(!dup(&["a"]));
+        assert!(!dup(&["a", "b", "c"]));
+        assert!(dup(&["a", "a", "b"]));
+        assert!(dup(&["a", "b", "c", "a"]));
+        let many: Vec<String> = (0..4096).map(|i| format!("k{i}")).collect();
+        let mut refs: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert!(!has_duplicate_keys(refs.iter().copied()));
+        refs.push("k0");
+        assert!(has_duplicate_keys(refs.iter().copied()));
+    }
+
+    /// 一次ハッシュ衝突は中身が異なっても安全側（`true`）に倒す。
+    #[test]
+    fn has_duplicate_keys_with_treats_hash_collision_as_duplicate() {
+        use std::hash::BuildHasherDefault;
+        #[derive(Default)]
+        struct Constant;
+        impl std::hash::Hasher for Constant {
+            fn finish(&self) -> u64 {
+                7
+            }
+            fn write(&mut self, _: &[u8]) {}
+        }
+        let h = BuildHasherDefault::<Constant>::default();
+        assert!(has_duplicate_keys_with(["x", "y"].into_iter(), h.clone()));
+        assert!(!has_duplicate_keys_with(["x"].into_iter(), h));
+    }
+
     /// map 非構築テスト（受け入れ条件 2、イシュー #1376）: キー列が
     /// 完全一致（内容変更なし）の場合、`diff_keys` は
     /// `FxStrMap`/`FxStrSet` を 1 回も構築しない
@@ -2480,7 +2444,7 @@ mod tests {
         assert_eq!(
             crate::fx_hash::build_counter::get(),
             0,
-            "キー列不変ケースでは HashMap/HashSet を一切構築しないはず"
+            "キー列不変ケースでは FxStrMap/FxStrSet を一切構築しないはず"
         );
     }
 
@@ -2499,7 +2463,7 @@ mod tests {
         let _ = diff_keys(&old, &new).unwrap();
         assert!(
             crate::fx_hash::build_counter::get() > 0,
-            "シャッフル済みキー列では HashMap/HashSet が構築されるはず"
+            "シャッフル済みキー列では FxStrMap/FxStrSet が構築されるはず"
         );
     }
 
@@ -2514,9 +2478,7 @@ mod tests {
 
         assert_eq!(
             diff_keyed_items(&old, &new).unwrap(),
-            vec![KeyedOp::Update {
-                key: "b".to_string()
-            }]
+            vec![KeyedOp::Update { key: "b" }]
         );
     }
 
@@ -2539,15 +2501,9 @@ mod tests {
         assert_eq!(
             ops,
             vec![
-                KeyedOp::Remove {
-                    key: "b".to_string()
-                },
-                KeyedOp::Update {
-                    key: "a".to_string()
-                },
-                KeyedOp::Update {
-                    key: "c".to_string()
-                },
+                KeyedOp::Remove { key: "b" },
+                KeyedOp::Update { key: "a" },
+                KeyedOp::Update { key: "c" },
             ]
         );
     }
@@ -2573,9 +2529,7 @@ mod tests {
         let ops = diff_keys(&old, &new).unwrap();
         assert_eq!(
             ops,
-            vec![KeyedOp::Remove {
-                key: "a".to_string()
-            }],
+            vec![KeyedOp::Remove { key: "a" }],
             "完全一致でも重複キーがあれば自己修復 Remove が発行されるはず"
         );
         assert_eq!(apply_ops(&old, &ops), keys(&["a", "b"]));
@@ -2612,12 +2566,12 @@ mod tests {
     /// [`diff_keyed_items`] の全域スローパスを直接呼び出す（前段スキップを
     /// 経由しないリファレンス実装。関数本体はフォールバック分岐と
     /// 完全に同一）。
-    fn diff_keyed_items_slow_path_reference(
-        old_items: &[(String, Node)],
-        new_items: &[(String, Node)],
-    ) -> Result<Vec<KeyedOp>, KeyedListError> {
-        let old_keys: Vec<String> = old_items.iter().map(|(k, _)| k.clone()).collect();
-        let new_keys: Vec<String> = new_items.iter().map(|(k, _)| k.clone()).collect();
+    fn diff_keyed_items_slow_path_reference<'a>(
+        old_items: &'a [(String, Node)],
+        new_items: &'a [(String, Node)],
+    ) -> Result<Vec<KeyedOp<'a>>, KeyedListError> {
+        let old_keys: Vec<&str> = old_items.iter().map(|(k, _)| k.as_str()).collect();
+        let new_keys: Vec<&str> = new_items.iter().map(|(k, _)| k.as_str()).collect();
 
         let mut ops = Vec::new();
         let working = remove_pass(&old_keys, &new_keys, &mut ops)?;
@@ -2637,7 +2591,7 @@ mod tests {
             }
             if let Some(old_node) = old_by_key.get(key.as_str())? {
                 if *old_node != new_node {
-                    ops.push(KeyedOp::Update { key: key.clone() });
+                    ops.push(KeyedOp::Update { key: key.as_str() });
                 }
             }
         }
@@ -2708,7 +2662,7 @@ mod tests {
         assert_eq!(
             crate::fx_hash::build_counter::get(),
             0,
-            "キー列・内容とも完全一致ケースでは HashMap/HashSet を一切構築しないはず"
+            "キー列・内容とも完全一致ケースでは FxStrMap/FxStrSet を一切構築しないはず"
         );
     }
 }

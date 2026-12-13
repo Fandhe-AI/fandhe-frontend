@@ -1,0 +1,5 @@
+ Retained Bytes │ Retained % │ Dominator Tree
+────────────────┼────────────┼──────────────────────────────────────────────────────────────────────────────────────
+          74349 ┊     51.70% ┊ fandhe_bench_csr_wasm::apply_and_commit
+          69950 ┊     48.64% ┊   ⤷ fandhe_frontend_wasm_client::keyed_dom::apply_keyed_list_core
+           3156 ┊      2.19% ┊ [29 Unreachable Items]
