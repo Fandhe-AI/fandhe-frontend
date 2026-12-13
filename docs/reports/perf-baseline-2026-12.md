@@ -1860,6 +1860,13 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - payload は、panic=abort を §3.11 で確認しており、wasm の既定として既に効いている（`.cargo/config.toml` は変えていない）。追加の効果はなかった。-Oz は §18 で手元の wasm-opt（pin 116 ではない）により試したが、pin 環境では未検証である
 - 後続の候補（事実として列挙する。起票はまだしていない）: update の `nodeType` 再読み取り（+500 回）は、`child_kind` で読んだ結果を同じハンドルで再利用すれば、fail-closed を保ったまま消せる可能性がある。未検証である
 
+## 20. #4316 create の data-key の書き込み方式（Attr.value 代入）
+
+- 変更: `create_items_from_template` が data-key の `Attr` を 1 回だけ取得し、行ごとに `Attr.value` へ代入する。`setAttribute` の属性名文字列を行ごとに JS へ渡さない。
+- 計測: 未検証（この実行環境では Mac mini での交互ラン 5 回以上を実施していない）。採否は「構造上、行ごとの文字列受け渡しが 1 本減り、悪化要因がない」ことによる暫定採用で、前後比較は Mac mini で別途行う。
+- counters の注記: `Attr.value:set` と `Element.getAttributeNode` は `bench/csr/lib/dom-counters.mjs` の計数対象外のため、見かけの write 減少は数えられない API への移動を含む。実質の書き込み回数は同じ。
+- 空の追加先への挿入方式（fragment と切り離しの比較）: 未検証。切り離し方式は counted read +2 / write +1、親の childList 変更、`OwnChildList` 件数の N 化と失敗時ロールバックが必要なため、fragment 方式を据え置いた。
+
 ## 21. fmt の呼び出し元の削減（#4317）
 
 親ツリー #4181 の Phase 7。fmt と hashbrown の単相化を減らす候補のうち、本節では fmt 側（ベンチアプリの id 文字列化と、製品の `format!`）を試験した。
