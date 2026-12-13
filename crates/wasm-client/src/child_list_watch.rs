@@ -13,8 +13,9 @@
 //! 1 バッチで、適用の間に外部変更が続いても増えない）。options は定数 JSON から作る。
 //! drop で `disconnect` する（キューも空になる）。
 
+use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::js_sys::{Array, Function, Reflect, JSON};
+use web_sys::js_sys::{Array, Function, JSON};
 use web_sys::{Element, MutationObserver, MutationObserverInit};
 
 /// 直下の `childList` のみ。
@@ -37,17 +38,20 @@ pub(crate) struct ChildListWatch {
     delivered: Array,
 }
 
+#[wasm_bindgen]
+extern "C" {
+    /// `Array.prototype.fill`（束縛した関数を配送コールバックにする）。
+    #[wasm_bindgen(thread_local_v2, js_namespace = ["Array", "prototype"], js_name = fill)]
+    static ARRAY_FILL: Function;
+}
+
 impl ChildListWatch {
     /// `list_element` の監視を始める。失敗したら `None`（fail-closed）。
     pub(crate) fn new(list_element: &Element) -> Option<Self> {
         let delivered = Array::of1(&JsValue::NULL);
         // 配送は `fill(records, observer)` になり、`observer` は start へ渡る。オブジェクトの
         // `ToNumber` は NaN で start は 0 になるため、長さ 1 の全体を `records` で上書きする。
-        let fill = Reflect::get(&delivered, &JsValue::from_str("fill"))
-            .ok()?
-            .dyn_into::<Function>()
-            .ok()?;
-        let function = fill.bind0(&delivered);
+        let function = ARRAY_FILL.with(|fill| fill.bind0(&delivered));
         let children = MutationObserver::new(&function).ok()?;
         let keys = MutationObserver::new(&function).ok()?;
 

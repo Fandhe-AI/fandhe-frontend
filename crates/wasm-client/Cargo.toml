@@ -36,7 +36,8 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4278: 外部変更の検知を MutationObserver で行い、変更のない適用の全行照合を省く（内部実装のみ。web-sys の feature 追加のみ、main の 0.10.0 から 0.10.1）。
 # イシュー #4286: create の束縛点走査とキー複製を削減（内部実装のみ、main の 0.10.1 から 0.10.2）。
 # イシュー #4285: コールバックの Closure と init の個別 setter を除き payload を削る（内部実装のみ、main の 0.10.2 から 0.10.3）。
-version = "0.10.3"
+# イシュー #4300: glue の型判定 import と console.warn を除き payload を削る（内部実装のみ、main の 0.10.3 から 0.10.4）。
+version = "0.10.4"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"
@@ -380,6 +381,8 @@ fandhe-frontend-server = { path = "../server" }
 version = "0.3"
 features = [
   "HtmlElement",
+  "Comment",
+  "ProcessingInstruction",
   "EventInit",
   "HtmlCollection",
   "MutationObserver",

@@ -109,14 +109,25 @@ fn build_tbody_node(rows: &[(u32, String)]) -> Result<Node, JsValue> {
         .map_err(|_| JsValue::from_str("bench: keyed_list invariant violated"))
 }
 
+#[wasm_bindgen::prelude::wasm_bindgen]
+extern "C" {
+    /// グローバルの `document`。`web_sys::window()` を経由しないため、型判定とグローバル探索の
+    /// glue import が増えない。未定義なら `None`。
+    #[wasm_bindgen(thread_local_v2, js_name = document)]
+    static DOCUMENT: Option<web_sys::Document>;
+}
+
+/// `document` を返す。未定義は環境エラーとして `Err`（fail-closed）。
+pub(crate) fn document() -> Result<web_sys::Document, JsValue> {
+    DOCUMENT
+        .with(Clone::clone)
+        .ok_or_else(|| JsValue::from_str("document is unavailable"))
+}
+
 /// `TBODY_ID` の要素を解決する。要素不在は環境エラーとして `Err` を返す
 /// （panic しない、`.claude/rules/coding-rust.md`）。
 fn tbody_element() -> Result<web_sys::Element, JsValue> {
-    let window = web_sys::window().ok_or_else(|| JsValue::from_str("window is unavailable"))?;
-    let document = window
-        .document()
-        .ok_or_else(|| JsValue::from_str("document is unavailable"))?;
-    document
+    document()?
         .get_element_by_id(TBODY_ID)
         .ok_or_else(|| JsValue::from_str("#bench-body element not found"))
 }
@@ -134,10 +145,7 @@ fn tbody_element() -> Result<web_sys::Element, JsValue> {
 /// （Runtime も同じく所有で渡す）。
 fn apply_and_commit(new_node: Node) -> Result<(), JsValue> {
     let element = tbody_element()?;
-    let window = web_sys::window().ok_or_else(|| JsValue::from_str("window is unavailable"))?;
-    let document = window
-        .document()
-        .ok_or_else(|| JsValue::from_str("document is unavailable"))?;
+    let document = document()?;
 
     STATE.with(|cell| {
         // 借用ガードを文末で捨てるため独立した let にする。

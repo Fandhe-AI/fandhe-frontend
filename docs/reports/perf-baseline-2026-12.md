@@ -1597,3 +1597,20 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - 残りの見送り事項は §13.4 のとおりである
 - 生データは [`docs/reports/assets/perf-rebaseline-2026-12d/`](assets/perf-rebaseline-2026-12d/) に置いた。`ssr-run1〜5.jsonl`、`csr-run1〜5.jsonl`、`docs-site-run1〜5.jsonl`、`payload.jsonl`、`counters.jsonl`、`counters-stages.jsonl`、`payload-bisect.log`、`payload-bisect-sha.log` の 20 ファイルである
 
+## 15. glue の型判定 import と console.warn の削減（#4300）
+
+glue JS から型判定用の import と `console.warn` の import を除いた。変更は次のとおり。
+
+- `keyed_dom.rs` の `dyn_into` / `dyn_ref` を、`nodeType`（`child_kind`）または core の構造契約で型が決まる箇所に限り `unchecked_*` へ置き換えた。`nodeType` の再読み取りは足していないため、DOM 呼び出し数は増えない
+- `console::warn_1` の 3 箇所を `debug_assertions` ビルドのみにした。失敗は戻り値（`None`・`Err`・`false`・`ResyncRequired`）で呼び出し元へ伝わっており、警告は診断にすぎない。文言は固定のまま
+- `child_list_watch.rs` の `Reflect::get(.., "fill")` を `Array.prototype.fill` の `extern static` に置き換えた（`Reflect.get` と `is_function` の import が消える）
+- ベンチアプリ（`bench/csr/fandhe`）の `web_sys::window()` を `document` の `extern static` に置き換えた。`static_accessor_{GLOBAL,GLOBAL_THIS,SELF,WINDOW}`・`instanceof_Window` が消える。製品のアプリが `window()` を使う場合には効かないため、wasm-client 側の削減とは分けて読む
+
+ローカルの wasm-bindgen-cli 0.2.127（lock と一致）と、pin（116）ではない手元の wasm-opt（`-Oz`）で測った、glue（未 minify）と wasm の gzip バイト数。絶対値は pin 環境では未検証で、前後の差だけを見る。
+
+| 項目 | 前 | 後 | 差 |
+|------|----|----|----|
+| glue（未 minify、gzip） | 4,641 B | 4,330 B | −311 B |
+| wasm（gzip） | 45,099 B | 44,339 B | −760 B |
+
+残る glue の `instanceof` と `warn` は wasm-bindgen の初期化関数の定型文である。import は `static_accessor_DOCUMENT` と `static_accessor_ARRAY_FILL` の 2 つの単純な参照だけが新たに入る。pin 環境での `measure.mjs` と `run_counters.mjs --stages` の値は、全件完了後の再計測で取る（未検証）。
