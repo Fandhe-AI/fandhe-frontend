@@ -149,7 +149,7 @@ fi
 # （.claude/rules/security.md の広域削除防止）。
 rm -rf "${out_dir:?}"
 mkdir -p "${out_dir}"
-wasm-bindgen --target web --out-dir "${out_dir}" --out-name fandhe_bench "${wasm_artifact}"
+wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-dir "${out_dir}" --out-name fandhe_bench "${wasm_artifact}"
 
 # --- (e) wasm-opt によるサイズ最適化（既定 fail-closed、明示オプトアウトのみ skip） ---
 # meta.json へ記録する wasm-opt 適用状態。適用時は検出したバージョン文字列
@@ -175,7 +175,7 @@ else
     exit 1
   fi
   opt_tmp="$(mktemp "${out_dir}/.fandhe_bench_bg.wasm-opt.XXXXXX")"
-  if wasm-opt -Os "${bg_wasm}" -o "${opt_tmp}"; then
+  if wasm-opt -Os --strip-debug --strip-producers "${bg_wasm}" -o "${opt_tmp}"; then
     chmod 644 "${opt_tmp}"
     mv "${opt_tmp}" "${bg_wasm}"
   else
@@ -237,6 +237,19 @@ fi
 # index.html は起動コードを持たない共通骨格のみ（bootstrap.js を参照）の
 # ため、置換なしでそのままコピーする。
 cp "${script_dir}/index.html" "${out_dir}/index.html"
+
+# --- (f2) custom section 検査（fail-closed） ---
+# 最終 _bg.wasm に name / producers が無いこと（dist-server の配布条件と同じ）。
+# wasm-opt を skip した経路も同じ検査を通す。
+if ! command -v node >/dev/null 2>&1; then
+  echo "error: node not found on PATH (needed for the wasm custom section check)." >&2
+  exit 1
+fi
+if ! node "${script_dir}/../../wasm-sections.mjs" --forbid name,producers "${bg_wasm}"; then
+  echo "error: ${bg_wasm} still has a name / producers custom section." >&2
+  echo "fix: pass --remove-name-section --remove-producers-section to wasm-bindgen and --strip-debug --strip-producers to wasm-opt." >&2
+  exit 1
+fi
 
 # --- (g) meta.json（bench/PROTOCOL.md §1 の framework/version 表記に対応） ---
 # "wasm_opt" は payload/measure.mjs が読む契約フィールド（§2.3）:
