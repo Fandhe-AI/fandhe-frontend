@@ -1978,6 +1978,80 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 - 再現: `bash bench/intern/spike.sh build` → `spike.sh use <版>` → `node bench/payload/measure.mjs --framework fandhe`
 - 生データ: `docs/reports/assets/intern-spike-4319/`
 
+## 23. glue の既定 URL 解決と ArrayBuffer 経由の読み込みを省く自前ローダーの計測（#4323）
+
+製品コードは変えず、`--omit-default-module-path` と自前ローダーが glue と payload をどれだけ減らすかを測った。結論は「採用しない」である。
+
+### 23.1 採用基準（計測前に固定）
+
+- 採用候補は B と D だけである。C は glue の後加工（生成物へ `export` を足す）が要るため、数値によらず採用しない。C は「後加工してでも削れる上限」を示す
+- B または D の合計 gzip の減少が A 比で 100 B 未満なら採用しない
+- D が 100 B 以上減っても、bundle 化の効果（C0 との差）を除いたローダー変更分が 100 B 未満なら採用しない。同期 instantiate の制約や、初期化時間の悪化が交互計測で一貫して見えた場合も採用しない
+
+### 23.2 構成
+
+| ID | 内容 |
+|----|------|
+| A | 現行。glue と bootstrap を個別に esbuild で minify |
+| B | A に `--omit-default-module-path` を付け、bootstrap から `init({ module_or_path: new URL("fandhe_bench_bg.wasm", import.meta.url) })` を呼ぶ |
+| C | glue へ `export { __wbg_get_imports, __wbg_finalize_init }` を追記し（`c-glue.diff`）、bootstrap で `instantiateStreaming(fetch(url), __wbg_get_imports())` を直接呼ぶ。bootstrap と glue を esbuild の `--bundle --minify` で 1 本にする |
+| C0 | C の対照。後加工なしで、A と同じ `init()` のまま bundle しただけ |
+| D | B の flag を付け、`initSync({ module: await WebAssembly.compileStreaming(fetch(url)) })` を呼ぶ。bundle して未使用の `__wbg_init`・`__wbg_load` を tree-shake させる |
+
+- wasm は全構成で同じ（A の wasm-opt 済み）。wasm-bindgen 直後の wasm の sha256 は全構成で一致した（`wasm-sha256.txt`）
+- minify 後の出力の grep（`checks.txt`）で、C・D は `arrayBuffer`・`expectedResponseType` が消え、D は `instantiateStreaming` も消えていた。B は glue から `import.meta.url` が消えて bootstrap 側へ移った。A・B・C0 は `arrayBuffer` が 1 件残る
+- DOM へ書き込む API は使っていない
+
+### 23.3 payload（gzip / Brotli、bytes）
+
+| 構成 | glue | bootstrap | wasm | 合計 gzip | 合計 Brotli | gzip 差 | Brotli 差 |
+|------|------|-----------|------|-----------|-------------|---------|-----------|
+| A | 2,966 / 2,615 | 204 / 150 | 43,285 / 35,369 | 46,455 | 38,134 | 基準 | 基準 |
+| B | 2,937 / 2,596 | 245 / 207 | 同上 | 46,467 | 38,172 | +12 | +38 |
+| C | なし（bundle） | 2,459 / 2,193 | 同上 | 45,744 | 37,562 | −711 | −572 |
+| C0 | なし（bundle） | 2,973 / 2,608 | 同上 | 46,258 | 37,977 | −197 | −157 |
+| D | なし（bundle） | 2,595 / 2,303 | 同上 | 45,880 | 37,672 | −575 | −462 |
+
+- B は glue が 29 B 減る一方、bootstrap が 41 B 増え、合計では 12 B 増えた。flag で消える既定 URL の `if` は 1 つで、`__wbg_load` の ArrayBuffer 後戻りと `initSync` は残る
+- C0 の −197 B は bundle 化だけの効果（import・export の接続コードの除去）である
+- D − C0 は gzip −378 B、Brotli −305 B。これが ArrayBuffer 後戻りと `__wbg_init` の tree-shake の効果である
+- C − D は gzip −136 B。後加工で `initSync` の分も落とせるが、後加工が要る
+
+### 23.4 初期化までの時間
+
+`window.__bench` が揃うまでのナビゲーション開始からの時間（ms）。新しい context で 1 ナビゲーションずつ、20 回の中央値を 1 ランとし、7 ランを構成ごとに交互に回した。
+
+| 構成 | ready 中央値（範囲） | instantiate 近似 中央値 |
+|------|---------------------|------------------------|
+| A | 12.9（12.8〜18.7） | 0.9 |
+| B | 13.5（12.1〜14.0） | 0.9 |
+| C | 12.4（12.1〜14.6） | 0.9 |
+| C0 | 12.2（11.8〜13.3） | 0.8 |
+| D | 11.9（11.4〜12.9） | 0.9 |
+
+範囲は重なるが、bundle した構成（C・C0・D）は A より 0.5〜1 ms 程度低い傾向にある（D は 7 ラン中 7 ランで A より速い）。D と C0 の差、つまりローダー変更そのものの効果は一貫しない。悪化が一貫していないため §23.1 の不採用条件の判定は変わらない。loadavg は 10〜15 で、PROTOCOL の閾値（3）を大きく超えた。絶対値は参考である。各構成で `create()` を 1 回呼び、1,000 行になることを確かめた。
+
+### 23.5 判定
+
+採用しない。
+
+- B は合計が 12 B 増え、基準（100 B 以上の減少）に届かない。公開の flag だけで済むが、効果はない
+- C は後加工（glue への export 追記）が要り、wasm-bindgen の版ごとに識別子の存在を確かめる追従が要る。上限値として −711 B（gzip）だけを残す
+- D は基準の数値は満たす（−575 B、C0 を除いても −378 B）が、削減の源泉は bundler による tree-shake である。製品の配布経路（`fw new` のテンプレート、dist-server の `build.rs`）は npm 非依存（REQ-12）で bundler を持たない。bundle なしの D は、B と同じく ArrayBuffer 後戻りのコードが glue に残るため、削減は B の程度にとどまる（この構成そのものは測っていない）。bench だけに効く最適化を製品へ持ち込む根拠にはならない
+- B の flag を付けると、引数なしの `init()` がすべて壊れる。テンプレート 4 組・examples・dist-server の `build.rs`・xtask の smoke に影響する。効果のない B のために入れない
+- 配信が `application/wasm` を返さないと、ArrayBuffer 後戻りのない構成（C・D）は初期化に失敗する（黙って遅い経路へ落ちない）。bench の harness と dist-server は `application/wasm` を返す
+
+### 23.6 未検証・制約
+
+- Mac mini（PROTOCOL §7）での計測は未実施。人手の要対応
+- bundle なしの D、`--target deno` の glue、`run_csr.mjs` による B・D の create/update/clear の非退行確認は未実施
+- 本計測の wasm は `bench/csr/fandhe/build.sh` を一時パスで実行したもので、通常のビルドと wasm の絶対サイズがわずかに異なり得る。差だけを読む
+
+### 23.7 再現手順・生データ
+
+- PATH へ wasm-bindgen-cli 0.2.127 と wasm-opt 116 を置き、`bash bench/glue-loader/spike.sh build` → `spike.sh use <A|B|C|C0|D>` → `node bench/payload/measure.mjs --framework fandhe`。初期化時間は `node bench/glue-loader/init_time.mjs --runs 7 --out <jsonl>`（`BENCH_CHROMIUM` で chrome を指定）。計測後は `bench/csr/fandhe/build.sh` で通常版へ戻す
+- 生データ: `docs/reports/assets/glue-loader-spike-4323/`（`README.txt` に各ファイルの説明）
+
 ## 24. wasm-bindgen 0.2.130（externref 固定スロット）の損益（#4324）
 
 - 結論: 見送り。pin は変えない。fandhe の payload が増え、境界呼び出しの減少は確認できない。時間は差が出ず、`crates/*` は変えていない

@@ -1,0 +1,8 @@
+--- glue.orig
++++ glue.c
+@@ -484,3 +484,5 @@
+ }
+ 
+ export { initSync, __wbg_init as default };
++
++export { __wbg_get_imports, __wbg_finalize_init };
