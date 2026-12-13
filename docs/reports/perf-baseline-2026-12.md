@@ -1597,7 +1597,6 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - 残りの見送り事項は §13.4 のとおりである
 - 生データは [`docs/reports/assets/perf-rebaseline-2026-12d/`](assets/perf-rebaseline-2026-12d/) に置いた。`ssr-run1〜5.jsonl`、`csr-run1〜5.jsonl`、`docs-site-run1〜5.jsonl`、`payload.jsonl`、`counters.jsonl`、`counters-stages.jsonl`、`payload-bisect.log`、`payload-bisect-sha.log` の 20 ファイルである
 
-
 ## 15. apply_keyed_list_core のサイズ内訳と分離案（#4302）
 
 CSR bench の wasm で `apply_keyed_list_core`（`crates/wasm-client/src/keyed_dom.rs`）が占める量を測り、まれにしか通らない処理を別関数へ分離する案の効果を見積もった。実装は #4303 が担当する。
@@ -1612,7 +1611,7 @@ CSR bench の wasm で `apply_keyed_list_core`（`crates/wasm-client/src/keyed_d
 
 ### 15.2 関数単位の内訳
 
-- `apply_keyed_list_core` は 1 関数で 24,044 B（解析用成果物の shallow size、親 issue の約 23.9 KB を再現）。全体の 16.7 % である。最適化後に名前が残る関数はこの 1 つだけで、`apply_ops_with_items`・`sync_parent_attrs`・`compose_achieved_children`・`replace_list_element_for_tag_change`・`keyed_children_cache::{adopt, reopen_if_changed, verify_final, finish}` はすべてこの本体へ展開済みである
+- `apply_keyed_list_core` は 1 関数で 24,044 B（解析用成果物の shallow size、親 issue #4301 の約 23.9 KB とほぼ同じ規模。親 issue は「全体の約 23%」とするが、本計測の 16.7 % は解析用成果物の全体〔function names 39 KB を含む〕を分母とするため、割合は一致しない）。最適化後に名前が残る関数はこの 1 つだけで、`apply_ops_with_items`・`sync_parent_attrs`・`compose_achieved_children`・`replace_list_element_for_tag_change`・`keyed_children_cache::{adopt, reopen_if_changed, verify_final, finish}` はすべてこの本体へ展開済みである
 - 呼び出し元は `apply_and_commit` の 1 経路だけで、`apply_keyed_list` と `apply_keyed_list_with_previous` の両方への重複展開は起きていない。`#[inline(never)]` を core に付けても結果は完全に同じだった（候補 E7）
 - 本体から外れて残る関連関数は `diff_children_core`（3,025 B）、`sync_attrs`（2,816 B）、`ItemIndex::get`（2,785 B）、`build_dom_node_with_namespace`（1,290 B）、`replace_item_children`（976 B）、`insert_before_batch`（671 B）、`narrow_fallback`（134 B）である。`narrow_fallback` は呼び出しが約 6 箇所あるが関数は 1 つで、重複していない
 - dominators では `apply_and_commit` が 74,349 B（51.7 %）、そのうち `apply_keyed_list_core` 配下が 69,950 B（48.6 %）を保持する
@@ -1645,7 +1644,7 @@ CSR bench の wasm で `apply_keyed_list_core`（`crates/wasm-client/src/keyed_d
 - D1・D3 は経路ごと消した値であり、別関数へ移しても総バイト数はこれ以上減らない（コードは残る）。タグ変更とキャッシュミスの経路そのものが、それぞれ最大でも gzip 227 B・108 B しかない
 - `narrow_fallback`・`failed_inserts` の挿入・`stale_update_keys` の挿入は、まれな経路を別関数にしても合計が動かなかった（E3 −7 B、`narrow_fallback` はすでに別関数で 134 B）
 - E1 の削減は、まれな経路を外へ出した効果ではない。LLVM 段階で `apply_ops_with_items` を呼び出し先として切り離すと、wasm-opt の展開判断が変わり、`insert_before_batch`（671 B）が本体へ取り込まれて消え、`HashMap<String, (), …>` の挿入（456 → 241 B）と `Vec<(String, String)>` の収集（430 → 310 B）が縮む。最終の wasm では `apply_ops_with_items` は別関数として残らず（wasm-opt が再び展開する）、呼び出しの増加は起きていない。E1 は 2 回のビルドで同じ値（45,241 B）だった
-- §8.6.1 の前例（分け方によって gzip が +321 B 悪化）と同じく、`#[inline(never)]` の効果は wasm-opt の展開判断への副作用で決まり、符号が不安定である。E4a・E4b は逆に悪化した
+- `#[inline(never)]` の効果は wasm-opt の展開判断への副作用で決まり、符号が一定ではない。E4a・E4b は逆に悪化した
 
 ### 15.4 分離案と見込み削減量
 
