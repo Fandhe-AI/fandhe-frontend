@@ -215,6 +215,15 @@ fail-closed でエラー終了、`"skipped"` の場合は fandhe の結果 JSON 
 payload 計測の対象外である。`meta.json` に `alloc_counter` があるビルドは
 `payload/measure.mjs` と `csr/run_csr.mjs` がエラー終了で拒否する。
 
+### 2.4 初期化・取得計測（`csr/run_load.mjs`、#4322）
+
+glue JS の `modulepreload` と wasm の `preload` が、wasm の取得開始を JS 評価から切り離せているかを測る。KPI 計測（§2.2）とは別ランナーで、`make bench`・CI には含めない（§5）。
+
+- 実行: `node bench/csr/run_load.mjs [--framework <name>] [--reps <1..100>]`（既定 10 反復。既定実行は `ALL_FRAMEWORKS` 全種必須、`--framework` の明示指定のみ部分実行可）。
+- 1 反復ごとに新しい browser context（空の HTTP キャッシュ）で読み込む。シナリオは `rtt0`（遅延なし）と `rtt100`（CDP `Network.emulateNetworkConditions` で latency 100 ms、§12 と同じ）。
+- 指標: `init_ms`（`window.__bench` の最初の代入時刻、ナビゲーション開始基準）/ `wasm_fetch_start_ms` / `wasm_response_end_ms` / `wasm_start_minus_js_end_ms`（wasm の `fetchStart` から `.js` の最大 `responseEnd` を引いた値。負なら JS の受信完了前に wasm の取得が始まっている）/ `wasm_initiator_types`（preload が使われると `link`、使われないと `fetch`）/ `wasm_requests_max`（CDP で数えた要求数）/ `preload_unused_warnings` / `wasm_single_fetch_ok`（false なら終了コード 1）。wasm を持たないフレームワークの `wasm_*` は null。
+- 公平性: 計測点はハーネス側だけで、fandhe 専用の分岐は持たない。fandhe の `index.html` は製品テンプレート（`templates/embed/embed.html`）と同じ preload を持つ。`index.html` は payload の計測対象外（§2.3）のため payload 比較は非対称にならない。loopback の `rtt0` は差がノイズに埋もれやすいので、順序の指標と `rtt100` の `init_ms` で読む。
+
 ## 3. 実行手順
 
 前提: Node 24+ / npm、Rust stable + wasm32-unknown-unknown target、

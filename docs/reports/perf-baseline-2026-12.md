@@ -1921,3 +1921,34 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 
 - `bash bench/create-batch/spike.sh build` → `spike.sh use base|batch` → `node bench/csr/run_csr.mjs --framework fandhe` と `node bench/payload/measure.mjs --framework fandhe`。計測後は `bench/csr/fandhe/build.sh` で通常版へ戻す
 - 生データ: `docs/reports/assets/create-batch-spike-4315/`（`csr-*.jsonl`・`payload-*.txt`・`quiet.log`）
+
+## 23. wasm の取得を JS 評価と並行にする preload（#4322）
+
+### 23.1 変更
+
+- `templates/embed/embed.html`・`templates/app/static/embed.html`（と cli 同梱コピー）・`bench/csr/fandhe/index.html` の `<head>` に、glue の `modulepreload` と wasm の `preload`（`as="fetch"` / `type="application/wasm"` / `crossorigin`）を追加した。`crossorigin` は glue の既定 `init()` が `fetch`（cors）で取得するのに合わせるための必須属性で、外すと要求が一致せず二重取得になる。
+- dist-server は HTML 本文を変えず、hydrate script を参照する 200 の HTML ページに `Link` 応答ヘッダを付ける。URL は論理パス（`/static/wasm/...`）のまま出す。ハッシュ付き URL に書き換わると glue 内の `_bg.wasm` の解決と一致せず二重取得になるため。wasm を出荷しないビルドでは出さない。`page_shell`（SSR と SSG 共通）は変えない。
+- 計測は `bench/csr/run_load.mjs`（PROTOCOL §2.4）。
+
+### 23.2 結果
+
+未検証。この環境（作業 worktree）には chromium がなく、`run_load.mjs` を実行できなかった。実行できたのは次の検証のみ。
+
+- Rust のテスト（dist-server の `Link` 付与条件・ヘッダ値、xtask の embed.html の構造検査、cli のテンプレート drift、core の `no_branching_across_modes`）。
+- `node --check bench/csr/run_load.mjs`（構文のみ）。
+
+受入基準 1（Resource Timing で取得開始が JS 評価に先行）と 2（wasm が 1 回だけ取得される）の実測は、chromium のある環境で次を前後（`index.html` の preload の有無）で交互に 3 ラン以上実行して埋める。
+
+```
+bench/csr/fandhe/build.sh
+node bench/csr/run_load.mjs --framework fandhe --reps 10
+```
+
+判定: preload ありで `wasm_start_minus_js_end_ms` の p50 が負・`wasm_initiator_types` が `link`・`wasm_requests_max` が 1・`preload_unused_warnings` が 0。preload なしでは正・`fetch`。`Link` ヘッダの `rel=modulepreload` がブラウザで効くかも未検証で、効かない場合は wasm の `rel=preload` だけを残す。
+
+### 23.3 対象外
+
+- `examples/interactive-view-transitions/static/embed.html`、`bench/csr/fandhe-thin/index.html`、`bench/jfb/fandhe` の HTML。
+- 103 Early Hints。
+- `run_load.mjs` の `make bench-cross` への組み込み。
+

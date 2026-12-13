@@ -563,6 +563,10 @@ fn response_for(
                 HeaderValue::from_static(rules),
             );
         }
+        // `Speculation-Rules` と同じく 200 と 304 で揃える。値は `preload::LINK_HEADER_VALUE` 固定。
+        if let Some(link) = route_response.link {
+            out.insert(hyper::header::LINK, HeaderValue::from_static(link));
+        }
         // 値は `routes::cache_policy` が返す固定文言のみ（`RouteResponse::cache_control` の doc 参照）。
         if let Some(cache_control) = route_response.cache_control {
             out.insert(
