@@ -138,6 +138,7 @@ setup_tmp() {
   if [ -n "${SPIKE_TMPDIR:-}" ]; then
     tmp="${SPIKE_TMPDIR}"
     mkdir -p "${tmp}"
+    tmp="$(cd -- "${tmp}" && pwd)"
   else
     tmp="$(mktemp -d)"
     trap 'rm -rf "${tmp:?}"' EXIT
