@@ -79,6 +79,8 @@ case "${1:-}" in
       echo "error: esbuild not found under ${node_modules}. Run: (cd bench/csr && npm ci --ignore-scripts)" >&2
       exit 1
     fi
+    # ln -s のリンク先は相対解決されるため絶対パスへ正規化する。
+    node_modules="$(cd -- "${node_modules}" && pwd)"
     tmp="$(mktemp -d)"
     trap 'rm -rf "${tmp:?}"' EXIT
     mkdir -p "${stash_dir}"
