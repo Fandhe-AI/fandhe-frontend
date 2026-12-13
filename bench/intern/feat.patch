@@ -1,0 +1,13 @@
+diff --git a/bench/csr/fandhe/Cargo.toml b/bench/csr/fandhe/Cargo.toml
+index 95897f8f..f7831d75 100644
+--- a/bench/csr/fandhe/Cargo.toml
++++ b/bench/csr/fandhe/Cargo.toml
+@@ -24,7 +24,7 @@ fandhe-frontend-core = { path = "../../../crates/core" }
+ # `apply_keyed_list` / `apply_keyed_list_with_previous`（DOM 適用経路の選定
+ # 理由は src/lib.rs 冒頭 doc コメント参照）の再エクスポート元。
+ fandhe-frontend-wasm-client = { path = "../../../crates/wasm-client", default-features = false }
+-wasm-bindgen = "0.2"
++wasm-bindgen = { version = "0.2", features = ["enable-interning"] }
+ 
+ [dependencies.web-sys]
+ version = "0.3"
