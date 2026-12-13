@@ -19,7 +19,7 @@ mod support;
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{ChildStderr, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use support::{parse_listening_addr, send_http_request, status_code, ChildGuard};
@@ -38,6 +38,30 @@ use support::spawn_with_bind_addr;
 /// （並列実行される他のテストを含む）がそのポートを奪う可能性がゼロではない。
 /// 稀な競合に備え、bind に失敗した場合は新しい空きポートで数回だけ再試行する。
 const MAX_PORT_RETRIES: u32 = 3;
+
+/// 子プロセスの stderr を別スレッドで 1 行ずつ読み、チャネルへ流す。
+///
+/// 受信側が drop 済みでも EOF まで読み続ける。途中で読むのをやめて `ChildStderr` を
+/// drop するとパイプが閉じ、子の次の `eprintln!` が EPIPE で panic して子が終了する。
+/// 子は `listening on` の後にも起動ログを書くため、接続中の HTTP 要求が
+/// ConnectionReset で落ちる（`support::read_listening_addr` と同じ理由）。
+fn spawn_stderr_reader(stderr: ChildStderr) -> mpsc::Receiver<String> {
+    let (tx, rx) = mpsc::channel::<String>();
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(stderr);
+        let mut line = String::new();
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    let _ = tx.send(line.clone());
+                }
+            }
+        }
+    });
+    rx
+}
 
 /// [`spawn_with_bind_addr`] を直接使わず本ファイル専用に実装した起動ヘルパ。
 ///
@@ -64,23 +88,7 @@ fn try_spawn_with_bind_addr(binary: &Path, bind_addr: &str) -> Result<(ChildGuar
     // `ChildGuard` でラップする（panic 時も子プロセスの kill/wait を保証）。
     let guard = ChildGuard(child);
 
-    let (tx, rx) = mpsc::channel::<String>();
-    std::thread::spawn(move || {
-        let mut reader = BufReader::new(stderr);
-        let mut line = String::new();
-        loop {
-            line.clear();
-            match reader.read_line(&mut line) {
-                Ok(0) => break,
-                Ok(_) => {
-                    if tx.send(line.clone()).is_err() {
-                        break;
-                    }
-                }
-                Err(_) => break,
-            }
-        }
-    });
+    let rx = spawn_stderr_reader(stderr);
 
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
@@ -194,23 +202,7 @@ fn legacy_rws_bind_addr_name_is_ignored_and_falls_back_to_default() {
         .expect("stderr must be piped for spawned child");
     let guard = ChildGuard(child);
 
-    let (tx, rx) = mpsc::channel::<String>();
-    std::thread::spawn(move || {
-        let mut reader = BufReader::new(stderr);
-        let mut line = String::new();
-        loop {
-            line.clear();
-            match reader.read_line(&mut line) {
-                Ok(0) => break,
-                Ok(_) => {
-                    if tx.send(line.clone()).is_err() {
-                        break;
-                    }
-                }
-                Err(_) => break,
-            }
-        }
-    });
+    let rx = spawn_stderr_reader(stderr);
 
     let deadline = Instant::now() + Duration::from_secs(5);
     let observed = loop {
@@ -408,23 +400,7 @@ fn bind_addr_set_wins_even_with_non_utf8_port() {
         .expect("stderr must be piped for spawned child");
     let guard = ChildGuard(child);
 
-    let (tx, rx) = mpsc::channel::<String>();
-    std::thread::spawn(move || {
-        let mut reader = BufReader::new(stderr);
-        let mut line = String::new();
-        loop {
-            line.clear();
-            match reader.read_line(&mut line) {
-                Ok(0) => break,
-                Ok(_) => {
-                    if tx.send(line.clone()).is_err() {
-                        break;
-                    }
-                }
-                Err(_) => break,
-            }
-        }
-    });
+    let rx = spawn_stderr_reader(stderr);
 
     let deadline = Instant::now() + Duration::from_secs(5);
     let observed = loop {
