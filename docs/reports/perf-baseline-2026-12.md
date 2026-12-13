@@ -1932,19 +1932,28 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 
 ### 23.2 結果
 
-未検証。この環境（作業 worktree）には chromium がなく、`run_load.mjs` を実行できなかった。実行できたのは次の検証のみ。
+Google Chrome 158.0.8127.108（headless、`BENCH_CHROMIUM` で指定）で `bench/csr/run_load.mjs --framework fandhe --reps 10` を、`index.html` の preload あり・なしで交互に 3 ラン実行した（ビルドは `BENCH_SKIP_WASM_OPT=1`。取得順序の検証が目的で wasm-opt の有無に依存しないため。wasm-bindgen-cli は Cargo.lock の 0.2.127）。各値は 10 反復の p50 を 3 ランぶん並べたもの（ms）。
 
-- Rust のテスト（dist-server の `Link` 付与条件・ヘッダ値、xtask の embed.html の構造検査、cli のテンプレート drift、core の `no_branching_across_modes`）。
-- `node --check bench/csr/run_load.mjs`（構文のみ）。
+| シナリオ | preload | `wasm_fetch_start_ms` | `wasm_start_minus_js_end_ms` | `init_ms` | initiator | `wasm_requests_max` |
+|---|---|---|---|---|---|---|
+| rtt0 | あり | 3.1 / 3.2 / 3.1 | -3.6 / -3.6 / -4.2 | 12.6 / 11.7 / 12.7 | `link` | 1 |
+| rtt0 | なし | 10.8 / 11.4 / 14.9 | 0.8 / 0.8 / 0.9 | 12.6 / 12.8 / 16.6 | `fetch` | 1 |
+| rtt100 | あり | 104.0 / 104.3 / 104.5 | -107.0 / -106.1 / -105.7 | 212.8 / 213.1 / 213.6 | `link` | 1 |
+| rtt100 | なし | 316.5 / 317.3 / 316.5 | 0.9 / 1.1 / 0.9 | 422.9 / 424.2 / 422.1 | `fetch` | 1 |
 
-受入基準 1（Resource Timing で取得開始が JS 評価に先行）と 2（wasm が 1 回だけ取得される）の実測は、chromium のある環境で次を前後（`index.html` の preload の有無）で交互に 3 ラン以上実行して埋める。
+- 受入基準 1: preload ありでは wasm の取得開始が JS の受信完了より前（`wasm_start_minus_js_end_ms` が負）で、なしでは JS 受信完了の直後（正）。取得開始は rtt100 で約 317 ms から約 104 ms へ前倒しされ、`init_ms` は約 423 ms から約 213 ms へ短縮した（loopback の rtt0 は差がノイズに埋もれる）。
+- 受入基準 2: 全ラン・全シナリオで `wasm_requests_max` が 1（CDP の要求数）で、二重取得はない。initiator が `link` なので preload の要求が使われている。
+- 二重取得の判定は `wasm_requests_max` が担う。Chrome の preload 未使用警告は load の数秒後に出て、本計測は初期化検知で context を閉じるため警告を捕まえられない。このため `preload_unused_warnings` は指標から外した。
+- 未検証: dist-server の `Link` 応答ヘッダの `rel=modulepreload` がブラウザで効くか（wasm を埋め込んだ dist-server ビルドでの実測は未実施）。効かない場合は wasm の `rel=preload` だけを残す。
+
+再現手順:
 
 ```
 bench/csr/fandhe/build.sh
-node bench/csr/run_load.mjs --framework fandhe --reps 10
+BENCH_CHROMIUM=<chrome のパス> node bench/csr/run_load.mjs --framework fandhe --reps 10
 ```
 
-判定: preload ありで `wasm_start_minus_js_end_ms` の p50 が負・`wasm_initiator_types` が `link`・`wasm_requests_max` が 1・`preload_unused_warnings` が 0。preload なしでは正・`fetch`。`Link` ヘッダの `rel=modulepreload` がブラウザで効くかも未検証で、効かない場合は wasm の `rel=preload` だけを残す。
+preload なしは `bench/csr/dist/fandhe/index.html` から 2 つの `<link>` を除いて同じコマンドを実行する。
 
 ### 23.3 対象外
 

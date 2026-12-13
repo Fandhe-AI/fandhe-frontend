@@ -66,10 +66,6 @@ async function once(browser, baseUrl, latencyMs) {
     cdp.on("Network.requestWillBeSent", (e) => {
       if (new URL(e.request.url).pathname.endsWith(".wasm")) wasmRequests += 1;
     });
-    let unusedWarnings = 0;
-    page.on("console", (m) => {
-      if (/preloaded using link preload but not used/.test(m.text())) unusedWarnings += 1;
-    });
     await page.goto(`${baseUrl}/index.html`, { waitUntil: "load" });
     await page.waitForFunction(
       () => {
@@ -97,7 +93,6 @@ async function once(browser, baseUrl, latencyMs) {
       wasm,
       wasmStartMinusJsEnd: wasm && jsEnds.length ? wasm.fetchStart - Math.max(...jsEnds) : null,
       wasmRequests,
-      unusedWarnings,
     };
   } finally {
     await context.close();
@@ -153,7 +148,6 @@ async function main() {
               wasm_start_minus_js_end_ms: nullable(runs.map((r) => r.wasmStartMinusJsEnd)),
               wasm_initiator_types: [...new Set(wasmRuns.map((r) => r.wasm.initiatorType))].sort(),
               wasm_requests_max: Math.max(...runs.map((r) => r.wasmRequests)),
-              preload_unused_warnings: runs.reduce((a, r) => a + r.unusedWarnings, 0),
               wasm_single_fetch_ok: singleFetch,
               notes: note,
             }),
