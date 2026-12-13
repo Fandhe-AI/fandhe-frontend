@@ -1738,7 +1738,7 @@ glue JS から型判定用の import と `console.warn` の import を除いた�
 
 - 計測コミットは後が `0e4eaba6`、前が `dd979a4b` である
 - 計測機は Mac mini（§2 の条件）である。計測日は 2026-12-13 である
-- 手順とスクリプトは §14 と同じである。SSR と docs-site は 5 ラン中央値を採り、CSR はラウンド 1〜4 の中央値を採った（後述）
+- 手順とスクリプトは §14 と同じである。SSR と docs-site はラウンド 1〜5 の 5 ラン中央値を採り、CSR はラウンド 1〜4・6 の 5 回の中央値を採った（後述）
 - 前後のあいだに入った変更は次の 6 件である
   - #4304（`db73cfb0`、issue #4302）: 計測のみ
   - #4305（`57bca907`、issue #4297）: create の最終全行照合を childList レコード数の一致で省く（§16）
@@ -1749,11 +1749,13 @@ glue JS から型判定用の import と `console.warn` の import を除いた�
 - 版表記は fandhe CSR が wasm-client 0.10.3 → 0.11.1 である
 - 環境は §14 と同じである。rustc 1.100.0、node v24.21.0、wasm-bindgen 0.2.127、wasm-opt 116、Chrome 155.0.8059.80、AC 電源である
 - 計測は 3 組行った。1 組目は Spotlight の索引処理（自分のビルドが契機）と重なったため途中で止め、不採用とした。3 組目の回し直しは、全ラウンドで他の利用（rustc のビルド等）と重なり、全 FW が 10〜20% 遅く出たため不採用とした。2 組目を採用する
-- 採用した 2 組目のラウンド 5 は、他の利用（rustc のビルド等）と重なった。このため CSR が全 FW で最大値になり、docs-site は 540.7 ms になった。CSR はラウンド 1〜4 の中央値を採り、SSR と docs-site は 5 ラン中央値を採った。CSR を 5 ラン中央値にすると create は 7.0 ms になり、他の系列は同じである。ラウンド 5 の生データ（`csr-run5.jsonl` 等）は参考扱いである
+- 採用した 2 組目のラウンド 5 は、他の利用（rustc のビルド等）と重なった。このため CSR が全 FW で最大値になり、docs-site は 540.7 ms になった。CSR のラウンド 5 は他プロセスとの重なりで参考扱いとし、同日に CSR だけのラウンド 6 を追加で取った。CSR はラウンド 1〜4・6 の 5 回の中央値である。SSR と docs-site はラウンド 1〜5 の 5 ラン中央値のままである。ラウンド 5 の生データ（`csr-run5.jsonl` 等）は参考として残した
+- ラウンド 6 は、同じ計測コミット `0e4eaba6` の同じ成果物で `bench/csr/run_csr.mjs` を 1 回実行した。fandhe の wasm の sha256 は `payload-bisect-sha.log` の `0e4eaba6` の行と一致する。開始前に、1 分 load average が 3 未満で CPU 20% 以上の他プロセスが無い状態を 30 秒おきに 3 回続けて確かめた。計測中は `top` を約 3 秒おきに採り、自分以外に CPU 15% 以上のプロセスが出ないことを確かめた。1 回目の試行は索引処理等と重なったため不採用とし、2 回目（開始時の load average 1.14）を採用した。計測中に `top` を回した点は、ラウンド 1〜5 と条件が違う
+- ラウンド 6 は静かさの条件を満たしたが、各 FW の大半の系列でラウンド 1〜4 より遅く、5 回中の最大値になった。create はラウンド 1〜4 の中央値より 8〜16% 遅い（fandhe 7.8 ms、vanilla 6.6 ms 等）。原因は特定していない。CSR の中央値は、ラウンド 1〜5 の 5 回で採っても全系列で同じになる
 - 採用組の実測ラン直前の 1 分 load average は 1.26〜2.60（中央値 2.19）だった。静かさの待ち直しは、ラウンド 5 の前に 3 回（各 180 秒）行った
 - 出力の検査（`escape_ok`・`row_count_ok`・`rows_ok`・`writer_identical_ok`・`deterministic`・`stage_sum_matches`）は、すべて true だった。false は 0 件である
 - 再現性を確かめた。`dd979a4b` を作り直した wasm の sha256 は 12d の成果物と一致した。照合結果は `payload-bisect-sha.log` に残した
-- 生データは [`docs/reports/assets/perf-rebaseline-2026-12e/`](assets/perf-rebaseline-2026-12e/) に置いた。このディレクトリには #4304・#4308 が先に置いた別ファイル 8 個（`*-4303-*`、`candidates.log`、`twiggy-*`）がある。本節の生データは 12d と同名の 20 ファイル（`ssr-run1〜5.jsonl`、`csr-run1〜5.jsonl`、`docs-site-run1〜5.jsonl`、`payload.jsonl`、`counters.jsonl`、`counters-stages.jsonl`、`payload-bisect.log`、`payload-bisect-sha.log`）である。`payload-bisect.log` は 12d と形式が少し違う。`raw=` を足し、先頭に `dd979a4b`、末尾にベンチアプリの src を戻した行がある
+- 生データは [`docs/reports/assets/perf-rebaseline-2026-12e/`](assets/perf-rebaseline-2026-12e/) に置いた。このディレクトリには #4304・#4308 が先に置いた別ファイル 8 個（`*-4303-*`、`candidates.log`、`twiggy-*`）がある。本節の生データは 12d と同名の 20 ファイル（`ssr-run1〜5.jsonl`、`csr-run1〜5.jsonl`、`docs-site-run1〜5.jsonl`、`payload.jsonl`、`counters.jsonl`、`counters-stages.jsonl`、`payload-bisect.log`、`payload-bisect-sha.log`）と、CSR のラウンド 6 の `csr-run6.jsonl` の計 21 ファイルである。`csr-run6.jsonl` は、他のラウンドと同じく `notes` から Chrome 実行ファイルの絶対パスを除いた。`payload-bisect.log` は 12d と形式が少し違う。`raw=` を足し、先頭に `dd979a4b`、末尾にベンチアプリの src を戻した行がある
 
 ### 19.2 スコアボード
 
@@ -1765,7 +1767,7 @@ glue JS から型判定用の import と `console.warn` の import を除いた�
 | 2 | SSR 木構築込み（rows1k） | 0.1693 ms | 0.1753 ms | +3.5% | 揺れの範囲（§19.6） |
 | 3 | SSG（docs-site 622 ページ、total） | 395.3 ms | 394.9 ms | −0.1% | 揺れの範囲（§19.6） |
 | 4 | ナビゲーション遅延 | 未計測 | 未計測 | — | 本ハーネスの範囲外（PROTOCOL §6） |
-| 5 | CSR create（total） | 7.2 ms | 6.9 ms | −4.2% | 揺れを少し超える程度（§19.3） |
+| 5 | CSR create（total） | 7.2 ms | 7.0 ms | −2.8% | 他 FW の揺れと同程度（§19.3） |
 | 6 | CSR create_op | 1.8 ms | 1.5 ms | −16.7% | 改善（§19.3） |
 | 7 | CSR update（total） | 2.1 ms | 2.1 ms | ±0 | §19.3 |
 | 8 | CSR update_op | 0.6 ms | 0.6 ms | ±0 | §19.3 |
@@ -1774,23 +1776,23 @@ glue JS から型判定用の import と `console.warn` の import を除いた�
 
 ### 19.3 CSR
 
-fandhe の CSR の値（ms）である。前は §14.3 の 5 ラン中央値（`dd979a4b`）で、後はラウンド 1〜4 の中央値である。
+fandhe の CSR の値（ms）である。前は §14.3 の 5 ラン中央値（`dd979a4b`）で、後はラウンド 1〜4・6 の 5 回の中央値である。ラウンド 5 は他プロセスとの重なりで参考扱いである（§19.1）。
 
 | 系列 | 前 | 後 | 注 |
 |------|----|----|----|
-| create | 7.2 | 6.9 | 後の 4 ランの範囲は 6.9〜7.0、前の範囲は 7.2〜7.3 で重ならない。5 ラン中央値では 7.0（−2.8%） |
-| create_op | 1.8 | 1.5 | 他 FW は ±0〜0.1 ms で、fandhe の変化だけが大きい。範囲も重ならない |
+| create | 7.2 | 7.0 | 後の範囲は 6.9〜7.8、前の範囲は 7.2〜7.3 で重なる。ラウンド 1〜4 は 6.9〜7.0 で、ラウンド 6 が 7.8 である |
+| create_op | 1.8 | 1.5 | 他 FW は ±0〜0.1 ms で、fandhe の変化だけが大きい。後の範囲は 1.5〜1.8 で、前の範囲 1.8〜1.9 と重なるのはラウンド 6 の 1.8 だけである |
 | update | 2.1 | 2.1 | ±0 |
 | update_op | 0.6 | 0.6 | ±0 |
 | clear | 0.7 | 0.7 | ±0 |
 
-- 他 FW の create も −3.3%〜0% 動いた（vanilla 6.0 → 5.8 等）。create の改善は揺れを少し超える程度と判断する
+- 他 FW の create も −1.7%〜+2.9% 動いた（vanilla 6.0 → 5.9、react 6.9 → 7.1 等）。fandhe の −2.8% はこの幅と同程度で、create の改善は揺れと区別できないと判断する
 - 時間は commit ごとに切り分けて測っていない。前後の 2 点の比較である
-- 他 FW との順位（ラウンド 1〜4 の中央値、ms）は次のとおりである
-  - create: vanilla 5.8、preact 6.3、vue 6.4、react 6.9 = fandhe 6.9、lit 7.3、svelte 7.8。fandhe は 5 位から 4 位タイになった。vanilla との差は 1.2 → 1.1 ms、preact・vue との差は 0.8 → 0.5 ms 前後である
-  - update: lit 1.6、react 1.8、preact 1.8、fandhe 2.1、vue 2.2、svelte 2.2、vanilla 6.8。4 位のまま。lit との差 0.5 ms は不変である
-  - clear: vanilla 0.5、preact 0.6、fandhe 0.7 = vue 0.7、svelte 0.8、react 0.9、lit 808（参考、従来どおり異常値）。3 位タイのまま。vanilla との差 0.2 ms は不変である
-  - create_op: vanilla 0.6、preact 1.0、vue 1.0、fandhe 1.5 = lit 1.5、react 1.6、svelte 2.4。6 位から 4 位タイになった
+- 他 FW との順位（ラウンド 1〜4・6 の 5 回の中央値、ms）は次のとおりである
+  - create: vanilla 5.9、preact 6.3、vue 6.5、fandhe 7.0、react 7.1、lit 7.4、svelte 7.9。fandhe は 5 位から 4 位になった。react との差は 0.1 ms である。vanilla との差は 1.2 → 1.1 ms、preact との差は 0.8 → 0.7 ms、vue との差は 0.8 → 0.5 ms である
+  - update: lit 1.6、react 1.8、preact 1.8、fandhe 2.1、vue 2.2、svelte 2.3、vanilla 6.8。4 位のまま。lit との差 0.5 ms は不変である
+  - clear: vanilla 0.5、preact 0.6、fandhe 0.7、vue 0.8、svelte 0.8、react 0.9、lit 810.6（参考、従来どおり異常値）。vue が 0.7 → 0.8 になったため、3 位タイから単独 3 位になった。fandhe の値は変わらず、vanilla との差 0.2 ms も不変である
+  - create_op: vanilla 0.6、preact 1.0、vue 1.0、fandhe 1.5 = lit 1.5、react 1.6、svelte 2.5。6 位から 4 位タイになった
 
 ### 19.4 counters（fandhe、前 → 後）
 
@@ -1845,11 +1847,11 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 
 本計測の時点で、#4181 の受入基準「CSR 全操作で 1 位か最速勢と同率、payload は Rust/WASM 勢で最小」は満たしていない。事実は次のとおりである。
 
-- create 6.9 ms は vanilla 5.8・preact 6.3・vue 6.4 に届かない。create の時間の大半（約 5.4 ms）は全 FW 共通のレイアウト・描画で、差は op 段（create_op 1.5 ms、vanilla 0.6、preact・vue 1.0）にある
+- create 7.0 ms は vanilla 5.9・preact 6.3・vue 6.5 に届かない。create の時間の大半（約 5.5 ms）は全 FW 共通のレイアウト・描画で、差は op 段（create_op 1.5 ms、vanilla 0.6、preact・vue 1.0）にある
 - update 2.1 ms は lit 1.6 に届かない
 - clear 0.7 ms は vanilla 0.5 に届かない（差 0.2 ms）
 - payload 46,244 B は leptos 41,611 B より 4,633 B 大きい。Rust/WASM 勢で最小ではない。leptos との差は 7,202 → 4,633 B に縮んだ
-- 改善は create_op（−16.7%）、create（揺れを少し超える程度）、payload（−5.3%）である。update と clear は変わらない。SSR と docs-site は揺れの範囲である
+- 改善は create_op（−16.7%）と payload（−5.3%）である。create（−2.8%）は他 FW の揺れと同程度で、改善とは言い切れない。update と clear は変わらない。SSR と docs-site は揺れの範囲である
 
 ### 19.8 詰めきれない要因
 
