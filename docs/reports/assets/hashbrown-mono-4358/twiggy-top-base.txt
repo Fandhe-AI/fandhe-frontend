@@ -1,0 +1,44 @@
+ Shallow Bytes │ Shallow % │ Item
+───────────────┼───────────┼───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+         36358 ┊    26.63% ┊ "function names" subsection
+         23907 ┊    17.51% ┊ fandhe_frontend_wasm_client::keyed_dom::apply_keyed_list_core
+          4807 ┊     3.52% ┊ <dlmalloc::dlmalloc::Dlmalloc<dlmalloc::sys::System>>::malloc
+          3950 ┊     2.89% ┊ fandhe_frontend_core::keyed::insert_or_move_pass
+          2953 ┊     2.16% ┊ fandhe_frontend_wasm_client::keyed_apply::diff_children_core::<fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom>
+          2875 ┊     2.11% ┊ <fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom as fandhe_frontend_wasm_client::keyed_apply::KeyedListDom>::sync_attrs
+          2843 ┊     2.08% ┊ fandhe_bench_csr_wasm::build_tbody_node
+          2573 ┊     1.88% ┊ <fandhe_frontend_wasm_client::keyed_apply::ItemIndex<&str, &fandhe_frontend_core::Node>>::get
+          2210 ┊     1.62% ┊ fandhe_frontend_core::url::is_safe_url
+          2051 ┊     1.50% ┊ fandhe_bench_csr_wasm::apply_and_commit
+          2030 ┊     1.49% ┊ <hashbrown::map::HashMap<alloc::string::String, fandhe_frontend_core::Node, core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>>::insert
+          1940 ┊     1.42% ┊ data segment ".rodata"
+          1865 ┊     1.37% ┊ <hashbrown::map::HashMap<u64, (), core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::insert
+          1768 ┊     1.29% ┊ <hashbrown::map::HashMap<u64, (&str, usize), core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::rustc_entry
+          1755 ┊     1.29% ┊ <hashbrown::map::HashMap<u64, &str, core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::rustc_entry
+          1659 ┊     1.21% ┊ fandhe_frontend_core::keyed::remove_pass
+          1459 ┊     1.07% ┊ <hashbrown::raw::RawTable<(alloc::string::String, ())>>::reserve_rehash::<hashbrown::map::make_hasher<alloc::string::String, (), core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>::{closure#0}>
+          1234 ┊     0.90% ┊ fandhe_frontend_wasm_client::keyed_dom::build_dom_node_with_namespace
+           987 ┊     0.72% ┊ <fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom as fandhe_frontend_wasm_client::keyed_apply::KeyedListDom>::replace_item_children
+           980 ┊     0.72% ┊ <core::fmt::Formatter>::pad
+           903 ┊     0.66% ┊ __rustc::__rust_realloc
+           864 ┊     0.63% ┊ <dlmalloc::dlmalloc::Dlmalloc<dlmalloc::sys::System>>::free
+           756 ┊     0.55% ┊ bench_create multivalue shim
+           751 ┊     0.55% ┊ fandhe_frontend_core::url::is_safe_srcset
+           748 ┊     0.55% ┊ <usize as core::fmt::Display>::fmt
+           649 ┊     0.48% ┊ <alloc::vec::Vec<fandhe_frontend_core::Node> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<fandhe_frontend_core::Node, core::iter::adapters::map::Map<core::slice::iter::Iter<fandhe_frontend_core::Node>, fandhe_frontend_wasm_client::keyed_apply::sanitize_node_for_achieved>>>::from_iter
+           589 ┊     0.43% ┊ fandhe_frontend_wasm_client::keyed_children_cache::find_verified_from::<fandhe_frontend_wasm_client::keyed_dom::LiveElement>
+           529 ┊     0.39% ┊ <dlmalloc::dlmalloc::Dlmalloc<dlmalloc::sys::System>>::dispose_chunk
+           510 ┊     0.37% ┊ core::fmt::write
+           482 ┊     0.35% ┊ <hashbrown::set::HashSet<alloc::string::String, core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>> as core::iter::traits::collect::Extend<alloc::string::String>>::extend::<std::collections::hash::set::HashSet<alloc::string::String, core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>>
+           474 ┊     0.35% ┊ <fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom as fandhe_frontend_wasm_client::keyed_apply::KeyedListDom>::replace_root
+           469 ┊     0.34% ┊ bench_update multivalue shim
+           455 ┊     0.33% ┊ <hashbrown::map::HashMap<alloc::string::String, (), core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>>::insert
+           451 ┊     0.33% ┊ <fandhe_frontend_core::Node as core::cmp::PartialEq>::ne
+           430 ┊     0.31% ┊ <alloc::vec::Vec<(alloc::string::String, alloc::string::String)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<(alloc::string::String, alloc::string::String), core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<(&str, &str)>, fandhe_frontend_core::el::{closure#0}>>>::from_iter
+           416 ┊     0.30% ┊ <fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom as fandhe_frontend_wasm_client::keyed_apply::KeyedListDom>::child_at
+           394 ┊     0.29% ┊ alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::filter::Filter<alloc::vec::into_iter::IntoIter<fandhe_frontend_core::Node>, fandhe_frontend_wasm_client::keyed_dom::keyed_children::{closure#0}>, fandhe_frontend_core::Node>
+           394 ┊     0.29% ┊ data segment ".rodata.1"
+           389 ┊     0.28% ┊ <dlmalloc::dlmalloc::Dlmalloc<dlmalloc::sys::System>>::unlink_chunk
+           385 ┊     0.28% ┊ <dlmalloc::dlmalloc::Dlmalloc<dlmalloc::sys::System>>::memalign
+         25312 ┊    18.54% ┊ ... and 330 more.
+        136554 ┊   100.00% ┊ Σ [370 Total Rows]

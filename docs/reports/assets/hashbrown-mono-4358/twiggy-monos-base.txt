@@ -1,0 +1,45 @@
+ Apprx. Bloat Bytes │ Apprx. Bloat % │ Bytes │ %     │ Monomorphizations
+────────────────────┼────────────────┼───────┼───────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+               1312 ┊          0.96% ┊  1415 ┊ 1.04% ┊ wasm_bindgen::convert::closures::_::invoke::
+                    ┊                ┊   103 ┊ 0.08% ┊     wasm_bindgen::convert::closures::_::invoke::<js_sys::JsString, wasm_bindgen::JsValue, core::result::Result<core::option::Option<wasm_bindgen::JsValue>, wasm_bindgen::JsError>, true>
+                    ┊                ┊   101 ┊ 0.07% ┊     wasm_bindgen::convert::closures::_::invoke::<wasm_bindgen::JsValue, wasm_bindgen::JsValue, u32, core::result::Result<wasm_bindgen::JsValue, wasm_bindgen::JsError>, true>
+                    ┊                ┊    99 ┊ 0.07% ┊     wasm_bindgen::convert::closures::_::invoke::<wasm_bindgen::JsValue, wasm_bindgen::JsValue, core::result::Result<i32, wasm_bindgen::JsError>, true>
+                    ┊                ┊    93 ┊ 0.07% ┊     wasm_bindgen::convert::closures::_::invoke::<wasm_bindgen::JsValue, u32, core::result::Result<bool, wasm_bindgen::JsError>, true>
+                    ┊                ┊    91 ┊ 0.07% ┊     wasm_bindgen::convert::closures::_::invoke::<wasm_bindgen::JsValue, core::result::Result<bool, wasm_bindgen::JsError>, true>
+                    ┊                ┊    87 ┊ 0.06% ┊     wasm_bindgen::convert::closures::_::invoke::<f32, u32, js_sys::Float16Array, core::result::Result<(), wasm_bindgen::JsError>, true>
+                    ┊                ┊    87 ┊ 0.06% ┊     wasm_bindgen::convert::closures::_::invoke::<f64, u32, js_sys::Float64Array, core::result::Result<(), wasm_bindgen::JsError>, true>
+                    ┊                ┊    87 ┊ 0.06% ┊     wasm_bindgen::convert::closures::_::invoke::<i64, u32, js_sys::BigInt64Array, core::result::Result<(), wasm_bindgen::JsError>, true>
+                    ┊                ┊    87 ┊ 0.06% ┊     wasm_bindgen::convert::closures::_::invoke::<i8, u32, js_sys::Int8Array, core::result::Result<(), wasm_bindgen::JsError>, true>
+                    ┊                ┊    85 ┊ 0.06% ┊     wasm_bindgen::convert::closures::_::invoke::<wasm_bindgen::JsValue, wasm_bindgen::JsValue, core::result::Result<(), wasm_bindgen::JsError>, true>
+                    ┊                ┊   495 ┊ 0.36% ┊     ... and 12 more.
+                792 ┊          0.58% ┊   954 ┊ 0.70% ┊ core::ptr::drop_glue::
+                    ┊                ┊   162 ┊ 0.12% ┊     core::ptr::drop_glue::<fandhe_frontend_core::Node>
+                    ┊                ┊   111 ┊ 0.08% ┊     core::ptr::drop_glue::<std::panicking::panic_handler::FormatStringPayload>
+                    ┊                ┊   108 ┊ 0.08% ┊     core::ptr::drop_glue::<alloc::string::String>
+                    ┊                ┊   103 ┊ 0.08% ┊     core::ptr::drop_glue::<(web_sys::features::gen_Element::Element, fandhe_frontend_wasm_client::keyed_children_cache::Carried<web_sys::features::gen_Element::Element>, core::option::Option<fandhe_frontend_wasm_client::child_list_watch::ChildListWatch>)>
+                    ┊                ┊    86 ┊ 0.06% ┊     core::ptr::drop_glue::<core::option::Option<fandhe_frontend_wasm_client::keyed_children_cache::KeyedChildrenCache<web_sys::features::gen_Element::Element>>>
+                    ┊                ┊    83 ┊ 0.06% ┊     core::ptr::drop_glue::<alloc::vec::Vec<(u32, alloc::string::String)>>
+                    ┊                ┊    83 ┊ 0.06% ┊     core::ptr::drop_glue::<core::option::Option<fandhe_frontend_wasm_client::child_list_watch::ChildListWatch>>
+                    ┊                ┊    75 ┊ 0.05% ┊     core::ptr::drop_glue::<hashbrown::scopeguard::ScopeGuard<hashbrown::raw::RawTableInner, <hashbrown::raw::RawTableInner>::prepare_resize<alloc::alloc::Global>::{closure#0}>>
+                    ┊                ┊    65 ┊ 0.05% ┊     core::ptr::drop_glue::<alloc::vec::Vec<(alloc::string::String, web_sys::features::gen_Element::Element)>>
+                    ┊                ┊    40 ┊ 0.03% ┊     core::ptr::drop_glue::<(alloc::string::String, web_sys::features::gen_Element::Element)>
+                    ┊                ┊    38 ┊ 0.03% ┊     ... and 1 more.
+                180 ┊          0.13% ┊   574 ┊ 0.42% ┊ alloc::vec::in_place_collect::from_iter_in_place::
+                    ┊                ┊   394 ┊ 0.29% ┊     alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::filter::Filter<alloc::vec::into_iter::IntoIter<fandhe_frontend_core::Node>, fandhe_frontend_wasm_client::keyed_dom::keyed_children::{closure#0}>, fandhe_frontend_core::Node>
+                    ┊                ┊   180 ┊ 0.13% ┊     alloc::vec::in_place_collect::from_iter_in_place::<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<(alloc::string::String, web_sys::features::gen_Element::Element)>, core::option::Option<(alloc::string::String, web_sys::features::gen_Element::Element)>::Some>, core::option::Option<(alloc::string::String, web_sys::features::gen_Element::Element)>>
+                  0 ┊          0.00% ┊  2953 ┊ 2.16% ┊ fandhe_frontend_wasm_client::keyed_apply::diff_children_core::
+                    ┊                ┊  2953 ┊ 2.16% ┊     fandhe_frontend_wasm_client::keyed_apply::diff_children_core::<fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom>
+                  0 ┊          0.00% ┊   589 ┊ 0.43% ┊ fandhe_frontend_wasm_client::keyed_children_cache::find_verified_from::
+                    ┊                ┊   589 ┊ 0.43% ┊     fandhe_frontend_wasm_client::keyed_children_cache::find_verified_from::<fandhe_frontend_wasm_client::keyed_dom::LiveElement>
+                  0 ┊          0.00% ┊   190 ┊ 0.14% ┊ fandhe_frontend_wasm_client::keyed_apply::live_check_text::
+                    ┊                ┊   190 ┊ 0.14% ┊     fandhe_frontend_wasm_client::keyed_apply::live_check_text::<fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom>
+                  0 ┊          0.00% ┊   165 ┊ 0.12% ┊ fandhe_frontend_wasm_client::keyed_children_cache::ensure_cache::
+                    ┊                ┊   165 ┊ 0.12% ┊     fandhe_frontend_wasm_client::keyed_children_cache::ensure_cache::<fandhe_frontend_wasm_client::keyed_dom::LiveElement>
+                  0 ┊          0.00% ┊   138 ┊ 0.10% ┊ fandhe_frontend_wasm_client::keyed_apply::live_child::
+                    ┊                ┊   138 ┊ 0.10% ┊     fandhe_frontend_wasm_client::keyed_apply::live_child::<fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom>
+                  0 ┊          0.00% ┊   134 ┊ 0.10% ┊ fandhe_frontend_wasm_client::keyed_apply::narrow_fallback::
+                    ┊                ┊   134 ┊ 0.10% ┊     fandhe_frontend_wasm_client::keyed_apply::narrow_fallback::<fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom>
+                  0 ┊          0.00% ┊    29 ┊ 0.02% ┊ alloc::raw_vec
+                    ┊                ┊    29 ┊ 0.02% ┊     alloc::raw_vec::handle_error
+                  0 ┊          0.00% ┊    15 ┊ 0.01% ┊ ... and 2 more.
+               2284 ┊          1.67% ┊  7156 ┊ 5.24% ┊ Σ [43 Total Rows]

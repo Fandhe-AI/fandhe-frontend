@@ -1,0 +1,21 @@
+# env and wasm sha256 (#4358)
+base_commit=a680713d92adf61856f4895109602db5a5955e46
+machine=Mac16,6 (macOS 27.2.1)
+rustc=1.100.1 (20ddd0171 2026-11-25)
+node=v24.13.0
+wasm-bindgen-cli=0.2.127 (Cargo.lock one)
+wasm-opt=116
+twiggy=0.8.0 (PATH one, not added to repo deps)
+chrome=158.0.8127.108
+# spike.sh build wasm sha256 (same work dir, run 1 and run 2 identical)
+85995c5f4b1ec258dad9049d93102b1fc065cd330ff11d50fa174f951bf2fb04  base
+a48b9f904858bb0f2d321f847bb751c95747d39f77901c6fb24a4b7aa40e26d4  m1
+63870429840c4ce86a54c86b0a2a233edc5906292ed0e3b96d9f7890a2d6b3bb  m2
+5f594865829a5793e1d0745d4c0b122ed98822677765ad0187ffa31b3a9ccd3a  m3
+47ea42490a75a1e8acd7edd50064005abee36f6c8d8f122e3dbe57e69e5761d5  m23
+9646647b40374ef3e2dceb5cf47d7a2de4507fbcc7a4b3bca5685dc5b94ce01e  m123
+0efb55a8022283bf1877b8775f2d6af647fbc2fec4a862d74009eb7cbd234559  c1
+ff01c187d544bc04b0388d35b8af3db77addccd3801350824e91cd1349c94d2e  c2
+2a204edf0ae02f47128dcb93023e9398d53191a3057e9310b2e63fc0ff4fe93b  all
+# normal build (bench/csr/fandhe/build.sh at the worktree path, different build path)
+18f94b36c95d7a93fef6b329ddb3050b102a0968159c0353c9f94918f9d1701f  normal-build  total_gzip=46155 total_brotli=37852
