@@ -46,14 +46,15 @@ export function customSections(buf) {
 }
 
 function main(argv) {
-  let forbid = [];
+  const forbid = [];
   const files = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--forbid") {
       const v = argv[++i];
       if (v === undefined || v.endsWith(".wasm")) throw new Error("--forbid needs a section list");
-      forbid = v.split(",").filter(Boolean);
-      if (forbid.length === 0) throw new Error("--forbid list is empty");
+      const names = v.split(",").filter(Boolean);
+      if (names.length === 0) throw new Error("--forbid list is empty");
+      forbid.push(...names);
     } else {
       files.push(argv[i]);
     }
