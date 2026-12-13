@@ -1703,7 +1703,7 @@ CSR bench の wasm で `apply_keyed_list_core`（`crates/wasm-client/src/keyed_d
 
 - core: `KeyedOp` を入力のキーを借用する `KeyedOp<'a>`（`&'a str`）にし、`diff_keys` / `diff_keyed_items` を `K: AsRef<str>`・`N: Borrow<Node>` の総称にした。内部の `remove_pass` / `insert_or_move_pass` と中間区間・全域パスのキー複製をやめ、呼び出しごとに 1 回の `Vec<&str>` に置き換えた。`keyed::template::text_value_at` を追加（`Vec` を作らない束縛点の取得）
 - wasm-client: 行のキーを `Node` の `data-key` から借用する（`node_key` / `item_views`）。`list_items_from_children` の行ごとの `String` 複製（新旧 2 回）、Insert 区間の `run_keys` / `inserted_keys` の複製、`create_items_from_template` の行ごとの `Vec<&str>` をなくした。所有するのは children キャッシュに入るキーと失敗・Update の記録だけ。`compose_achieved_children` は `Vec<Node>` を受け、キーは `data-key` から読む
-- 版: core 0.6.0（破壊的）、wasm-client 0.11.0（`keyed_diff::KeyedOp` が変わるため）、依存元は patch バンプ、cli 0.5.25
+- 版: core 0.6.0（破壊的）、wasm-client 0.11.0（`keyed_diff::KeyedOp` が変わるため）、wasm-full 0.49.17・cli 0.5.27（patch バンプ）。他の依存元は依存指定の追随のみで版は据え置き
 
 ### 17.2 計測
 

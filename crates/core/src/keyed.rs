@@ -603,7 +603,7 @@ pub enum KeyedOp<'a> {
 ///
 /// # Errors
 ///
-/// 生の `&[String]` を受け取る公開 API のため、構築前に上限ゲート `enforce_key_limits` を適用する。
+/// 生の `&[K]`（`K: AsRef<str>`）を受け取る公開 API のため、`&str` 列の構築前に上限ゲート `enforce_key_limits` を適用する。
 /// - [`KeyedListError::TooManyItems`][]: 要素数が [`MAX_KEYED_LIST_ITEMS`] 超。
 /// - [`KeyedListError::KeyBytesExceeded`][]: キー合計バイト数が [`MAX_KEYED_LIST_KEY_BYTES`] 超。
 ///
@@ -612,19 +612,24 @@ pub fn diff_keys<'a, K: AsRef<str>>(
     old_keys: &'a [K],
     new_keys: &'a [K],
 ) -> Result<Vec<KeyedOp<'a>>, KeyedListError> {
+    enforce_key_limits(
+        old_keys.len(),
+        old_keys.iter().map(|k| k.as_ref().len()).sum(),
+    )?;
+    enforce_key_limits(
+        new_keys.len(),
+        new_keys.iter().map(|k| k.as_ref().len()).sum(),
+    )?;
     let old_keys: Vec<&'a str> = old_keys.iter().map(AsRef::as_ref).collect();
     let new_keys: Vec<&'a str> = new_keys.iter().map(AsRef::as_ref).collect();
     diff_str_keys(&old_keys, &new_keys)
 }
 
-/// [`diff_keys`] の `&str` 列版（総称の入口が 1 回だけ作った借用列を受ける）。
+/// [`diff_keys`] の `&str` 列版（総称の入口が 1 回だけ作った借用列を受ける。上限ゲートは入口で適用済み）。
 fn diff_str_keys<'a>(
     old_keys: &[&'a str],
     new_keys: &[&'a str],
 ) -> Result<Vec<KeyedOp<'a>>, KeyedListError> {
-    enforce_key_limits(old_keys.len(), old_keys.iter().map(|k| k.len()).sum())?;
-    enforce_key_limits(new_keys.len(), new_keys.iter().map(|k| k.len()).sum())?;
-
     let (prefix, suffix) = trimmed_bounds(old_keys, new_keys);
     let mid_old_len = old_keys.len() - prefix - suffix;
     let mid_new_len = new_keys.len() - prefix - suffix;
