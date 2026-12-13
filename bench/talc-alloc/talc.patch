@@ -1,0 +1,96 @@
+diff --git a/bench/csr/fandhe/Cargo.lock b/bench/csr/fandhe/Cargo.lock
+index 8965e40..44d2191 100644
+--- a/bench/csr/fandhe/Cargo.lock
++++ b/bench/csr/fandhe/Cargo.lock
+@@ -2,6 +2,12 @@
+ # It is not intended for manual editing.
+ version = 4
+ 
++[[package]]
++name = "allocator-api2"
++version = "0.4.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c880a97d28a3681c0267bd29cff89621202715b065127cd445fa0f0fe0aa2880"
++
+ [[package]]
+ name = "bumpalo"
+ version = "3.20.3"
+@@ -20,6 +26,7 @@ version = "0.1.0"
+ dependencies = [
+  "fandhe-frontend-core",
+  "fandhe-frontend-wasm-client",
++ "talc",
+  "wasm-bindgen",
+  "web-sys",
+ ]
+@@ -88,6 +95,15 @@ dependencies = [
+  "wasm-bindgen",
+ ]
+ 
++[[package]]
++name = "lock_api"
++version = "0.4.14"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
++dependencies = [
++ "scopeguard",
++]
++
+ [[package]]
+ name = "once_cell"
+ version = "1.21.4"
+@@ -124,6 +140,12 @@ version = "1.0.23"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+ 
++[[package]]
++name = "scopeguard"
++version = "1.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
++
+ [[package]]
+ name = "slab"
+ version = "0.4.12"
+@@ -141,6 +163,16 @@ dependencies = [
+  "unicode-ident",
+ ]
+ 
++[[package]]
++name = "talc"
++version = "5.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9bdc62107e1a4c0a67e090afe41d515f95e3a4d0c6b14c9fdab8732613001497"
++dependencies = [
++ "allocator-api2",
++ "lock_api",
++]
++
+ [[package]]
+ name = "unicode-ident"
+ version = "1.0.24"
+diff --git a/bench/csr/fandhe/Cargo.toml b/bench/csr/fandhe/Cargo.toml
+index 95897f8..ebc6f27 100644
+--- a/bench/csr/fandhe/Cargo.toml
++++ b/bench/csr/fandhe/Cargo.toml
+@@ -25,6 +25,7 @@ fandhe-frontend-core = { path = "../../../crates/core" }
+ # 理由は src/lib.rs 冒頭 doc コメント参照）の再エクスポート元。
+ fandhe-frontend-wasm-client = { path = "../../../crates/wasm-client", default-features = false }
+ wasm-bindgen = "0.2"
++talc = "=5.2.0"
+ 
+ [dependencies.web-sys]
+ version = "0.3"
+diff --git a/bench/csr/fandhe/src/lib.rs b/bench/csr/fandhe/src/lib.rs
+index 8607076..4c27764 100644
+--- a/bench/csr/fandhe/src/lib.rs
++++ b/bench/csr/fandhe/src/lib.rs
+@@ -228,3 +228,8 @@ mod alloc_counter;
+ 
+ #[cfg(feature = "alloc-counter")]
+ mod stage_counter;
++
++// 再評価用の global allocator（bench/talc-alloc/）。`alloc-counter` とは排他。
++#[cfg(all(target_arch = "wasm32", not(feature = "alloc-counter")))]
++#[global_allocator]
++static ALLOC: talc::wasm::WasmDynamicTalc = talc::wasm::new_wasm_dynamic_allocator();
