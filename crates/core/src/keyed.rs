@@ -743,7 +743,7 @@ fn has_duplicate_keys<'a>(keys: impl Iterator<Item = &'a str>) -> bool {
 }
 
 /// [`has_duplicate_keys`] のハッシャ注入版（テストで一次ハッシュ衝突を再現するための継ぎ目）。
-fn has_duplicate_keys_with<'a, S: std::hash::BuildHasher + Clone>(
+fn has_duplicate_keys_with<'a, S: std::hash::BuildHasher>(
     keys: impl Iterator<Item = &'a str>,
     hasher: S,
 ) -> bool {
