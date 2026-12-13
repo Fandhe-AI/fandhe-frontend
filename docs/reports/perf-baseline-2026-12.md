@@ -16,6 +16,7 @@
 - talc と create の 1 回呼び出し化の Mac mini 計測は §28 を参照する
 - Phase 8 後の再計測と、受入基準に届かない理由は §29 を参照する
 - hashbrown の単相化の内訳と、値型・hasher を揃える案の payload は §30 を参照する
+- Phase 9 後の再計測と、受入基準に届かない理由の更新は §32 を参照する
 
 ### 1.1 スコアボードの現在値
 
@@ -2859,3 +2860,199 @@ gzip / Brotli の bytes。合計は bootstrap（gzip 204 / Brotli 150）を含�
 - 生データは [`docs/reports/assets/wasm-oz-4356/`](assets/wasm-oz-4356/)（`csr-<os|oz>.jsonl`・`payload-<os|oz>.jsonl`・`quiet.log`・`run-events.log`・`env.txt`・`wasm-sha256.txt`・`aggregate.txt`）。`csr-*` は従来どおり `notes` から Chrome 実行ファイルのパスを除いた
 - 手順: `(cd bench/csr && npm ci --ignore-scripts)` のあと、`SPIKE_TMPDIR=<専用ディレクトリ>` を指定して `bash bench/wasm-oz/spike.sh build`。構成の切り替えは `spike.sh use <os|oz>`、計測は `node bench/csr/run_csr.mjs --framework fandhe`・`node bench/payload/measure.mjs --framework fandhe`
 - 計測ドライバーと集計スクリプトは §2.4・§27 と同じくリポジトリへ入れていない
+
+## 32. Phase 9 後の再計測と受入基準に届かない理由の更新（#4360）
+
+本節は Phase 9（#4355）の後に、§29 と同じ手順で Mac mini を再計測した結果と、#4181 の受入基準に届かない理由の更新である。Phase 9 では hashbrown の値型統一が #4363 で製品に入り（§30 の `all` 案、`m23` + `c2`）、`-Oz` は §31.6 の判定を受けて #4357 で不採用とした。製品の変更は前者だけである。§1〜§31 の数値は書き換えていない。§29.8 の表も書き換えず、更新版を §32.8 に置く。節番号は、イシュー #4360 の起票時の想定（§30）から、先に §30（#4358）と §31（#4356）が使われたため §32 になった。
+
+### 32.1 計測条件
+
+- 計測コミットは `5d754984`（`5d754984c92350894d207cee4d0f4e8a17e1c8e4`）である。前は §29 の `7444fb32` で、前の値は §29.2〜§29.6 と `assets/perf-rebaseline-2026-12g/` の生データを使った。前のコミットは作り直していない。前の値は 12g の生データから本節と同じ集計で出し直し、§29 の表と一致することを確かめた
+- 計測機は Mac mini（§2 の条件）である。計測日は 2026-12-14 で、採用した 2 組目は 06:02:55〜06:09:24（+0900）、不採用の 1 組目は 05:50:48〜05:54:16 である
+- `7444fb32` から計測コミットまでの差分は次のとおりである。今回は §29 と違い、製品コードの変更を含む
+  - 製品コード: #4363 による `crates/core/src/fx_hash.rs`・`crates/core/src/keyed.rs`・`crates/wasm-client/src/keyed_apply.rs`。`FxStrSet` を `FxStrMap<usize>` のラッパにし、`has_duplicate_keys_with` を `FxStrMap` 化して `Clone` 境界を外し、wasm-client の `AchievedNodes`・`KeyFlagSet` で `String` キー表の値型を `usize` に揃えた
+  - 版数: core 0.6.0 → 0.6.1、wasm-client 0.11.3 → 0.11.4、wasm-thin 0.4.0 → 0.4.1 ほか（app・server・interactive・dist-server・headless-ui・pre-styled-ui・wireframe-ui・frontend-animation・wasm-full・cli も patch バンプ）。ルートと `bench/csr/fandhe`・`bench/csr/fandhe-thin`・`bench/ssr-rust` などの `Cargo.lock`
+  - スパイク専用で通常ビルドに入らないもの: `bench/hashbrown-mono/`・`bench/wasm-oz/`
+  - docs: perf レポートの §30・§31 と `docs/reports/assets/`、`CLAUDE.md`、`skills-lock.json` とエージェントスキル
+- 環境は §29 と同じである。rustc 1.100.0、node v24.21.0、wasm-bindgen 0.2.127、wasm-opt 116、Chrome 155.0.8059.80、AC 電源、低電力モード無効、macOS 27.0.1。§29 から変わった環境項目は無い
+- ビルドは §27・§29 と同じ作業ディレクトリ・同じパスで行った。cargo のキャッシュが効いて約 29 秒で終わった。§28.5・§30.2 のとおりビルドパスで合計 gzip が約 190 B 動くため、パスを変えた比較はしていない。ビルドに足した手順は、先頭で `(cd bench/csr && npm ci --ignore-scripts)` を回すことだけである
+- wasm の sha256 は、fandhe の配布 wasm が `23d6bba98c7a608e678f1f7bc8cd1cb61b5c955bfbbed6bd651d9196712413ce` で、§29 の `09d278e8703c81b124d8c155aaf4a50eb5728ed28d17525c763cd17922d41423` から変わった。変化は期待どおりである。leptos（`fdfb7813…`）と fandhe-thin（`20f43168…`）は §29 から変わらなかった。fandhe-thin は版数が 0.4.0 → 0.4.1 に上がったが、wasm は同一だった（理由は確かめていない）。counters 用ビルドの前後で、3 つの通常ビルドの wasm は一致した。照合結果は `env-and-sha.txt` にある
+- 手順とスクリプトは §29 と同じである。SSR・CSR・docs-site はラウンド 1〜5 の 5 ランで、全フレームワークをラン単位で交互に回し、Rust 勢はメンバー順を回転した。payload は 1 回、counters は `--stages` ありとなしを 1 回ずつ測った
+- 集計規則は §2.2 のとおり、5 ランの `p50_ms` の下側中央値を使い、範囲は 5 ランの `p50_ms` の最小〜最大、p95 は 5 ランの `p95_ms` の中央値、各ランの `mean_ms` の中央値を併記する。計測前に固定した判定条件は §29.3 と同じで、改善・悪化と読むのは 5 ランの範囲が前後で重ならず、かつ他 FW が同じ向きに動いていない場合だけとする
+- 計測は 2 組行い、2 組目を採用する
+  - 1 組目: ビルド前の確認で 360 秒、ビルド後の確認で 180 秒待ち、3 回連続で静かなことを確かめて始めた。しかしビルド直後の索引処理（`mds`・`mdworker_shared`・`mds_stores`）が計測と重なった。ラウンド 1 の Rust SSR のランの直前に `mdworker_shared` が 1 プロセス 40〜63% で複数（dioxus・sailfish・maud）、`mds_stores` が 300〜497%（askama・hypertext・leptos）で出ており、CSR のランの直前には `mds_stores` が 504% で出ていた。各ラン直前の 1 分 load average は 1.34〜2.99 で閾値 3 は超えていないが、§27・§29 の 1 組目と同じ状況のため不採用とした
+  - 2 組目: 1 組目と同じ成果物で、再ビルドせずに計測だけを回し直した。計測の前に 7 分置き、1 分 load average が 3 未満かつ CPU 10% 以上のプロセスが無いことを 30 秒おきに 3 回確かめてから始めた（待ち直しは 0 回）
+  - ただし 2 組目でも、SSR のランの直前の索引処理は 1 組目とほぼ同じだった（`quiet.log`）。ラウンド 1 の Rust 勢の直前は、dioxus で `mdworker_shared` が 49.7〜55.0% で 7 件、sailfish・maud・askama・hypertext・leptos で `mds_stores` が 336〜451% だった。fandhe の SSR（`xtask-bench-ssr`）の直前には、ラウンド 1 で `mdworker_shared` が 17〜22% で 7 件、ラウンド 2〜5 で `mds` が 46〜64% と `mdworker_shared` が 20〜31% で 5〜6 件出ていた。ラウンド 3 の Rust 勢の直前には `networkserviceproxy` が 30〜64% 出ていた。1 組目の不採用の理由のうち SSR の重なりは、2 組目にもそのまま当てはまる
+  - 2 組目を採用した理由は、CSR と load average の差に限られる。ラウンド 1 の CSR の直前の `mds_stores` は 504% → 175.8% に下がり、各ラン直前の 1 分 load average の最大は 2.99 → 2.04 に下がった。SSR については 2 組とも同じ条件で、2 組目が 1 組目より静かだったとは言えない。SSR のラウンド 1 の値の読み方は §32.6 に書く
+  - 1 組目の fandhe の CSR は create 6.8、create_op 1.4、update 2.1、update_op 0.5、clear 0.7、clear_op 0.7 ms で、2 組目（§32.3）との差は 0.1 ms 以内で、update と update_op が 2 組目より 0.1 ms 小さく、他は同じだった。payload と counters は完全に一致した。1 組目の静かさの記録は `quiet-set1.log` に残し、計測値は `assets/` に入れていない
+- 採用した 2 組目で、各ラン直前の 1 分 load average は 1.44〜2.04（中央値 1.76）だった。計測を始める前の確認で待ち直しは 0 回で、計測中の待ち直しは 1 回（180 秒）である。ラウンド 3 の docs-site の直前が 4.02 で、直前の CSR のランの負荷と、`mds`（19.3%）・`fseventsd`（13.6%）・`mds_stores`（10.1%）が重なっていた。180 秒待って 1.48 に下がってから計測した。各ラン直後の最大は 4.02 で、これはそのラン自身の負荷を含む
+- ラウンドごとの load average（1 分平均）は次のとおりである
+
+  | ラウンド | 最初のラン直前 | ラン直前の範囲 | ラウンド最後のラン直後 |
+  |----------|----------------|----------------|------------------------|
+  | 1 | 1.44 | 1.44〜2.04 | 2.04 |
+  | 2 | 2.04 | 1.94〜2.04 | 1.94 |
+  | 3 | 1.94 | 1.48〜1.94（待ち直し前の 4.02 を除く） | 1.48 |
+  | 4 | 1.48 | 1.48〜1.60 | 1.60 |
+  | 5 | 1.60 | 1.60〜1.63 | 1.62 |
+
+- 閾値以下でも、索引処理は完全には止まらなかった。SSR のランの直前は上記のとおりである。CSR のランの直前に CPU 10% 以上で出たのは、ラウンド 1 の `mds_stores`（175.8%）だけである。ラウンド 1 の fandhe の CSR は create 6.8 ms で、他のラウンドと同じだった。docs-site のランの直前は、ラウンド 2・3・4・5 で `mds`・`fseventsd`・`mds_stores` が 10〜28%（ラウンド 5 は `spotlightknowledged.updater` 15.8% も）出ており、docs-site 自身が数百ファイルを書くことへの反応と考えられる（確かめていない）。他の利用者の重いプロセス（cargo・node・chromium 等）は、2 組とも見つからなかった。ただしビルド前の確認で、ビルドの開始前に `rustc`（55.7%）が 1 度見えた。計測側のプロセスではなく、出所は確認していない。その後の確認では消えた
+- 出力の検査（`escape_ok`・`row_count_ok`・`rows_ok`・`writer_identical_ok`・`deterministic`・`stage_sum_matches`）は、すべて true だった。false は 0 件である。CSR の `escape_ok` が真のため、既定エスケープの回帰は無い
+- 生データは [`docs/reports/assets/perf-rebaseline-2026-12h/`](assets/perf-rebaseline-2026-12h/) に置いた（§32.10）。`csr-*`・`counters*` は、従来どおり `notes` から Chrome 実行ファイルの絶対パスを除いた
+- §29 との手順差は、ビルドの先頭に `npm ci --ignore-scripts` を足したことと、1 組目・2 組目とも静かさの閾値を CPU 10% 以上にそろえたこと（§29 の 1 組目は 20% 以上）である。ランの手順・反復回数・集計規則は同じである
+
+### 32.2 スコアボード
+
+§29.2 と同じ 11 指標の表である。差は前から後への変化率である。前の値は §29.2 のとおりで、後の値は 2 組目の 5 ラン中央値である。
+
+| # | 指標 | 前（`7444fb32`） | 後（`5d754984`） | 差 | 注 |
+|---|------|------------------|------------------|----|----|
+| 1 | SSR 描画のみ（rows1k） | 0.0983 ms | 0.0956 ms | −2.7% | 5 ランの範囲が重なる。ワークロードは変更箇所を通らない（§32.6） |
+| 2 | SSR 木構築込み（rows1k） | 0.1728 ms | 0.1703 ms | −1.4% | 同上 |
+| 3 | SSG（docs-site 622 ページ、total） | 392.3 ms | 395.3 ms | +0.8% | 5 ランの範囲が重なる（§32.6） |
+| 4 | ナビゲーション遅延 | 未計測 | 未計測 | — | 本ハーネスの範囲外（PROTOCOL §6） |
+| 5 | CSR create（total） | 6.7 ms | 6.8 ms | +1.5% | 範囲が重なり、他 FW も同程度に動いた（§32.3） |
+| 6 | CSR create_op | 1.4 ms | 1.4 ms | ±0 | §32.3 |
+| 7 | CSR update（total） | 2.1 ms | 2.2 ms | +4.8% | 範囲が重なり、`mean` は −3.8%（§32.3） |
+| 8 | CSR update_op | 0.5 ms | 0.6 ms | +20% | 範囲が重なり、`mean` は +2.1%（§32.3） |
+| 9 | CSR clear（total） | 0.7 ms | 0.7 ms | ±0 | §32.3 |
+| 10 | payload（gzip） | 46,069 B | 43,983 B | −2,086 B（−4.5%） | 内訳は §32.5 |
+| 11 | payload（Brotli） | 37,849 B | 36,565 B | −1,284 B（−3.4%） | 同上 |
+
+### 32.3 CSR
+
+fandhe の CSR の値（ms）である。前は §29.3 の値（12g の 5 ラン中央値）で、後は 2 組目の 5 ラン中央値である。範囲は 5 ランの `p50_ms` の最小〜最大、p95 は 5 ランの `p95_ms` の中央値、`mean` は各ランの `mean_ms` の中央値である。
+
+| 系列 | 前 p50（範囲） | 後 p50（範囲） | 後 p95 | 前 mean | 後 mean | 後の 5 ランの p50 | 注 |
+|------|----------------|----------------|--------|---------|---------|-------------------|----|
+| create | 6.7（6.7〜6.9） | 6.8（6.7〜6.8） | 7.6 | 6.848 | 6.924 | 6.8・6.8・6.8・6.7・6.8 | 範囲が重なる |
+| create_op | 1.4（1.3〜1.4） | 1.4（1.3〜1.4） | 1.6 | 1.352 | 1.368 | 1.4・1.3・1.4・1.4・1.3 | 同じ |
+| update | 2.1（2.1〜2.2） | 2.2（2.1〜2.2） | 2.3 | 2.208 | 2.124 | 2.2・2.2・2.2・2.2・2.1 | 範囲が重なる |
+| update_op | 0.5（0.5〜0.6） | 0.6（0.5〜0.6） | 0.7 | 0.564 | 0.576 | 0.6・0.6・0.6・0.5・0.6 | 範囲が重なる |
+| clear | 0.7（0.7〜0.7） | 0.7（0.7〜0.7） | 0.8 | 0.708 | 0.712 | 0.7 が 5 回 | 同じ |
+| clear_op | 0.7（0.7〜0.7） | 0.7（0.7〜0.7） | 0.8 | 0.692 | 0.688 | 0.7 が 5 回 | 同じ |
+
+- 判定は計測前に固定した条件のとおりである。範囲が前後で重ならない系列は無く、改善・悪化と読む系列は無い。6 系列とも揺れとして読む
+- create の +0.1 ms は、他 FW の create も同程度に動いている（p50 は vanilla 5.8 → 5.9、preact 6.3 → 6.4、lit 7.3 → 7.4、svelte 7.7 → 7.8 が +0.1、vue 6.4 → 6.3 と react 7.1 → 7.0 が −0.1）。`mean_ms` の中央値でも fandhe は +0.076 ms で、他 FW の −0.020〜+0.188 ms（vanilla +0.036、preact +0.004、vue +0.036、react −0.020、lit +0.128、svelte +0.188）の範囲に収まる
+- update の p50 は 2.1 → 2.2 だが、5 ランのうち 4 ランが 2.2 で、前は 3 ランが 2.1 だった。`mean_ms` の中央値は 2.208 → 2.124 ms（−0.084）で、p95 は 2.7 → 2.3 ms に下がった。p50 と `mean` の向きが逆で、他 FW の update は p50 が全て不変のため、読み方は揺れとする。update_op の p50 の 0.5 → 0.6 は、5 ランのうち 1 ランが 0.5 から 0.6 に入れ替わった差で、`mean` は 0.564 → 0.576 ms（+0.012）である
+- update の apply 段で確保量が増えている（§32.4）。値型の統一が update_op の時間にわずかに効いた可能性は、今回の計測では否定も確認もできない（未検証）。確かめるには、update_op の範囲が重ならない程度に差が大きくなるか、反復数を増やす必要がある
+- lit の clear・clear_op の 818.0・817.7 ms は、従来どおり異常値で参考扱いとし、順位に入れない
+- 他 FW との順位（5 ラン中央値、ms）は次のとおりである
+  - create: vanilla 5.9、vue 6.3、preact 6.4、fandhe 6.8、react 7.0、lit 7.4、svelte 7.8。4 位のまま。1 位の vanilla との差は 0.9 ms（§29 と同じ）、vue との差は 0.5 ms（§29 は 0.3）、preact との差は 0.4 ms（0.4）である。vue が 6.4 → 6.3、vanilla が 5.8 → 5.9 に動いたことによる
+  - update: lit 1.6、react 1.8、preact 1.8、fandhe 2.2、vue 2.2、svelte 2.2、vanilla 6.7。p50 は fandhe・vue・svelte が同値で 4 位タイ。`mean` は fandhe 2.124、vue 2.280、svelte 2.292 の順である。1 位の lit との差は 0.6 ms（§29 は 0.5）
+  - clear: vanilla 0.5、preact 0.6、fandhe 0.7、vue 0.7、svelte 0.8、react 0.9、lit 818.0（参考）。3 位タイのまま。vanilla との差は 0.2 ms で不変である
+  - create_op: vanilla 0.6、preact 1.0、vue 1.0、fandhe 1.4、lit 1.5、react 1.6、svelte 2.4。4 位のまま。vanilla との差は 0.8 ms で不変である
+  - update_op: lit 0.1、react 0.3、preact 0.3、fandhe 0.6、vue 0.7、svelte 0.7、vanilla 1.2。4 位のまま。1 位の lit との差は 0.5 ms（§29 は 0.4）である
+  - clear_op: vanilla 0.5、preact 0.6、vue 0.7、fandhe 0.7、svelte 0.8、react 0.9、lit 817.7（参考）
+- 1 位との差は、create −0.9、update −0.6、clear −0.2、create_op −0.8、update_op −0.5 ms である。どの系列も、1 位または最速勢と同率ではない
+
+### 32.4 counters（fandhe）
+
+| 操作 | DOM 読み出し | DOM 書き込み | 割り当て（allocs） | bytes |
+|------|--------------|--------------|--------------------|-------|
+| create | 20 | 3,006 | 10,046 | 793,572 |
+| update | 2,213 | 100 | 9,938 | 606,098 |
+| clear | 14 | 1 | 24 | 25,122 |
+
+- 前（§29.4）との差は次の 3 点で、これ以外は全項目が一致した
+  - create の bytes: 744,420 → 793,572（+49,152、+6.6%）。割り当ての回数は 10,046 回で同じ
+  - update の bytes: 572,322 → 606,098（+33,776、+5.9%）。割り当ては 9,937 → 9,938 回（+1）、reallocs は 23 → 28 回
+  - 工程別（`--stages`）では、増分は全て `apply` 段にある。create の `apply` は 253,486 → 302,638 B、update の `apply` は 153,878 → 187,654 B（割り当て 1,928 → 1,929 回）で、`rows`・`tree` 段は同じである
+- DOM 呼び出しの数（読み出し・書き込み・総数）は変わっていない。実行時間の側で効く DOM 側の変更は無い
+- bytes が増えた原因は特定していない。候補は #4363 の値型の統一で、`String` キー表の要素を `usize` の値付きに揃えたことによるハッシュ表の確保量の変化である。型単位の確認はしていない（未検証）。確保回数の増減ではなく 1 回あたりの量の増加で、時間への影響は §32.3 の範囲では見えない
+- 他 6 FW の counters と `--stages` の値は、前と全て一致した。`deterministic`・`stage_sum_matches` は真である
+- clear の DOM 読み出しは fandhe が 14 回、vanilla が 0 回で、書き込みは fandhe が 1 回、vanilla が 2 回である。clear の割り当ては 24 回で、旧木の dealloc は 10,026 回ある（§29.4 と同じ）
+
+### 32.5 payload
+
+gzip / Brotli の bytes である。合計は bootstrap を含む。
+
+| FW | bootstrap | glue JS | wasm | 合計 gzip | 合計 Brotli |
+|----|-----------|---------|------|-----------|-------------|
+| fandhe | 204 / 150 | 2,965 / 2,610 | 40,814 / 33,805 | 43,983 | 36,565 |
+| leptos | 213 / 152 | 3,832 / 3,402 | 37,564 / 31,234 | 41,609 | 34,788 |
+| fandhe-thin（参考） | 253 / 187 | 1,158 / 1,019 | 15,418 / 13,062 | 16,829 | 14,268 |
+
+- fandhe の前（§29.5）は、bootstrap 204 / 150、glue 2,966 / 2,615、wasm 42,899 / 35,084、合計 46,069 / 37,849 である。前後差は gzip で bootstrap ±0、glue −1、wasm −2,085、合計 −2,086 B、Brotli で bootstrap ±0、glue −5、wasm −1,279、合計 −1,284 B である。wasm の raw は 99,522 → 94,704 B（−4,818 B）になった
+- §30.5 の見込み（`all` で合計 gzip −2,195 B、Brotli −1,393 B）との比較は次のとおりである。実測の −2,086 B（gzip）・−1,284 B（Brotli）は、見込みの 95%・92% で、どちらも見込みより約 109 B 小さい。見込みは別パスで作った base との相対値で、本計測は前の wasm（§29、同一パス）との差のため、ビルドパスの差（約 190 B、§28.5・§30.2）の範囲に収まる。見込みと実測は概ね一致した。glue の差が 1〜5 B あるが、原因は確かめていない
+- fandhe 以外の 8 種（vanilla・preact・lit・svelte・vue・react・leptos・fandhe-thin）の payload は、前と完全に一致した（§32.1 の wasm の sha256 も一致）
+- 順位（gzip）は vanilla 570、preact 5,022、lit 7,423、fandhe-thin 16,829、svelte 21,966、vue 25,566、leptos 41,609、fandhe 43,983、react 60,773 である。Brotli も同じ並びで、vanilla 485、preact 4,573、lit 6,706、fandhe-thin 14,268、svelte 19,752、vue 23,209、leptos 34,788、fandhe 36,565、react 52,279 である。fandhe は react を除く全てより大きく、Rust/WASM 勢のうち同じ CSR アプリの leptos よりも大きい
+- leptos との差は gzip 2,374 B（前は 4,460 B）、Brotli 1,777 B（前は 3,061 B）である。内訳（gzip）は wasm が +3,250 B、glue が −867 B、bootstrap が −9 B である。Brotli は wasm が +2,571 B、glue が −792 B、bootstrap が −2 B である。差は引き続き wasm 側にある
+- fandhe-thin は leptos より小さいが、`demo` 相当を持たない別構成の参考値で、同じアプリではない（§3.7.2）。受入基準の比較相手は leptos と同じ CSR アプリの fandhe である
+
+### 32.6 SSR と docs-site
+
+fandhe の SSR と docs-site（5 ラン中央値、前 → 後）である。差は表示桁に丸める前の値（SSR は 4 桁、docs-site は生データの 3 桁）から出した。
+
+| 系列 | 前（§29.6） | 後 | 差 | 後の 5 ランの範囲 |
+|------|-------------|----|----|--------------------|
+| SSR rows1k 描画のみ | 0.0983 ms | 0.0956 ms | −2.7% | 0.0939〜0.1053 |
+| SSR rows1k 木構築込み | 0.1728 ms | 0.1703 ms | −1.4% | 0.1635〜0.1860 |
+| SSR rows10k 描画のみ | 0.9537 ms | 0.9431 ms | −1.1% | 0.9230〜0.9585 |
+| SSR rows10k 木構築込み | 1.6786 ms | 1.6731 ms | −0.3% | 1.6333〜1.7378 |
+| SSR writer_rows1k | 0.1410 ms | 0.1445 ms | +2.5% | 0.1380〜0.1542 |
+| SSR writer_fmt_rows1k | 0.1021 ms | 0.1006 ms | −1.5% | 0.0966〜0.1101 |
+| docs-site total | 392.3 ms | 395.3 ms | +0.8% | 393.6〜401.4 |
+| docs-site page_tree | 164.6 ms | 166.1 ms | +0.9% | 164.0〜168.0 |
+| docs-site generate_pages | 56.6 ms | 56.3 ms | −0.5% | 53.7〜58.2 |
+| docs-site search_index | 48.4 ms | 48.4 ms | +0.1% | 47.5〜48.5 |
+| docs-site linkcheck | 47.8 ms | 49.9 ms | +4.3% | 48.7〜50.7 |
+
+- #4363 が変えた `has_duplicate_keys_with`・`FxStrSet`・`AchievedNodes`・`KeyFlagSet` が SSR の描画経路に効くかを確かめた。`crates/xtask/src/bench_ssr.rs` は `keyed` を参照せず、`has_duplicate_keys*` の呼び出し元は `crates/core/src/keyed.rs` の keyed 差分の経路（`diff` 系）に限られる。bench-ssr のワークロードは、この経路を通らない。したがって SSR の −2.7% 等は、変更の効果ではなく環境の揺れと読む（範囲も前後で重なる）。docs-site（`generate_pages` 等）がこの経路を通るかは、確かめていない（未検証）
+- 比較対象の SSR rows1k の変化は、JS 勢が +0.5〜+3.6%（lit +0.5、react +1.2、preact +1.3、svelte +1.6、vue +2.3、vanilla +2.3、solid +3.6）で、fandhe の −2.7% と逆向きである。ワークロードが変更箇所を通らない以上、fandhe の差は揺れの範囲と読む
+- Rust 勢は、ラウンド 1 と 5 で 2〜2.5 倍遅く出た（ラウンド 1 は leptos 0.342、askama 0.314、hypertext 0.241、maud 0.228、sailfish 0.195 ms。ラウンド 5 も同程度）。§12.8・§19.6・§27.6・§29.6 と同じ傾向である（fandhe も 0.105 ms と +10% 程度で出た）。ただしラウンド 1 は、Rust 勢の直前に `mds_stores` が 336〜451%、`mdworker_shared` が 50% 前後で出ていた時間と重なる（§32.1）。ラウンド 1 の外れは、索引処理の影響を含んでいる可能性があり、切り分けていない。ラウンド 5 の Rust 勢の直前には CPU 10% 以上のプロセスが記録されておらず、索引処理だけでは外れを説明できない。ラウンド 3 の `networkserviceproxy`（30〜64%）の重なりでは外れは出ていない。5 ランの下側中央値は外れ値の影響を受け、leptos は 0.1777 → 0.1638 ms（−7.8%）、sailfish は 0.1010 → 0.0975 ms（−3.5%）、maud は 0.1073 → 0.1039 ms（−3.2%）などに動いた。外れ値の無いラウンド 2〜4 の範囲は、fandhe 0.0939〜0.0956、hypertext 0.0908〜0.0969、sailfish 0.0933〜0.0975、maud 0.1004〜0.1039、leptos 0.1456〜0.1638 ms である。Rust 勢どうしの順位は外れ値に左右されるため、SSR の順位は受入基準には使わない
+- rows1k の描画のみの 5 ラン中央値は fandhe 0.0956、hypertext 0.0969、sailfish 0.0975 ms の順で、fandhe が先頭に見える。しかし差は 0.001 ms 台で、外れ値の無いラウンド 2〜4 では hypertext・sailfish の範囲が fandhe の範囲に重なり、下限は hypertext のほうが小さい。コードの改善ではなく、順位の変動と読む
+- docs-site total は 5 ランが 393.6〜401.4 ms にまとまった。前はラウンド 2 が 430.7 ms で外れていたが、今回は外れが出ていない。5 ランの範囲は前 390.1〜430.7 ms、後 393.6〜401.4 ms で重なる。linkcheck の +4.3% も範囲（前 47.6〜49.0、後 48.7〜50.7）が一部重なり、揺れとして読む
+
+### 32.7 受入基準に対する現状
+
+#4181 の受入基準「CSR 全操作で 1 位か最速勢と同率、payload は Rust/WASM 勢で最小」に対する現状は、次の 4 項目いずれも満たしていない。数値は §32.3・§32.5 の 5 ラン中央値である。
+
+| 項目 | fandhe | 比較相手 | 差 | 判定 |
+|------|--------|----------|----|------|
+| CSR create | 6.8 ms（4 位） | 1 位 vanilla 5.9 ms、vue 6.3、preact 6.4 | 1 位より 0.9 ms 遅い | 満たさない |
+| CSR update | 2.2 ms（4 位タイ） | 1 位 lit 1.6 ms、react・preact 1.8 | 1 位より 0.6 ms 遅い | 満たさない |
+| CSR clear | 0.7 ms（3 位タイ） | 1 位 vanilla 0.5 ms、preact 0.6 | 1 位より 0.2 ms 遅い | 満たさない |
+| payload（gzip） | 43,983 B | Rust/WASM 勢の leptos 41,609 B | leptos より 2,374 B 大きい（前は 4,460 B）。Brotli は 36,565 B 対 34,788 B で 1,777 B | 満たさない |
+
+- Phase 9 で動いたのは payload だけで、leptos との差は 4,460 → 2,374 B（gzip）に縮まった。CSR の 3 操作は、前後で 1 位との差が変わっていない（create −0.9 ms は同じ、update は −0.5 → −0.6 ms、clear −0.2 ms は同じ。いずれも揺れの範囲）
+- create_op・update_op・clear_op の個別の差は、create_op −0.8 ms、update_op −0.5 ms、clear_op −0.2 ms である
+
+### 32.8 受入基準に届かない理由（更新版）
+
+§29.8 の表を、値と根拠を §32 の実測に差し替えて更新した版である。差ごとに、原因・根拠の節・方針を変えた場合の見込みを並べる。見込みは、実測は値と節を示し、実測が無いものは「推定」「未検証」と明記する。数値は本節の実測（§32.2〜§32.5）である。§29.8 自体は書き換えない。
+
+| 差（§32 の値） | 原因 | 根拠の節 | 方針を変えた場合の見込み |
+|----------------|------|----------|--------------------------|
+| create 6.8 ms 対 vanilla 5.9 ms（−0.9）、create_op 1.4 ms 対 0.6 ms（−0.8） | §29.8 から変わらない。create total の大半は全 FW 共通の layout・描画（約 5〜6 ms）で、fandhe の差は op 段にある。数えた DOM 呼び出しは fandhe 4,031 回で、vanilla の 8,003 回より少ない。呼び出しが少ないのに op 段が遅い理由の候補は、各呼び出しが WASM-JS 境界を越える費用だが、時間の内訳を測っておらず未検証である。Phase 9 の変更は create の時間に効かなかった | §3.9、§13.2、§20、§28.4、§29.8、§32.3、§32.4 | create の 1 回呼び出し化は create_op を 1.4 → 1.0 ms に縮めた（実測、§28.4）。preact・vue と同率になるが、vanilla の 0.6 ms には届かない。create total は 6.9 → 6.6 ms で範囲が重なり、改善とは言えない（§28.7）。payload は gzip +573 B。製品化していない（#4349）。残る 0.4 ms の op の差の原因は未検証 |
+| update 2.2 ms 対 lit 1.6 ms（−0.6）、update_op 0.6 ms 対 0.1 ms（−0.5） | §29.8 から変わらない。行単位の dirty 追跡（signal 相当）を持たず、全行を照合する。非採用の設計である（`docs/policy/intentional-non-adoption.md` §3.4）。加えて、外部変更からの自己修復のための DOM 読み出し（2,213 回、§32.4）と、REQ-1 の既定エスケープの維持が残る。Phase 9 の値型統一で update の `apply` 段の確保量は +33,776 B 増えたが、update の時間は揺れの範囲だった | §6.1、§19.8、§27.3、§29.8、§32.3、§32.4 | 推定の上限: update_op の差 0.5 ms を全部消しても total は約 1.7 ms で、lit の 1.6 ms と同率かどうかの境目である（推定・未検証）。読み出しを 800 回減らしても total は動かなかった（§27.3）ため、読み出しの削減だけでは届かない見込みである。signal 相当の導入は、§3.4 の再評価トリガー（単一状態機械の全再評価コストが性能受入基準を超えることの実測）を満たすかの判断が要る |
+| clear 0.7 ms 対 vanilla 0.5 ms（−0.2） | §29.8 から変わらない。原因は特定していない。候補は旧木の drop（dealloc 10,026 回）と、DOM 読み出し 14 回（vanilla は 0 回）である。どちらも未検証 | §3.9、§6.9、§28.4、§29.8、§32.4 | talc-claim では clear の `mean_ms` が −5.4% だった（実測、§28.4）が、talc は入れないと決めた（#4348）。それ以外は未検証 |
+| payload 43,983 B 対 leptos 41,609 B（+2,374 B、gzip）、Brotli 36,565 B 対 34,788 B（+1,777 B） | 差は wasm 側にある（+3,250 B）。glue JS は fandhe のほうが小さい（−867 B）。hashbrown の値型統一（#4363）は gzip −2,086 B・Brotli −1,284 B と実測で効き、見込み（−2,195 B・−1,393 B、§30.5）の 95%・92% だった。それでも差は残る。`apply_keyed_list_core` 系は fail-closed の照合・自己修復・キャッシュの経路を含み、まれな経路は `match` の中に散っている。allocator は dlmalloc である | §3.7.1、§8.6.1、§12.6.2、§15.2、§26、§28.5、§30.5、§32.5 | 次の 3 案がある。(1) `-Oz`: pin の wasm-opt 116 で `-Os` に対し gzip +53 B（+0.12%）で、基準を満たさず不採用にした（実測、§31.6）。(2) `NestedFieldSet`（`String` → `()`）の値型統一: twiggy の shallow size で約 2.4 KB（raw、§30.5）あるが、公開型の変更を伴い未着手である（§30.9）。gzip では raw より小さくなる見込みで、差の 2,374 B を単独で埋めるには足りない可能性が高い（推定・未検証）。(3) talc-claim: 実測で gzip −2,764 B（§28.5）。単純に引くと 41,219 B で leptos を下回る計算になるが、ビルドパス差と加算の成否は未検証で、talc は入れないと決めた（#4348）。intern・0.2.130・自前ローダーは効果が無いか増える（§22〜§24）。自己修復の経路を削れば減るが、その場合は fail-closed をやめることになる（未検証）。fandhe-thin は leptos より小さいが、同じアプリではない参考構成で、受入基準の比較相手ではない |
+
+- SSR は #4181 の受入基準に含まれていないため、この表には入れない。事実は §32.6 のとおりで、変更の影響は無く、順位は外れ値に左右される。leptos との前後は判断しない
+- 4 つの差のうち、Phase 9 で縮んだのは payload だけである。CSR の 3 操作は、1 つの変更では消せない。create_op は 1 回呼び出し化で preact・vue 並みまで縮むが、vanilla との差は残る。update は signal 相当の導入が要り、clear は原因が未特定である。payload は hashbrown の統一で半分近く縮んだが、残る 2,374 B は単独の案では埋まる見込みが立っていない
+
+### 32.9 採用しなかった案と後続案（更新）
+
+§29.9 の表から、状態が変わった行を更新した版である。変わらない行は §29.9 のとおりで、ここには再掲しない。
+
+| 案 | 状態 | 理由 | 根拠 |
+|----|------|------|------|
+| `-Oz` の pin 環境（wasm-opt 116）での検証 | 検証済み・不採用（#4357） | gzip +53 B（+0.12%）で、現行より小さくない。Brotli −22 B・raw −250 B で、差は 0.3% 未満 | §31.6 |
+| hashbrown の単相化 | 製品化済み（#4363） | 合計 gzip −2,086 B・Brotli −1,284 B（実測）。見込みの 95%・92%。CSR の時間は揺れの範囲。update の `apply` 段の確保量が +33,776 B、create の `apply` 段が +49,152 B | §30.5、§32.3〜§32.5 |
+| `NestedFieldSet` の値型統一 | 未起票・承認待ち | 公開型（`String` → `()`）の変更を伴う。shallow size は約 2.4 KB（raw）で、gzip での効果は未検証 | §30.9 |
+
+- #4281 の案 A〜D は、起票していない（承認待ち）まま変わらない。SSR の指標に効く案で、CSR と payload の受入基準には効かない
+- 親 #4181 配下では Phase 10（#4365）が並行して進んでいる。本節にはその結果を含まない
+- 起票が要る事項は、承認が出るまで起票しない。#4181 を close するかは、本節を判断材料としてユーザーが決める
+
+### 32.10 再現手順・生データ
+
+- 生データ: [`docs/reports/assets/perf-rebaseline-2026-12h/`](assets/perf-rebaseline-2026-12h/)
+  - `ssr-run1〜5.jsonl`、`csr-run1〜5.jsonl`、`docs-site-run1〜5.jsonl`、`payload.jsonl`、`counters.jsonl`、`counters-stages.jsonl`（12g と同名）
+  - `quiet.log`: 採用した 2 組目の各ラン直前・直後の 1 分 load average と、CPU 10% 以上のプロセスのコマンド名・CPU%、ビルド前後の静かさの確認の記録、待ち直しの記録、ラン開始・完了のイベント
+  - `quiet-set1.log`: 不採用とした 1 組目の同じ記録
+  - `env-and-sha.txt`: 環境と、wasm の sha256 の照合結果（§29 の値を含む）
+  - `quiet*.log` にはユーザー名・PID・パスを入れていない。`csr-*`・`counters*` は `notes` から Chrome 実行ファイルのパスを除いた
+- 手順: `(cd bench/csr && npm ci --ignore-scripts)` のあと `bench/csr/fandhe/build.sh`・`node bench/csr/build.mjs`・`BENCH_ALLOC_COUNTER=1` の別ビルドで成果物を作り、`bench/PROTOCOL.md` §7 のとおり、ラウンドごとに全フレームワークを交互に回す。SSR は `cargo run -p xtask --release --locked -- bench-ssr`・`node bench/ssr/run_ssr.mjs`・`bench/ssr-rust` の 6 メンバー、CSR は `node bench/csr/run_csr.mjs`、docs-site は `FANDHE_DOCS_SITE_TIMINGS=1 target/release/docs-site --out <dir>`、payload は `node bench/payload/measure.mjs`、counters は `node bench/csr/run_counters.mjs [--stages]` である
+- 計測ドライバー（zsh）・集計スクリプト・静かさの確認スクリプトは、§2.4・§27・§29 と同じくリポジトリへ入れていない（Mac mini の作業ディレクトリにある）
