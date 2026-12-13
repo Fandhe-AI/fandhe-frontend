@@ -58,7 +58,9 @@ case "${cmd}" in
       if [ -z "${ref_sha}" ]; then
         ref_sha="${sha}"
       elif [ "${sha}" != "${ref_sha}" ]; then
-        echo "note: raw wasm differs for ${id} (recorded in wasm-sha256.txt)." >&2
+        # 構成 A の wasm-opt 済み wasm を全構成で共用するため、raw が違えば比較が成立しない。
+        echo "error: raw wasm differs for ${id} (see wasm-sha256.txt); configs would not share A's wasm." >&2
+        exit 1
       fi
       out="${tmp}/out-${id}"
       mkdir -p "${out}"

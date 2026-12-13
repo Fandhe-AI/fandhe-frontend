@@ -31,6 +31,7 @@ fandhe-frontend/
 │   ├── talc-alloc/           # 小型アロケータ talc を global allocator にした fandhe CSR wasm の再評価スパイク（`spike.sh` が固定 BASE を一時ディレクトリへ展開し `talc.patch` を当ててビルド。追跡ファイルへ依存を足さない・製品コード不変、#4318。結果は `docs/ci/wasm-allocator-adoption-evaluation.md` 末尾の再評価節）
 │   ├── glue-loader/          # wasm-bindgen glue の既定 URL 解決と ArrayBuffer 後戻りを省く構成（`--omit-default-module-path`・自前ローダー）の損益を測るスパイク（`spike.sh` が固定 BASE を一時ディレクトリへ展開して 5 構成を作り、`init_time.mjs` が初期化時間を交互計測。追跡ファイルへ依存を足さない・製品コード不変、#4323。結果は `docs/reports/perf-baseline-2026-12.md` §23）
 │   ├── create-batch/         # create の行生成を 1 回の JS 呼び出しにまとめる案の計測専用スパイク（製品コード不変。`create-batch.patch` を固定 BASE のコピーへ当てて build する。入口は `bash bench/create-batch/spike.sh build`、結果は `docs/reports/perf-baseline-2026-12.md` §21、#4315）
+│   ├── intern/               # wasm-bindgen `enable-interning` / `intern()` の payload・受け渡し回数の損益を測る計測専用スパイク（固定 BASE へのパッチ・製品コード不変、#4319。入口は `bash bench/intern/spike.sh build`、結果は `docs/reports/perf-baseline-2026-12.md` §22）
 │   ├── csr/                  # CSR create/update/clear 比較（playwright-core + システム chromium。fandhe は csr/fandhe/ の wasm アプリ、workspace path 依存。csr/fandhe-thin/ は wasm-thin の payload 専用参考構成、#4231）
 │   ├── payload/              # 配布物 gzip / Brotli サイズ計測（measure.mjs）
 │   └── jfb/                  # js-framework-benchmark（JFB）keyed 移植（fandhe/ 実装・setup.sh・run.sh・aggregate.mjs。JFB 本体は固定コミットで `_/` へ取得、手順は PROTOCOL §9）
