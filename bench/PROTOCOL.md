@@ -170,7 +170,13 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
 ### 2.3 payload（`payload/measure.mjs`）
 
 `csr/dist/<framework>/` の JS（fandhe・fandhe-thin・leptos は .wasm 含む）の raw / gzip
-（zlib level 9）バイト数。index.html は全フレームワーク共通骨格（起動
+（zlib level 9）/ Brotli（Node 標準 zlib、quality 11・lgwin 22）バイト数。Brotli は
+dist-server の事前圧縮と同じパラメータだが、実装が異なる（Node は libbrotli、dist-server は
+Rust の brotli クレート）ためバイト数の一致は保証しない。**主指標は gzip のまま据え置き、
+Brotli は併記する**（過去の payload 記録・REQ-11 の gzip 200KB 上限との連続性のため。
+利用者に届くサイズの参考指標として使い、順位が gzip と Brotli で食い違うときは両方を報告する）。
+JFB 42（brotli）は JFB 側の圧縮で、payload の Brotli とは別系列である。
+index.html は全フレームワーク共通骨格（起動
 コードを持たないマークアップのみ）のため対象外。fandhe の起動コード
 （wasm 初期化 + `window.__bench` 束縛）は inline `<script>` ではなく独立
 ファイル `bootstrap.js` として dist へ配置し **payload 計測対象に含める**
@@ -257,6 +263,8 @@ node bench/csr/run_csr.mjs                            # 7 種の JSON
 bash bench/csr/leptos/build.sh
 bash bench/csr/fandhe-thin/build.sh
 node bench/payload/measure.mjs
+node bench/payload/lib/sizes.test.mjs   # 計測関数の自己テスト
+# Brotli 順位: node bench/payload/measure.mjs | jq -s 'sort_by(.total_brotli) | .[] | [.framework, .total_gzip, .total_brotli]'
 
 # 4) 境界呼び出し数・割り当て数（診断用、§10）
 BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh   # dist/fandhe-counters/ へ出力
@@ -414,7 +422,7 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 | CSR op | 「`__bench[op]()` 完了（DOM 反映まで）」のみ（§2.2） | `<op>_op_ms`（`<op>_layout_ms` は layout flush 分） | 副（fandhe の自己比の改善追跡 KPI） | §2.2 の「改善追跡 KPI は op」と整合する。順位は total、fandhe 自身の改善は op で追う |
 | JFB CPU | JFB 01〜09 の `total`（click から paint まで。JFB の webdriver-ts が trace から算出）。サンプル 15 件/ラン（JFB 既定） | `aggregate.mjs` の `median_ms` / `p95_ms` | 主（公開ベンチの尺度での順位） | §9。JFB の公式重み付き集計とは別物 |
 | JFB size | JFB 41（非圧縮）・42（brotli）。読み込んだ実装ファイルの合計（`/css` を除く） | `value_kb` | 主（WASM を送る構成と送らない構成を区別して読む） | 決定的なので 1 値 |
-| payload | `csr/dist/<framework>/` の JS（fandhe は .wasm 含む）の gzip（zlib level 9）バイト数（§2.3） | `payload/measure.mjs` の raw / gzip | 主は gzip | ADR §3.3 #8 に従い、WASM を送る構成と送らない構成を区別して読む |
+| payload | `csr/dist/<framework>/` の JS（fandhe は .wasm 含む）の gzip（zlib level 9）・Brotli（quality 11・lgwin 22）バイト数（§2.3） | `payload/measure.mjs` の raw / gzip / brotli（合計は `total_*`） | 主は gzip、Brotli は併記（副） | ADR §3.3 #8 に従い、WASM を送る構成と送らない構成を区別して読む |
 
 - SSG 時間とナビゲーション遅延（ADR §3.3 #3・#4）は本ハーネスの範囲外で
   ある（それぞれ #4192 と dist-server の example の担当）
