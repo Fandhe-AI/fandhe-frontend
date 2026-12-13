@@ -18,11 +18,24 @@
 //!   `PORT` が不正でも黙って既定値へ落とさず起動を失敗させる（fail-closed。エラー文言は固定の英語カテゴリのみで `PORT` の
 //!   値を含めない）。シグナルハンドラの登録に失敗した場合も `panic!` せず固定の英語メッセージを stderr に出して起動を
 //!   継続する（graceful shutdown は効かないが、OS 既定の signal disposition〔即時終了〕は有効なので無応答のまま残らない）。
+//! - ログ出力: stderr への書き込みは失敗しても無視する（`log_stderr!`）。出力先が閉じても待ち受け・応答・graceful
+//!   shutdown を止めない。
 
 // `lib.rs` の `#![forbid(unsafe_code)]`（REQ-2）はクレートルートを跨いで継承
 // されないため、バイナリクレートルートである本ファイルにも明示的に付与し、
 // 宣言の一貫性を保つ（実装上も unsafe は使用していない）。
 #![forbid(unsafe_code)]
+// stderr への出力は書き込み失敗で panic しない `log_stderr!` に統一する。
+#![deny(clippy::print_stderr, clippy::print_stdout)]
+
+/// stderr へ 1 行書く。書き込みに失敗しても panic せずログを捨てる（出力先が閉じても
+/// 待ち受け・応答・graceful shutdown を止めないため）。
+macro_rules! log_stderr {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
 
 use fandhe_frontend_dist_server::assets::{active_mode, AssetMode};
 use fandhe_frontend_dist_server::encoding::AcceptEncoding;
@@ -167,14 +180,14 @@ impl ShutdownSignals {
             use tokio::signal::unix::{signal, SignalKind};
             let sigterm = signal(SignalKind::terminate())
                 .inspect_err(|err| {
-                    eprintln!(
+                    log_stderr!(
                         "fandhe-frontend-dist-server: failed to install SIGTERM handler: {err}"
                     );
                 })
                 .ok();
             let sigint = signal(SignalKind::interrupt())
                 .inspect_err(|err| {
-                    eprintln!(
+                    log_stderr!(
                         "fandhe-frontend-dist-server: failed to install SIGINT handler: {err}"
                     );
                 })
@@ -197,7 +210,9 @@ impl ShutdownSignals {
             let ctrl_c_ready = match ctrl_c.as_mut().poll(&mut cx) {
                 Poll::Ready(Ok(())) => true,
                 Poll::Ready(Err(err)) => {
-                    eprintln!("fandhe-frontend-dist-server: failed to poll Ctrl-C handler: {err}");
+                    log_stderr!(
+                        "fandhe-frontend-dist-server: failed to poll Ctrl-C handler: {err}"
+                    );
                     return Self {
                         ctrl_c,
                         ctrl_c_failed: true,
@@ -250,7 +265,9 @@ impl ShutdownSignals {
                     Poll::Ready("Ctrl-C")
                 }
                 Poll::Ready(Err(err)) => {
-                    eprintln!("fandhe-frontend-dist-server: failed to poll Ctrl-C handler: {err}");
+                    log_stderr!(
+                        "fandhe-frontend-dist-server: failed to poll Ctrl-C handler: {err}"
+                    );
                     self.ctrl_c_failed = true;
                     Poll::Pending
                 }
@@ -290,7 +307,7 @@ fn main() -> ExitCode {
     {
         Ok(rt) => rt,
         Err(err) => {
-            eprintln!("fandhe-frontend-dist-server: failed to start tokio runtime: {err}");
+            log_stderr!("fandhe-frontend-dist-server: failed to start tokio runtime: {err}");
             return ExitCode::FAILURE;
         }
     };
@@ -323,7 +340,7 @@ async fn run() -> ExitCode {
             Some(value) => match value.to_str() {
                 Some(value) => Some(value.to_string()),
                 None => {
-                    eprintln!(
+                    log_stderr!(
                         "fandhe-frontend-dist-server: {}",
                         BindAddrError::InvalidPort
                     );
@@ -344,7 +361,7 @@ async fn run() -> ExitCode {
     let speculation = match speculation {
         Ok(mode) => mode,
         Err(err) => {
-            eprintln!("fandhe-frontend-dist-server: {err}");
+            log_stderr!("fandhe-frontend-dist-server: {err}");
             return ExitCode::FAILURE;
         }
     };
@@ -352,7 +369,7 @@ async fn run() -> ExitCode {
     let bind_addr = match resolve_bind_addr(bind_addr_env.as_deref(), port_env.as_deref()) {
         Ok(bind_addr) => bind_addr,
         Err(err) => {
-            eprintln!("fandhe-frontend-dist-server: {err}");
+            log_stderr!("fandhe-frontend-dist-server: {err}");
             return ExitCode::FAILURE;
         }
     };
@@ -361,7 +378,7 @@ async fn run() -> ExitCode {
         Ok(listener) => listener,
         Err(err) => {
             // bind 失敗はアドレスと OS エラーのみを出力する（機微情報を含めない）。
-            eprintln!("fandhe-frontend-dist-server: failed to bind {bind_addr}: {err}");
+            log_stderr!("fandhe-frontend-dist-server: failed to bind {bind_addr}: {err}");
             return ExitCode::FAILURE;
         }
     };
@@ -378,11 +395,11 @@ async fn run() -> ExitCode {
         .local_addr()
         .map(|addr| addr.to_string())
         .unwrap_or_else(|_| bind_addr.clone());
-    eprintln!("fandhe-frontend-dist-server: listening on {listening_addr}");
+    log_stderr!("fandhe-frontend-dist-server: listening on {listening_addr}");
     // アセット配信モードを起動時に 1 行だけ出力する（TASK-10.1a、イシュー #106）。
     // 内部絶対パス（`static/` の実パス等）は含めない固定文言のみとし、
     // 機微情報を露出しない（`security.md`）。
-    eprintln!(
+    log_stderr!(
         "fandhe-frontend-dist-server: assets={}",
         match active_mode() {
             AssetMode::Embedded => "embedded",
@@ -390,7 +407,7 @@ async fn run() -> ExitCode {
         }
     );
 
-    eprintln!(
+    log_stderr!(
         "fandhe-frontend-dist-server: speculation-rules={}",
         speculation.as_str()
     );
@@ -414,7 +431,7 @@ async fn run() -> ExitCode {
             Ok(Err(err)) => {
                 // 個別接続の accept 失敗でプロセス全体を落とさない
                 // （エラー処理規約 `coding-rust.md`: panic! を避ける）。
-                eprintln!("fandhe-frontend-dist-server: accept error: {err}");
+                log_stderr!("fandhe-frontend-dist-server: accept error: {err}");
                 continue;
             }
             Err(reason) => break reason,
@@ -431,12 +448,12 @@ async fn run() -> ExitCode {
         );
         tokio::spawn(async move {
             if let Err(err) = conn.await {
-                eprintln!("fandhe-frontend-dist-server: connection error: {err}");
+                log_stderr!("fandhe-frontend-dist-server: connection error: {err}");
             }
         });
     };
 
-    eprintln!(
+    log_stderr!(
         "fandhe-frontend-dist-server: {shutdown_reason} received, no longer accepting new connections"
     );
     // listener を明示的に drop し、以後の新規接続を OS レベルで即座に拒否
@@ -444,13 +461,13 @@ async fn run() -> ExitCode {
     // が返る。`security.md` A01 参照）。
     drop(listener);
 
-    eprintln!(
+    log_stderr!(
         "fandhe-frontend-dist-server: draining in-flight connections (up to {DRAIN_TIMEOUT_SECS}s)"
     );
     if drain_within(graceful, Duration::from_secs(DRAIN_TIMEOUT_SECS)).await {
-        eprintln!("fandhe-frontend-dist-server: graceful shutdown complete");
+        log_stderr!("fandhe-frontend-dist-server: graceful shutdown complete");
     } else {
-        eprintln!("fandhe-frontend-dist-server: drain timeout exceeded, forcing shutdown");
+        log_stderr!("fandhe-frontend-dist-server: drain timeout exceeded, forcing shutdown");
     }
 
     ExitCode::SUCCESS
