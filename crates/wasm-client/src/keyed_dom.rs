@@ -782,14 +782,15 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///    （`text_value_at`）でプロトタイプの束縛点へ直接 `set_data`、
     ///    ルート要素の [`KEY_ATTR`]（`data-key`）の `Attr` へそのキーを
     ///    `Attr::set_value` で書いてから `Node::clone_node_with_deep(true)` で
-    ///    複製する（属性名は JS へ渡さない）。最後に先頭行の値と `data-key` をプロトタイプへ書き戻す
-    ///    （`innerHTML`/`insertAdjacentHTML` は使わない、モジュール冒頭 doc
-    ///    不変条件 1・2 の継承）。
+    ///    複製する（属性名は JS へ渡さない）。最後に先頭行の値と
+    ///    `data-key` をプロトタイプへ書き戻す（`innerHTML`/`insertAdjacentHTML`
+    ///    は使わない、モジュール冒頭 doc 不変条件 1・2 の継承）。
     ///
     /// # fail-safe（全ノードが detached のまま破棄可能）
     ///
-    /// プロトタイプ構築失敗・束縛点が `CharacterData` へ解決できない・値/属性
-    /// の書き込み失敗・複製失敗のいずれかで `None` を返す。構築した全ノード
+    /// プロトタイプ構築失敗・束縛点が `CharacterData` へ解決できない・
+    /// ルートから `data-key` の `Attr` を取得できない・複製失敗のいずれかで
+    /// `None` を返す。構築した全ノード
     /// は `list_element` へ未接続のため実 DOM への副作用はなく、呼び出し元
     /// [`crate::keyed_apply::apply_ops_with_items`] は区間全体を
     /// [`Self::create_item`] による個別生成へフォールバックする。
