@@ -1666,3 +1666,19 @@ CSR bench の wasm で `apply_keyed_list_core`（`crates/wasm-client/src/keyed_d
 - create / update / clear の時間と DOM 呼び出し数・割り当て数は未測定（案 A は最終の wasm の構造を変えないため増えない見込みだが、測っていない）
 - 絶対値は Mac mini ではなく `Mac16,6` で取った。基準が §14.5 から +105 B ずれており、候補の差は同一環境の相対差としてだけ読む
 - 生データ（twiggy の上位 40 件・dominators・候補試験のログ）は [`docs/reports/assets/perf-rebaseline-2026-12e/`](assets/perf-rebaseline-2026-12e/) に置いた（`twiggy-top.txt`・`twiggy-dominators.txt`・`candidates.log`）
+
+### 15.7 案 A の実装結果（#4303）
+
+`crate::keyed_apply::apply_ops_with_items` に `#[inline(never)]` を付けて測った。基準は main `db73cfb0`、環境は `Mac16,6`・wasm-bindgen-cli 0.2.127・wasm-opt 116（pin 環境）で、同一環境・同一手順で前後を測った。
+
+| 項目 | 前 | 後 | 差 |
+|------|----|----|----|
+| wasm raw | 105,052 B | 104,392 B | −660 B |
+| wasm gzip | 45,544 B | 45,238 B | −306 B |
+| 合計 gzip（`measure.mjs`） | 48,916 B | 48,610 B | −306 B |
+
+- 合計 gzip の削減は 306 B で、§15.5 の閾値 300 B を超えた。ビルドは 2 回とも同一の値だった。§15.4 の見込み（raw −660 B・gzip −305 B）とほぼ一致する
+- `run_counters.mjs --stages` の出力（create / update / clear の DOM 呼び出し数と割り当て数 4 項目、`stage_sum_matches`）は前後で完全に一致した（`diff` で差分なし）。DOM 呼び出し数・割り当て数は増えていない
+- 時間（`run_csr.mjs`、3 ラン各 25 iteration）は p50 が create 7.7 ms 前後、update 2.4〜2.6 ms、clear 0.7〜0.8 ms で、前後の差は run 間のばらつきの範囲に収まった（update の p50 が 0.1 ms 程度高く見えるが、p95 が重なり差として断定できない。PROTOCOL §7 の 5 ラン中央値ではなく 3 ラン）
+- 削減は wasm-opt の展開判断の変化による副作用で、rustc・wasm-opt の版や周辺コードの変更で符号が変わりうる。案 B は採らない（§15.4）
+- 生データは `assets/perf-rebaseline-2026-12e/` の `payload-4303.log`・`counters-stages-4303-{before,after}.jsonl`・`csr-4303-{before,after}.jsonl`

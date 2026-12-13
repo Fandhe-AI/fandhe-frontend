@@ -1776,6 +1776,8 @@ impl<'a> ItemIndex<'a> {
 /// 直前に反映した `Node` 内容を保持している前提。
 /// [`crate::keyed_dom::apply_keyed_list_with_previous`] doc 参照）。
 /// `Remove`/`Insert`/`Move` の適用アルゴリズムは [`apply_ops`] と同一。
+/// wasm のサイズ削減のため展開させない（効果は wasm-opt の展開判断に依存する）。
+#[inline(never)]
 pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
     dom: &mut D,
     old_items: &[(String, Node)],
