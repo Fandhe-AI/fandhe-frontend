@@ -374,10 +374,12 @@ c 案の詳細:
     `Node` 参照または複製済み `Node` を持つ。具体的なフィールド型・
     所有権設計（`&Node` 借用か `Node` 複製か）は #1323 側の実装確定事項
     とする）。
-  - `diff_keys(old_keys: &[String], new_keys: &[String]) -> Vec<KeyedOp>`
-    （キー列のみを見る既存互換版）を core へ移設する。
+  - `diff_keys(old_keys: &[K], new_keys: &[K]) -> Vec<KeyedOp<'_>>`
+    （キー列のみを見る既存互換版。`K: AsRef<str>`）を core へ移設する。
+    `KeyedOp` は入力側のキーを `&str` で借用し、キーを複製しない（#4298）。
   - 内容比較付きの新設 diff 関数（例: `diff_keyed_items(old_items:
-    &[(String, Node)], new_items: &[(String, Node)]) -> Vec<KeyedOp>`。
+    &[(K, N)], new_items: &[(K, N)]) -> Vec<KeyedOp<'_>>`。
+    `K: AsRef<str>`、`N: Borrow<Node>`）。
     正式名称は #1323 で確定）を追加し、§3 の意味論（3 パス: Remove →
     Insert/Move → Update）を実装する。
 - **wasm-client（`crates/wasm-client/src/keyed_diff.rs`）**: 型定義・
@@ -733,7 +735,7 @@ Update 適用経路も更新設計書 §9 の既存不変条件をすべて継�
     `crate::keyed_apply` モジュール冒頭 doc「cache-miss フォールバックの
     達成契約」参照）では、`stale_update_keys` が非空の場合に達成 Node
     合成自体を行わず `ResyncRequired` を返すガード
-    （`apply_keyed_list_core` の `old_items_are_placeholders` 分岐）が
+    （`apply_keyed_list_core` の `old_is_placeholders` 分岐）が
     働く。`Runtime` は `ResyncRequired` を受けてキャッシュを remove する
     ため、当該 field が dirty になるたびに（他アイテムが壊れていなくても
     プレースホルダ設計により保持キー全件へ `Update` が強制発行される

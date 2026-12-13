@@ -74,7 +74,7 @@ fn create_items_from_template(
 2. `items[1..]` は `Node::clone_node_with_deep(true)` 1 回のみで複製し、
    ルート要素の `data-key` をそのアイテム自身のキーへ `set_attribute` で
    上書きしたうえで、`template.text_paths()` が示す束縛点へ
-   `text_values` が返すテキスト値を `CharacterData::set_data` で書き込む
+   `text_value_at` が返すテキスト値を（`Vec` に集めず）`CharacterData::set_data` で直接書き込む
    （`innerHTML`/`insertAdjacentHTML` は一切使わない）。
 3. 束縛点走査は `first_child`/`next_sibling`（O(1) 操作）のみで到達し
    `childNodes` の添字アクセスは使わない（`resolve_child_path` ヘルパー）。

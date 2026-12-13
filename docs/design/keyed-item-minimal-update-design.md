@@ -716,7 +716,7 @@ REQ-11 受け入れ基準の恒常的未達）には依拠せず、本設計の�
   PR #1395 codex-review 13 巡目 P0 対応。以前の版は「§2 手順 4 が定める
   現行契約〔`stale_update_keys` への記録〕のまま変更しない・本書の変更
   範囲外」としていたが、これは現行コードの記述として誤りだった。
-  cache-miss（`old_items_are_placeholders == true`）ではプレースホルダを
+  cache-miss（`old_is_placeholders == true`）ではプレースホルダを
   「達成 Node」として確定するとライブ DOM とキャッシュが乖離するため
   （実コードの doc コメント参照: プレースホルダの内容は per-child 差分の
   根拠にならないのと同じ理由で、達成 Node の根拠にもならない）、
