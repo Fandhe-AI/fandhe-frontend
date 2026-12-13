@@ -2,9 +2,9 @@
 # 対象: bench/csr/fandhe の glue wasm（wasm-bindgen 後処理なし）
 # wasm-opt: 129（pin 116 と不一致のため比較用の参考値）、--strip-producers 付き
 # 1 分 load average: 約 7（閾値 3 超過）
-# 生 rustc 出力（wasm-opt なし）:
-rustc=s raw=891112 gz=215163 sha256=9fce1e50180d3078
-rustc=z raw=897932 gz=218740 sha256=32b24395e213365f
+# 生 rustc 出力（wasm-opt なし。sha256_prefix は sha256 の先頭 16 桁）:
+rustc=s raw=891112 gz=215163 sha256_prefix=9fce1e50180d3078
+rustc=z raw=897932 gz=218740 sha256_prefix=32b24395e213365f
 # wasm-opt 後:
 rustc=s wasm-opt=-Os             raw=700950 gz=185624
 rustc=s wasm-opt=-Oz             raw=698235 gz=186002
