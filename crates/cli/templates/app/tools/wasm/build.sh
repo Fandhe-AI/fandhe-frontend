@@ -176,8 +176,10 @@ if [ ! -f "${wasm_artifact}" ]; then
 fi
 
 # --- (d) wasm-bindgen 後処理 ---
+# name / producers section と .d.ts は配布に不要なため出さない
+# （dist-server の WASM_BINDGEN_ARGS と同じ条件）。
 mkdir -p "${out_dir}"
-wasm-bindgen --target web --out-dir "${out_dir}" --out-name fandhe_frontend_wasm_client "${wasm_artifact}"
+wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-dir "${out_dir}" --out-name fandhe_frontend_wasm_client "${wasm_artifact}"
 
 # --- (e) wasm-opt によるサイズ最適化（イシュー #1327、soft-skip） ---
 # `wasm-bindgen` が出力した `_bg.wasm` に binaryen の `wasm-opt -Os` を
@@ -192,7 +194,7 @@ if command -v wasm-opt >/dev/null 2>&1; then
   # 失敗・中断した場合に `_bg.wasm` を壊れた/空の状態で残さないため
   # （`mv` はファイルシステム内であれば atomic に置換される）。
   opt_tmp="$(mktemp "${out_dir}/.fandhe_frontend_wasm_client_bg.wasm-opt.XXXXXX")"
-  if wasm-opt -Os "${bg_wasm}" -o "${opt_tmp}"; then
+  if wasm-opt -Os --strip-debug --strip-producers "${bg_wasm}" -o "${opt_tmp}"; then
     # `mktemp` は既定で 0600 を作るため、他の wasm-bindgen 出力
     # （0644）とパーミッションを揃える。
     chmod 644 "${opt_tmp}"

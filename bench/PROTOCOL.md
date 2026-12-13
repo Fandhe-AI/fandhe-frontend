@@ -211,6 +211,15 @@ fail-closed でエラー終了、`"skipped"` の場合は fandhe の結果 JSON 
 `wasm_opt: "skipped"` を付与し stderr へ警告を出す（未最適化条件での
 計測であることを結果自体に明示し、最適化済みビルドとの直接比較への
 誤用を防ぐ）。
+**wasm の custom section（fandhe・fandhe-thin・leptos）**: 3 構成の `build.sh` は wasm-bindgen に
+`--no-typescript --remove-name-section --remove-producers-section`、wasm-opt に
+`-Os --strip-debug --strip-producers` を渡し、dist-server の配布条件（`WASM_BINDGEN_ARGS`）と
+そろえる。最後に `bench/wasm-sections.mjs --forbid name,producers` で最終 `_bg.wasm` を検査し、
+該当 section が残っていれば停止する（`BENCH_SKIP_WASM_OPT=1` の経路も同じ）。検査器の自己テストは
+`node bench/wasm-sections.test.mjs`。app テンプレート（`templates/app/tools/wasm/build.sh`）も同じ
+フラグだが、利用者環境に node を要求しないため検査は build.sh に持たず、
+`node bench/wasm-sections.mjs --forbid name,producers <static/wasm/*_bg.wasm>` を手動で当てる。
+
 `dist/fandhe-counters/`（§10 の割り当てカウンタ入りビルド）は `ALL_FRAMEWORKS` に含まれず、
 payload 計測の対象外である。`meta.json` に `alloc_counter` があるビルドは
 `payload/measure.mjs` と `csr/run_csr.mjs` がエラー終了で拒否する。
@@ -346,6 +355,9 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   （wasm-full Runtime が keyed リスト適用に内部で使う主経路と同一の
   プリミティブ。Runtime 自体は JS から更新を駆動する公開 API を持たない
   ため直接呼ぶ。詳細は `csr/fandhe/src/lib.rs` のモジュールコメント）を使う
+- wasm 3 構成（fandhe・fandhe-thin・leptos）は custom section（name / producers）の扱いを
+  そろえている（§2.3）。JS 系フレームワークは esbuild minify のため対象外。payload の主指標は gzip で、
+  Brotli は併記する（§2.3）
 - 数値はハードウェア・OS・ブラウザバージョンに依存する。**異なる計測日の
   結果を比較する場合は同一環境・同一コミットで全フレームワークを
   再計測する**（一部だけの再計測値を旧結果の表へ混ぜない）。環境の記録項目
