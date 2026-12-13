@@ -1,0 +1,1 @@
+{"framework":"fandhe","mode":"payload","files":[{"file":"bootstrap.js","raw":6977,"gzip":2459,"brotli":2193},{"file":"fandhe_bench_bg.wasm","raw":100376,"gzip":43285,"brotli":35369}],"total_raw":107353,"total_gzip":45744,"total_brotli":37562}
