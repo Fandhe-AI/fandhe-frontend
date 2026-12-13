@@ -26,7 +26,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-app"
-version = "0.3.5"
+version = "0.4.0"
 dependencies = [
  "fandhe-frontend-core",
 ]
@@ -37,7 +37,7 @@ version = "0.6.0"
 
 [[package]]
 name = "fandhe-frontend-interactive"
-version = "0.2.15"
+version = "0.3.0"
 dependencies = [
  "fandhe-frontend-core",
 ]
