@@ -1,0 +1,22 @@
+# variant=m2 hashbrown shallow bytes total=12053 functions=21
+1925 <hashbrown::map::HashMap<alloc::string::String, usize, core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>>::insert
+1865 <hashbrown::map::HashMap<u64, (), core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::insert
+1768 <hashbrown::map::HashMap<u64, (&str, usize), core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::rustc_entry
+1755 <hashbrown::map::HashMap<u64, &str, core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::rustc_entry
+1459 <hashbrown::raw::RawTable<(alloc::string::String, ())>>::reserve_rehash::<hashbrown::map::make_hasher<alloc::string::String, (), core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>::{closure#0}>
+482 <hashbrown::set::HashSet<alloc::string::String, core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>> as core::iter::traits::collect::Extend<alloc::string::String>>::extend::<std::collections::hash::set::HashSet<alloc::string::String, core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>>
+455 <hashbrown::map::HashMap<alloc::string::String, (), core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>>::insert
+267 <hashbrown::raw::RawTable<(u64, (&str, &fandhe_frontend_core::Node))>>::insert_no_grow
+257 <hashbrown::raw::RawTable<(u64, &str)>>::insert_no_grow
+249 <hashbrown::map::HashMap<u64, (&str, alloc::collections::vec_deque::VecDeque<usize>), core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::get_mut::<u64>
+240 <hashbrown::map::HashMap<alloc::string::String, (), core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>>::contains_key::<str>
+239 <hashbrown::raw::RawTableInner>::drop_inner_table::<(u64, (&str, alloc::collections::vec_deque::VecDeque<usize>)), alloc::alloc::Global>
+239 <hashbrown::raw::RawTableInner>::drop_inner_table::<(alloc::string::String, usize), alloc::alloc::Global>
+238 <hashbrown::raw::RawTableInner>::drop_inner_table::<(alloc::string::String, ()), alloc::alloc::Global>
+176 <hashbrown::set::HashSet<u64, core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::with_capacity_and_hasher
+164 <hashbrown::raw::RawTableInner>::new_uninitialized::<alloc::alloc::Global>
+75 core::ptr::drop_glue::<hashbrown::scopeguard::ScopeGuard<hashbrown::raw::RawTableInner, <hashbrown::raw::RawTableInner>::prepare_resize<alloc::alloc::Global>::{closure#0}>>
+50 <hashbrown::raw::RawTableInner>::drop_inner_table::<(u64, (&str, &fandhe_frontend_core::Node)), alloc::alloc::Global>
+50 <hashbrown::raw::RawTableInner>::drop_inner_table::<(u64, &str), alloc::alloc::Global>
+50 <hashbrown::raw::RawTableInner>::drop_inner_table::<(&str, usize), alloc::alloc::Global>
+50 <hashbrown::raw::RawTable<(u64, ())> as core::ops::drop::Drop>::drop

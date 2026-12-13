@@ -1,0 +1,68 @@
+diff --git a/crates/wasm-client/src/keyed_apply.rs b/crates/wasm-client/src/keyed_apply.rs
+index 1edc7d1..50e3619 100644
+--- a/crates/wasm-client/src/keyed_apply.rs
++++ b/crates/wasm-client/src/keyed_apply.rs
+@@ -1734,7 +1734,7 @@ pub(crate) struct ApplyOutcome {
+     /// [`Self::resync_required`] が `true` の場合、これを使って合成した列は
+     /// 「達成 Node」としてキャッシュへ確定させてはならない
+     /// （[`Self::resync_required`] doc 参照）。
+-    pub(crate) failed_inserts: KeyedHashSet<String>,
++    pub(crate) failed_inserts: KeyFlagSet,
+     /// `Update` の子ノード構築に失敗し、旧内容のまま据え置かれたキーの
+     /// 集合（「達成 Node」合成時にこの集合のキーは新内容ではなく旧内容を
+     /// 使う）。ノード参照・位置は保たれたまま内容だけが据え置かれるため
+@@ -1746,7 +1746,7 @@ pub(crate) struct ApplyOutcome {
+     /// narrow fallback（[`ChildDiffResult::Failed`]）失敗時は設計書 §6.2
+     /// 段2 のアイテム丸ごと差し替えへ直行するため、この集合の終端として
+     /// 使われない（§6.2 末尾参照）。
+-    pub(crate) stale_update_keys: KeyedHashSet<String>,
++    pub(crate) stale_update_keys: KeyFlagSet,
+     /// op 列中に 1 件でも「計画どおりに適用できなかった」もの（`Insert` の
+     /// `create_item` 失敗、`Move`/`Update` の対象キーがライブ DOM 上に
+     /// 見つからない、`Update` の新ノードが `Node::Element` でない）が
+@@ -1796,6 +1796,23 @@ pub(crate) struct ApplyOutcome {
+     pub(crate) invalidated_nested_fields: NestedFieldSet,
+ }
+ 
++/// キー集合（値は常に 0）。値型を `usize` に揃え、他の `String` キー表と
++/// 同じハッシュ表の単相化を共有させる（m3-unit-map）。
++#[derive(Debug, Default, Clone)]
++pub(crate) struct KeyFlagSet(KeyedHashMap<String, usize>);
++
++impl KeyFlagSet {
++    pub(crate) fn insert(&mut self, key: String) -> bool {
++        self.0.insert(key, 0).is_none()
++    }
++    pub(crate) fn contains(&self, key: &str) -> bool {
++        self.0.contains_key(key)
++    }
++    pub(crate) fn is_empty(&self) -> bool {
++        self.0.is_empty()
++    }
++}
++
+ /// キー → `&Node` の検索（`apply_ops_with_items` 内、1 回の適用で使い捨て）。
+ ///
+ /// 位置の手がかりが当たれば O(1)、外れたときだけ `HashMap` を 1 度構築して
+@@ -1911,8 +1928,8 @@ pub(crate) fn apply_ops_with_items<'a, D: ChildNodeDom, K: AsRef<str>, N: Borrow
+     let mut old_index = ItemIndex::new(old_items);
+     // 直前に解決した `Update` 対象の次の位置（`find_by_key_from` の手がかり）。
+     let mut update_from: usize = 0;
+-    let mut failed_inserts: KeyedHashSet<String> = KeyedHashSet::default();
+-    let mut stale_update_keys: KeyedHashSet<String> = KeyedHashSet::default();
++    let mut failed_inserts: KeyFlagSet = KeyFlagSet::default();
++    let mut stale_update_keys: KeyFlagSet = KeyFlagSet::default();
+     // in-place 更新（per-child diff・cache-miss forced 更新のいずれか）が
+     // 成功したキーごとの「達成 Node」全体の記録
+     // （[`ApplyOutcome::achieved_nodes`] doc 参照）。
+@@ -2569,8 +2586,8 @@ pub(crate) fn node_key(node: &Node) -> Option<&str> {
+ pub(crate) fn compose_achieved_children(
+     old_nodes: Vec<Node>,
+     new_nodes: Vec<Node>,
+-    stale_update_keys: &KeyedHashSet<String>,
+-    failed_inserts: &KeyedHashSet<String>,
++    stale_update_keys: &KeyFlagSet,
++    failed_inserts: &KeyFlagSet,
+     mut achieved_nodes: KeyedHashMap<String, Node>,
+ ) -> Vec<Node> {
+     // stale のキーが無ければ旧側の索引は不要（with-previous 経路の通常ケース）。

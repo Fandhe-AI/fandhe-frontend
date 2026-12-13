@@ -1,0 +1,28 @@
+diff --git a/crates/wasm-client/src/keyed_apply.rs b/crates/wasm-client/src/keyed_apply.rs
+index 1edc7d1..6d20a3e 100644
+--- a/crates/wasm-client/src/keyed_apply.rs
++++ b/crates/wasm-client/src/keyed_apply.rs
+@@ -2576,14 +2576,20 @@ pub(crate) fn compose_achieved_children(
+     // stale のキーが無ければ旧側の索引は不要（with-previous 経路の通常ケース）。
+     // 重複キーは後勝ち、取り出し済みの重複は新ノードの正規化へ退避する。
+     let mut old_slots: Vec<Option<Node>> = Vec::new();
+-    let mut old_index: KeyedHashMap<String, usize> = KeyedHashMap::default();
++    // m1-old-keys: 索引のキーは別の所有列を借用し、`ItemIndex` と同じ `&str` キー表にする。
++    let mut old_keys: Vec<String> = Vec::new();
+     if !stale_update_keys.is_empty() {
+         old_slots.reserve(old_nodes.len());
+-        for (i, n) in old_nodes.into_iter().enumerate() {
+-            old_index.insert(node_key(&n).unwrap_or_default().to_string(), i);
++        old_keys.reserve(old_nodes.len());
++        for n in old_nodes {
++            old_keys.push(node_key(&n).unwrap_or_default().to_string());
+             old_slots.push(Some(n));
+         }
+     }
++    let mut old_index: KeyedHashMap<&str, usize> = KeyedHashMap::default();
++    for (i, k) in old_keys.iter().enumerate() {
++        old_index.insert(k.as_str(), i);
++    }
+ 
+     let mut out = Vec::with_capacity(new_nodes.len());
+     for mut node in new_nodes {

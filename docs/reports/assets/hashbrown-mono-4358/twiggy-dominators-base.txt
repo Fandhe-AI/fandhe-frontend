@@ -1,0 +1,60 @@
+ Retained Bytes │ Retained % │ Dominator Tree
+────────────────┼────────────┼─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+          71260 ┊     52.18% ┊ fandhe_bench_csr_wasm::apply_and_commit
+          66941 ┊     49.02% ┊   ⤷ fandhe_frontend_wasm_client::keyed_dom::apply_keyed_list_core
+           4534 ┊      3.32% ┊       ⤷ fandhe_frontend_core::keyed::insert_or_move_pass
+            249 ┊      0.18% ┊           ⤷ <hashbrown::map::HashMap<u64, (&str, alloc::collections::vec_deque::VecDeque<usize>), core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::get_mut::<u64>
+            239 ┊      0.18% ┊           ⤷ <hashbrown::raw::RawTableInner>::drop_inner_table::<(u64, (&str, alloc::collections::vec_deque::VecDeque<usize>)), alloc::alloc::Global>
+             96 ┊      0.07% ┊           ⤷ <alloc::collections::vec_deque::VecDeque<usize>>::pop_front
+           4530 ┊      3.32% ┊       ⤷ fandhe_frontend_wasm_client::keyed_apply::diff_children_core::<fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom>
+            503 ┊      0.37% ┊           ⤷ <alloc::vec::Vec<(alloc::string::String, alloc::string::String)> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<(alloc::string::String, alloc::string::String), core::iter::adapters::cloned::Cloned<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(alloc::string::String, alloc::string::String)>, fandhe_frontend_wasm_client::keyed_apply::filter_out::{closure#0}>>>>::from_iter
+            195 ┊      0.14% ┊               ⤷ <core::iter::adapters::cloned::Cloned<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(alloc::string::String, alloc::string::String)>, fandhe_frontend_wasm_client::keyed_apply::filter_out::{closure#0}>> as core::iter::traits::iterator::Iterator>::next
+            298 ┊      0.22% ┊           ⤷ fandhe_frontend_wasm_client::keyed_apply::live_child::<fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom>
+             57 ┊      0.04% ┊               ⤷ import ./fandhe_bench_bg.js::__wbg_childNodes_7410f7798ab1eb2b
+             53 ┊      0.04% ┊               ⤷ import ./fandhe_bench_bg.js::__wbg_length_19ed3d1851f7cc4f
+             50 ┊      0.04% ┊               ⤷ import ./fandhe_bench_bg.js::__wbg_get_36debceb6d43d7a1
+            241 ┊      0.18% ┊           ⤷ <alloc::vec::Vec<(alloc::string::String, alloc::string::String)> as core::clone::Clone>::clone
+            241 ┊      0.18% ┊           ⤷ fandhe_frontend_wasm_client::keyed_apply::live_check_text::<fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom>
+             51 ┊      0.04% ┊               ⤷ import ./fandhe_bench_bg.js::__wbg_data_8d96642e191f6a24
+            147 ┊      0.11% ┊           ⤷ fandhe_frontend_wasm_client::keyed_apply::attr_value
+            134 ┊      0.10% ┊           ⤷ fandhe_frontend_wasm_client::keyed_apply::narrow_fallback::<fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom>
+             13 ┊      0.01% ┊           ⤷ type[25]: (i32, i32, i32, i32, i32, i32, i32, i32, i32, i32) -> nil
+           3336 ┊      2.44% ┊       ⤷ <fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom as fandhe_frontend_wasm_client::keyed_apply::KeyedListDom>::sync_attrs
+             79 ┊      0.06% ┊           ⤷ <alloc::string::String as core::slice::cmp::SliceContains>::slice_contains
+             62 ┊      0.05% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg_removeAttribute_bb10532a6f012605
+             60 ┊      0.04% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg_hasAttributes_214d5aa557afacae
+             57 ┊      0.04% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg_attributes_433dbbc7e5563ef9
+             53 ┊      0.04% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg_length_51d45bd7b90d133a
+             51 ┊      0.04% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg_item_b4d0a1b7ff093220
+             51 ┊      0.04% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg_name_a1ce3c7de3c027e4
+             48 ┊      0.04% ┊           ⤷ <alloc::vec::Vec<alloc::string::String> as core::ops::drop::Drop>::drop
+           2573 ┊      1.88% ┊       ⤷ <fandhe_frontend_wasm_client::keyed_apply::ItemIndex<&str, &fandhe_frontend_core::Node>>::get
+           2210 ┊      1.62% ┊       ⤷ fandhe_frontend_core::url::is_safe_url
+           2030 ┊      1.49% ┊       ⤷ <hashbrown::map::HashMap<alloc::string::String, fandhe_frontend_core::Node, core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>>::insert
+           1865 ┊      1.37% ┊       ⤷ <hashbrown::map::HashMap<u64, (), core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::insert
+           1755 ┊      1.29% ┊       ⤷ <hashbrown::map::HashMap<u64, &str, core::hash::BuildHasherDefault<fandhe_frontend_core::fx_hash::backend::FxHasher>>>::rustc_entry
+           1659 ┊      1.21% ┊       ⤷ fandhe_frontend_core::keyed::remove_pass
+           1503 ┊      1.10% ┊       ⤷ fandhe_frontend_wasm_client::keyed_dom::build_dom_node_with_namespace
+            148 ┊      0.11% ┊           ⤷ <web_sys::features::gen_Document::Document>::create_element_ns
+             62 ┊      0.05% ┊               ⤷ import ./fandhe_bench_bg.js::__wbg_createElementNS_f18ede2d74f15ea1
+             61 ┊      0.04% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg_createTextNode_f5ee2b1cd3e249bb
+             60 ┊      0.04% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg_createElement_7f42344eee7bb810
+           1459 ┊      1.07% ┊       ⤷ <hashbrown::raw::RawTable<(alloc::string::String, ())>>::reserve_rehash::<hashbrown::map::make_hasher<alloc::string::String, (), core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>::{closure#0}>
+           1048 ┊      0.77% ┊       ⤷ <fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom as fandhe_frontend_wasm_client::keyed_apply::KeyedListDom>::replace_item_children
+             61 ┊      0.04% ┊           ⤷ <fandhe_frontend_wasm_client::keyed_dom::ElementChildExchange as fandhe_frontend_wasm_client::keyed_apply::ChildExchangeDom>::insert_before
+            865 ┊      0.63% ┊       ⤷ fandhe_frontend_wasm_client::keyed_children_cache::find_verified_from::<fandhe_frontend_wasm_client::keyed_dom::LiveElement>
+            276 ┊      0.20% ┊           ⤷ <fandhe_frontend_wasm_client::keyed_children_cache::KeyedChildrenCache<web_sys::features::gen_Element::Element>>::find
+            859 ┊      0.63% ┊       ⤷ <alloc::vec::Vec<fandhe_frontend_core::Node> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<fandhe_frontend_core::Node, core::iter::adapters::map::Map<core::slice::iter::Iter<fandhe_frontend_core::Node>, fandhe_frontend_wasm_client::keyed_apply::sanitize_node_for_achieved>>>::from_iter
+            210 ┊      0.15% ┊           ⤷ <core::iter::adapters::cloned::Cloned<core::iter::adapters::filter::Filter<core::slice::iter::Iter<(alloc::string::String, alloc::string::String)>, fandhe_frontend_wasm_client::keyed_apply::sanitize_node_for_achieved::{closure#0}>> as core::iter::traits::iterator::Iterator>::next
+            751 ┊      0.55% ┊       ⤷ fandhe_frontend_core::url::is_safe_srcset
+            506 ┊      0.37% ┊       ⤷ <fandhe_frontend_wasm_client::keyed_dom::WebSysKeyedDom as fandhe_frontend_wasm_client::keyed_apply::KeyedListDom>::child_at
+             90 ┊      0.07% ┊           ⤷ <fandhe_frontend_wasm_client::keyed_children_cache::KeyedChildrenCache<web_sys::features::gen_Element::Element>>::get
+            482 ┊      0.35% ┊       ⤷ <hashbrown::set::HashSet<alloc::string::String, core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>> as core::iter::traits::collect::Extend<alloc::string::String>>::extend::<std::collections::hash::set::HashSet<alloc::string::String, core::hash::BuildHasherDefault<fandhe_frontend_wasm_client::keyed_hash::fx::KeyedFxHasher>>>
+            480 ┊      0.35% ┊       ⤷ <fandhe_frontend_wasm_client::child_list_watch::ChildListWatch>::take
+             82 ┊      0.06% ┊           ⤷ <web_sys::features::gen_MutationObserver::MutationObserver>::take_records::__wbg_takeRecords_961a1ae5c9e372ff externref shim
+             58 ┊      0.04% ┊               ⤷ import ./fandhe_bench_bg.js::__wbg_takeRecords_961a1ae5c9e372ff
+             65 ┊      0.05% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg___wbindgen_is_null_7d13f41e1a2d5140
+             63 ┊      0.05% ┊           ⤷ <js_sys::Array<_>>::length::__wbg_length_ecfa2c63d3d0d82c externref shim
+             53 ┊      0.04% ┊               ⤷ import ./fandhe_bench_bg.js::__wbg_length_ecfa2c63d3d0d82c
+             51 ┊      0.04% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg_fill_f751aadf65e8a497
+             50 ┊      0.04% ┊           ⤷ import ./fandhe_bench_bg.js::__wbg_get_c0c8f8d7da0c03dd
