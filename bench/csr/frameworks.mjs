@@ -17,6 +17,15 @@ export const CSR_PAYLOAD_ONLY_FRAMEWORKS = ["leptos", "fandhe-thin"];
 // `--framework` に指定できる全名前（既定実行の対象 + payload 専用）。payload/measure.mjs の既定実行は全種必須。
 export const PAYLOAD_FRAMEWORKS = [...ALL_FRAMEWORKS, ...CSR_PAYLOAD_ONLY_FRAMEWORKS];
 
+// 既定実行にも payload の既定全種にも入れないスパイク構成。`--framework <name>` の明示指定でだけ
+// run_csr.mjs / payload/measure.mjs が受理する（PROTOCOL.md の比較対象数は変えない）。
+// owned-dom: DOM 所有権モデルの手書きスパイク（#4367、bench/owned-dom/）。dist は bench/owned-dom/build.sh が
+// bench/csr/dist/owned-dom/ へ出力する。
+export const SPIKE_FRAMEWORKS = ["owned-dom"];
+
+// `--framework` の許可リスト（既定実行の対象 + payload 専用 + スパイク）。
+export const EXPLICIT_FRAMEWORKS = [...PAYLOAD_FRAMEWORKS, ...SPIKE_FRAMEWORKS];
+
 // bench 各スクリプト（csr/build.mjs / csr/run_csr.mjs / payload/measure.mjs /
 // ssr/run_ssr.mjs）共通の CLI 引数パーサ。契約（bench/PROTOCOL.md §3）:
 //

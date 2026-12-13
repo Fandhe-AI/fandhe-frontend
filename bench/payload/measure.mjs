@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 // 比較対象一覧は run_csr.mjs と共有する正本（bench/csr/frameworks.mjs）を
 // import して使う。dist に現存するディレクトリを動的列挙する方式は、
 // 9 種中 1 件でもビルド済みなら成功扱いになる fail-open のため使わない。
-import { PAYLOAD_FRAMEWORKS, parseFrameworkCliArgs } from "../csr/frameworks.mjs";
+import { EXPLICIT_FRAMEWORKS, PAYLOAD_FRAMEWORKS, parseFrameworkCliArgs } from "../csr/frameworks.mjs";
 import { measureBuffer, summarizeFiles } from "./lib/sizes.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -21,7 +21,7 @@ const DIST = join(ROOT, "..", "csr", "dist");
 
 // join(DIST, name) の第 2 層防御（許可リスト照合が主、これは多層防御）:
 // resolve 結果が DIST 配下でなければ即エラーにする。name は
-// parseFrameworkCliArgs で PAYLOAD_FRAMEWORKS と完全一致済みのため通常は
+// parseFrameworkCliArgs で EXPLICIT_FRAMEWORKS と完全一致済みのため通常は
 // 到達しないが、将来の呼び出し経路追加でパストラバーサルが再発しない
 // よう構築点でも遮断する（.claude/rules/security.md A01）。
 function frameworkDistDir(name) {
@@ -60,11 +60,14 @@ function collectTargetFiles(dir) {
 // ビルド時は "skipped"）を検証し、meta.json 不在・パース不能・フィールド不在は fail-closed で
 // エラー文字列を返す（wasm-opt の有無で payload の計測条件が変わることをサイレントに
 // 見過ごさないため。bench/PROTOCOL.md §2.3）。
-const WASM_FRAMEWORKS = ["fandhe", "fandhe-thin", "leptos"];
+const WASM_FRAMEWORKS = ["fandhe", "fandhe-thin", "leptos", "owned-dom"];
+
+// build.sh の置き場が bench/csr/<name>/ ではない構成。
+const BUILD_SCRIPT_PATHS = { "owned-dom": "bench/owned-dom/build.sh" };
 
 function readWasmOptState(name, dir) {
   const metaPath = join(dir, "meta.json");
-  const rebuild = `rebuild with bench/csr/${name}/build.sh`;
+  const rebuild = `rebuild with ${BUILD_SCRIPT_PATHS[name] ?? `bench/csr/${name}/build.sh`}`;
   if (!existsSync(metaPath)) {
     return { error: `${name} meta.json not found: ${metaPath} — ${rebuild} (it records the wasm-opt state required by bench/PROTOCOL.md §2.3)` };
   }
@@ -99,10 +102,10 @@ function measureFramework(name, dir) {
 }
 
 function main() {
-  // 引数検証は共通パーサへ委譲する（値必須・PAYLOAD_FRAMEWORKS との完全一致・
+  // 引数検証は共通パーサへ委譲する（値必須・EXPLICIT_FRAMEWORKS との完全一致・
   // 重複/未知引数の拒否、bench/PROTOCOL.md §3）。パス構築より前に不正値を
   // 拒否することがパストラバーサル遮断の主防御になる。
-  const parsed = parseFrameworkCliArgs(process.argv.slice(2), PAYLOAD_FRAMEWORKS);
+  const parsed = parseFrameworkCliArgs(process.argv.slice(2), EXPLICIT_FRAMEWORKS);
   if (parsed.error) {
     console.error(`[payload] ${parsed.error}`);
     process.exitCode = 1;
@@ -123,7 +126,7 @@ function main() {
   // stderr へ警告のみ出す（測定結果には含めない）。
   const knownDirNames = new Set(readdirSync(DIST, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name));
   for (const dirName of knownDirNames) {
-    if (!PAYLOAD_FRAMEWORKS.includes(dirName)) {
+    if (!EXPLICIT_FRAMEWORKS.includes(dirName)) {
       console.error(`[payload] warning: ignoring unlisted directory under dist: ${dirName}`);
     }
   }

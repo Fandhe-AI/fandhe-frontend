@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!--
+  DOM 所有権モデルのスパイク（bench/owned-dom/README.md）のページ骨格。build.sh が
+  bench/csr/dist/owned-dom/ へそのままコピーする。起動コードは bootstrap.js に分離している。
+-->
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>owned-dom spike (CSR bench)</title>
+    <link rel="modulepreload" href="owned_dom.js" />
+    <link rel="preload" href="owned_dom_bg.wasm" as="fetch" type="application/wasm" crossorigin />
+  </head>
+  <body>
+    <button id="create" type="button">Create 1,000 rows</button>
+    <button id="update" type="button">Update every 10th row</button>
+    <button id="clear" type="button">Clear</button>
+    <button id="swap" type="button">Swap rows 1 and 998</button>
+    <button id="remove" type="button">Remove row 1</button>
+    <button id="select" type="button">Select row 1</button>
+    <table id="bench-table">
+      <tbody id="bench-body"></tbody>
+    </table>
+    <script type="module" src="bootstrap.js"></script>
+  </body>
+</html>
