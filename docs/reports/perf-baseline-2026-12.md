@@ -1859,3 +1859,35 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - update 2.1 ms を lit 並み（1.6 ms）にするには、行単位の dirty 追跡（signal 相当）が要る。これは `docs/policy/intentional-non-adoption.md` で非採用とした設計である。加えて REQ-1 の既定エスケープ維持と、外部変更からの自己修復のための読み出し（`nodeType` の再検査を含む）が残る
 - payload は、panic=abort を §3.11 で確認しており、wasm の既定として既に効いている（`.cargo/config.toml` は変えていない）。追加の効果はなかった。-Oz は §18 で手元の wasm-opt（pin 116 ではない）により試したが、pin 環境では未検証である
 - 後続の候補（事実として列挙する。起票はまだしていない）: update の `nodeType` 再読み取り（+500 回）は、`child_kind` で読んだ結果を同じハンドルで再利用すれば、fail-closed を保ったまま消せる可能性がある。未検証である
+
+## 21. fmt の呼び出し元の削減（#4317）
+
+親ツリー #4181 の Phase 7。fmt と hashbrown の単相化を減らす候補のうち、本節では fmt 側（ベンチアプリの id 文字列化と、製品の `format!`）を試験した。
+
+### 21.1 計測条件
+
+- base: origin/main `b4c62c55`。機種: Apple Silicon の macOS、Google Chrome（システム）、wasm-bindgen 0.2.127・wasm-opt 116（`--locked` で一時ディレクトリへ導入、pin どおり）
+- payload は `bash bench/csr/fandhe/build.sh` + `node bench/payload/measure.mjs --framework fandhe`。時間は `run_csr.mjs` 3 ラン（各 25 iteration）。counters は `run_counters.mjs --stages`
+- 生データは `assets/perf-rebaseline-2026-12e/` の `*-4317-*`・`payload-4317.log`
+
+### 21.2 候補ごとの結果
+
+| 候補 | 内容 | 合計 gzip | 差 | 採否 |
+|------|------|-----------|-----|------|
+| base | - | 46,340 B | - | - |
+| P1（製品） | wasm-client の `format!` 3 か所と `bool::to_string` を `push_str` 連結へ | 46,340 B | 0 B | 不採用（ベンチの wasm に入っておらず効果なし） |
+| B1（ベンチアプリ） | 行 id の `to_string`・`format!` を手書き 10 進変換へ | 46,109 B | −231 B | 採用 |
+
+- 製品側の差は 0 B、ベンチアプリ側の差は −231 B（wasm gzip 43,234 → 43,003 B）である。製品側の変更が無いため、クレートの version は変えていない（ベンチアプリは `publish = false`）
+- 出力はバイト一致を確認した（`u32::MAX` を含む 8 値で `to_string`・`format!` と比較。ベンチ crate は wasm 専用で native の `cargo test` が通らないため、同一コードを単体の rustc でも検証した）。`run_csr.mjs` の `rows_ok`・`escape_ok` は true
+
+### 21.3 時間と counters
+
+- p50（create / update / clear）: base 7.5〜7.6 / 2.5〜2.7 / 0.7〜0.8 ms、採用後 7.5〜7.9 / 2.4〜2.5 / 0.7〜0.8 ms。揺れの範囲で、悪化はない
+- DOM 呼び出し数は前後で完全に一致した。割り当ては create の rows 段が 116,000 → 72,890 B に減り、他の項目は不変である。label は update の ` !!!` 追記で再確保しないよう 4 バイトの余白を持たせた
+
+### 21.4 試験していない候補（未検証）
+
+- hashbrown の単相化（`HashMap<String, Node>`・`FxStrMap` の値型の統一など）は本節では試験していない。変更が大きく、既存の keyed_apply のテストへの影響が大きいため、別の変更として扱う
+- twiggy での呼び出し元の分類（`Formatter::pad` の出所を含む）は未実施である。製品側の `format!` が bench の wasm に入っていないことは、P1 の差が 0 B であることから確認した
+- `bundle_size`（REQ-11）での P1 の効果は未計測である
