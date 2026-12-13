@@ -2500,7 +2500,7 @@ gzip / Brotli の bytes。合計は bootstrap（gzip 204 / Brotli 150）を含�
 | 2 | SSR 木構築込み（rows1k） | 0.1749 ms | 0.1728 ms | −1.2% | 同上 |
 | 3 | SSG（docs-site 622 ページ、total） | 397.8 ms | 392.3 ms | −1.4% | 5 ランの範囲が重なる（§29.6） |
 | 4 | ナビゲーション遅延 | 未計測 | 未計測 | — | 本ハーネスの範囲外（PROTOCOL §6） |
-| 5 | CSR create（total） | 6.9 ms | 6.7 ms | −2.9% | 他 FW も −0.1〜−0.3 ms 動いた。環境の揺れ（§29.3） |
+| 5 | CSR create（total） | 6.9 ms | 6.7 ms | −2.9% | react を除く他 FW も −0.1〜−0.3 ms 動いた（react は 7.1 で不変）。環境の揺れ（§29.3） |
 | 6 | CSR create_op | 1.4 ms | 1.4 ms | ±0 | §29.3 |
 | 7 | CSR update（total） | 2.1 ms | 2.1 ms | ±0 | §29.3 |
 | 8 | CSR update_op | 0.5 ms | 0.5 ms | ±0 | §29.3 |
@@ -2591,7 +2591,7 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）である。コ
 - update 2.1 ms は lit 1.6 に届かない（差 0.5 ms）。DOM 読み出しは 2,213 回のままである
 - clear 0.7 ms は vanilla 0.5 に届かない（差 0.2 ms）。preact 0.6 にも届かず、vue と同率の 3 位である
 - payload 46,069 B（gzip）は leptos 41,609 B より 4,460 B 大きい（Brotli は 37,849 B 対 34,788 B で 3,061 B）。Rust/WASM 勢で最小ではない
-- 他 FW も同じ向きに −0.1〜−0.3 ms 動いたため、create の −0.2 ms は fandhe の変化として扱わない。SSR と docs-site も同様に揺れの範囲である
+- react を除く他 FW も同じ向きに −0.1〜−0.3 ms 動いたため（react は 7.1 で不変）、create の −0.2 ms は fandhe の変化として扱わない。SSR と docs-site も同様に揺れの範囲である
 
 ### 29.8 受入基準に届かない理由
 
@@ -2602,7 +2602,7 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）である。コ
 | create 6.7 ms 対 vanilla 5.8 ms（−0.9）、create_op 1.4 ms 対 0.6 ms（−0.8） | create total の大半は全 FW 共通の layout・描画（約 5〜6 ms）で、fandhe の差は op 段にある。op 段の費用は、境界越えの回数の多さによる。内訳は、テンプレートの複製と `data-key` の書き込み（vanilla 比 +999 回・+1,000 回）と、束縛点の走査（`firstChild`・`nextSibling`、+4,995 回）である | §3.9、§6.9、§19.7、§27.3、§28.4 | create の 1 回呼び出し化は create_op を 1.4 → 1.0 ms に縮めた（実測、§28.4）。preact・vue と同率になるが、vanilla の 0.6 ms には届かない。create total は 6.9 → 6.6 ms で範囲が重なり、改善とは言えない（§28.7）。payload は gzip +573 B。残る 0.4 ms の op の差の原因は未検証 |
 | update 2.1 ms 対 lit 1.6 ms（−0.5）、update_op 0.5 ms 対 0.1 ms（−0.4） | 行単位の dirty 追跡（signal 相当）を持たず、全行を照合する。非採用の設計である（`docs/policy/intentional-non-adoption.md` §3.4）。加えて、外部変更からの自己修復のための DOM 読み出し（2,213 回）と、REQ-1 の既定エスケープの維持が残る | §6.1、§19.8、§27.3、§27.8、§29.4 | 推定の上限: update_op の差 0.4 ms を全部消しても total は約 1.7 ms で、lit の 1.6 ms と同率かどうかの境目である（推定・未検証）。読み出しを 800 回減らしても total は動かなかった（§27.3）ため、読み出しの削減だけでは届かない見込みである。signal 相当の導入は、§3.4 の再評価トリガー（単一状態機械の全再評価コストが性能受入基準を超えることの実測）を満たすかの判断が要る |
 | clear 0.7 ms 対 vanilla 0.5 ms（−0.2） | 原因は特定していない。§3.9 時点の「割り当てが支配する」という読み（allocs 9,025）は、今の allocs 24（§29.4）では成り立たない。候補は旧木の drop（dealloc 10,026 回）と、DOM 読み出し 14 回（vanilla は 0 回、書き込みは fandhe 1 回・vanilla 2 回）である。どちらも未検証 | §3.9、§6.9、§27.4、§28.4、§29.4 | talc-claim では clear の `mean_ms` が −5.4% だった（実測、§28.4）が、talc は入れないと決めた（#4348）。それ以外は未検証 |
-| payload 46,069 B 対 leptos 41,609 B（+4,460 B、gzip）、Brotli 37,849 B 対 34,788 B（+3,061 B） | 差は wasm 側にある（+5,335 B）。glue JS は fandhe のほうが小さい（−866 B）。`apply_keyed_list_core` 系が約 24 KB（raw）で、fail-closed の照合・自己修復・キャッシュの経路を含む。まれな経路は `match` の中に散っていて、分離しても総量は減らない。allocator は dlmalloc である | §3.7.1、§8.6.1、§12.6.2、§15.2、§15.5、§26、§27.5、§28.5、§29.5 | talc-claim なら gzip −2,764 B（実測、§28.5）で 43,445 B になるが、それでも leptos より約 1.8 KB 大きい。talc は入れないと決めた（#4348）。intern・0.2.130・自前ローダーは効果が無いか増える（§22〜§24）。自己修復の経路を削れば減るが、その場合は fail-closed をやめることになる（未検証）。fandhe-thin は leptos より小さいが、同じアプリではない参考構成で、受入基準の比較相手ではない |
+| payload 46,069 B 対 leptos 41,609 B（+4,460 B、gzip）、Brotli 37,849 B 対 34,788 B（+3,061 B） | 差は wasm 側にある（+5,335 B）。glue JS は fandhe のほうが小さい（−866 B）。`apply_keyed_list_core` 系が約 24 KB（raw）で、fail-closed の照合・自己修復・キャッシュの経路を含む。まれな経路は `match` の中に散っていて、分離しても総量は減らない。allocator は dlmalloc である | §3.7.1、§8.6.1、§12.6.2、§15.2、§15.5、§26、§27.5、§28.5、§29.5 | talc-claim なら gzip −2,764 B（実測、§28.5）。§28.5 の絶対値 43,445 B は、本節より wasm が 140 B 大きい §28.5 の基準 46,209 B に対する値で、本節の 46,069 B に換算すると約 43,305 B になる。それでも leptos より約 1.7 KB 大きい（§28.5 の絶対値どうしなら約 1.8 KB）。talc は入れないと決めた（#4348）。intern・0.2.130・自前ローダーは効果が無いか増える（§22〜§24）。自己修復の経路を削れば減るが、その場合は fail-closed をやめることになる（未検証）。fandhe-thin は leptos より小さいが、同じアプリではない参考構成で、受入基準の比較相手ではない |
 
 - SSR は #4181 の受入基準に含まれていないため、この表には入れない。事実は §29.6 のとおりで、描画のみの順位は 2 位（hypertext の次）、木構築込みは Rust テンプレート勢 4 種（sailfish・hypertext・maud・askama）より遅い。leptos との前後は Rust 勢の外れ値の影響が大きく、判断しない
 - 4 つの差はどれも、1 つの変更では消せない。create_op は 1 回呼び出し化で preact・vue 並みまで縮むが、vanilla との差は残る。update は signal 相当の導入が要り、clear は原因が未特定である。payload は allocator の差を足しても leptos に届かない
