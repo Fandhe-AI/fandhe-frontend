@@ -420,3 +420,127 @@ lol_alloc は引き続き見送りを継続する。
 - 再評価トリガーは本判断を反映し、系統 1（unsafe 不要構成）限定へ
   更新した（上記「再評価トリガー」節参照）。unsafe を要求する構成
   （`WasmArenaTalc` 等の系統 2）は再評価対象から除外する。
+
+## 再評価（イシュー #4318、2026-12-13）
+
+talc を bench の隔離環境だけで現行 main に対して測り直した記録です。製品コード・root の `Cargo.lock`・
+`crates/*` は変更していません。採否は本節では決めず、ユーザーに相談します（「判定と今後」参照）。
+
+### 背景とトレーサビリティ
+
+- ルート #4181（世界最速化ツリー）、Phase 7 #4312、本イシュー #4318
+- 「再評価トリガー」節の現行トリガー（update 経路の改善により、系統 1 の update_op_ms 悪化が ±5% 目安内へ収まる実測が得られた場合）に当たる
+- 根拠となる変更: #4181 ツリーで割り当て数が減った（`docs/reports/perf-baseline-2026-12.md` §19.4 の値。create 15,047 → 10,046 回、update 12,337 → 10,337 回、clear 1,024 → 24 回）。確保・解放の速さが update_op に響く度合いが #1408 当時より小さい可能性がある
+- 対象外: lol_alloc（利用側に unsafe が要り、0.4.1 以降の保守再開もない）、wee_alloc（RUSTSEC-2022-0054）、`WasmArenaTalc` など利用側 unsafe が要る系統 2（#1412 のユーザー判断で除外済み）
+
+### 計測条件
+
+| 項目 | 値 |
+|---|---|
+| 起点コミット（BASE） | `7ad47a4e56b524dfabbcd90b5b2040f086d58700`（`bench/talc-alloc/spike.sh` の `BASE`） |
+| 機種 | `Mac16,6`（Apple M4 Max）。Mac mini ではない |
+| OS / toolchain | macOS 27.2.1、rustc 1.100.1、cargo 1.100.1、node v24.13.0 |
+| ブラウザ | Google Chrome 158.0.8127.108 |
+| wasm-bindgen-cli / wasm-opt | 0.2.127（lock と一致）/ 116（pin と一致）。どちらも `cargo install --locked --root <一時ディレクトリ>` で導入し、グローバル環境は変えていない |
+| talc | 5.2.0（`=` 固定。default features） |
+| ビルド | `bench/csr/fandhe/build.sh` のまま（opt-level="s"・lto・codegen-units=1・panic=abort、wasm-opt -Os、esbuild minify）。`BENCH_SKIP_WASM_OPT` は使っていない |
+| ラン | 各 variant 11 ラン。`run_csr.mjs --framework fandhe` 1 プロセスを 1 ラン（PROTOCOL §7）とし、dlmalloc → talc → talc-claim の順でラン単位に交互に実行した |
+| 有効ラン | `rows_ok` と `escape_ok` がともに true のラン。33 ラン全てが有効 |
+| load average | 各ラン直前の 1 分値は 17.96〜23.77（`quiet.log`）。静かな環境ではない。待機しても下がらない状況だったため待たずに交互で測った。絶対値は参考で、同時刻に交互で測った差だけを読む |
+
+variant は次の 3 つです。
+
+- `dlmalloc`: BASE を無改変でビルドしたもの（現行）
+- `talc`: `talc::wasm::WasmDynamicTalc`（`new_wasm_dynamic_allocator()`）。talc 5.2.0 では内部のヒープ管理ソースが `WasmGrowAndExtend` で、#1408 の 5.0.4 の `WasmDynamicTalc`（`WasmGrowAndClaim`）とは異なる
+- `talc-claim`: `TalcSyncCell<WasmGrowAndClaim, WasmBinning>`（`TalcSyncCell::new_wasm(WasmGrowAndClaim)`）。5.0.4 の `WasmDynamicTalc` に相当する構成を、同じく safe API だけで組んだもの
+
+どちらも利用側に unsafe は不要で、`#![deny(unsafe_code)]` のまま `#[allow(unsafe_code)]` なしでコンパイルできました（一時コピーで `cargo check --target wasm32-unknown-unknown --release --locked` と実ビルドを確認）。`#[global_allocator]` は `cfg(all(target_arch = "wasm32", not(feature = "alloc-counter")))` で囲み、割り当て数カウンタとは排他にしています。
+
+### payload
+
+`bench/payload/measure.mjs --framework fandhe`（gzip -9、決定的）。
+
+| 構成 | wasm raw | wasm gzip | 合計 raw | 合計 gzip | wasm gzip 差分 | 合計 gzip 差分 |
+|---|---:|---:|---:|---:|---:|---:|
+| dlmalloc（現行） | 100,613 B | 43,366 B | 109,306 B | 46,512 B | - | - |
+| talc 5.2.0 `WasmDynamicTalc`（`WasmGrowAndExtend`） | 94,074 B | 40,761 B | 102,767 B | 43,907 B | -2,605 B（-6.0%） | -2,605 B（-5.6%） |
+| talc 5.2.0 `WasmGrowAndClaim` | 93,894 B | 40,682 B | 102,587 B | 43,828 B | -2,684 B（-6.2%） | -2,684 B（-5.8%） |
+
+glue JS（raw 8,272 B / gzip 2,942 B）と bootstrap（raw 421 B / gzip 204 B）は 3 構成で同一です。#1408 の差分（-2,569 B、-6.2%）とほぼ同じ規模で、wasm の絶対値は #1408 当時より大きくなっています（現行の機能量の違い）。wasm の sha256 は `docs/ci/assets/wasm-allocator-4318/wasm-sha256.txt` に置きました。
+
+### CSR 実行時間
+
+`run_csr.mjs --framework fandhe`。表は 11 ラン分の `mean_ms` の平均（ラン間の最小〜最大）と、dlmalloc に対する差です。#1389・#1408 の「5 回 mean」と連続させるため、これを主指標にしています。
+
+| 系列 | dlmalloc | talc（`WasmGrowAndExtend`） | talc-claim（`WasmGrowAndClaim`） |
+|---|---:|---:|---:|
+| create_op_ms | 1.470（1.364〜1.548） | 1.531（1.480〜1.708）**+4.16%** | 1.516（1.452〜1.628）**+3.14%** |
+| update_op_ms | 0.690（0.656〜0.736） | 0.722（0.680〜0.752）**+4.64%** | 0.720（0.676〜0.800）**+4.38%** |
+| clear_op_ms | 0.738（0.684〜0.860） | 0.708（0.660〜0.736）-4.09% | 0.708（0.660〜0.772）-3.99% |
+| create_ms（total） | 7.665（7.336〜8.100） | 7.815（7.432〜9.332）+1.95% | 7.692（7.484〜8.284）+0.35% |
+| update_ms（total） | 2.559（2.388〜2.744） | 2.620（2.404〜2.864）+2.37% | 2.591（2.464〜2.884）+1.24% |
+| clear_ms（total） | 0.761（0.708〜0.876） | 0.724（0.676〜0.764）-4.87% | 0.731（0.676〜0.792）-4.01% |
+
+PROTOCOL §7 の指標（各ランの p50 の下側中央値、p95 の中央値）では、op 系列の p50 は create_op が 1.4 / 1.4 / 1.5 ms、update_op が 0.7 / 0.7 / 0.7 ms、clear_op が 0.7 / 0.7 / 0.7 ms で、p95 は全 variant で同値です。update_op の p50 は timer 分解能（約 0.1 ms）に量子化され、約 ±5% の差は p50 では判別できません。全系列の集計は `docs/ci/assets/wasm-allocator-4318/aggregate.txt`、生データは `csr-<variant>.jsonl`（1 行 1 ラン、run1〜run11 の順）です。
+
+参考として #1408 の値（5 回 mean、別環境）は update_op_ms が系統 1 で +6.19%（#1389 の実測は +6.9%）でした。本再評価の update_op_ms は +4.64%（talc）と +4.38%（talc-claim）です。
+
+### 依存・advisories・unsafe の確認
+
+- bench ワークスペース（一時コピー）: パッケージ数は 24 から 28 へ増えた。追加は `talc` 5.2.0 / `allocator-api2` 0.4.0 / `lock_api` 0.4.14 / `scopeguard` 1.2.0 の 4 件で、いずれも `build.rs`（`custom-build` ターゲット）を持たない。wasm32 の normal 依存で見ると（ルート自身を含む行数で）23 から 27 行（`docs/ci/assets/wasm-allocator-4318/deps.txt`）。`wasm-bindgen` など既存の版は lock 差分に現れない
+- `cargo deny check advisories`（root の `deny.toml`）: bench lock と root lock のどちらも `advisories ok`。cargo-deny は手元の 0.19.4 で実行した（CI の pin は 0.19.8 で、版は一致していない）
+- unsafe: talc 版でも `#![deny(unsafe_code)]` を保ち、`#[allow(unsafe_code)]` は追加していない。利用側の unsafe は 0 件
+- 実リポジトリの `Cargo.lock`・`crates/`・`bench/csr/` は変更していない（`git diff origin/main -- Cargo.lock crates/ bench/csr/` が空）
+
+### 製品へ入れる場合の設計案（提案のみ）
+
+依存の追加はユーザー承認事項（`.claude/rules/coding-rust.md` REQ-3）で、本節は採用を決めるものではありません。
+
+**案 A: leaf glue クレートへ置く**
+
+- 置き場所: `bench/csr/fandhe`、`templates/app/wasm`、`examples/interactive-view-transitions/wasm` など、独立ワークスペースの cdylib（`#[global_allocator]` は最終成果物を作る側が持つのが Rust の通常の作法）
+- root の依存グラフには波及しない（root の標準サーバー構成の件数・深さは不変）
+- `templates/app` へ入れると `fw new --template app` の生成物の既定が変わる。テンプレートの Cargo.lock・golden・`crates/cli/templates/` の同梱コピーも更新が要る
+- 利用者が自分の glue に足す形（ガイド掲載のみ）なら、フレームワーク側の依存追加なしで済む
+
+**案 B: `crates/wasm-client`（または `wasm-full`）の opt-in feature**
+
+- 形: `[target.'cfg(target_arch = "wasm32")'.dependencies] talc = { version = "=5.2.0", optional = true }` と feature（例: `talc-allocator = ["dep:talc"]`、既定 off）。`#[global_allocator]` は `cfg(all(target_arch = "wasm32", feature = "talc-allocator"))` で囲む
+- 依存グラフ（root ワークスペースの使い捨てコピーで実測）:
+  - `xtask check-deps --package fandhe-frontend-dist-server`（標準サーバー構成）: 現状・変更後とも 23 件 / 深さ 6（上限 60 / 6）。wasm32 限定の optional 依存は host の解決に入らず、増分は 0
+  - wasm32 での `fandhe-frontend-wasm-client` の normal 依存: feature off で 21 件 / 深さ 5、`--features=talc-allocator` で 25 件 / 深さ 5。増分は 4 件で、深さは増えない
+  - `check-deps` は host の triple で測るため、`fandhe-frontend-wasm-client` の host 計測は feature の有無にかかわらず 21 件 / 深さ 9 で、既存の値（CI の `check-deps` 対象外）から変わらない
+  - 上記コピーの root `Cargo.lock` には talc 系 4 件が追加される（実リポジトリには反映していない）
+- unsafe 境界（`docs/policy/unsafe-boundary.md`）: 自作の unsafe は 0 件のまま保てる。CI `forbid-unsafe` は `crates/wasm-client/src/` の自作 `unsafe` トークンと `allow(unsafe_code)` を走査するため、系統 1 の safe API だけを使えば通る見込み（未実行）
+- `crates/dist-server/src/wasm_dist_features.rs`: 配布 WASM は `wasm-full` の feature 集合で決まる。取り込むなら `wasm-full` 側に feature を転送し、`WASM_DIST_FEATURES` と `bundle_size.rs` の実測を更新する別イシューが要る
+- `version-bump-guard`: 公開済みの `wasm-client`（および転送する `wasm-full`）の `Cargo.toml` を変えるため semver バンプが必要。`structure.toml` では `wasm-client` の `depends_on` に外部依存は書かれておらず、変更は不要の見込み（未検証）
+- `fandhe-frontend-wasm-thin` との関係: thin は最小構成のため、同じ feature を足すかは別判断
+
+**両案に共通する不変条件**: `#[global_allocator]` は wasm32 限定で、ネイティブの dist-server バイナリへ波及させない。`alloc-counter` とは排他にする。
+
+### 判定と今後
+
+- payload: 既存の判定基準（追加削減 5% 以上）に対し、wasm gzip は -6.0%（talc）と -6.2%（talc-claim）。合計 gzip では -5.6% と -5.8%
+- update_op_ms: 数値としては +4.64% と +4.38% で、±5% 目安内に収まった。ただし目安までの余裕は 0.4 ポイント程度で、dlmalloc と talc のラン間レンジは重なっている（0.656〜0.736 と 0.680〜0.752）。load average が 18〜24 の環境で、update_op の p50 が量子化で判別不能なため、marginal な結果として扱う（#1408 の系統 2 と同種の留保）
+- create_op_ms は +4.16% / +3.14%、clear_op_ms は約 -4% だった
+- 割り当て数の減少と update_op の悪化幅の縮小（+6.19% から +4.6%）の因果は、本計測では切り分けていない
+- 採用の可否は本節では決めない。製品への採用（依存追加）は、本結果を見たうえでユーザーに改めて相談する
+- 現行トリガーの扱い: 「update_op_ms 悪化が ±5% 目安内へ収まる実測」は、本計測では数値上は満たしたが marginal である。トリガーの文言更新・本文の改訂はユーザー判断後に行う（既存のトリガー節は変更していない）
+
+### 未検証・制約
+
+- Mac mini（PROTOCOL §7 の標準環境）での 5 ラン以上の計測は未実施。人手の要対応
+- 計測は load average 18〜24 の環境で行った。静かな環境での再計測は未実施
+- twiggy によるシンボル内訳（dlmalloc 関数群と talc の合計比較）は未実施
+- `cargo-deny` は手元の 0.19.4 で実行した（CI の pin は 0.19.8）
+- メモリ使用量（断片化・ピーク）は測っていない
+- 100 行ワークロード以外（大きい一覧）での挙動は未計測
+
+### 再現手順と生データ
+
+1. 前提: wasm-bindgen-cli 0.2.127 と wasm-opt 116 を PATH に置く（`cargo install --locked --root <一時ディレクトリ>`）。`bench/csr` で `npm ci --ignore-scripts` を済ませる
+2. `bash bench/talc-alloc/spike.sh build`: BASE を一時ディレクトリへ展開し、3 variant を同じパスでビルドして `bench/.tmp/talc-alloc/` へ置く（追跡外）
+3. `bash bench/talc-alloc/spike.sh use <dlmalloc|talc|talc-claim>` で `bench/csr/dist/fandhe` を差し替え、`node bench/payload/measure.mjs --framework fandhe` と `node bench/csr/run_csr.mjs --framework fandhe` を実行する（chromium は `BENCH_CHROMIUM` で指定）
+4. 復帰: `bash bench/csr/fandhe/build.sh` で通常版へ戻す
+5. パッチは `bench/talc-alloc/talc.patch`（Cargo.toml・Cargo.lock・`src/lib.rs`）と、その上に重ねる `talc-claim.patch`
+6. 生データ: `docs/ci/assets/wasm-allocator-4318/`（`csr-<variant>.jsonl`、`payload-<variant>.txt`、`quiet.log`、`env.txt`、`deps.txt`、`wasm-sha256.txt`、`aggregate.txt`）
