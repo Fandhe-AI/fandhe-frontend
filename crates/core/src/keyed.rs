@@ -596,7 +596,7 @@ pub enum KeyedOp {
 /// 出現を保持して 2 件目以降は op なしでスキップする（`index` の正規化は `insert_or_move_pass`）。
 ///
 /// 前段スキップ: `trimmed_bounds` の共通接頭辞・接尾辞を除いた中間区間にだけ 2 パスを適用する（`base_index`
-/// で位置補正）。完全一致なら `HashMap`/`HashSet` を作らず空の `ops` を返す。適用は新旧とも内部に重複が無い
+/// で位置補正）。完全一致なら `FxStrMap`/`FxStrSet` を作らず空の `ops` を返す。適用は新旧とも内部に重複が無い
 /// とき（`has_duplicate_keys`）に限る。重複が接頭辞・接尾辞に閉じる `old=["a","a","c"], new=["a","a","d"]` は
 /// 中間区間のみの diff だと `remove_pass` の自己修復を取りこぼすため、全域スローパスへ戻す。
 ///
@@ -618,7 +618,7 @@ pub fn diff_keys(old_keys: &[String], new_keys: &[String]) -> Result<Vec<KeyedOp
     if mid_old_len == 0 && mid_new_len == 0 {
         // 完全一致（新旧キー列が要素ごとに同一。CSR update ワークロードの
         // 典型）。old_keys に重複がなければ new_keys も要素ごとに同一の
-        // ため重複はなく、安全に空 ops を返せる（HashMap/HashSet 構築ゼロ）。
+        // ため重複はなく、安全に空 ops を返せる（キーマップを構築しない）。
         // 重複があれば remove_pass の自己修復が必要なため下段の全域
         // スローパスへフォールバックする（本関数 doc「前段スキップ」節）。
         if !has_duplicate_keys(old_keys.iter().map(String::as_str)) {
@@ -712,29 +712,33 @@ fn trimmed_bounds_items(old: &[(String, Node)], new: &[(String, Node)]) -> (usiz
 ///
 /// # 実装
 ///
-/// `&str` をソートせず、各キーを [`crate::fx_hash::FxBuildHasher`]（[`FxStrMap`]/[`FxStrSet`] と同じ一次ハッシュ、
-/// `BuildHasher::hash_one`）で `u64` にして、その `u64` だけをソートする。`&str` のソートは長い共通接頭辞を持つ
-/// キー列で比較バイト総量が `O(総キーバイト数 × log n)` に劣化し、[`crate::fx_hash`] の線形拘束を破る。
-/// `u64` の比較は定数時間なので、全体は `O(総キーバイト数 + n log n)` に収まる（上限は [`enforce_key_limits`]）。
-///
-/// 隣接する `u64` が一致したら `&str` を比較せず `true`（重複あり）を返す。一致が真の重複でも一次ハッシュ
-/// 衝突でも、呼び出し元は `true` を「全域スローパスへフォールバックせよ」の合図にしか使わない。
-/// フォールバック先は同じ衝突検知を持つ [`FxStrMap`]/[`FxStrSet`] なので、衝突は
+/// 各キーを [`crate::fx_hash::FxBuildHasher`]（[`FxStrMap`]/[`FxStrSet`] と同じ一次ハッシュ）で `u64` にし、
+/// 容量を事前確保した `u64` 集合へ入れる。既に同じ `u64` があれば `&str` を比較せず `true` を返す。
+/// 一致が真の重複でも一次ハッシュ衝突でも、呼び出し元は `true` を「全域スローパスへフォールバックせよ」の
+/// 合図にしか使わない。フォールバック先は同じ衝突検知を持つ [`FxStrMap`]/[`FxStrSet`] なので、衝突は
 /// [`KeyedListError::KeyHashCollision`] で拒否され、真の重複は自己修復ロジックが処理する。
 /// 偽陰性は起きず、偽陽性は前段スキップを 1 回逃すだけで安全。
+///
+/// 文字列を比較しないため総コストは `O(総キーバイト数 + n)` で、[`crate::fx_hash`] の線形拘束を保つ
+/// （件数・バイト数の上限は [`enforce_key_limits`]）。容量の事前確保は再ハッシュによる割り当てを 1 回に抑える。
 fn has_duplicate_keys<'a>(keys: impl Iterator<Item = &'a str>) -> bool {
-    let hasher = crate::fx_hash::FxBuildHasher::default();
-    let mut hashes: Vec<u64> = keys
-        .map(|key| std::hash::BuildHasher::hash_one(&hasher, key))
-        .collect();
-    hashes.sort_unstable();
-    // `windows(2)` + 添字（`pair[0]`/`pair[1]`）は panic 整形機構
-    // （`panic_bounds_check`）を wasm へ引き込むため、隣接ペアの比較を
-    // `zip` イテレータで表現する（イシュー #1388）。
-    hashes
-        .iter()
-        .zip(hashes.iter().skip(1))
-        .any(|(a, b)| a == b)
+    has_duplicate_keys_with(keys, crate::fx_hash::FxBuildHasher::default())
+}
+
+/// [`has_duplicate_keys`] のハッシャ注入版（テストで一次ハッシュ衝突を再現するための継ぎ目）。
+fn has_duplicate_keys_with<'a, S: std::hash::BuildHasher + Clone>(
+    keys: impl Iterator<Item = &'a str>,
+    hasher: S,
+) -> bool {
+    let mut seen: std::collections::HashSet<u64, S> =
+        std::collections::HashSet::with_capacity_and_hasher(keys.size_hint().0, hasher.clone());
+    for key in keys {
+        // 添字アクセスや `unwrap` は使わない（panic 整形機構を wasm へ引き込まない、イシュー #1388）。
+        if !seen.insert(hasher.hash_one(key)) {
+            return true;
+        }
+    }
+    false
 }
 
 /// [`diff_keys`] 第 1 パス: `new_keys` に存在しないキーを [`KeyedOp::Remove`] として記録し、
@@ -980,7 +984,7 @@ pub fn diff_keyed_items(
     if mid_old_len == 0 && mid_new_len == 0 {
         // 完全一致（キー列が要素ごとに同一）。重複キーがなければ構造 op は
         // 発生しない（diff_keys 側と同じ理由）。Update 判定のみ、全位置を
-        // 直接比較する（HashMap/HashSet 構築ゼロ）。
+        // 直接比較する（キーマップを構築しない）。
         if !has_duplicate_keys(old_items.iter().map(|(k, _)| k.as_str())) {
             let mut ops = Vec::new();
             // 添字（`old_items[i]`/`new_items[i]`）は panic 整形機構
@@ -2465,6 +2469,38 @@ mod tests {
         all_sequences
     }
 
+    #[test]
+    fn has_duplicate_keys_detects_duplicates_anywhere() {
+        let dup = |ks: &[&str]| has_duplicate_keys(ks.iter().copied());
+        assert!(!dup(&[]));
+        assert!(!dup(&["a"]));
+        assert!(!dup(&["a", "b", "c"]));
+        assert!(dup(&["a", "a", "b"]));
+        assert!(dup(&["a", "b", "c", "a"]));
+        let many: Vec<String> = (0..4096).map(|i| format!("k{i}")).collect();
+        let mut refs: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert!(!has_duplicate_keys(refs.iter().copied()));
+        refs.push("k0");
+        assert!(has_duplicate_keys(refs.iter().copied()));
+    }
+
+    /// 一次ハッシュ衝突は中身が異なっても安全側（`true`）に倒す。
+    #[test]
+    fn has_duplicate_keys_with_treats_hash_collision_as_duplicate() {
+        use std::hash::BuildHasherDefault;
+        #[derive(Default)]
+        struct Constant;
+        impl std::hash::Hasher for Constant {
+            fn finish(&self) -> u64 {
+                7
+            }
+            fn write(&mut self, _: &[u8]) {}
+        }
+        let h = BuildHasherDefault::<Constant>::default();
+        assert!(has_duplicate_keys_with(["x", "y"].into_iter(), h.clone()));
+        assert!(!has_duplicate_keys_with(["x"].into_iter(), h));
+    }
+
     /// map 非構築テスト（受け入れ条件 2、イシュー #1376）: キー列が
     /// 完全一致（内容変更なし）の場合、`diff_keys` は
     /// `FxStrMap`/`FxStrSet` を 1 回も構築しない
@@ -2480,7 +2516,7 @@ mod tests {
         assert_eq!(
             crate::fx_hash::build_counter::get(),
             0,
-            "キー列不変ケースでは HashMap/HashSet を一切構築しないはず"
+            "キー列不変ケースでは FxStrMap/FxStrSet を一切構築しないはず"
         );
     }
 
@@ -2499,7 +2535,7 @@ mod tests {
         let _ = diff_keys(&old, &new).unwrap();
         assert!(
             crate::fx_hash::build_counter::get() > 0,
-            "シャッフル済みキー列では HashMap/HashSet が構築されるはず"
+            "シャッフル済みキー列では FxStrMap/FxStrSet が構築されるはず"
         );
     }
 
@@ -2708,7 +2744,7 @@ mod tests {
         assert_eq!(
             crate::fx_hash::build_counter::get(),
             0,
-            "キー列・内容とも完全一致ケースでは HashMap/HashSet を一切構築しないはず"
+            "キー列・内容とも完全一致ケースでは FxStrMap/FxStrSet を一切構築しないはず"
         );
     }
 }

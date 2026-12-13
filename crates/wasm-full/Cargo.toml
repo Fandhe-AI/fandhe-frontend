@@ -1434,7 +1434,7 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4278: 依存先 wasm-client 0.10.1 へ追随（内部実装のみ、main の 0.49.10 から 0.49.11）。
 # イシュー #4286: 依存先 wasm-client 0.10.2 へ追随（内部実装のみ、main の 0.49.11 から 0.49.12）。
 # イシュー #4285: 依存先 wasm-client 0.10.3 へ追随（内部実装のみ、main の 0.49.12 から 0.49.13）。
-version = "0.49.13"
+version = "0.49.14"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
@@ -1647,10 +1647,10 @@ categories = ["wasm", "web-programming"]
 # `cargo metadata` 実測（パッケージ数・依存グラフ深さ）に変化がないことを
 # PR 本文に記録する。
 [dependencies]
-fandhe-frontend-app = { path = "../app", version = "0.3.4" }
-fandhe-frontend-core = { path = "../core", version = "0.5.3" }
-fandhe-frontend-headless-ui = { path = "../headless-ui", version = "0.73.7" }
-fandhe-frontend-interactive = { path = "../interactive", version = "0.2.14" }
+fandhe-frontend-app = { path = "../app", version = "0.3.5" }
+fandhe-frontend-core = { path = "../core", version = "0.5.4" }
+fandhe-frontend-headless-ui = { path = "../headless-ui", version = "0.73.8" }
+fandhe-frontend-interactive = { path = "../interactive", version = "0.2.15" }
 # `default-features = false`: 本クレート独自の `wasm_bindgen` エクスポート
 # （`entry.rs` の `hydrate`/`mount`）と `fandhe-frontend-wasm-client` の REQ-6 デモ用
 # エクスポート（`hydrate`/`mount_csr`）とのシンボル重複（wasm-bindgen の
@@ -1672,7 +1672,7 @@ fandhe-frontend-interactive = { path = "../interactive", version = "0.2.14" }
 # へ再シードされる不具合を修正した。`Runtime` の公開シグネチャは不変・
 # 内部実装のみの変更のため、引き続き 0.7.4（本 PR で未公開のまま）へ
 # 吸収させ、追加のバンプは行わない。
-fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.10.3", default-features = false }
+fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.10.4", default-features = false }
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 
@@ -1791,7 +1791,7 @@ js-sys = "0.3"
 # 依存 `version` 要求を統合到達値 0.17.0 へ追随する。PR #2582 の再取り込み（origin/main
 # #2580 統合）で 0.17.1 へ追随する（`xtask
 # check-dep-versions --fix` 相当）。
-fandhe-frontend-animation = { path = "../frontend-animation", version = "0.17.8", optional = true }
+fandhe-frontend-animation = { path = "../frontend-animation", version = "0.17.9", optional = true }
 
 # イシュー #2130（charts のポインタ追従・キーボード移動・タッチ操作配線）:
 # `chart::wiring` が hit-area の `SvgElement::focus()`（キーボード移動時の
