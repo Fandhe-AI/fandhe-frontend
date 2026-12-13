@@ -735,7 +735,7 @@ Update 適用経路も更新設計書 §9 の既存不変条件をすべて継�
     `crate::keyed_apply` モジュール冒頭 doc「cache-miss フォールバックの
     達成契約」参照）では、`stale_update_keys` が非空の場合に達成 Node
     合成自体を行わず `ResyncRequired` を返すガード
-    （`apply_keyed_list_core` の `old_items_are_placeholders` 分岐）が
+    （`apply_keyed_list_core` の `old_is_placeholders` 分岐）が
     働く。`Runtime` は `ResyncRequired` を受けてキャッシュを remove する
     ため、当該 field が dirty になるたびに（他アイテムが壊れていなくても
     プレースホルダ設計により保持キー全件へ `Update` が強制発行される

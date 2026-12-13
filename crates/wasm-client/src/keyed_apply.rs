@@ -1966,7 +1966,7 @@ pub(crate) fn apply_ops_with_items<'a, D: ChildNodeDom, K: AsRef<str>, N: Borrow
                                 // 実装が将来追加された場合に長さ不一致の
                                 // まま `index_offset` がライブ DOM と乖離
                                 // するのを防ぐ（`keyed_dom.rs` の
-                                // `write_handles` の長さ不一致時に書き込まない
+                                // `write_row` の長さ不一致時に書き込まない
                                 // fail-safe と同様）。
                                 if built.len() == run_nodes.len() {
                                     items = built;

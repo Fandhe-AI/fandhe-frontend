@@ -458,7 +458,7 @@ struct WebSysKeyedDom<'a> {
     list_element: &'a Element,
     /// `new_list_node`（`component.view()` 側の `Node` 木）から抽出した
     /// `(key, Node)` 列。`create_item`/`KeyedOp::Update` 適用の双方が
-    /// キー引きでノードを探す（所有版 [`list_items_from_children`] の結果）。
+    /// キー引きでノードを探す（`keyed_children` の結果を借用したビュー）。
     new_items: &'a [(&'a str, &'a Node)],
     /// 挿入先 `list_element` の実際の名前空間（[`build_dom_node_with_namespace`]
     /// rustdoc 参照。SVG keyed list への挿入で HTML 名前空間の要素が生成
@@ -1564,7 +1564,7 @@ fn apply_keyed_list_core(
         // 済みだった直前の内容そのものであり、旧内容のまま据え置かれた
         // 実態と一致する）。
         //
-        // しかし cache-miss フォールバック（`old_items_are_placeholders
+        // しかし cache-miss フォールバック（`old_is_placeholders
         // == true`）では `old_items` の各エントリは
         // `synthesize_live_placeholder_items` が割り当てた
         // `Node::Text(String::new())` プレースホルダであり、実際の直前
@@ -1824,7 +1824,7 @@ pub fn apply_keyed_list(
 /// 渡された場合は DOM に一切触れず [`KeyedListApplyResult::ResyncRequired`]
 /// を返す（fail-closed）。検証を「達成 Node」合成時（DOM 操作が完了した
 /// 後）まで遅延させると、`new_list_node` が非 `Element` の場合に
-/// `list_items_from_children` が空列を返し、旧アイテムの `Remove` を実際に
+/// `keyed_children` が空列を返し、旧アイテムの `Remove` を実際に
 /// ライブ DOM へ適用したうえで、実 DOM の親要素と一致しない
 /// `new_list_node` をそのまま `Achieved` として返してしまい、呼び出し元が
 /// これをそのままキャッシュするため実 DOM とキャッシュが恒久的に乖離する。
@@ -2914,7 +2914,7 @@ mod tests {
     /// `new_list_node` が契約外の形状（`Node::Element` でない）の
     /// 場合、DOM に一切触れず（旧アイテムの `Remove` も実行しない）
     /// `KeyedListApplyResult::ResyncRequired` を返すこと（この検証が無いと
-    /// `list_items_from_children` が空列を生成し旧アイテムの `Remove` を実際
+    /// `keyed_children` が空列を生成し旧アイテムの `Remove` を実際
     /// に適用したうえで、実 DOM の親要素と一致しない `new_list_node` を
     /// そのまま `Achieved` として返してしまう）。
     #[wasm_bindgen_test]
