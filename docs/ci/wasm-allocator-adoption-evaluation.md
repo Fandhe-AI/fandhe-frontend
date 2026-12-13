@@ -466,7 +466,7 @@ variant は次の 3 つです。
 | talc 5.2.0 `WasmDynamicTalc`（`WasmGrowAndExtend`） | 94,074 B | 40,761 B | 102,767 B | 43,907 B | -2,605 B（-6.0%） | -2,605 B（-5.6%） |
 | talc 5.2.0 `WasmGrowAndClaim` | 93,894 B | 40,682 B | 102,587 B | 43,828 B | -2,684 B（-6.2%） | -2,684 B（-5.8%） |
 
-glue JS（raw 8,272 B / gzip 2,942 B）と bootstrap（raw 421 B / gzip 204 B）は 3 構成で同一です。#1408 の差分（-2,569 B、-6.2%）とほぼ同じ規模で、wasm の絶対値は #1408 当時より大きくなっています（現行の機能量の違い）。wasm の sha256 は `docs/ci/assets/wasm-allocator-4318/wasm-sha256.txt` に置きました。
+glue JS（raw 8,272 B / gzip 2,942 B）と bootstrap（raw 421 B / gzip 204 B）は 3 構成で同一です。#1389 の差分（-2,569 B、-6.2%）とほぼ同じ規模で、wasm の絶対値は #1389 当時より大きくなっています（現行の機能量の違い）。wasm の sha256 は `docs/ci/assets/wasm-allocator-4318/wasm-sha256.txt` に置きました。
 
 ### CSR 実行時間
 
