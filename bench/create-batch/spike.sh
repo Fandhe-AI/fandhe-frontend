@@ -5,7 +5,7 @@
 # - 使い方: spike.sh build / spike.sh use base|batch [fandhe|fandhe-counters]。成果物は bench/.tmp/create-batch/（追跡外）。
 # - use は指定した成果物（既定 fandhe）だけを差し替え、無ければエラー終了する。計測後は
 #   bench/csr/fandhe/build.sh で通常版へ戻す。
-# - 環境変数: SPIKE_TMPDIR（展開先の固定）・BENCH_SKIP_WASM_OPT・BENCH_ALLOC_COUNTER は build.sh へそのまま渡る。
+# - 環境変数: SPIKE_TMPDIR は本スクリプトが展開先の固定に使う。BENCH_SKIP_WASM_OPT・BENCH_ALLOC_COUNTER は build.sh へそのまま渡る。
 set -euo pipefail
 
 BASE="c752fb5c20e23e502e245d4eeb9dc5503a6ffe38"
