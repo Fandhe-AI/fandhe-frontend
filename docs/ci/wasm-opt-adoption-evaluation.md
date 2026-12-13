@@ -1160,7 +1160,11 @@ sha256 とも一致した。このため `.cargo/config.toml` へは足してい
 ### 結論
 
 固定機（wasm-opt 116・静かな状態）で計測できなかったため、**製品・bench の既定は変えない**
-（暫定の不採用）。固定機での CSR 時間の再計測は要対応・未検証である。
+（暫定の不採用）。
+
+本節はイシュー #4314 の受け入れ条件 1（4 通りの payload と時間の表）を満たしていない。CSR の時間
+（create・update・clear）は 4 通りとも未計測で、per-package の `opt-level="z"`（V4）は payload も
+測っていない。この 2 点は #4314 を open のまま残して追跡する（本節を入れる PR は #4314 を close しない）。
 
 ### 背景
 
@@ -1174,6 +1178,8 @@ sha256 とも一致した。このため `.cargo/config.toml` へは足してい
   （静かさの閾値 3 を超過）。wasm-bindgen CLI も Cargo.lock の版と異なるため、`build.sh` は通らず
   wasm-bindgen 後処理なしの glue wasm（`bench/csr/fandhe`）を対象にした。
 - このため絶対値は参考にとどめ、変種間の比だけを見る。CSR の時間（create・update・clear）は未計測。
+  開発機で比だけの参考値を取ることも見送った。追記時点で 1 分 load average が 11 前後あり、#1408 が見た
+  update_op の差（約 10%）を揺れと区別できないためである。
 - 意味を変えるフラグは使っていない。使ったのは `-Os` / `-Oz` / `--converge` と `--strip-producers` のみ。
 - 生データ: `docs/reports/assets/perf-rebaseline-2026-12e/payload-4314.log`、`rustc-flags-4314.log`。
   ユーザー名・接続名・ホームディレクトリの絶対パスを含まないことを grep で確認した。
