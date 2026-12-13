@@ -200,24 +200,29 @@ fn warn_replace_root_rollback_failed() {
     );
 }
 
-/// keyed list の子ノード列を消費し、`data-key` を持つ要素を `(キー, ノード)` 列へ
-/// 移す（子ノードは複製せずムーブする。キー文字列のみ複製する）。
-fn list_items_from_children(children: Vec<Node>) -> Vec<(String, Node)> {
+/// keyed list の子ノード列から `data-key` を持つ要素だけを残す（ノードはムーブし、キーは複製しない）。
+fn keyed_children(children: Vec<Node>) -> Vec<Node> {
     children
         .into_iter()
-        .filter_map(|child| {
-            let key = {
-                let Node::Element { attrs, .. } = &child else {
-                    return None;
-                };
-                attrs
-                    .iter()
-                    .find(|(k, _)| k == KEY_ATTR)
-                    .map(|(_, key)| key.clone())?
-            };
-            Some((key, child))
-        })
+        .filter(|child| crate::keyed_apply::node_key(child).is_some())
         .collect()
+}
+
+/// `keyed_children` の結果を diff・適用用の `(キー, ノード)` 借用ビューにする。
+/// `keyed_children` を通した入力ではすべての要素がキーを持つ。
+fn item_views(nodes: &[Node]) -> Vec<(&str, &Node)> {
+    nodes
+        .iter()
+        .filter_map(|n| crate::keyed_apply::node_key(n).map(|k| (k, n)))
+        .collect()
+}
+
+/// `apply_keyed_list_core` の旧側入力。キーの所有者が経路で異なる。
+enum OldItems {
+    /// 直前に反映した子ノード列（キーは各ノードの `data-key` から借用する）。
+    Previous(Vec<Node>),
+    /// ライブ DOM から合成した `(キー, プレースホルダ)`（キーは DOM 由来の所有値）。
+    Placeholders(Vec<(String, Node)>),
 }
 
 /// `node` が keyed list の field（`data-bind-list` 属性値 `field`）を持つ
@@ -391,20 +396,21 @@ fn build_dom_node_with_namespace(
     }
 }
 
-/// 行プロトタイプの束縛点ハンドル列へ `values`（`text_paths` と同数・同順の
-/// 契約）を [`web_sys::CharacterData::set_data`] で書き込む（`innerHTML` は
-/// 使わない）。長さ不一致は書き込まず `false`（呼び出し元が個別生成へ
-/// フォールバックする。ノードは detached のため副作用は残らない）。
-fn write_handles(handles: &[web_sys::CharacterData], values: &[&str]) -> bool {
-    if handles.len() != values.len() {
-        // `text_values` は `template.text_paths()` と同数を返す契約。
-        // 範囲外パニックを避けるため fail-safe に `false` を返す。
-        return false;
-    }
-    for (h, v) in handles.iter().zip(values.iter()) {
-        h.set_data(v);
-    }
-    true
+/// 行プロトタイプの束縛点ハンドル列へ、`item` の各束縛点の値を
+/// [`web_sys::CharacterData::set_data`] で直接書き込む（`innerHTML` は使わない）。
+/// 値を解決できない束縛点があれば `false`（呼び出し元が個別生成へフォールバックする。
+/// ノードは detached のため書き込み済みの分も副作用は残らない）。
+fn write_row(handles: &[web_sys::CharacterData], paths: &[Vec<usize>], item: &Node) -> bool {
+    handles.len() == paths.len()
+        && handles.iter().zip(paths).all(|(h, path)| {
+            match fandhe_frontend_core::keyed::template::text_value_at(item, path) {
+                Some(v) => {
+                    h.set_data(v);
+                    true
+                }
+                None => false,
+            }
+        })
 }
 
 /// `node` から `path`（子インデックス列）を `first_child`/`next_sibling`
@@ -453,7 +459,7 @@ struct WebSysKeyedDom<'a> {
     /// `new_list_node`（`component.view()` 側の `Node` 木）から抽出した
     /// `(key, Node)` 列。`create_item`/`KeyedOp::Update` 適用の双方が
     /// キー引きでノードを探す（所有版 [`list_items_from_children`] の結果）。
-    new_items: &'a [(String, Node)],
+    new_items: &'a [(&'a str, &'a Node)],
     /// 挿入先 `list_element` の実際の名前空間（[`build_dom_node_with_namespace`]
     /// rustdoc 参照。SVG keyed list への挿入で HTML 名前空間の要素が生成
     /// されないようにする）。
@@ -557,7 +563,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     }
 
     fn create_item(&mut self, key: &str) -> Option<web_sys::Node> {
-        let (_, node) = self.new_items.iter().find(|(k, _)| k == key)?;
+        let (_, node) = self.new_items.iter().find(|(k, _)| *k == key)?;
         build_dom_node_with_namespace(self.document, node, self.namespace)
     }
 
@@ -824,8 +830,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
 
         let mut built: Vec<(String, web_sys::Node)> = Vec::with_capacity(items.len());
         for (key, node) in items.iter().skip(1) {
-            let values = fandhe_frontend_core::keyed::template::text_values(node, template)?;
-            if !write_handles(&handles, &values) {
+            if !write_row(&handles, template.text_paths(), node) {
                 return None;
             }
             if proto_elem.set_attribute(KEY_ATTR, key).is_err() {
@@ -838,8 +843,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
         }
 
         // プロトタイプ自身を先頭行へ戻す。
-        let values = fandhe_frontend_core::keyed::template::text_values(first_node, template)?;
-        if !write_handles(&handles, &values)
+        if !write_row(&handles, template.text_paths(), first_node)
             || proto_elem.set_attribute(KEY_ATTR, first_key).is_err()
         {
             return None;
@@ -1464,8 +1468,7 @@ fn apply_keyed_list_core(
     document: &Document,
     list_element: &Element,
     old_parent_attrs: &[(String, String)],
-    old_items: Vec<(String, Node)>,
-    old_items_are_placeholders: bool,
+    old_items: OldItems,
     new_list_node: Node,
     carry: CarrySlot<'_>,
 ) -> KeyedListApplyResult {
@@ -1495,7 +1498,9 @@ fn apply_keyed_list_core(
         );
     }
 
-    let new_items = list_items_from_children(new_children);
+    let new_nodes = keyed_children(new_children);
+    let new_items = item_views(&new_nodes);
+    let old_is_placeholders = matches!(old_items, OldItems::Placeholders(_));
     let namespace = list_element.namespace_uri();
 
     // 同一コンテナの持ち越しだけを引き継ぐ。子要素数の不一致は破棄して遅延再走査。
@@ -1520,7 +1525,12 @@ fn apply_keyed_list_core(
         children_unverified,
         own_child_list: Default::default(),
     };
-    let mut outcome = crate::keyed_apply::apply_ops_with_items(&mut dom, &old_items, &new_items);
+    let old_views: Vec<(&str, &Node)> = match &old_items {
+        OldItems::Previous(nodes) => item_views(nodes),
+        OldItems::Placeholders(items) => items.iter().map(|(k, n)| (k.as_str(), n)).collect(),
+    };
+    let mut outcome = crate::keyed_apply::apply_ops_with_items(&mut dom, &old_views, &new_items);
+    drop(old_views);
 
     if outcome.resync_required {
         // 1 件でも op が計画どおりに適用できなかった（`ApplyOutcome::
@@ -1543,7 +1553,7 @@ fn apply_keyed_list_core(
         };
     }
 
-    if old_items_are_placeholders && !outcome.stale_update_keys.is_empty() {
+    if old_is_placeholders && !outcome.stale_update_keys.is_empty() {
         // cache-miss フォールバック専用のブロッキング検証。
         //
         // `compose_achieved_children` は `stale_update_keys` に含まれる
@@ -1641,10 +1651,16 @@ fn apply_keyed_list_core(
     }
 
     // 親属性の同期（DOM 書き込み）は純粋な合成より先に行う。合成は
-    // `new_items` を消費するため、`dom` の借用を手放してから呼ぶ。
+    // `new_nodes` を消費するため、借用ビューと `dom` を手放してから呼ぶ。
+    // プレースホルダ経路は stale が非空なら上で再同期済みで、旧ノードは参照されない。
+    drop(new_items);
+    let old_nodes = match old_items {
+        OldItems::Previous(nodes) => nodes,
+        OldItems::Placeholders(_) => Vec::new(),
+    };
     let achieved_children = crate::keyed_apply::compose_achieved_children(
-        old_items,
-        new_items,
+        old_nodes,
+        new_nodes,
         &outcome.stale_update_keys,
         &outcome.failed_inserts,
         std::mem::take(&mut outcome.achieved_nodes),
@@ -1775,8 +1791,7 @@ pub fn apply_keyed_list(
         document,
         list_element,
         &[],
-        old_items,
-        true,
+        OldItems::Placeholders(old_items),
         new_list_node,
         CarrySlot {
             carried: None,
@@ -1886,13 +1901,12 @@ pub fn apply_keyed_list_with_previous(
         };
     }
 
-    let old_items = list_items_from_children(old_children);
+    let old_items = OldItems::Previous(keyed_children(old_children));
     apply_keyed_list_core(
         document,
         list_element,
         &old_parent_attrs,
         old_items,
-        false,
         new_list_node,
         CarrySlot {
             carried,

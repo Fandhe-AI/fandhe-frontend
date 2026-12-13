@@ -194,6 +194,12 @@ pub fn text_values<'a>(item: &'a Node, template: &ItemTemplate) -> Option<Vec<&'
 /// `path`（アイテムルートからの子インデックス列）を辿り、末端の
 /// [`Node::Text`] の値を返す。途中で子インデックスが範囲外・末端が
 /// [`Node::Text`] でない場合は [`None`]。
+///
+/// [`text_values`] の 1 束縛点版で、`Vec` を作らずに書き込み側が行ごとに直接引ける。
+pub fn text_value_at<'a>(item: &'a Node, path: &[usize]) -> Option<&'a str> {
+    resolve_text_path(item, path)
+}
+
 fn resolve_text_path<'a>(node: &'a Node, path: &[usize]) -> Option<&'a str> {
     match path.split_first() {
         None => match node {

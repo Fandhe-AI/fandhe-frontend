@@ -196,6 +196,7 @@
 
 use crate::keyed_diff::{diff_keyed_items, KeyedOp};
 use crate::keyed_hash::{KeyedHashMap, KeyedHashSet, NestedFieldSet};
+use std::borrow::Borrow;
 // `diff_keys`（キー列のみの構造 diff）は `apply_ops`（`#[cfg(test)]`、
 // 「本番非到達」doc 参照）専用の依存であるため import 自体も
 // `#[cfg(test)]` にする（本番ビルドでの未使用 import 警告を避ける）。
@@ -1531,7 +1532,7 @@ fn apply_ops_list<D: KeyedListDom>(dom: &mut D, ops: Vec<KeyedOp>) -> bool {
                         break;
                     }
                     if let Some(new_node) = dom.create_item(key) {
-                        items.push((key.clone(), new_node));
+                        items.push((key.to_string(), new_node));
                     } else {
                         // RawHtml 混入等の構築失敗（`None`）は当該アイテム
                         // のみ `items` から除外する fail-closed skip（本
@@ -1738,32 +1739,32 @@ pub(crate) struct ApplyOutcome {
 /// 引く。キーは `keyed_list` が一意を保証する前提で `iter().find` と等価。
 /// 重複キー時は手がかりが当たればその位置、外れた場合のみ最初の出現を返す。構築は
 /// `diff_keyed_items` の件数・キー長上限を通った入力に限られる。
-struct ItemIndex<'a> {
-    items: &'a [(String, Node)],
+struct ItemIndex<'a, K, N> {
+    items: &'a [(K, N)],
     map: Option<KeyedHashMap<&'a str, usize>>,
 }
 
-impl<'a> ItemIndex<'a> {
-    fn new(items: &'a [(String, Node)]) -> Self {
+impl<'a, K: AsRef<str>, N: Borrow<Node>> ItemIndex<'a, K, N> {
+    fn new(items: &'a [(K, N)]) -> Self {
         Self { items, map: None }
     }
 
     fn get(&mut self, key: &str, hint: Option<usize>) -> Option<&'a Node> {
         let items = self.items;
         if let Some((k, n)) = hint.and_then(|h| items.get(h)) {
-            if k == key {
-                return Some(n);
+            if k.as_ref() == key {
+                return Some(n.borrow());
             }
         }
         let map = self.map.get_or_insert_with(|| {
             let mut m = KeyedHashMap::with_capacity_and_hasher(items.len(), Default::default());
             for (i, (k, _)) in items.iter().enumerate() {
-                m.entry(k.as_str()).or_insert(i);
+                m.entry(k.as_ref()).or_insert(i);
             }
             m
         });
         let i = *map.get(key)?;
-        items.get(i).map(|(_, n)| n)
+        items.get(i).map(|(_, n)| n.borrow())
     }
 }
 
@@ -1776,10 +1777,10 @@ impl<'a> ItemIndex<'a> {
 /// 直前に反映した `Node` 内容を保持している前提。
 /// [`crate::keyed_dom::apply_keyed_list_with_previous`] doc 参照）。
 /// `Remove`/`Insert`/`Move` の適用アルゴリズムは [`apply_ops`] と同一。
-pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
+pub(crate) fn apply_ops_with_items<'a, D: ChildNodeDom, K: AsRef<str>, N: Borrow<Node>>(
     dom: &mut D,
-    old_items: &[(String, Node)],
-    new_items: &[(String, Node)],
+    old_items: &'a [(K, N)],
+    new_items: &'a [(K, N)],
 ) -> ApplyOutcome {
     // 全キー削除の一括 clear 経路: `new_items` が空かつ
     // `old_items` が非空のとき、[`diff_keyed_items`] の remove_pass 仕様
@@ -1805,7 +1806,10 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
         // `enforce_key_limits(old_items.len(), Σ key.len())` と同一
         // （`new_items` は空のため new 側の検証は自明に通る）。
         if old_items.len() > fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS
-            || old_items.iter().map(|(k, _)| k.len()).sum::<usize>()
+            || old_items
+                .iter()
+                .map(|(k, _)| k.as_ref().len())
+                .sum::<usize>()
                 > fandhe_frontend_core::keyed::MAX_KEYED_LIST_KEY_BYTES
         {
             return ApplyOutcome {
@@ -1872,9 +1876,9 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
             KeyedOp::Remove { key } => {
                 // `Update` と同じくハンドルキャッシュ経由の `find_by_key` で解決する
                 // （全削除ワークロードの O(N²) 解消が本体）。
-                if let Some((_, child)) = dom.find_by_key(&key) {
+                if let Some((_, child)) = dom.find_by_key(key) {
                     dom_mutated = true;
-                    if !dom.remove_child(&key, &child) {
+                    if !dom.remove_child(key, &child) {
                         // 実 DOM への `remove_child` 自体が失敗（`child` は
                         // 実 DOM 上に残存）。`Remove` は位置を持たない op の
                         // ため `index_offset` は変えないが、対象キーが最終的
@@ -1887,7 +1891,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
             KeyedOp::Insert { index, key } => {
                 let start_index = index;
                 let mut expected_index = start_index + 1;
-                let mut run_keys: Vec<String> = vec![key];
+                let mut run_keys: Vec<&str> = vec![key];
                 while let Some(KeyedOp::Insert {
                     index: next_index, ..
                 }) = ops_iter.peek()
@@ -1935,7 +1939,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                         let planned_idx = start_index + offset;
                         let resolved = new_index.get(k, Some(planned_idx));
                         match resolved {
-                            Some(n) => run_nodes.push((k.as_str(), n)),
+                            Some(n) => run_nodes.push((*k, n)),
                             None => {
                                 all_resolved = false;
                                 break;
@@ -1975,17 +1979,19 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 }
 
                 let mut failed_in_run: usize = 0;
+                let mut inserted_keys: Vec<&str> = Vec::new();
                 if !used_template {
                     // テンプレート経路を使わない（区間長 1・非同型・
                     // 構築失敗のいずれか）。`create_item` を
                     // 1 件ずつ適用する（`apply_ops_list` と同じ fail-closed
                     // skip 規則: 構築失敗した個々のキーのみ `items` から
                     // 除外し、残りは通常どおり一括挿入する）。
-                    for k in &run_keys {
+                    for &k in &run_keys {
                         if let Some(new_node) = dom.create_item(k) {
-                            items.push((k.clone(), new_node));
+                            items.push((k.to_string(), new_node));
+                            inserted_keys.push(k);
                         } else {
-                            failed_inserts.insert(k.clone());
+                            failed_inserts.insert(k.to_string());
                             failed_in_run += 1;
                         }
                     }
@@ -1996,11 +2002,6 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                     let reference = dom.child_at(adjusted_start);
                     // テンプレート経路の成功時は `used_template_run_nodes` が同順・
                     // 同数のキーを借用で持つため、所有キー列は経路外でのみ作る。
-                    let inserted_keys: Vec<String> = if used_template {
-                        Vec::new()
-                    } else {
-                        items.iter().map(|(k, _)| k.clone()).collect()
-                    };
                     let inserted_len = items.len();
                     let inserted_hint = start_index;
                     dom_mutated = true;
@@ -2016,7 +2017,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                             }
                         } else {
                             for k in inserted_keys {
-                                failed_inserts.insert(k);
+                                failed_inserts.insert(k.to_string());
                             }
                         }
                     } else {
@@ -2056,7 +2057,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 // `Remove`/`Update` と同じくハンドルキャッシュ経由の
                 // `find_by_key` で解決する。戻り値の現在位置 `pos` は下記
                 // 「既に正位置」判定にも使う。
-                let Some((pos, existing)) = dom.find_by_key(&key) else {
+                let Some((pos, existing)) = dom.find_by_key(key) else {
                     // 移動対象キーがライブ DOM 上に見つからない（改ざん等の
                     // 異常系）。目標スロットが埋まらないため `Insert` の
                     // 構築失敗と同様に未達成スロットとして扱う
@@ -2104,7 +2105,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 // 作り直されると `pos` も変わるため、判定は実位置で行う。
                 let (pos, existing, reference) = if pos >= adjusted {
                     let reference = dom.child_at(adjusted);
-                    match dom.find_by_key(&key) {
+                    match dom.find_by_key(key) {
                         Some((pos, existing)) => (pos, existing, reference),
                         None => {
                             index_offset += 1;
@@ -2119,7 +2120,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                     resync_required = true;
                 } else if pos != adjusted {
                     dom_mutated = true;
-                    if !dom.move_before(adjusted, &key, &existing, reference.as_ref()) {
+                    if !dom.move_before(adjusted, key, &existing, reference.as_ref()) {
                         // 実 DOM への移動自体が失敗（`move_before` 契約により
                         // DOM・内部キャッシュとも無変更のまま、`existing` は
                         // 移動前の位置に残る）。アイテム数自体は変わらないため
@@ -2135,7 +2136,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 // `find_by_key` doc・本モジュール doc「Update op の DOM
                 // 適用」参照）。解決位置 `pos` は次の `update_from` と
                 // `new_index` / `old_index` の手がかりに使う。
-                let Some((pos, existing)) = dom.find_by_key_from(&key, update_from) else {
+                let Some((pos, existing)) = dom.find_by_key_from(key, update_from) else {
                     // 保持キーのはずが実 DOM 上に見つからない（改ざん等の
                     // 異常系）。`Update` は構造（位置）を変えない op のため
                     // `index_offset` は増やさないが、対象キーの内容が
@@ -2146,14 +2147,14 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                     continue;
                 };
                 update_from = pos + 1;
-                let Some(new_node) = new_index.get(&key, Some(pos)) else {
+                let Some(new_node) = new_index.get(key, Some(pos)) else {
                     resync_required = true;
                     continue;
                 };
                 // 旧側は 1 回だけ解決し、無効化・属性・子の各用途で使い回す。
                 // `pos` はライブ DOM 上の位置で、items 上の索引とは別物。手がかりに過ぎず、
                 // 外れれば索引へ落ちる。重複キーは `keyed_list` が拒否済みで到達しない前提。
-                let old_node = old_index.get(&key, Some(pos));
+                let old_node = old_index.get(key, Some(pos));
                 // 段2（item 丸ごと差し替え）で旧部分木が丸ごと破棄される
                 // 際、旧部分木の子孫に含まれていた別 field の keyed list
                 // マーカーも `invalidated_nested_fields` へ記録するために
@@ -2203,7 +2204,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                 // 同一性を維持）」という正しい枝分かれを実現できる。
                 let old_tag_matches = dom.tag_name(&existing).eq_ignore_ascii_case(new_tag);
                 if !old_tag_matches {
-                    let Some(new_dom_node) = dom.create_item(&key) else {
+                    let Some(new_dom_node) = dom.create_item(key) else {
                         // 構築失敗（`RawHtml` 混入等）。旧ルート要素には
                         // 一切触れない fail-closed（`create_item` の既存
                         // 契約と同じ）。旧タグのまま残る事実の検出は次回
@@ -2213,7 +2214,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                         continue;
                     };
                     dom_mutated = true;
-                    if !dom.replace_root(&existing, &key, new_dom_node) {
+                    if !dom.replace_root(&existing, key, new_dom_node) {
                         // 挿入・除去いずれかが失敗し完全な置換ができな
                         // かった（`replace_root` doc「戻り値と部分失敗時の
                         // 契約」参照）。ライブ DOM は旧要素・新要素いずれか
@@ -2329,7 +2330,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                             // される（§6.2「finding 1」「P0-1」参照）。下記は
                             // タグ不一致時（上記 `!old_tag_matches` 分岐）と
                             // 同じ `create_item` + `replace_root` 手順を再利用する。
-                            let Some(new_dom_node) = dom.create_item(&key) else {
+                            let Some(new_dom_node) = dom.create_item(key) else {
                                 // 構築失敗（`RawHtml` 混入等）。ライブ DOM
                                 // には一切触れない fail-closed（`create_item`
                                 // の既存契約と同じ）。段1 の部分適用状態が
@@ -2340,7 +2341,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                                 continue;
                             };
                             dom_mutated = true;
-                            if !dom.replace_root(&existing, &key, new_dom_node) {
+                            if !dom.replace_root(&existing, key, new_dom_node) {
                                 // 挿入・除去いずれかが失敗し完全な置換が
                                 // できなかった（`replace_root` doc「戻り値と
                                 // 部分失敗時の契約」参照）。ライブ DOM は
@@ -2388,7 +2389,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                             let mut result_attrs = synced;
                             result_attrs.extend(key_attr_entry);
                             achieved_nodes.insert(
-                                key,
+                                key.to_string(),
                                 Node::Element {
                                     tag: new_tag,
                                     attrs: result_attrs,
@@ -2427,7 +2428,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                         // [`ApplyOutcome::stale_update_keys`] doc 参照）。属性
                         // 同期は行わない（上記コメント参照、ライブ DOM 全体を
                         // 旧内容のまま保つ）。
-                        stale_update_keys.insert(key);
+                        stale_update_keys.insert(key.to_string());
                     } else {
                         // cache-miss forced 経路（子ノード構築成功）。
                         // `sync_attrs` は `setAttribute`/`removeAttribute` 個々の
@@ -2446,8 +2447,10 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
                             &filtered_old_attrs,
                             &filtered_attrs,
                         );
-                        achieved_nodes
-                            .insert(key, compose_in_place_updated_node(new_node, &synced));
+                        achieved_nodes.insert(
+                            key.to_string(),
+                            compose_in_place_updated_node(new_node, &synced),
+                        );
                         // 子ノード構築成功。子孫がまるごと新規構築されたため、
                         // ネストした別 field も新しい状態になっている
                         // （`ApplyOutcome::invalidated_nested_fields` doc 参照）。
@@ -2461,7 +2464,7 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
     #[cfg(test)]
     let final_keys: Vec<String> = new_items
         .iter()
-        .map(|(k, _)| k.clone())
+        .map(|(k, _)| k.as_ref().to_string())
         .filter(|k| !failed_inserts.contains(k))
         .collect();
 
@@ -2477,6 +2480,17 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
     }
 }
 
+/// 要素ノードの `data-key` 属性値を借用で返す（最初の一致。要素以外・属性なしは `None`）。
+pub(crate) fn node_key(node: &Node) -> Option<&str> {
+    let Node::Element { attrs, .. } = node else {
+        return None;
+    };
+    attrs
+        .iter()
+        .find(|(k, _)| k == fandhe_frontend_core::keyed::KEY_ATTR)
+        .map(|(_, key)| key.as_str())
+}
+
 /// [`crate::keyed_dom::apply_keyed_list_with_previous`] が「達成 Node」
 /// （実 DOM が実際に表す内容、設計書 §4.2）の子ノード列を合成するために
 /// 呼ぶ純粋関数（DOM 非依存、native `cargo test` から到達可能。モジュール
@@ -2488,8 +2502,8 @@ pub(crate) fn apply_ops_with_items<D: ChildNodeDom>(
 /// それ以外のキーは新内容を使うが、[`sanitize_node_for_achieved`] を経由
 /// して「実際に DOM へ書き込まれた属性値」へ正規化する。
 pub(crate) fn compose_achieved_children(
-    old_items: Vec<(String, Node)>,
-    new_items: Vec<(String, Node)>,
+    old_nodes: Vec<Node>,
+    new_nodes: Vec<Node>,
     stale_update_keys: &KeyedHashSet<String>,
     failed_inserts: &KeyedHashSet<String>,
     mut achieved_nodes: KeyedHashMap<String, Node>,
@@ -2499,28 +2513,29 @@ pub(crate) fn compose_achieved_children(
     let mut old_slots: Vec<Option<Node>> = Vec::new();
     let mut old_index: KeyedHashMap<String, usize> = KeyedHashMap::default();
     if !stale_update_keys.is_empty() {
-        old_slots.reserve(old_items.len());
-        for (i, (k, n)) in old_items.into_iter().enumerate() {
-            old_index.insert(k, i);
+        old_slots.reserve(old_nodes.len());
+        for (i, n) in old_nodes.into_iter().enumerate() {
+            old_index.insert(node_key(&n).unwrap_or_default().to_string(), i);
             old_slots.push(Some(n));
         }
     }
 
-    let mut out = Vec::with_capacity(new_items.len());
-    for (key, mut node) in new_items {
-        if !failed_inserts.is_empty() && failed_inserts.contains(&key) {
+    let mut out = Vec::with_capacity(new_nodes.len());
+    for mut node in new_nodes {
+        let key = node_key(&node).unwrap_or_default();
+        if !failed_inserts.is_empty() && failed_inserts.contains(key) {
             continue;
         }
-        if !stale_update_keys.is_empty() && stale_update_keys.contains(&key) {
+        if !stale_update_keys.is_empty() && stale_update_keys.contains(key) {
             let old = old_index
-                .get(&key)
+                .get(key)
                 .and_then(|&i| old_slots.get_mut(i)?.take());
             if let Some(old) = old {
                 out.push(old);
                 continue;
             }
         }
-        if let Some(achieved) = achieved_nodes.remove(&key) {
+        if let Some(achieved) = achieved_nodes.remove(key) {
             // in-place 更新（per-child diff・cache-miss forced 更新のいずれか）:
             // ライブ DOM から実測した「達成 Node」全体をそのまま使う
             // （ポリシー拒否・実行時失敗とも織り込み済み、モジュール冒頭 doc
@@ -2919,8 +2934,8 @@ mod tests {
         outcome: &ApplyOutcome,
     ) -> Vec<Node> {
         super::compose_achieved_children(
-            old_items.to_vec(),
-            new_items.to_vec(),
+            old_items.iter().map(|(_, n)| n.clone()).collect(),
+            new_items.iter().map(|(_, n)| n.clone()).collect(),
             &outcome.stale_update_keys,
             &outcome.failed_inserts,
             outcome.achieved_nodes.clone(),
@@ -3923,13 +3938,8 @@ mod tests {
             ..Default::default()
         };
         let ops = vec![
-            KeyedOp::Update {
-                key: "a".to_string(),
-            },
-            KeyedOp::Move {
-                index: 0,
-                key: "b".to_string(),
-            },
+            KeyedOp::Update { key: "a" },
+            KeyedOp::Move { index: 0, key: "b" },
         ];
 
         // 修正前はここで無限ループしテストがハングした。完走すれば修正の

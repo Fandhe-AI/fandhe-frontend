@@ -6,7 +6,7 @@ name = "fandhe-frontend-server"
 # イシュー #4232: 依存先 fandhe-frontend-app 0.3.0 への追随に伴うマイナーバンプ（0.2.15 から 0.3.0）。
 # イシュー #4259: generate_pages_with_writer を追加（追加のみ・公開 API 互換）に伴う patch バンプ（0.3.2 から 0.3.3）。
 # イシュー #4260: generate / generate_with / generate_with_profile が static/hydrate.js を追加で書き出す出力契約の変更（0.x の破壊的変更）によるマイナーバンプ（0.3.3 から 0.4.0）。
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
 description = "fandhe-frontend-server: パスマッチングルーティング（router.rs）+ SSR/SSG エントリ（ssr.rs/ssg.rs）。外部依存ゼロ。HTTP 配信は fandhe-frontend-dist-server へ委譲する。"
 license = "MIT OR Apache-2.0"
@@ -23,7 +23,7 @@ default-run = "fandhe-frontend-server"
 # 通常の path 依存へ昇格した（外部クレートの追加は行っていない）。本クレートは
 # 引き続き外部クレートを一切追加しない自前実装のみで構成する。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.5.3" }
-fandhe-frontend-app = { path = "../app", version = "0.3.4" }
+fandhe-frontend-core = { path = "../core", version = "0.6.0" }
+fandhe-frontend-app = { path = "../app", version = "0.3.5" }
 
 [dev-dependencies]

@@ -1680,3 +1680,17 @@ CSR bench の wasm で `apply_keyed_list_core`（`crates/wasm-client/src/keyed_d
 
 - 未検証。この環境に chromedriver が無く、ブラウザテストと `bench/csr/run_counters.mjs --stages` を実行できなかった。create の `getAttribute` / `nextElementSibling` の 1 回以下への低下と apply 段の割り当ての約 4,000 回以下への低下は、CI のブラウザテストと再計測で確認する
 - native の単体テスト（件数一致・不一致・数えられない書き込み・桁あふれ・未検証キャッシュの保持）は通った
+
+## 17. keyed 挿入経路のキー複製とテンプレート値 Vec の削減（#4298）
+
+### 17.1 変更
+
+- core: `KeyedOp` を入力のキーを借用する `KeyedOp<'a>`（`&'a str`）にし、`diff_keys` / `diff_keyed_items` を `K: AsRef<str>`・`N: Borrow<Node>` の総称にした。内部の `remove_pass` / `insert_or_move_pass` と中間区間・全域パスのキー複製をやめ、呼び出しごとに 1 回の `Vec<&str>` に置き換えた。`keyed::template::text_value_at` を追加（`Vec` を作らない束縛点の取得）
+- wasm-client: 行のキーを `Node` の `data-key` から借用する（`node_key` / `item_views`）。`list_items_from_children` の行ごとの `String` 複製（新旧 2 回）、Insert 区間の `run_keys` / `inserted_keys` の複製、`create_items_from_template` の行ごとの `Vec<&str>` をなくした。所有するのは children キャッシュに入るキーと失敗・Update の記録だけ。`compose_achieved_children` は `Vec<Node>` を受け、キーは `data-key` から読む
+- 版: core 0.6.0（破壊的）、wasm-client 0.11.0（`keyed_diff::KeyedOp` が変わるため）、依存元は patch バンプ、cli 0.5.25
+
+### 17.2 計測
+
+- 未検証。この環境に chromedriver が無く、`bench/csr/run_counters.mjs --stages` とブラウザテストを実行できなかった。create 3,000 回以下・update 2,500 回以下、DOM 呼び出し数の不変は CI のブラウザテストと再計測で確認する
+- native の単体テスト（core 233 件・wasm-client 174 件）と wasm32 の clippy は通った
+- update の見込みは約 2,200〜2,300 回で余裕が小さい。届かなければ次の候補は Update arm の `filtered_attrs` / `filtered_old_attrs` の複製と `achieved_nodes` のキー複製
