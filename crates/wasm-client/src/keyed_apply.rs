@@ -1734,7 +1734,7 @@ pub(crate) struct ApplyOutcome {
     /// [`Self::resync_required`] が `true` の場合、これを使って合成した列は
     /// 「達成 Node」としてキャッシュへ確定させてはならない
     /// （[`Self::resync_required`] doc 参照）。
-    pub(crate) failed_inserts: KeyedHashSet<String>,
+    pub(crate) failed_inserts: KeyFlagSet,
     /// `Update` の子ノード構築に失敗し、旧内容のまま据え置かれたキーの
     /// 集合（「達成 Node」合成時にこの集合のキーは新内容ではなく旧内容を
     /// 使う）。ノード参照・位置は保たれたまま内容だけが据え置かれるため
@@ -1746,7 +1746,7 @@ pub(crate) struct ApplyOutcome {
     /// narrow fallback（[`ChildDiffResult::Failed`]）失敗時は設計書 §6.2
     /// 段2 のアイテム丸ごと差し替えへ直行するため、この集合の終端として
     /// 使われない（§6.2 末尾参照）。
-    pub(crate) stale_update_keys: KeyedHashSet<String>,
+    pub(crate) stale_update_keys: KeyFlagSet,
     /// op 列中に 1 件でも「計画どおりに適用できなかった」もの（`Insert` の
     /// `create_item` 失敗、`Move`/`Update` の対象キーがライブ DOM 上に
     /// 見つからない、`Update` の新ノードが `Node::Element` でない）が
@@ -1772,7 +1772,7 @@ pub(crate) struct ApplyOutcome {
     /// `Insert` 等はここに含まれない。[`compose_achieved_children`] は
     /// このキーの有無で「in-place 更新の実測値を使う」か「新規構築の
     /// ポリシー再計算〔[`sanitize_node_for_achieved`]〕を使う」かを分岐する。
-    pub(crate) achieved_nodes: KeyedHashMap<String, Node>,
+    pub(crate) achieved_nodes: AchievedNodes,
     /// この適用試行でライブ DOM への書き込み操作
     /// （`insertBefore`/`removeChild`/`appendChild`/`replace`/
     /// `set_text_data`/`setAttribute`/`removeAttribute`/`clear_children`
@@ -1794,6 +1794,51 @@ pub(crate) struct ApplyOutcome {
     /// 部分木は旧内容のまま据え置かれ、ネストした field のライブ DOM も
     /// 変化していない）は含めない。
     pub(crate) invalidated_nested_fields: NestedFieldSet,
+}
+
+/// in-place 更新の「達成 Node」表。値を添字へ寄せ、`String` キー表の値型を `usize` に統一する。
+/// 同一キーの再挿入は後勝ち、取り出し済みのキーは再び `None` を返す。
+#[derive(Debug, Default, Clone)]
+pub(crate) struct AchievedNodes {
+    slots: Vec<Option<Node>>,
+    index: KeyedHashMap<String, usize>,
+}
+
+impl AchievedNodes {
+    pub(crate) fn insert(&mut self, key: String, node: Node) {
+        let hit = self.index.get(&key).copied();
+        if let Some(slot) = hit.and_then(|i| self.slots.get_mut(i)) {
+            *slot = Some(node);
+        } else {
+            self.index.insert(key, self.slots.len());
+            self.slots.push(Some(node));
+        }
+    }
+    pub(crate) fn remove(&mut self, key: &str) -> Option<Node> {
+        let i = *self.index.get(key)?;
+        self.slots.get_mut(i)?.take()
+    }
+    #[cfg(test)]
+    pub(crate) fn get(&self, key: &str) -> Option<&Node> {
+        let i = *self.index.get(key)?;
+        self.slots.get(i)?.as_ref()
+    }
+}
+
+/// キー集合（値は常に 0）。値型を `usize` に揃え、他の `String` キー表とハッシュ表の単相化を共有する。
+#[derive(Debug, Default, Clone)]
+pub(crate) struct KeyFlagSet(KeyedHashMap<String, usize>);
+
+impl KeyFlagSet {
+    pub(crate) fn insert(&mut self, key: String) -> bool {
+        self.0.insert(key, 0).is_none()
+    }
+    pub(crate) fn contains(&self, key: &str) -> bool {
+        self.0.contains_key(key)
+    }
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
 }
 
 /// キー → `&Node` の検索（`apply_ops_with_items` 内、1 回の適用で使い捨て）。
@@ -1911,12 +1956,12 @@ pub(crate) fn apply_ops_with_items<'a, D: ChildNodeDom, K: AsRef<str>, N: Borrow
     let mut old_index = ItemIndex::new(old_items);
     // 直前に解決した `Update` 対象の次の位置（`find_by_key_from` の手がかり）。
     let mut update_from: usize = 0;
-    let mut failed_inserts: KeyedHashSet<String> = KeyedHashSet::default();
-    let mut stale_update_keys: KeyedHashSet<String> = KeyedHashSet::default();
+    let mut failed_inserts: KeyFlagSet = KeyFlagSet::default();
+    let mut stale_update_keys: KeyFlagSet = KeyFlagSet::default();
     // in-place 更新（per-child diff・cache-miss forced 更新のいずれか）が
     // 成功したキーごとの「達成 Node」全体の記録
     // （[`ApplyOutcome::achieved_nodes`] doc 参照）。
-    let mut achieved_nodes: KeyedHashMap<String, Node> = KeyedHashMap::default();
+    let mut achieved_nodes = AchievedNodes::default();
     // ライブ DOM 上の実際の位置と `diff_keyed_items` が計画した `index` との
     // 累計ズレ（[`apply_ops`] doc「未達成スロットの index 補正」と同じ目的・
     // 同じ補正規則）。
@@ -2569,9 +2614,9 @@ pub(crate) fn node_key(node: &Node) -> Option<&str> {
 pub(crate) fn compose_achieved_children(
     old_nodes: Vec<Node>,
     new_nodes: Vec<Node>,
-    stale_update_keys: &KeyedHashSet<String>,
-    failed_inserts: &KeyedHashSet<String>,
-    mut achieved_nodes: KeyedHashMap<String, Node>,
+    stale_update_keys: &KeyFlagSet,
+    failed_inserts: &KeyFlagSet,
+    mut achieved_nodes: AchievedNodes,
 ) -> Vec<Node> {
     // stale のキーが無ければ旧側の索引は不要（with-previous 経路の通常ケース）。
     // 重複キーは後勝ち、取り出し済みの重複は新ノードの正規化へ退避する。
@@ -2886,6 +2931,28 @@ fn attrs_write_achieved(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn achieved_nodes_insert_is_last_wins_and_remove_takes_once() {
+        let mut t = AchievedNodes::default();
+        t.insert("a".into(), Node::Text("1".into()));
+        t.insert("a".into(), Node::Text("2".into()));
+        assert!(matches!(t.get("a"), Some(Node::Text(s)) if s == "2"));
+        assert!(matches!(t.remove("a"), Some(Node::Text(s)) if s == "2"));
+        assert!(t.remove("a").is_none());
+        assert!(t.remove("missing").is_none());
+    }
+
+    #[test]
+    fn key_flag_set_reports_new_insert_and_membership() {
+        let mut s = KeyFlagSet::default();
+        assert!(s.is_empty());
+        assert!(s.insert("k".into()));
+        assert!(!s.insert("k".into()));
+        assert!(s.contains("k"));
+        assert!(!s.contains("x"));
+        assert!(!s.is_empty());
+    }
 
     /// 参照実装（複製 + `sanitize_node_for_achieved`）。
     fn reference_seed(view: &Node) -> Vec<(String, Node)> {

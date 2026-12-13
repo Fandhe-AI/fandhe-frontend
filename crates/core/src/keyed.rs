@@ -731,29 +731,28 @@ fn trimmed_bounds_items<K: AsRef<str>, N>(old: &[(K, N)], new: &[(K, N)]) -> (us
 ///
 /// # 実装
 ///
-/// 各キーを [`crate::fx_hash::FxBuildHasher`]（[`FxStrMap`]/[`FxStrSet`] と同じ一次ハッシュ）で `u64` にし、
-/// 容量を事前確保した `u64` 集合へ入れる。既に同じ `u64` があれば `&str` を比較せず `true` を返す。
-/// 一致が真の重複でも一次ハッシュ衝突でも、呼び出し元は `true` を「全域スローパスへフォールバックせよ」の
-/// 合図にしか使わない。フォールバック先は同じ衝突検知を持つ [`FxStrMap`]/[`FxStrSet`] なので、衝突は
-/// [`KeyedListError::KeyHashCollision`] で拒否され、真の重複は自己修復ロジックが処理する。
+/// 各キーを [`crate::fx_hash::FxBuildHasher`] の [`FxStrMap`] へ入れる。既存キーまたは一次ハッシュ衝突
+/// （`Err`）なら `true` を返す。呼び出し元は `true` を「全域スローパスへフォールバックせよ」の合図にしか
+/// 使わず、フォールバック先の衝突検知（[`KeyedListError::KeyHashCollision`]）と自己修復が真の重複を処理する。
 /// 偽陰性は起きず、偽陽性は前段スキップを 1 回逃すだけで安全。
 ///
-/// 文字列を比較しないため総コストは `O(総キーバイト数 + n)` で、[`crate::fx_hash`] の線形拘束を保つ
-/// （件数・バイト数の上限は [`enforce_key_limits`]）。容量の事前確保は再ハッシュによる割り当てを 1 回に抑える。
+/// 総コストは `O(総キーバイト数 + n)`（件数・バイト数の上限は [`enforce_key_limits`]）。
+/// 表は `build_counter` の計上対象外（前段スキップのゲート用）。
 fn has_duplicate_keys<'a>(keys: impl Iterator<Item = &'a str>) -> bool {
     has_duplicate_keys_with(keys, crate::fx_hash::FxBuildHasher::default())
 }
 
 /// [`has_duplicate_keys`] のハッシャ注入版（テストで一次ハッシュ衝突を再現するための継ぎ目）。
-fn has_duplicate_keys_with<'a, S: std::hash::BuildHasher + Clone>(
+fn has_duplicate_keys_with<'a, S: std::hash::BuildHasher>(
     keys: impl Iterator<Item = &'a str>,
     hasher: S,
 ) -> bool {
-    let mut seen: std::collections::HashSet<u64, S> =
-        std::collections::HashSet::with_capacity_and_hasher(keys.size_hint().0, hasher.clone());
+    // 内側ハッシュ表を `FxStrMap<usize>` と共有する。一次ハッシュ衝突（`Err`）も重複の疑いとして扱う。
+    let mut seen: crate::fx_hash::FxStrMap<'a, usize, S> =
+        crate::fx_hash::FxStrMap::for_duplicate_check(keys.size_hint().0, hasher);
     for key in keys {
         // 添字アクセスや `unwrap` は使わない（panic 整形機構を wasm へ引き込まない、イシュー #1388）。
-        if !seen.insert(hasher.hash_one(key)) {
+        if !matches!(seen.insert(key, 0), Ok(None)) {
             return true;
         }
     }
