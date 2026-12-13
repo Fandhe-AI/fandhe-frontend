@@ -1,5 +1,7 @@
 # 実 DOM 束縛点更新・keyed list の設計確定（イシュー #340）
 
+> 注記: CSR の新しい描画モデルの設計は ADR-3（[`csr-dom-ownership-model.md`](csr-dom-ownership-model.md)）が決める。本書は現行（旧）経路の正本である。
+
 ## 1. 目的とトレーサビリティ
 
 本書は #335（v2: AI 開発効率のための実 DOM 更新・契約型化・決定的生成の
