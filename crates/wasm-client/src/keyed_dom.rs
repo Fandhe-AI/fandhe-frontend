@@ -19,8 +19,8 @@
 //! `WebSysKeyedDom::move_before` が個別に `insert_before` するのみで
 //! fragment を一切使わない（フォーカス保持の不変条件、設計書 §5.3）。
 //!
-//! `fandhe_frontend_core::Node::RawHtml` を含む部分木は `web_sys::console` へ
-//! 英語固定文言の警告を出したうえで、その `RawHtml` ノードを含む部分木
+//! `fandhe_frontend_core::Node::RawHtml` を含む部分木は（debug ビルドのみ
+//! `web_sys::console` へ英語固定文言の警告を出したうえで）、その `RawHtml` ノードを含む部分木
 //! **全体**を構築失敗（`None`）として呼び出し元へ伝播する（本経路に
 //! エスケープ迂回を組み込まない、設計書 §9 不変条件 4）。祖先ノードの
 //! `build_dom_node_with_namespace` は子 1 件の `None` を無言で読み飛ばさず、
@@ -249,7 +249,7 @@ pub fn take_keyed_list_node(node: &mut Node, field: &str) -> Option<Node> {
 /// （`create_element`/`set_text_content`/`append_child` の再帰、
 /// `innerHTML`/`insert_adjacent_html` 不使用）。
 ///
-/// `Node::RawHtml` を含む部分木は `console` へ警告したうえで部分木全体を
+/// `Node::RawHtml` を含む部分木は（debug ビルドのみ `console` へ警告したうえで）部分木全体を
 /// 構築失敗として呼び出し元へ伝播する fail-closed（不変条件 4）。属性名・
 /// タグ名は `fandhe_frontend_interactive::AppState::view()` 等
 /// 呼び出し側の `&'static str`/コンパイル時に固定された文字列であることを
