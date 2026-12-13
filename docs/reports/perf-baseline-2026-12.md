@@ -2139,3 +2139,36 @@ preload なしは `bench/csr/dist/fandhe/index.html` から 2 つの `<link>` �
 - `examples/interactive-view-transitions/static/embed.html`、`bench/csr/fandhe-thin/index.html`、`bench/jfb/fandhe` の HTML。
 - 103 Early Hints。
 - `run_load.mjs` の `make bench-cross` への組み込み。
+
+## 26. fmt の呼び出し元の削減（#4317）
+
+親ツリー #4181 の Phase 7。fmt と hashbrown の単相化を減らす候補のうち、本節では fmt 側（ベンチアプリの id 文字列化と、製品の `format!`）を試験した。
+
+### 26.1 計測条件
+
+- base: origin/main `b4c62c55`。機種: Apple Silicon の macOS、Google Chrome（システム）、wasm-bindgen 0.2.127・wasm-opt 116（`--locked` で一時ディレクトリへ導入、pin どおり）
+- payload は `bash bench/csr/fandhe/build.sh` + `node bench/payload/measure.mjs --framework fandhe`。時間は `run_csr.mjs` 3 ラン（各 25 iteration）。counters は `run_counters.mjs --stages`
+- 生データは `assets/perf-rebaseline-2026-12e/` の `*-4317-*`・`payload-4317.log`
+
+### 26.2 候補ごとの結果
+
+| 候補 | 内容 | 合計 gzip | 差 | 採否 |
+|------|------|-----------|-----|------|
+| base | - | 46,340 B | - | - |
+| P1（製品） | wasm-client の `format!` 3 か所と `bool::to_string` を `push_str` 連結へ | 46,340 B | 0 B | 不採用（ベンチの wasm に入っておらず効果なし） |
+| B1（ベンチアプリ） | 行 id の `to_string`・`format!` を手書き 10 進変換へ | 46,109 B | −231 B | 採用 |
+
+- 製品側の差は 0 B、ベンチアプリ側の差は −231 B（wasm gzip 43,234 → 43,003 B）である。製品側の変更が無いため、クレートの version は変えていない（ベンチアプリは `publish = false`）
+- 出力はバイト一致を確認した（`u32::MAX` を含む 8 値で `to_string`・`format!` と比較。ベンチ crate は wasm 専用で native の `cargo test` が通らないため、同一コードを単体の rustc でも検証した）。`run_csr.mjs` の `rows_ok`・`escape_ok` は true
+
+### 26.3 時間と counters
+
+- p50（create / update / clear）: base 7.5〜7.6 / 2.5〜2.7 / 0.7〜0.8 ms、採用後 7.5〜7.9 / 2.4〜2.5 / 0.7〜0.8 ms。揺れの範囲で、悪化はない
+- DOM 呼び出し数は前後で完全に一致した。割り当ては create の rows 段が 116,000 → 72,890 B に減り、他の項目は不変である。label は update の ` !!!` 追記で再確保しないよう 4 バイトの余白を持たせた
+
+### 26.4 試験していない候補（未検証）
+
+- hashbrown の単相化（`HashMap<String, Node>`・`FxStrMap` の値型の統一など）は本節では試験していない。変更が大きく、既存の keyed_apply のテストへの影響が大きいため、別の変更として扱う
+- twiggy での呼び出し元の分類（`Formatter::pad` の出所を含む）は未実施である。製品側の `format!` が bench の wasm に入っていないことは、P1 の差が 0 B であることから確認した
+- `bundle_size`（REQ-11）での P1 の効果は未計測である
+- 上記 2 件（hashbrown の単相化・twiggy での `Formatter::pad` の呼び出し元特定）は #4317 の「やること」のうち本変更の対象外で、本変更は #4317 の部分対応（`Refs`）である。後続の追跡先 Issue は起票未了（起票は承認待ち）で、承認後に番号を本節へ追記する

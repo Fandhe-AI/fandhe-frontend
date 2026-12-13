@@ -355,6 +355,10 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   （wasm-full Runtime が keyed リスト適用に内部で使う主経路と同一の
   プリミティブ。Runtime 自体は JS から更新を駆動する公開 API を持たない
   ため直接呼ぶ。詳細は `csr/fandhe/src/lib.rs` のモジュールコメント）を使う
+- fandhe のベンチアプリは `core::fmt` を wasm へリンクさせないため、行 id の
+  10 進文字列化を手書き変換（`csr/fandhe/src/lib.rs` の `decimal_digits`）で
+  行う（出力は `u32::to_string` とバイト一致）。JS 勢は `String()` などの標準の
+  変換を使う。この差は payload を数百バイト動かす（`docs/reports/perf-baseline-2026-12.md` §26）
 - wasm 3 構成（fandhe・fandhe-thin・leptos）は custom section（name / producers）の扱いを
   そろえている（§2.3）。JS 系フレームワークは esbuild minify のため対象外。payload の主指標は gzip で、
   Brotli は併記する（§2.3）
