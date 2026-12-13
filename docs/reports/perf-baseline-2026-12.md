@@ -11,6 +11,7 @@
 - Phase 2/3 マージ後の再計測は §8 を参照する
 - Phase 4 マージ後の再計測は §12 を参照する
 - Phase 5 マージ後の再計測は §14 を参照する
+- Phase 6 マージ後の再計測は §19 を参照する
 
 ### 1.1 スコアボードの現在値
 
@@ -1728,3 +1729,131 @@ glue JS から型判定用の import と `console.warn` の import を除いた�
 | wasm（gzip） | 45,099 B | 44,339 B | −760 B |
 
 残る glue の `instanceof` と `warn` は wasm-bindgen の初期化関数の定型文である。import は `static_accessor_DOCUMENT` と `static_accessor_ARRAY_FILL` の 2 つの単純な参照だけが新たに入る。pin 環境での `measure.mjs` と `run_counters.mjs --stages` の値は、全件完了後の再計測で取る（未検証）。
+
+## 19. Phase 6 マージ後の再計測（#4181）
+
+本節は Phase 6 のマージ後に、§14 と同じ手順で再計測した結果である。前は §14 の計測コミット `dd979a4b`、後は今回の計測コミット `0e4eaba6` である。前の時間と counters は §14 の値（生データは `assets/perf-rebaseline-2026-12d/`）を使い、`dd979a4b` を作り直したのは payload の照合（§19.5）だけである。§1〜§18 の数値は書き換えていない。§16.2 と §17.2 で未検証として残した項目は、本節の計測で検証した（§19.4）。
+
+### 19.1 計測条件
+
+- 計測コミットは後が `0e4eaba6`、前が `dd979a4b` である
+- 計測機は Mac mini（§2 の条件）である。計測日は 2026-12-13 である
+- 手順とスクリプトは §14 と同じである。SSR と docs-site は 5 ラン中央値を採り、CSR はラウンド 1〜4 の中央値を採った（後述）
+- 前後のあいだに入った変更は次の 6 件である
+  - #4304（`db73cfb0`、issue #4302）: 計測のみ
+  - #4305（`57bca907`、issue #4297）: create の最終全行照合を childList レコード数の一致で省く（§16）
+  - #4308（`e4d131ee`、issue #4303）: `apply_ops_with_items` に `#[inline(never)]` を付ける（§15.7）
+  - #4306（`18f18196`、issue #4299）: core の `has_duplicate_keys` を集合による重複判定へ置き換える
+  - #4309（`b469aac3`、issue #4298）: keyed 挿入経路のキー複製とテンプレート値 Vec をなくす（§17）
+  - #4307（`0e4eaba6`、issue #4300）: glue JS から型判定用の import と `console.warn` を除き、型判定を `nodeType` による再検査へ置き換える（§18）
+- 版表記は fandhe CSR が wasm-client 0.10.3 → 0.11.1 である
+- 環境は §14 と同じである。rustc 1.100.0、node v24.21.0、wasm-bindgen 0.2.127、wasm-opt 116、Chrome 155.0.8059.80、AC 電源である
+- 計測は 3 組行った。1 組目は Spotlight の索引処理（自分のビルドが契機）と重なったため途中で止め、不採用とした。3 組目の回し直しは、全ラウンドで他の利用（rustc のビルド等）と重なり、全 FW が 10〜20% 遅く出たため不採用とした。2 組目を採用する
+- 採用した 2 組目のラウンド 5 は、他の利用（rustc のビルド等）と重なった。このため CSR が全 FW で最大値になり、docs-site は 540.7 ms になった。CSR はラウンド 1〜4 の中央値を採り、SSR と docs-site は 5 ラン中央値を採った。CSR を 5 ラン中央値にすると create は 7.0 ms になり、他の系列は同じである。ラウンド 5 の生データ（`csr-run5.jsonl` 等）は参考扱いである
+- 採用組の実測ラン直前の 1 分 load average は 1.26〜2.60（中央値 2.19）だった。静かさの待ち直しは、ラウンド 5 の前に 3 回（各 180 秒）行った
+- 出力の検査（`escape_ok`・`row_count_ok`・`rows_ok`・`writer_identical_ok`・`deterministic`・`stage_sum_matches`）は、すべて true だった。false は 0 件である
+- 再現性を確かめた。`dd979a4b` を作り直した wasm の sha256 は 12d の成果物と一致した。照合結果は `payload-bisect-sha.log` に残した
+- 生データは [`docs/reports/assets/perf-rebaseline-2026-12e/`](assets/perf-rebaseline-2026-12e/) に置いた。このディレクトリには #4304・#4308 が先に置いた別ファイル 8 個（`*-4303-*`、`candidates.log`、`twiggy-*`）がある。本節の生データは 12d と同名の 20 ファイル（`ssr-run1〜5.jsonl`、`csr-run1〜5.jsonl`、`docs-site-run1〜5.jsonl`、`payload.jsonl`、`counters.jsonl`、`counters-stages.jsonl`、`payload-bisect.log`、`payload-bisect-sha.log`）である。`payload-bisect.log` は 12d と形式が少し違う。`raw=` を足し、先頭に `dd979a4b`、末尾にベンチアプリの src を戻した行がある
+
+### 19.2 スコアボード
+
+§14.2 の 8 指標に、CSR の create_op と update_op を加えた表である。差は前から後への変化率である。
+
+| # | 指標 | 前（`dd979a4b`） | 後（`0e4eaba6`） | 差 | 注 |
+|---|------|------------------|------------------|----|----|
+| 1 | SSR 描画のみ（rows1k） | 0.0981 ms | 0.1000 ms | +1.9% | 揺れの範囲（§19.6） |
+| 2 | SSR 木構築込み（rows1k） | 0.1693 ms | 0.1753 ms | +3.5% | 揺れの範囲（§19.6） |
+| 3 | SSG（docs-site 622 ページ、total） | 395.3 ms | 394.9 ms | −0.1% | 揺れの範囲（§19.6） |
+| 4 | ナビゲーション遅延 | 未計測 | 未計測 | — | 本ハーネスの範囲外（PROTOCOL §6） |
+| 5 | CSR create（total） | 7.2 ms | 6.9 ms | −4.2% | 揺れを少し超える程度（§19.3） |
+| 6 | CSR create_op | 1.8 ms | 1.5 ms | −16.7% | 改善（§19.3） |
+| 7 | CSR update（total） | 2.1 ms | 2.1 ms | ±0 | §19.3 |
+| 8 | CSR update_op | 0.6 ms | 0.6 ms | ±0 | §19.3 |
+| 9 | CSR clear（total） | 0.7 ms | 0.7 ms | ±0 | §19.3 |
+| 10 | payload（gzip） | 48,813 B | 46,244 B | −2,569 B（−5.3%） | 内訳は §19.5 |
+
+### 19.3 CSR
+
+fandhe の CSR の値（ms）である。前は §14.3 の 5 ラン中央値（`dd979a4b`）で、後はラウンド 1〜4 の中央値である。
+
+| 系列 | 前 | 後 | 注 |
+|------|----|----|----|
+| create | 7.2 | 6.9 | 後の 4 ランの範囲は 6.9〜7.0、前の範囲は 7.2〜7.3 で重ならない。5 ラン中央値では 7.0（−2.8%） |
+| create_op | 1.8 | 1.5 | 他 FW は ±0〜0.1 ms で、fandhe の変化だけが大きい。範囲も重ならない |
+| update | 2.1 | 2.1 | ±0 |
+| update_op | 0.6 | 0.6 | ±0 |
+| clear | 0.7 | 0.7 | ±0 |
+
+- 他 FW の create も −3.3%〜0% 動いた（vanilla 6.0 → 5.8 等）。create の改善は揺れを少し超える程度と判断する
+- 時間は commit ごとに切り分けて測っていない。前後の 2 点の比較である
+- 他 FW との順位（ラウンド 1〜4 の中央値、ms）は次のとおりである
+  - create: vanilla 5.8、preact 6.3、vue 6.4、react 6.9 = fandhe 6.9、lit 7.3、svelte 7.8。fandhe は 5 位から 4 位タイになった。vanilla との差は 1.2 → 1.1 ms、preact・vue との差は 0.8 → 0.5 ms 前後である
+  - update: lit 1.6、react 1.8、preact 1.8、fandhe 2.1、vue 2.2、svelte 2.2、vanilla 6.8。4 位のまま。lit との差 0.5 ms は不変である
+  - clear: vanilla 0.5、preact 0.6、fandhe 0.7 = vue 0.7、svelte 0.8、react 0.9、lit 808（参考、従来どおり異常値）。3 位タイのまま。vanilla との差 0.2 ms は不変である
+  - create_op: vanilla 0.6、preact 1.0、vue 1.0、fandhe 1.5 = lit 1.5、react 1.6、svelte 2.4。6 位から 4 位タイになった
+
+### 19.4 counters（fandhe、前 → 後）
+
+| 操作 | DOM 読み出し | 割り当て（allocs） | bytes |
+|------|--------------|--------------------|-------|
+| create | 2,019 → 20 | 15,047 → 10,046 | 949,558 → 787,530 |
+| update | 2,513 → 3,013 | 12,337 → 10,337 | 701,886 → 574,722 |
+| clear | 14 → 14 | 1,024 → 24 | 93,420 → 25,122 |
+
+- 他 6 FW の counters は 12d の生データ（§14 の値）と完全に一致した
+- §16.2 の検証: create の `getAttribute` は 1,001 → 1、`nextElementSibling` は 1,000 → 0 となり、目標（1 回以下）どおりである。apply 段の割り当ては create 6,037 → 1,036 で、目標（約 4,000 回以下）を満たす
+- §17.2 の検証: 目標（create 3,000 回以下、update 2,500 回以下）は、apply 段の割り当て数（create 1,036、update 4,328 → 2,328）として読むと満たす。§17.2 は数の単位を明示していないため、update の見込み 2,200〜2,300 回と値が近いことから、この読みを取った
+- §17.2 の「DOM 呼び出し数の不変」は、全体としては満たしていない。update の DOM 読み出しは 2,513 → 3,013（+500）で、増分は全て `Node.nodeType:get`（400 → 900）である。create も `nodeType` が +2 増えた。`nodeType` を除く update の読み出しは 2,113 回で、前後とも同じである
+- update の +500 は、#4307 の型の再検査（`nodeType` による fail-closed 判定）によると推定する。ただし commit ごとの counters は測っていない
+- 時間の update は 2.1 ms のまま変わらない
+
+### 19.5 payload（gzip、commit ごと）
+
+| commit | glue JS | wasm | 合計（bootstrap 204 B を含む） | 直前との差 |
+|--------|---------|------|-------------------------------|------------|
+| `dd979a4b`（前） | 3,168 | 45,441 | 48,813 | — |
+| `57bca907`（#4305） | 3,168 | 45,566 | 48,938 | +125 |
+| `e4d131ee`（#4308） | 3,168 | 45,197 | 48,569 | −369 |
+| `18f18196`（#4306） | 3,168 | 43,947 | 47,319 | −1,250 |
+| `b469aac3`（#4309） | 3,168 | 43,797 | 47,169 | −150 |
+| `0e4eaba6`（#4307、後） | 2,902 | 43,138 | 46,244 | −925 |
+
+- 正味は −2,569 B（gzip、−5.3%）である。raw 合計は 114,450 → 108,690 B である
+- fandhe-thin と leptos は、作り直した wasm の sha256 が 12d と一致し、値は変わらない（§19.7 の順位も同じ）
+- #4307 の切り分けは次のとおりである。`0e4eaba6` にベンチアプリの src だけ `b469aac3` の版を当てて作り直すと 46,853 B になる。#4307 の −925 B は、ベンチアプリ側（`window()` から `document` の参照への置き換え）が −609 B、製品側が −316 B である。ベンチアプリ側を除いた製品側の正味は −1,960 B である
+- ベンチアプリ側の −609 B は、製品のアプリが `window()` を使う場合には効かない。wasm-client 側の削減とは分けて読む
+
+### 19.6 SSR と docs-site
+
+fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとおりである。
+
+| 系列 | 前 | 後 | 差 |
+|------|----|----|----|
+| SSR rows1k 描画のみ | 0.0981 ms | 0.1000 ms | +1.9% |
+| SSR rows1k 木構築込み | 0.1693 ms | 0.1753 ms | +3.5% |
+| SSR rows10k 描画のみ | 0.9318 ms | 0.9541 ms | +2.4% |
+| SSR rows10k 木構築込み | 1.6806 ms | 1.7383 ms | +3.4% |
+| SSR writer_rows1k | 0.1424 ms | 0.1444 ms | +1.4% |
+| SSR writer_fmt_rows1k | 0.1079 ms | 0.1010 ms | −6.4% |
+| docs-site total | 395.3 ms | 394.9 ms | −0.1% |
+
+- 今回の変更には core の keyed 差分（#4306・#4309）が含まれる。それでも SSR の値は揺れの範囲と判断する。ラウンド 1〜4 だけなら、rows1k の描画のみは −1.2%、木構築込みは +1.8% である
+- 比較対象の変化は svelte −0.3%、solid +0.7%、leptos −5.1% だった
+- Rust 系列の外れ値は、ラウンド 1 と 5 で 2〜2.5 倍遅く出た（§12.8 と同じ傾向）。中央値への影響はない
+
+### 19.7 まとめ
+
+本計測の時点で、#4181 の受入基準「CSR 全操作で 1 位か最速勢と同率、payload は Rust/WASM 勢で最小」は満たしていない。事実は次のとおりである。
+
+- create 6.9 ms は vanilla 5.8・preact 6.3・vue 6.4 に届かない。create の時間の大半（約 5.4 ms）は全 FW 共通のレイアウト・描画で、差は op 段（create_op 1.5 ms、vanilla 0.6、preact・vue 1.0）にある
+- update 2.1 ms は lit 1.6 に届かない
+- clear 0.7 ms は vanilla 0.5 に届かない（差 0.2 ms）
+- payload 46,244 B は leptos 41,611 B より 4,633 B 大きい。Rust/WASM 勢で最小ではない。leptos との差は 7,202 → 4,633 B に縮んだ
+- 改善は create_op（−16.7%）、create（揺れを少し超える程度）、payload（−5.3%）である。update と clear は変わらない。SSR と docs-site は揺れの範囲である
+
+### 19.8 詰めきれない要因
+
+- create の時間の大半は全 FW 共通の描画で、fandhe と他 FW の差は op 段にある（§19.7）。本節の計測は op 段の差を縮める追加の変更を含まない
+- update 2.1 ms を lit 並み（1.6 ms）にするには、行単位の dirty 追跡（signal 相当）が要る。これは `docs/policy/intentional-non-adoption.md` で非採用とした設計である。加えて REQ-1 の既定エスケープ維持と、外部変更からの自己修復のための読み出し（`nodeType` の再検査を含む）が残る
+- payload は、panic=abort を §3.11 で確認しており、wasm の既定として既に効いている（`.cargo/config.toml` は変えていない）。追加の効果はなかった。-Oz は §18 で手元の wasm-opt（pin 116 ではない）により試したが、pin 環境では未検証である
+- 後続の候補（事実として列挙する。起票はまだしていない）: update の `nodeType` 再読み取り（+500 回）は、`child_kind` で読んだ結果を同じハンドルで再利用すれば、fail-closed を保ったまま消せる可能性がある。未検証である
