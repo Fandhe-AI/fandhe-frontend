@@ -3,7 +3,7 @@
 // 使い方: node bench/wasm-sections.mjs [--forbid name,producers] <file.wasm>...
 // exit 0: 検査通過 / 1: 禁止 section あり / 2: 検査不能（不正な wasm・引数）。
 // 不正入力は黙って通さず例外にする（ゲートの素通りを防ぐ fail-closed）。
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 function readUleb(buf, pos) {
@@ -51,8 +51,9 @@ function main(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--forbid") {
       const v = argv[++i];
-      if (v === undefined) throw new Error("--forbid needs a value");
+      if (v === undefined || v.endsWith(".wasm")) throw new Error("--forbid needs a section list");
       forbid = v.split(",").filter(Boolean);
+      if (forbid.length === 0) throw new Error("--forbid list is empty");
     } else {
       files.push(argv[i]);
     }
@@ -71,7 +72,17 @@ function main(argv) {
   return violated ? 1 : 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// シンボリックリンク経由の起動でも CLI を動かす（import.meta.url は実パス、argv[1] は論理パスのため双方を解決して比較する）。
+function isMain() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
   try {
     process.exit(main(process.argv.slice(2)));
   } catch (e) {
