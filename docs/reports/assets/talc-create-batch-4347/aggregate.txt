@@ -1,0 +1,29 @@
+version 0.11.3+spike-batch
+create_ms      dlmalloc    p50med=6.9 range=6.6-7.5 p95med=7.4 meanmed=6.916 d_p50=+0.0% d_mean=+0.0%  runs=[7.5, 6.9, 6.7, 6.9, 6.6]
+create_ms      talc        p50med=7.5 range=6.7-7.7 p95med=8.1 meanmed=7.588 d_p50=+8.7% d_mean=+9.7%  runs=[7.7, 7.7, 7.5, 6.7, 6.7]
+create_ms      talc-claim  p50med=6.8 range=6.7-7.9 p95med=8.4 meanmed=7.016 d_p50=-1.4% d_mean=+1.4%  runs=[7, 7.9, 6.8, 6.7, 6.7]
+create_ms      batch       p50med=6.6 range=6.2-7.0 p95med=8.0 meanmed=6.800 d_p50=-4.3% d_mean=-1.7%  runs=[7, 7, 6.4, 6.6, 6.2]
+update_ms      dlmalloc    p50med=2.2 range=2.0-2.6 p95med=2.7 meanmed=2.236 d_p50=+0.0% d_mean=+0.0%  runs=[2.6, 2, 2.1, 2.2, 2.2]
+update_ms      talc        p50med=2.4 range=2.2-2.6 p95med=2.9 meanmed=2.560 d_p50=+9.1% d_mean=+14.5%  runs=[2.6, 2.5, 2.4, 2.2, 2.2]
+update_ms      talc-claim  p50med=2.1 range=2.1-2.5 p95med=2.5 meanmed=2.180 d_p50=-4.5% d_mean=-2.5%  runs=[2.2, 2.5, 2.1, 2.1, 2.1]
+update_ms      batch       p50med=2.1 range=2.1-2.8 p95med=2.7 meanmed=2.216 d_p50=-4.5% d_mean=-0.9%  runs=[2.8, 2.4, 2.1, 2.1, 2.1]
+clear_ms       dlmalloc    p50med=0.7 range=0.7-0.7 p95med=0.9 meanmed=0.736 d_p50=+0.0% d_mean=+0.0%  runs=[0.7, 0.7, 0.7, 0.7, 0.7]
+clear_ms       talc        p50med=0.7 range=0.6-0.8 p95med=0.9 meanmed=0.740 d_p50=-0.0% d_mean=+0.5%  runs=[0.8, 0.7, 0.7, 0.7, 0.6]
+clear_ms       talc-claim  p50med=0.7 range=0.7-0.8 p95med=0.8 meanmed=0.696 d_p50=-0.0% d_mean=-5.4%  runs=[0.7, 0.8, 0.7, 0.7, 0.7]
+clear_ms       batch       p50med=0.7 range=0.7-0.9 p95med=0.9 meanmed=0.728 d_p50=-0.0% d_mean=-1.1%  runs=[0.8, 0.9, 0.7, 0.7, 0.7]
+create_op_ms   dlmalloc    p50med=1.4 range=1.3-1.6 p95med=1.7 meanmed=1.408 d_p50=+0.0% d_mean=+0.0%  runs=[1.6, 1.4, 1.3, 1.3, 1.5]
+create_op_ms   talc        p50med=1.5 range=1.4-1.7 p95med=1.8 meanmed=1.588 d_p50=+7.1% d_mean=+12.8%  runs=[1.7, 1.6, 1.5, 1.4, 1.4]
+create_op_ms   talc-claim  p50med=1.4 range=1.4-1.8 p95med=1.7 meanmed=1.452 d_p50=+0.0% d_mean=+3.1%  runs=[1.5, 1.8, 1.4, 1.4, 1.4]
+create_op_ms   batch       p50med=1.0 range=1.0-1.1 p95med=1.2 meanmed=1.036 d_p50=-28.6% d_mean=-26.4%  runs=[1.1, 1.1, 1, 1, 1]
+update_op_ms   dlmalloc    p50med=0.5 range=0.5-0.7 p95med=0.7 meanmed=0.568 d_p50=+0.0% d_mean=+0.0%  runs=[0.7, 0.5, 0.5, 0.5, 0.6]
+update_op_ms   talc        p50med=0.6 range=0.6-0.6 p95med=0.8 meanmed=0.652 d_p50=+20.0% d_mean=+14.8%  runs=[0.6, 0.6, 0.6, 0.6, 0.6]
+update_op_ms   talc-claim  p50med=0.6 range=0.5-0.6 p95med=0.7 meanmed=0.572 d_p50=+20.0% d_mean=+0.7%  runs=[0.6, 0.6, 0.5, 0.6, 0.6]
+update_op_ms   batch       p50med=0.6 range=0.5-0.7 p95med=0.8 meanmed=0.588 d_p50=+20.0% d_mean=+3.5%  runs=[0.7, 0.7, 0.6, 0.6, 0.5]
+clear_op_ms    dlmalloc    p50med=0.7 range=0.7-0.7 p95med=0.9 meanmed=0.716 d_p50=+0.0% d_mean=+0.0%  runs=[0.7, 0.7, 0.7, 0.7, 0.7]
+clear_op_ms    talc        p50med=0.7 range=0.6-0.7 p95med=0.8 meanmed=0.704 d_p50=+0.0% d_mean=-1.7%  runs=[0.7, 0.7, 0.7, 0.7, 0.6]
+clear_op_ms    talc-claim  p50med=0.7 range=0.7-0.7 p95med=0.8 meanmed=0.680 d_p50=+0.0% d_mean=-5.0%  runs=[0.7, 0.7, 0.7, 0.7, 0.7]
+clear_op_ms    batch       p50med=0.7 range=0.7-0.8 p95med=0.8 meanmed=0.708 d_p50=+0.0% d_mean=-1.1%  runs=[0.8, 0.8, 0.7, 0.7, 0.7]
+dlmalloc [('bootstrap.js', 204, 150), ('fandhe_bench.js', 2966, 2615), ('fandhe_bench_bg.wasm', 43039, 35100)] 46209 37865 108517
+talc [('bootstrap.js', 204, 150), ('fandhe_bench.js', 2966, 2615), ('fandhe_bench_bg.wasm', 40341, 33205)] 43511 35970 101929
+talc-claim [('bootstrap.js', 204, 150), ('fandhe_bench.js', 2966, 2615), ('fandhe_bench_bg.wasm', 40275, 33251)] 43445 36016 101749
+batch [('bootstrap.js', 204, 150), ('fandhe_bench.js', 3126, 2757), ('fandhe_bench_bg.wasm', 43052, 35181), ('snippets/fandhe-frontend-wasm-client-e53e7d0d904a3461/inline0.js', 400, 345)] 46782 38433 109719

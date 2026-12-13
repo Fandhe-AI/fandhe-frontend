@@ -530,6 +530,7 @@ PROTOCOL §7 の指標（各ランの p50 の下側中央値、p95 の中央値�
 ### 未検証・制約
 
 - Mac mini（PROTOCOL §7 の標準環境）での 5 ラン以上の計測は未実施。人手の要対応
+- Mac mini での 5 ラン計測は `docs/reports/perf-baseline-2026-12.md` §28 にある（基準・talc・talc-claim・create-batch の交互 5 ラウンド）
 - 計測は load average 18〜24 の環境で行った。静かな環境での再計測は未実施
 - twiggy によるシンボル内訳（dlmalloc 関数群と talc の合計比較）は未実施
 - `cargo-deny` は手元の 0.19.4 で実行した（CI の pin は 0.19.8）

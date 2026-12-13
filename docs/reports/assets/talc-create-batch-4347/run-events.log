@@ -1,0 +1,28 @@
+2026-12-13 23:10:55 BUILD start
+2026-12-13 23:12:12 BUILD done
+2026-12-13 23:16:13 ROUND 1 start
+2026-12-13 23:17:16 run round=1 cfg=dlmalloc ok attempt=1
+2026-12-13 23:21:19 run round=1 cfg=talc ok attempt=1
+2026-12-13 23:40:52 run round=1 cfg=talc-claim ok attempt=1
+2026-12-13 23:48:24 run round=1 cfg=batch ok attempt=1
+2026-12-14 00:10:54 ROUND 2 start
+2026-12-14 00:11:57 run round=2 cfg=talc ok attempt=1
+2026-12-14 00:18:59 run round=2 cfg=talc-claim ok attempt=1
+2026-12-14 00:23:01 run round=2 cfg=batch ok attempt=1
+2026-12-14 00:31:03 run round=2 cfg=dlmalloc ok attempt=1
+2026-12-14 00:35:03 ROUND 3 start
+2026-12-14 00:36:05 run round=3 cfg=talc-claim ok attempt=1
+2026-12-14 00:40:06 run round=3 cfg=batch ok attempt=1
+2026-12-14 00:47:08 run round=3 cfg=dlmalloc ok attempt=1
+2026-12-14 00:54:10 run round=3 cfg=talc ok attempt=1
+2026-12-14 01:11:11 ROUND 4 start
+2026-12-14 01:12:13 run round=4 cfg=batch ok attempt=1
+2026-12-14 01:16:15 run round=4 cfg=dlmalloc ok attempt=1
+2026-12-14 01:20:17 run round=4 cfg=talc ok attempt=1
+2026-12-14 01:36:19 run round=4 cfg=talc-claim ok attempt=1
+2026-12-14 01:40:19 ROUND 5 start
+2026-12-14 01:48:21 run round=5 cfg=dlmalloc ok attempt=1
+2026-12-14 01:56:23 run round=5 cfg=talc ok attempt=1
+2026-12-14 01:57:25 run round=5 cfg=talc-claim ok attempt=1
+2026-12-14 01:58:26 run round=5 cfg=batch ok attempt=1
+2026-12-14 02:10:32 MEASURE_DONE
