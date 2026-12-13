@@ -194,6 +194,17 @@ DOM 適用は JS グルー）の payload を測る参考アプリで、CSR 時�
 `payload/measure.mjs` は `PAYLOAD_FRAMEWORKS` に含まれ、既定実行の対象（dist 必須、§2.2）である。`build.sh` と wasm-opt 契約は fandhe と同じ（fail-closed）。
 結果は `docs/reports/perf-baseline-2026-12.md` §3.7.2。
 
+**スパイク構成（`owned-dom`、#4367）**: Phase 10（#4365）の判定材料として、コンパイル時テンプレート +
+DOM 所有権モデル + 前回キー列 keyed 差分を手書きした wasm アプリ（`bench/owned-dom/`、手順は同
+README）。`SPIKE_FRAMEWORKS`（`csr/frameworks.mjs`）に載せ、既定実行（`ALL_FRAMEWORKS`）・payload の
+既定全種（`PAYLOAD_FRAMEWORKS`）のどちらにも入れない（比較対象数は変えない）。`run_csr.mjs` と
+`payload/measure.mjs` は `--framework owned-dom` の明示指定のときだけ受理し、dist は
+`bench/owned-dom/build.sh` が `csr/dist/owned-dom/` へ出す。`build.sh` と wasm-opt 契約は fandhe と同じ
+（fail-closed）。`window.__bench` は create・update・clear に加え、引数なしの swap（index 1 と 998 を入れ替え）・
+remove（index 1 を消す）・select（index 1 を `class="danger"` にする）を持つ。3 つ揃うアプリだけ
+`run_csr.mjs` が追加検証（`validateExtraOps`）を行い、`--extra-ops` 指定時は各操作（before=`create`）を
+`swap_ms` 等として計測する（持たないアプリへの指定は fail-closed）。採否の計測・判定は #4368 が行う。
+
 **fandhe・leptos の wasm-opt 契約（fail-closed。以下は fandhe の記述。leptos も `csr/leptos/build.sh` と `meta.json` の検証が同じ契約に従う）**: fandhe の .wasm は
 `csr/fandhe/build.sh` が wasm-opt（binaryen、`-Os`）で最適化した
 production 相当ビルドを正とする。他フレームワークの minify 済み bundle と
@@ -388,6 +399,9 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 - `csr/fandhe-thin/Cargo.lock` も同じ運用で、
   `cargo metadata --manifest-path bench/csr/fandhe-thin/Cargo.toml --format-version 1`
   で再生成する（wasm-bindgen は `csr/fandhe/Cargo.lock` と揃える）
+- `owned-dom/Cargo.lock`（#4367）は path 依存を持たず、wasm-bindgen・web-sys・js-sys を
+  `csr/fandhe/Cargo.lock` と同じ版へ揃える（外部依存は足さない）。再生成は
+  `cargo metadata --manifest-path bench/owned-dom/Cargo.toml --format-version 1`
 - `ssr-rust/common` は dev-dependencies でテスト用に `crates/core`
   （`fandhe-frontend-core`）を path 参照しており、`ssr-rust/Cargo.lock` にその版が
   記録される。core の版を上げる PR では

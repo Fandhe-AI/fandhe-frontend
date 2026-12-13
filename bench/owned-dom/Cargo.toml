@@ -1,0 +1,30 @@
+[package]
+name = "fandhe-bench-owned-dom"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Phase 10（#4365）の判定材料: コンパイル時テンプレート + DOM 所有権モデル + 前回キー列 keyed 差分を手書きした CSR スパイク（bench/owned-dom/README.md）。"
+
+# 独立ワークスペース（bench/csr/fandhe と同型）。root の依存グラフ・`fw gate` へ波及させない。
+# crates/* への path 依存は持たない（製品コード不変・lock が workspace の版上げでずれない）。
+[workspace]
+members = ["."]
+
+[dependencies]
+wasm-bindgen = "0.2"
+
+[dependencies.web-sys]
+version = "0.3"
+features = ["Document", "DocumentFragment", "Element", "HtmlTemplateElement", "Node"]
+
+# rlib は diff.rs / label.rs / template.rs の native 単体テスト用。
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# bench/csr/fandhe と同一の配布プロファイル。
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
