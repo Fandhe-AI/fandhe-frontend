@@ -2,8 +2,8 @@
 # bench/create-batch/spike.sh: create の行生成を 1 回の JS 呼び出しにまとめる案（#4315）の計測用ビルド。
 # - 製品コードは変えない。固定 BASE を git archive で一時ディレクトリへ展開し、コピーにだけ
 #   create-batch.patch を当てて bench/csr/fandhe/build.sh を実行する（base 版はパッチなし）。
-# - 使い方: spike.sh build / spike.sh use base|batch。成果物は bench/.tmp/create-batch/（追跡外）。
-# - use は bench/csr/dist/fandhe（と fandhe-counters）を差し替える。計測後は
+# - 使い方: spike.sh build / spike.sh use base|batch [fandhe|fandhe-counters]。成果物は bench/.tmp/create-batch/（追跡外）。
+# - use は指定した成果物（既定 fandhe）だけを差し替え、無ければエラー終了する。計測後は
 #   bench/csr/fandhe/build.sh で通常版へ戻す。
 # - 環境変数: BENCH_SKIP_WASM_OPT・BENCH_ALLOC_COUNTER は build.sh へそのまま渡る。
 set -euo pipefail
@@ -65,22 +65,30 @@ case "${cmd}" in
     case "${variant}" in
       base | batch) ;;
       *)
-        echo "usage: spike.sh use base|batch" >&2
+        echo "usage: spike.sh use base|batch [fandhe|fandhe-counters]" >&2
         exit 2
         ;;
     esac
-    for name in fandhe fandhe-counters; do
-      src="${store}/${name}-${variant}"
-      if [ -d "${src}" ]; then
-        rm -rf "${dist:?}/${name}"
-        mkdir -p "${dist}"
-        cp -R "${src}" "${dist}/${name}"
-        echo "using ${variant}: ${dist}/${name}"
-      fi
-    done
+    name="${3:-fandhe}"
+    case "${name}" in
+      fandhe | fandhe-counters) ;;
+      *)
+        echo "usage: spike.sh use base|batch [fandhe|fandhe-counters]" >&2
+        exit 2
+        ;;
+    esac
+    src="${store}/${name}-${variant}"
+    if [ ! -d "${src}" ]; then
+      echo "error: ${src} not found (run spike.sh build first; fandhe-counters needs BENCH_ALLOC_COUNTER=1)." >&2
+      exit 1
+    fi
+    rm -rf "${dist:?}/${name}"
+    mkdir -p "${dist}"
+    cp -R "${src}" "${dist}/${name}"
+    echo "using ${variant}: ${dist}/${name}"
     ;;
   *)
-    echo "usage: spike.sh build | use base|batch" >&2
+    echo "usage: spike.sh build | use base|batch [fandhe|fandhe-counters]" >&2
     exit 2
     ;;
 esac
