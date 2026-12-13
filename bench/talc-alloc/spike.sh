@@ -52,6 +52,8 @@ build_one() {
   git -C "${repo_root}" archive "${BASE}" crates bench/csr/fandhe bench/wasm-opt-pin.sh bench/wasm-sections.mjs \
     Cargo.toml Cargo.lock rust-toolchain.toml .cargo | tar -x -C "${tmp}/work"
   ln -s "${node_modules}" "${tmp}/work/bench/csr/node_modules"
+  # 展開先を独立した repo にする。親の作業ツリー配下だと git apply が対象外パスを黙って飛ばすため。
+  git -C "${tmp}/work" init -q
   case "${variant}" in
     dlmalloc) ;;
     talc)
@@ -60,8 +62,16 @@ build_one() {
     talc-claim)
       git -C "${tmp}/work" apply "${script_dir}/talc.patch"
       git -C "${tmp}/work" apply "${script_dir}/talc-claim.patch"
+      grep -q 'WasmGrowAndClaim' "${tmp}/work/bench/csr/fandhe/src/lib.rs" || {
+        echo "error: talc-claim.patch was not applied." >&2
+        exit 1
+      }
       ;;
   esac
+  if [ "${variant}" != dlmalloc ] && ! grep -q '^talc = ' "${tmp}/work/bench/csr/fandhe/Cargo.toml"; then
+    echo "error: talc.patch was not applied." >&2
+    exit 1
+  fi
   (cd "${tmp}/work" && env -u CARGO_TARGET_DIR bash bench/csr/fandhe/build.sh)
   local out="${stash_dir}/fandhe-${variant}"
   rm -rf "${out:?}"

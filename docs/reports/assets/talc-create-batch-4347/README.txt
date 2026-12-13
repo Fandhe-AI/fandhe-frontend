@@ -14,7 +14,7 @@
   csr-<構成>.jsonl      run_csr.mjs --framework fandhe の 1 ラン 1 行（ラウンド 1〜5 の順）。notes から Chrome のパスを除いた
   payload-<構成>.jsonl  bench/payload/measure.mjs --framework fandhe
   counters-{base,batch}.jsonl・counters-stages-{base,batch}.jsonl  run_counters.mjs（talc 2 構成は alloc-counter と排他のため未計測）
-  quiet.log             静かさの確認（時刻・時点・load average 3 値・待ちの有無と秒数・閾値を超えたプロセスのコマンド名と CPU%）
+  quiet.log             静かさの確認（時刻・時点・load average 3 値・待ちの有無と秒数・閾値を超えたプロセスのコマンド名と CPU%。他プロジェクトのプロセス名は <other-process> に置換）
   run-events.log        ラウンドと各ランの記録
   env.txt・wasm-sha256.txt・aggregate.txt（集計。下側中央値）
 再現手順:
