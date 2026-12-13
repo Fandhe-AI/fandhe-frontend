@@ -1163,7 +1163,7 @@ sha256 とも一致した。このため `.cargo/config.toml` へは足してい
 （暫定の不採用）。
 
 本節はイシュー #4314 の受け入れ条件 1（4 通りの payload と時間の表）を満たしていない。CSR の時間
-（create・update・clear）は 4 通りとも未計測で、per-package の `opt-level="z"`（V4）は payload も
+（create・update・clear）は 4 通りとも未計測で、per-package の `opt-level="z"`（イシューの組み合わせ 4）は payload も
 測っていない。この 2 点は #4314 を open のまま残して追跡する（本節を入れる PR は #4314 を close しない）。
 
 ### 背景
@@ -1190,7 +1190,7 @@ sha256 とも一致した。このため `.cargo/config.toml` へは足してい
 （`cargo build -v` で確認）。bench の profile や per-package の `opt-level` を書き換えるだけでは何も変わらない。
 #1408 の手法（profile の書き換え）はそのまま流用できない。変種は
 `CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C opt-level=z"` で作り、rustc 行の最後が `z` になること
-と sha256 が基準と異なることを確認した。per-package 変種（V4）は、ルート workspace では rustflags が全
+と sha256 が基準と異なることを確認した。per-package 変種（イシューの組み合わせ 4）は、ルート workspace では rustflags が全
 クレートを上書きするため製品へ採るには rustflags から profile 方式への組み替えが要る。fat LTO の下で
 効果が薄まることもあり、今回は測っていない。
 
