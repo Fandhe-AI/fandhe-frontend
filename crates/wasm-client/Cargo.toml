@@ -37,7 +37,8 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4286: create の束縛点走査とキー複製を削減（内部実装のみ、main の 0.10.1 から 0.10.2）。
 # イシュー #4285: コールバックの Closure と init の個別 setter を除き payload を削る（内部実装のみ、main の 0.10.2 から 0.10.3）。
 # イシュー #4303: apply_ops_with_items を inline(never) にして payload を削る（内部実装のみ、main の 0.10.4 から 0.10.5）。
-version = "0.10.5"
+# イシュー #4299: 依存先 core 0.5.4・app 0.3.5・interactive 0.2.15 へ追随（内部実装のみ、main の 0.10.5 から 0.10.6）。
+version = "0.10.6"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"
@@ -251,9 +252,9 @@ categories = ["wasm", "web-programming"]
 # version バンプも要求するため patch バンプした（0.5.3 も crates.io
 # 未公開ウィンドウ内）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.5.3" }
-fandhe-frontend-app = { path = "../app", version = "0.3.4" }
-fandhe-frontend-interactive = { path = "../interactive", version = "0.2.14" }
+fandhe-frontend-core = { path = "../core", version = "0.5.4" }
+fandhe-frontend-app = { path = "../app", version = "0.3.5" }
+fandhe-frontend-interactive = { path = "../interactive", version = "0.2.15" }
 wasm-bindgen = "0.2"
 
 # イシュー #345（束縛点更新 + keyed list への置換）で以下 3 feature を追加。
