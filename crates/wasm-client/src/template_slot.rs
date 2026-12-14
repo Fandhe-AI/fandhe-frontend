@@ -9,6 +9,7 @@ use fandhe_frontend_core::{BindKind, Binding};
 /// `bindings` の中から `target` と値が等しい束縛の添字を返す。無ければ `None`。
 ///
 /// core は 1 要素内の属性重複を拒否するため、値の等価でスロットは一意に決まる。
+/// 出所のテンプレートは見ないので、別テンプレート由来でも path と種別が同じ束縛は受け付ける。
 pub(crate) fn find_slot(bindings: &[Binding], target: &Binding) -> Option<usize> {
     bindings.iter().position(|b| b == target)
 }

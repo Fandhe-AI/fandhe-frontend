@@ -303,6 +303,10 @@ wasm-bindgen = "0.2"
 # feature を追加する（`WebSysKeyedDom` の `ChildNodeDom` 実装、
 # `keyed_dom.rs`）。新規外部クレート追加ではなく既存 web-sys の feature
 # 追加のみ。
+#
+# イシュー #4374: `<template>` からの実体化（`ParsedTemplate`、`template_dom.rs`）が
+# `HtmlTemplateElement::content()` で複製元の断片を得るために使う。新規外部クレート
+# 追加ではなく既存 web-sys の feature 追加のみ。
 [dependencies.web-sys]
 version = "0.3"
 features = [
@@ -311,9 +315,9 @@ features = [
   "DocumentFragment",
   "Element",
   "Event",
-  "HtmlTemplateElement",
   "EventTarget",
   "HtmlInputElement",
+  "HtmlTemplateElement",
   "Node",
   "NodeList",
   "Text",
