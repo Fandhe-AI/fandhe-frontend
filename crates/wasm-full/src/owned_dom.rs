@@ -159,6 +159,10 @@ mod runtime {
     }
 
     fn strip_dangerous_attrs(el: &Element) -> Result<(), JsValue> {
+        // 属性が無ければ除去対象も無い。
+        if !el.has_attributes() {
+            return Ok(());
+        }
         let attrs = el.attributes();
         let mut bad: Vec<String> = Vec::new();
         for i in 0..attrs.length() {

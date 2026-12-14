@@ -101,7 +101,8 @@ fn the_only_html_parse_entry_is_the_template_html_line() {
     assert_eq!(
         got,
         vec![
-            "use web_sys::{Document, Element, HtmlTemplateElement, Node, Text};",
+            // Text 型を使わなくなっただけで html sink の集合は不変。
+            "use web_sys::{Document, Element, HtmlTemplateElement, Node};",
             "let tpl: HtmlTemplateElement = el",
             "tpl.set_inner_html(template.html());",
             // 行のテンプレート一致の判定（読み取りの比較のみ）。

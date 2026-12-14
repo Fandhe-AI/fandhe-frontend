@@ -313,3 +313,62 @@ fn entity_like_url_is_written_literally() {
         .unwrap();
     assert!(!resolved.to_ascii_lowercase().starts_with("javascript:"));
 }
+
+const NESTED: Template = template!(
+    "div"("id" = bind)[
+        ("p"[text ("a"("href" = bind)[text]) text])
+        ("ul"[("li"[text]) ("li"("title" = bind)[text]) ("li"[text])])
+        text
+    ]
+);
+
+/// 共有接頭辞の走査でも、各束縛は想定した位置へ書かれ、隣のスロットへずれない。
+#[wasm_bindgen_test]
+fn nested_bindings_write_to_their_own_positions_only() {
+    const PAYLOADS: [&str; 4] = [
+        "<script>alert(1)</script>",
+        "<img src=x onerror=alert(1)>",
+        "\"><svg onload=alert(1)>",
+        "&lt;b&gt;",
+    ];
+    for p in PAYLOADS {
+        let mut i = inst(NESTED);
+        let root = i.root().clone();
+        let before = element_count(&root);
+        let n = i.bindings().len();
+        assert_eq!(n, 10);
+        for idx in 0..n {
+            let v = format!("{idx}:{p}");
+            let b = &i.bindings()[idx];
+            match b.kind() {
+                BindKind::UrlAttr(_) => {
+                    assert!(b.checked("javascript:alert(1)").is_none());
+                    set(&mut i, idx, "/ok");
+                }
+                _ => set(&mut i, idx, &v),
+            }
+        }
+        assert_eq!(element_count(&root), before, "{p}");
+        assert_no_on_attrs(&root);
+        assert!(root.query_selector(DANGEROUS_TAGS).unwrap().is_none());
+        assert_eq!(root.get_attribute("id").unwrap(), format!("0:{p}"));
+        let lis = root.query_selector_all("li").unwrap();
+        assert_eq!(
+            lis.item(0).unwrap().text_content().unwrap(),
+            format!("5:{p}")
+        );
+        assert_eq!(
+            lis.item(1).unwrap().text_content().unwrap(),
+            format!("7:{p}")
+        );
+        assert_eq!(
+            lis.item(2).unwrap().text_content().unwrap(),
+            format!("8:{p}")
+        );
+        let a = root.query_selector("a").unwrap().unwrap();
+        assert_eq!(a.get_attribute("href").unwrap(), "/ok");
+        assert_eq!(a.text_content().unwrap(), format!("3:{p}"));
+        let again = reparse(&root);
+        assert_eq!(element_count(&again), before, "{p}");
+    }
+}
