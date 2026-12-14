@@ -1,0 +1,1 @@
+{"framework":"owned-dom","mode":"payload","files":[{"file":"bootstrap.js","raw":395,"gzip":254,"brotli":203},{"file":"owned_dom.js","raw":4861,"gzip":1844,"brotli":1617},{"file":"owned_dom_bg.wasm","raw":46285,"gzip":20546,"brotli":17244}],"total_raw":51541,"total_gzip":22644,"total_brotli":19064}

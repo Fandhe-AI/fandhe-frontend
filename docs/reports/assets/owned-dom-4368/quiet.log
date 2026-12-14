@@ -1,0 +1,83 @@
+2026-12-14 10:48:59 pre-build load=[21.45 17.53 10.14] BUSY rustc:485.2 mdworker_shared:57.5 mdworker_shared:37.0 mdworker_shared:35.6 mdworker_shared:28.1 mds:27.1 mdworker_shared:20.4  waited=0s -> wait 180s
+2026-12-14 10:51:59 pre-build load=[17.72 17.45 11.57] BUSY mds_stores:279.6 mds:43.0  waited=180s -> wait 180s
+2026-12-14 10:54:59 pre-build load=[3.37 11.92 10.48] BUSY  waited=360s -> wait 180s
+2026-12-14 10:57:59 pre-build load=[1.44 7.23 8.77] check=1/3 ok
+2026-12-14 10:58:29 pre-build load=[1.26 6.64 8.50] check=2/3 ok
+2026-12-14 10:58:59 pre-build load=[1.56 6.19 8.28] check=3/3 ok
+2026-12-14 10:58:59 pre-build PASSED waited=540s
+2026-12-14 10:59:22 round1-before load=[1.63 5.84 8.09] check=1/3 ok
+2026-12-14 10:59:52 round1-before load=[1.65 5.44 7.86] check=2/3 ok
+2026-12-14 11:00:22 round1-before load=[1.44 5.03 7.63] check=3/3 ok
+2026-12-14 11:00:22 round1-before PASSED waited=0s
+2026-12-14 11:00:22 round1-fandhe-run-before load=[1.44 5.03 7.63] check=1/3 ok
+2026-12-14 11:00:52 round1-fandhe-run-before load=[1.21 4.69 7.43] check=2/3 ok
+2026-12-14 11:01:22 round1-fandhe-run-before load=[1.42 4.41 7.24] check=3/3 ok
+2026-12-14 11:01:22 round1-fandhe-run-before PASSED waited=0s
+2026-12-14 11:01:24 round1-fandhe-run after load=[1.46 4.37 7.20]
+2026-12-14 11:01:24 round1-owned-dom-run-before load=[1.46 4.37 7.20] BUSY fseventsd:28.6  waited=0s -> wait 180s
+2026-12-14 11:04:24 round1-owned-dom-run-before load=[1.46 3.05 6.12] check=1/3 ok
+2026-12-14 11:04:54 round1-owned-dom-run-before load=[1.38 2.88 5.95] check=2/3 ok
+2026-12-14 11:05:24 round1-owned-dom-run-before load=[1.33 2.72 5.78] check=3/3 ok
+2026-12-14 11:05:24 round1-owned-dom-run-before PASSED waited=180s
+2026-12-14 11:05:26 round1-owned-dom-run after load=[1.46 2.72 5.77]
+2026-12-14 11:05:26 round1-after after load=[1.46 2.72 5.77]
+2026-12-14 11:05:26 round2-before load=[1.46 2.72 5.77] check=1/3 ok
+2026-12-14 11:05:56 round2-before load=[1.23 2.54 5.59] check=2/3 ok
+2026-12-14 11:06:26 round2-before load=[1.27 2.45 5.47] check=3/3 ok
+2026-12-14 11:06:26 round2-before PASSED waited=0s
+2026-12-14 11:06:27 round2-owned-dom-run-before load=[1.27 2.45 5.47] check=1/3 ok
+2026-12-14 11:06:57 round2-owned-dom-run-before load=[1.31 2.34 5.33] check=2/3 ok
+2026-12-14 11:07:27 round2-owned-dom-run-before load=[1.38 2.26 5.19] check=3/3 ok
+2026-12-14 11:07:27 round2-owned-dom-run-before PASSED waited=0s
+2026-12-14 11:07:29 round2-owned-dom-run after load=[1.43 2.26 5.17]
+2026-12-14 11:07:29 round2-fandhe-run-before load=[1.43 2.26 5.17] check=1/3 ok
+2026-12-14 11:07:59 round2-fandhe-run-before load=[1.44 2.18 5.04] check=2/3 ok
+2026-12-14 11:08:29 round2-fandhe-run-before load=[1.64 2.16 4.94] check=3/3 ok
+2026-12-14 11:08:29 round2-fandhe-run-before PASSED waited=0s
+2026-12-14 11:08:30 round2-fandhe-run after load=[1.64 2.16 4.94]
+2026-12-14 11:08:30 round2-after after load=[1.64 2.16 4.94]
+2026-12-14 11:08:30 round3-before load=[1.64 2.16 4.94] check=1/3 ok
+2026-12-14 11:09:00 round3-before load=[1.46 2.07 4.81] check=2/3 ok
+2026-12-14 11:09:30 round3-before load=[1.20 1.95 4.67] check=3/3 ok
+2026-12-14 11:09:30 round3-before PASSED waited=0s
+2026-12-14 11:09:30 round3-fandhe-run-before load=[1.20 1.95 4.67] check=1/3 ok
+2026-12-14 11:10:00 round3-fandhe-run-before load=[1.04 1.84 4.53] check=2/3 ok
+2026-12-14 11:10:31 round3-fandhe-run-before load=[1.32 1.82 4.43] check=3/3 ok
+2026-12-14 11:10:31 round3-fandhe-run-before PASSED waited=0s
+2026-12-14 11:10:32 round3-fandhe-run after load=[1.32 1.82 4.43]
+2026-12-14 11:10:32 round3-owned-dom-run-before load=[1.32 1.82 4.43] check=1/3 ok
+2026-12-14 11:11:02 round3-owned-dom-run-before load=[1.32 1.77 4.32] check=2/3 ok
+2026-12-14 11:11:32 round3-owned-dom-run-before load=[1.38 1.74 4.22] check=3/3 ok
+2026-12-14 11:11:32 round3-owned-dom-run-before PASSED waited=0s
+2026-12-14 11:11:34 round3-owned-dom-run after load=[1.38 1.74 4.22]
+2026-12-14 11:11:34 round3-after after load=[1.38 1.74 4.22]
+2026-12-14 11:11:34 round4-before load=[1.38 1.74 4.22] check=1/3 ok
+2026-12-14 11:12:04 round4-before load=[1.49 1.74 4.13] check=2/3 ok
+2026-12-14 11:12:34 round4-before load=[1.41 1.69 4.04] check=3/3 ok
+2026-12-14 11:12:34 round4-before PASSED waited=0s
+2026-12-14 11:12:34 round4-owned-dom-run-before load=[1.41 1.69 4.04] check=1/3 ok
+2026-12-14 11:13:04 round4-owned-dom-run-before load=[1.33 1.64 3.94] check=2/3 ok
+2026-12-14 11:13:34 round4-owned-dom-run-before load=[1.39 1.63 3.85] check=3/3 ok
+2026-12-14 11:13:34 round4-owned-dom-run-before PASSED waited=0s
+2026-12-14 11:13:36 round4-owned-dom-run after load=[1.39 1.63 3.85]
+2026-12-14 11:13:36 round4-fandhe-run-before load=[1.39 1.63 3.85] check=1/3 ok
+2026-12-14 11:14:06 round4-fandhe-run-before load=[1.18 1.55 3.74] check=2/3 ok
+2026-12-14 11:14:36 round4-fandhe-run-before load=[1.37 1.56 3.67] check=3/3 ok
+2026-12-14 11:14:36 round4-fandhe-run-before PASSED waited=0s
+2026-12-14 11:14:38 round4-fandhe-run after load=[1.37 1.56 3.67]
+2026-12-14 11:14:38 round4-after after load=[1.37 1.56 3.67]
+2026-12-14 11:14:38 round5-before load=[1.37 1.56 3.67] check=1/3 ok
+2026-12-14 11:15:08 round5-before load=[1.34 1.54 3.59] check=2/3 ok
+2026-12-14 11:15:38 round5-before load=[1.27 1.50 3.50] check=3/3 ok
+2026-12-14 11:15:38 round5-before PASSED waited=0s
+2026-12-14 11:15:38 round5-fandhe-run-before load=[1.27 1.50 3.50] check=1/3 ok
+2026-12-14 11:16:08 round5-fandhe-run-before load=[1.30 1.48 3.43] check=2/3 ok
+2026-12-14 11:16:38 round5-fandhe-run-before load=[1.61 1.55 3.38] check=3/3 ok
+2026-12-14 11:16:38 round5-fandhe-run-before PASSED waited=0s
+2026-12-14 11:16:40 round5-fandhe-run after load=[1.61 1.55 3.38]
+2026-12-14 11:16:40 round5-owned-dom-run-before load=[1.61 1.55 3.38] check=1/3 ok
+2026-12-14 11:17:10 round5-owned-dom-run-before load=[1.50 1.52 3.31] check=2/3 ok
+2026-12-14 11:17:40 round5-owned-dom-run-before load=[1.30 1.47 3.23] check=3/3 ok
+2026-12-14 11:17:40 round5-owned-dom-run-before PASSED waited=0s
+2026-12-14 11:17:42 round5-owned-dom-run after load=[1.28 1.46 3.21]
+2026-12-14 11:17:42 round5-after after load=[1.28 1.46 3.21]
