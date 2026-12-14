@@ -76,7 +76,7 @@ fn new_list() -> TemplateList {
     let container = doc().create_element("ul").unwrap();
     doc().body().unwrap().append_child(&container).unwrap();
     let tpl = ParsedTemplate::new(&doc(), ROW).unwrap();
-    TemplateList::new(container, tpl).unwrap()
+    TemplateList::new(container, tpl)
 }
 
 fn container(list: &TemplateList) -> Element {

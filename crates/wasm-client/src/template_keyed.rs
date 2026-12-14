@@ -98,12 +98,7 @@ pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
         return Ok(vec![None; new.len()]);
     }
 
-    let (old_tail, new_tail) = (old.get(..).unwrap_or(&[]), new.get(..).unwrap_or(&[]));
-    let start = old_tail
-        .iter()
-        .zip(new_tail)
-        .take_while(|(a, b)| same(a, b))
-        .count();
+    let start = old.iter().zip(new).take_while(|(a, b)| same(a, b)).count();
     let (old_rest, new_rest) = (
         old.get(start..).unwrap_or(&[]),
         new.get(start..).unwrap_or(&[]),

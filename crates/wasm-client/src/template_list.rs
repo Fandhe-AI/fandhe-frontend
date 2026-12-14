@@ -60,14 +60,14 @@ pub struct TemplateList {
 
 impl TemplateList {
     /// `container` の既存の子を `textContent` の消去で取り除き、所有する。
-    pub fn new(container: Element, template: ParsedTemplate) -> Result<Self, JsValue> {
+    pub fn new(container: Element, template: ParsedTemplate) -> Self {
         container.set_text_content(Some(""));
-        Ok(Self {
+        Self {
             container,
             template,
             keys: Vec::new(),
             rows: Vec::new(),
-        })
+        }
     }
 
     /// 現在のキー列。
