@@ -4,6 +4,8 @@
 //! [`Template`]（コンパイル時定数）だけ。動的な値は [`BoundValue`] を受ける
 //! [`TemplateInstance::set`] からのみ、テキストは `nodeValue`、属性は `setAttribute` で書く。
 //! DOM は読み戻さない（前回値は Rust 側が持つ）。判定は `template_slot` を使う。
+//! 実行時の文字列を HTML や静的部分として受ける経路は無い（根拠は crate doc「テンプレート経路の
+//! 入力境界」の doctest と `tests/template_runtime_boundary.rs`）。
 
 use crate::template_slot::{find_slot, needs_write};
 use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
@@ -32,6 +34,8 @@ pub struct ParsedTemplate {
 
 impl ParsedTemplate {
     /// `template.html()` を `<template>` へ 1 回だけパースする。ルートが単一要素でなければ `Err`。
+    ///
+    /// 引数は `Template` だけで、実行時の `&str`/`String` を受ける経路は無い。
     pub fn new(document: &Document, template: Template) -> Result<Self, JsValue> {
         let el = document.create_element("template")?;
         let tpl: HtmlTemplateElement = el
@@ -135,6 +139,8 @@ impl TemplateInstance {
     ///
     /// 対応する束縛点が無ければ `Err` で DOM は変えない。URL 属性は同値でも毎回書く。
     /// 属性 sink の直前の再検証に落ちた値は書かず、その属性を外して `Err` を返す。
+    ///
+    /// 引数は検証済みの `BoundValue` だけで、未検証の `&str` を書く経路は無い。
     pub fn set(&mut self, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {
         let binding = value.binding();
         let idx = find_slot(self.template.bindings(), binding)
