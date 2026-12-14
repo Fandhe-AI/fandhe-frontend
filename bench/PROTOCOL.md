@@ -167,13 +167,13 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
   再レビュー指摘 P1 x2 の是正）
   payload の対象は `PAYLOAD_FRAMEWORKS`（`ALL_FRAMEWORKS` + leptos + fandhe-thin の 9 種）で、既定実行では leptos・fandhe-thin の dist も必須とする。leptos は CSR 実行時間を報告しないため `ALL_FRAMEWORKS` には入れず、`run_csr.mjs` は `--framework leptos` の明示指定（同一 UI の `rows_ok`・`escape_ok` 検証用）でだけ受理する（#4230）。
 
-**fandhe の実装（#4378）**: `csr/fandhe/` は既定で新 API（wasm-full の `OwnedRuntime`、feature `owned-api`。
+**fandhe の実装（#4378）**: `csr/fandhe/` は既定で新 API（wasm-full の既定の CSR ランタイム `OwnedRuntime`〔`owned-dom`、#4400 で既定化。bench は配布構成にそろえ既定の配線群を外して `owned-dom` だけを有効にする〕、feature `owned-api`。
 `template!` の行テンプレートと `dispatch_action` で create/update/clear を行う）をビルドする。
 mount は最初の `bench_*` 呼び出しで遅延して行うため、`run_load.mjs` の初期化時間には含まれない。
 旧 API（`apply_keyed_list` 経路）は比較構成 `fandhe-legacy` として残し、`BENCH_FANDHE_API=legacy bash bench/csr/fandhe/build.sh`
 で `dist/fandhe-legacy/` へ出力する。`fandhe-legacy` は既定実行・payload の既定全種に入れず、`--framework fandhe-legacy` の
 明示指定でだけ受理する（比較対象数は変えない）。`BENCH_FANDHE_API` は未設定・`owned`・`legacy` のみ受け付ける。
-旧経路と `fandhe-legacy` は #4381 で撤去する。
+旧経路と `fandhe-legacy` は #4402 で撤去する。
 
 ### 2.3 payload（`payload/measure.mjs`）
 
