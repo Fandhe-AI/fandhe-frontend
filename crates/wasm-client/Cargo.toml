@@ -47,7 +47,8 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4372: 依存する core・app・interactive の patch バンプへの追随、patch バンプ（main の 0.11.5 から 0.11.6）。
 # イシュー #4374: template 要素からの実体化と束縛点への直接書き込み（`template_dom`）を追加（公開 API 追加のみ、main の 0.11.6 から 0.11.7）。
 # イシュー #4375: 前回のキー列だけで差分を取る一覧更新（`template_keyed`・`TemplateList`）を追加（公開 API 追加のみ、main の 0.11.7 から 0.11.8）。
-version = "0.11.8"
+# イシュー #4377: 描画済み DOM の採用（`ParsedTemplate::adopt`・`TemplateList::from_adopted`）と `clear` の冪等化を追加（公開 API 追加のみ、main の 0.11.8 から 0.11.9）。
+version = "0.11.9"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"

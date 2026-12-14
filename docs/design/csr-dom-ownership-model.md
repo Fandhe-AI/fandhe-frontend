@@ -188,3 +188,12 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - 検証後に DOM 操作や `fill` が失敗したら、読み戻して直せないためコンテナを `textContent` の消去で空にし、キー列と行の表も空へ戻す（fail-closed）。次の `update` は空から作り直す。
 - 行の値は `TemplateInstance::set(BoundValue)` だけで書く。`&str` を DOM へ直接書く口は作らない。
 - 範囲外: 行要素・親要素に外部が付けた危険属性の除去（属性の読み出しを伴う。既定経路を切り替える #4377/#4379 の前に担当を決める）、wasm-full への配線（#4377）、XSS 回帰の網羅（#4376）。
+
+## 追補: #4377 の決定（`owned-dom` feature による wasm-full への配線）
+
+- wasm-full に opt-in の feature `owned-dom`（既定 off）を足し、`owned_dom::OwnedRuntime`（mount・hydrate）で配線する。`default`・`WASM_DIST_FEATURES`・既存の `Runtime` は変えない。
+- イベントは既存の `events::wire_events` をルートへ 1 回だけ呼ぶ。更新は全束縛点を前回値と比べ、一覧は前回のキー列と差分を取る。
+- ハイドレーションは `ParsedTemplate::adopt` で行う。期待する木を未接続で作って値を書き、SSR の根と `isEqualNode` で比べる（束縛点だけでなく部分木全体の等価）。比べる前に、core のハイドレーション契約が定める 2 種の補正（テキスト束縛の空コメントを空の Text へ置換、`textarea`/`title` の空の Text 追加）だけ SSR 側へ当てる。不一致なら `Ok(None)` で、領域を作り直す。一覧は `TemplateList::from_adopted` が件数と子の並びを 1 回だけ読み出して確かめ、1 行でも不一致なら一覧全体を作り直す。
+- `TemplateInstance::clear` は冪等にした。属性は前回値が無ければ DOM を呼ばず、テキストは前回値が空なら書かない。URL 属性は §3.1 の自己修復のため毎回外す。
+- §3.1 の例外（外部が付けた危険属性の除去）は wasm-full が担う。更新の最後に、一覧のコンテナ・各行のルート・Single のルートの `on*`・危険な URL・不正な `srcset` を外す。それ以外の外部付与属性の照合・`MutationObserver` は持たない（既定経路側の範囲は #4379・#4381 で決める）。読み出しの費用は #4378 の計測に含める。
+- 制限: 領域の入れ子は不可（core の SSR がテンプレート内へ行を差し込めない）。値中の CR・NUL は作り直しになる。

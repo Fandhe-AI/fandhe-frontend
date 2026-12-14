@@ -442,6 +442,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.45.0 | keydown action の payload を `data-payload` 優先に変更（イシュー #3764） |
 | 0.46.0 | overlay・sidebar・command が消費する keydown では汎用 keydown 配線が action を見送る（排他、イシュー #3768。これまで両方発火していた組み合わせが部品優先の片方のみになる） |
 | 0.40.4 | PR #2582 で origin/main（#2539 の `count-up` feature 統合で 0.40.3 到達）を再取り込み。本 PR 側も 0.40.3 のため同一版数の衝突として #638 条項に従い +1 して 0.40.4 とする。あわせて `fandhe-frontend-animation` の依存 version 要求を 0.17.1 へ追随した |
+| 0.49.26 | opt-in feature `owned-dom`（既定 off、イシュー #4377）。`default` 配列・配線群別 feature・dist-server の最小構成は変えない |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -871,3 +872,40 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 - DOM の値の書き込みは、1 文字入力・削除では操作のあった桁 1 つ、貼り付け・autofill では全桁です。
 - 配線は 1 root につき 1 回です。入れ子の配線 root では内側だけが反映します。
 - 1 イベントで `"focus"` と本体アクションの 2 回 dispatch するため、`on_update` も 2 回走ります。
+
+## 15. opt-in feature `owned-dom`（既定 off、イシュー #4377）
+
+所有権モデルの CSR ランタイム（`fandhe_frontend_wasm_full::owned_dom`）を使うための opt-in feature です。
+`default` 配列・配線群別 feature・scope feature・dist-server の最小構成には含まれず、
+有効にしない限り既存の `Runtime` 経路とバンドルに影響しません（設計は `docs/design/csr-dom-ownership-model.md`）。
+
+```toml
+[dependencies.fandhe-frontend-wasm-full]
+version = "0.49.26"
+features = ["owned-dom"]
+```
+
+### 15.1 使い方
+
+- `OwnedView`（`Component` を拡張する trait）を状態型に実装し、`REGIONS` に領域を宣言します。
+  `Region::Single` は要素 id のコンテナ直下にテンプレートを 1 つ、`Region::List` はコンテナの子を keyed 一覧として持ちます。
+- `OwnedRuntime::mount(root_id, component)` は CSR、`OwnedRuntime::hydrate(root_id, component)` は SSR 出力の採用です。
+  状態の復元は呼び出し側が `hydration::restore_state` で行います。
+- イベントは既存の `events::wire_events`（`data-action`・`data-action-input`・`data-action-change` のルート委譲）を使います。
+  `dispatch_action` は `Result<DispatchOutcome, JsValue>` を返します。`Ok` の中身の意味は `Runtime::dispatch_action` と同じです。
+  `Err` は状態の更新後に DOM 更新のどこかが失敗したことを表します（一覧のキー重複など）。その場合も他の領域の更新と危険属性の除去は行います。
+- 更新は依存追跡を持たず、毎回すべての束縛点を前回値と比べ、変わったものだけ書きます。
+
+### 15.2 SSR との契約
+
+- SSR は `fandhe_frontend_core::render_template` の出力そのものとし、領域のコンテナ直下に空白を挟まず置きます。
+- 領域の入れ子・コンテナ id の重複・ルート外のコンテナは `Err`（DOM に触れる前に拒否）です。
+  core の SSR がテンプレートの中へ行を差し込む描画を持たないための制限です。
+- hydrate は部分木全体の等価（`isEqualNode`）を 1 回だけ検証して採用します。SSR の後に属性・子要素・テキストが
+  差し込まれていた、値が違う、件数が違う、値に CR が含まれる、のいずれでも領域を作り直します（fail-closed）。
+
+### 15.3 既定経路との違い
+
+- 外部が付けた属性の照合と `MutationObserver` による検知は持ちません。
+- 更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
+  （属性の読み出しを伴います）。それ以外の外部付与属性は残ります。

@@ -19,7 +19,8 @@ use web_sys::{Document, Element, Node};
 pub enum TemplateListError {
     /// キー列の検証に落ちた。DOM と一覧の状態は変わらない。
     Key(KeyedListError),
-    /// DOM 操作または行の書き込みに失敗した。コンテナは空になり、一覧は空へ戻る。
+    /// DOM 操作または行の書き込みに失敗した。`update` ではコンテナは空になり一覧は空へ戻る
+    /// （`from_adopted` では DOM を変えない）。
     Dom(JsValue),
 }
 
@@ -68,6 +69,40 @@ impl TemplateList {
             keys: Vec::new(),
             rows: Vec::new(),
         }
+    }
+
+    /// SSR が描画済みの行を採用して所有する（ハイドレーション用）。
+    ///
+    /// `rows` は `ParsedTemplate::adopt` で採用した行で、`keys` と同順。キー列の検証に加え、
+    /// 件数の一致、全行が `template` から作られたこと、`container` の子が `rows` の根と
+    /// 同一の並びであること（この 1 回だけ読み出す）を確かめる。どれかに落ちたら
+    /// DOM を変えずに `Err` を返す。
+    pub fn from_adopted<K: AsRef<str>>(
+        container: Element,
+        template: ParsedTemplate,
+        keys: &[K],
+        rows: Vec<TemplateInstance>,
+    ) -> Result<Self, TemplateListError> {
+        validate_keys(keys)?;
+        if keys.len() != rows.len() || !rows.iter().all(|r| r.is_from(&template)) {
+            return Err(TemplateListError::Dom(err("template list: adopt mismatch")));
+        }
+        let mut node = container.first_child();
+        for row in &rows {
+            match node {
+                Some(n) if n.is_same_node(Some(row.root())) => node = n.next_sibling(),
+                _ => return Err(TemplateListError::Dom(err("template list: adopt mismatch"))),
+            }
+        }
+        if node.is_some() {
+            return Err(TemplateListError::Dom(err("template list: adopt mismatch")));
+        }
+        Ok(Self {
+            container,
+            template,
+            keys: keys.iter().map(|k| k.as_ref().to_owned()).collect(),
+            rows,
+        })
     }
 
     /// 現在のキー列。

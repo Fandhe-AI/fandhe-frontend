@@ -7,7 +7,7 @@
 //! 実行時の文字列を HTML や静的部分として受ける経路は無い（根拠は crate doc「テンプレート経路の
 //! 入力境界」の doctest と `tests/template_runtime_boundary.rs`）。
 
-use crate::template_slot::{find_slot, needs_write};
+use crate::template_slot::{find_slot, is_rcdata_tag, needs_clear, needs_write};
 use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Document, Element, HtmlTemplateElement, Node, Text};
@@ -80,6 +80,112 @@ impl ParsedTemplate {
             slots,
         })
     }
+
+    /// 描画済みの SSR の `root` を部分木全体の等価（`isEqualNode`）で検証して採用する。
+    /// - 前提: `values[i]` は `bindings()[i]` の値（`None` は属性なし・テキスト空）
+    /// - 戻り値: 完全一致なら前回値を `values` で初期化した `Ok(Some)`、不一致は `Ok(None)`（呼び出し側が作り直す）
+    /// - エラー: 個数の不一致・別の束縛の値
+    /// - 副作用: `root` へは core のハイドレーション契約の 2 種の補正（空コメント→空 Text、
+    ///   `textarea`/`title` への空 Text 追加）だけを行い、表示は変わらない
+    pub fn adopt(
+        &self,
+        root: &Element,
+        values: &[Option<BoundValue<'_, '_>>],
+    ) -> Result<Option<TemplateInstance>, JsValue> {
+        let bindings = self.template.bindings();
+        if values.len() != bindings.len() {
+            return Err(err("template: value count mismatch"));
+        }
+        let mut expected = self.instantiate()?;
+        for (b, v) in bindings.iter().zip(values) {
+            match v {
+                Some(v) if v.binding() == b => {
+                    expected.set(*v)?;
+                }
+                Some(_) => return Err(err("template: value does not belong to its binding")),
+                None => match b.kind() {
+                    BindKind::Text => {
+                        if let Some(empty) = b.checked("") {
+                            expected.set(empty)?;
+                        }
+                    }
+                    _ => expected.clear(b)?,
+                },
+            }
+        }
+        let document = root
+            .owner_document()
+            .ok_or_else(|| err("template: no owner document"))?;
+        for b in bindings {
+            if b.kind() == BindKind::Text && !normalize_empty_text(&document, root, b)? {
+                return Ok(None);
+            }
+        }
+        if !root.is_equal_node(Some(expected.root())) {
+            return Ok(None);
+        }
+        let mut slots = Vec::with_capacity(bindings.len());
+        for (b, v) in bindings.iter().zip(values) {
+            let prev = match (v, b.kind()) {
+                (Some(v), _) => Some(v.as_str().to_owned()),
+                (None, BindKind::Text) => Some(String::new()),
+                (None, _) => None,
+            };
+            slots.push(Slot {
+                target: resolve(root, b)?,
+                prev,
+            });
+        }
+        Ok(Some(TemplateInstance {
+            template: self.template,
+            root: root.clone(),
+            slots,
+        }))
+    }
+}
+
+/// テキスト束縛の位置にある空コメントを空の Text へ置き換える（`textarea`/`title` では Text が
+/// 無ければ足す）。位置まで辿れなければ `false`（採用できない）。
+fn normalize_empty_text(
+    document: &Document,
+    root: &Element,
+    binding: &Binding,
+) -> Result<bool, JsValue> {
+    let path = binding.path();
+    let Some((&last, parents)) = path.split_last() else {
+        return Ok(false);
+    };
+    let mut parent: Node = root.clone().into();
+    for &idx in parents {
+        let mut child = parent.first_child();
+        for _ in 0..idx {
+            child = child.and_then(|c| c.next_sibling());
+        }
+        match child {
+            Some(c) => parent = c,
+            None => return Ok(false),
+        }
+    }
+    let mut child = parent.first_child();
+    for _ in 0..last {
+        child = child.and_then(|c| c.next_sibling());
+    }
+    match child {
+        Some(c) => {
+            if c.node_type() == Node::COMMENT_NODE && c.node_value().as_deref() == Some("") {
+                parent.replace_child(&document.create_text_node(""), &c)?;
+            }
+        }
+        None => {
+            let rcdata = parent
+                .dyn_ref::<Element>()
+                .is_some_and(|e| is_rcdata_tag(&e.tag_name()));
+            if rcdata && last == 0 {
+                parent.append_child(&document.create_text_node(""))?;
+            }
+        }
+    }
+    Ok(true)
 }
 
 enum SlotTarget {
@@ -135,6 +241,12 @@ impl TemplateInstance {
         self.template.bindings()
     }
 
+    /// `parsed` と同じテンプレート（静的 HTML と束縛点が一致）から作った行なら `true`。
+    pub(crate) fn is_from(&self, parsed: &ParsedTemplate) -> bool {
+        self.template.html() == parsed.template.html()
+            && self.template.bindings() == parsed.template.bindings()
+    }
+
     /// 検証済みの値を束縛点へ書く。書いたら `true`、同値スキップなら `false`。
     ///
     /// 対応する束縛点が無ければ `Err` で DOM は変えない。URL 属性は同値でも毎回書く。
@@ -172,6 +284,8 @@ impl TemplateInstance {
     }
 
     /// 束縛点の値を取り除く（属性は外し、テキストは空にする）。検証不合格の URL を残さないために使う。
+    ///
+    /// 既に取り除いた状態なら DOM を呼ばない。URL 属性は外部の書き換えを正すため毎回外す。
     pub fn clear(&mut self, binding: &Binding) -> Result<(), JsValue> {
         let idx = find_slot(self.template.bindings(), binding)
             .ok_or_else(|| err("template: unknown binding"))?;
@@ -179,14 +293,20 @@ impl TemplateInstance {
             .slots
             .get_mut(idx)
             .ok_or_else(|| err("template: unknown binding"))?;
+        if !needs_clear(binding.kind(), slot.prev.as_deref()) {
+            return Ok(());
+        }
         match (&slot.target, binding.kind()) {
-            (SlotTarget::Text(t), BindKind::Text) => t.set_node_value(Some("")),
+            (SlotTarget::Text(t), BindKind::Text) => {
+                t.set_node_value(Some(""));
+                slot.prev = Some(String::new());
+            }
             (SlotTarget::Element(e), BindKind::Attr(name) | BindKind::UrlAttr(name)) => {
-                e.remove_attribute(name)?
+                e.remove_attribute(name)?;
+                slot.prev = None;
             }
             _ => return Err(err("template: binding kind mismatch")),
         }
-        slot.prev = None;
         Ok(())
     }
 }

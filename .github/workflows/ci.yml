@@ -957,6 +957,12 @@ jobs:
         if: steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test runtime_browser
 
+      # イシュー #4377: opt-in feature `owned-dom`（所有権モデルの CSR ランタイム）の実ブラウザ統合テスト。
+      # 実 DOM の XSS 回帰（危険属性の除去・hydrate の作り直し）を含むため、changed-paths の if を付けず常に実行する。
+      - name: Run wasm-full owned-dom browser tests (headless Chrome)
+        if: steps.check-wasm-full.outputs.exists == 'true'
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_browser --features owned-dom
+
       # TASK-11.4c（#84、親 #81）: read_hydration_attrs（実 DOM からの
       # data-hydrate-* 属性列挙）の実ブラウザ統合テスト（crates/wasm-full/tests/
       # hydration_browser.rs）。runtime_browser ステップと同じ
@@ -1733,6 +1739,8 @@ jobs:
 
       - name: Run WASM XSS escape regression (headless Chrome)
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test xss_escape_wasm
+      - name: "Run owned-dom XSS tests (feature: owned-dom, issue #4377)"
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_xss_browser --features owned-dom
 
   # イシュー #297（TASK-10.2 残課題、出典 PR #220 §10 スコープ外節）:
   # docs/design/wasm-build-integration.md §6.4 が文書化していた nodejs ターゲット
@@ -3077,6 +3085,8 @@ jobs:
 
       - name: "cargo clippy (wasm32-unknown-unknown, feature: perf-assert, issue #2328)"
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,perf-assert --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
+      - name: "cargo clippy (wasm32-unknown-unknown, feature: owned-dom, issue #4377)"
+        run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,owned-dom --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: keynav, issue #2328)"
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: focus-visible, issue #2328)"
