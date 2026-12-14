@@ -53,9 +53,13 @@ const VOID: &[&str] = &[
     "wbr",
 ];
 
-/// 静的部分に書けない要素。パース結果が素直な子ノード列にならない、または実行系を持つもの。
+/// 静的部分に書けない要素。パース結果が素直な子ノード列にならない、実行系を持つ、
+/// または文書全体の遷移・解決先を変えるもの（`base`・`meta`・`link`）。
 const FORBIDDEN: &[&str] = &[
     "script",
+    "base",
+    "meta",
+    "link",
     "style",
     "template",
     "iframe",
@@ -108,6 +112,7 @@ const P_CLOSERS: &[&str] = &[
     "ol",
     "p",
     "pre",
+    "search",
     "section",
     "summary",
     "table",
@@ -118,6 +123,14 @@ const P_CLOSERS: &[&str] = &[
 
 const TABLE_FAMILY: &[&str] = &[
     "tr", "td", "th", "thead", "tbody", "tfoot", "caption", "colgroup", "col",
+];
+
+/// 中身を RCDATA としてパースする要素（子要素を作れない）。
+const RCDATA: &[&str] = &["textarea", "title"];
+
+/// 「generate implied end tags」で閉じられる要素。
+const IMPLIED_END: &[&str] = &[
+    "dd", "dt", "li", "optgroup", "option", "p", "rb", "rp", "rt", "rtc",
 ];
 
 /// テキストの子を持てない要素（パーサがテキストを移動・破棄する）。
@@ -321,6 +334,18 @@ const fn static_url_ok(name: &str, value: &str) -> bool {
 }
 
 const fn child_allowed(parent: &str, child: &str) -> bool {
+    if has(RCDATA, parent) {
+        return false;
+    }
+    // ruby の子は直前の暗黙に閉じる要素を閉じる（rp/rt は rtc を閉じない）。
+    if eq(child, "rb") || eq(child, "rtc") {
+        if has(IMPLIED_END, parent) {
+            return false;
+        }
+    } else if (eq(child, "rp") || eq(child, "rt")) && has(IMPLIED_END, parent) && !eq(parent, "rtc")
+    {
+        return false;
+    }
     if eq(parent, "table") {
         return eq(child, "caption")
             || eq(child, "colgroup")
@@ -353,7 +378,10 @@ const fn child_allowed(parent: &str, child: &str) -> bool {
         return !(eq(child, "dd") || eq(child, "dt"));
     }
     if eq(parent, "option") {
-        return !eq(child, "option");
+        return !(eq(child, "option") || eq(child, "optgroup"));
+    }
+    if eq(parent, "optgroup") {
+        return !eq(child, "optgroup");
     }
     if eq(parent, "a") {
         return !eq(child, "a");
@@ -365,6 +393,19 @@ const fn child_allowed(parent: &str, child: &str) -> bool {
         return !is_heading(child);
     }
     true
+}
+
+/// パーサが正規化（CR）・破棄（NUL）する文字を含むか。
+const fn has_cr_or_nul(s: &str) -> bool {
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\r' || b[i] == 0 {
+            return true;
+        }
+        i += 1;
+    }
+    false
 }
 
 type Check = Result<(), &'static str>;
@@ -417,6 +458,9 @@ const fn check_children(node: &TNode, depth: usize) -> Check {
             TChild::Text(s) => {
                 if s.is_empty() {
                     return Err("template: empty static text is not a DOM node");
+                }
+                if has_cr_or_nul(s) {
+                    return Err("template: CR and NUL in static text are rewritten by the parser");
                 }
                 if i == 0
                     && s.as_bytes()[0] == b'\n'

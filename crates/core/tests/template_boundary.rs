@@ -7,11 +7,28 @@ fn prod(name: &str) -> Vec<String> {
         .join("src")
         .join(name);
     let src = std::fs::read_to_string(&p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
-    src.lines()
-        .take_while(|l| l.trim() != "#[cfg(test)]")
+    let lines: Vec<String> = src
+        .lines()
         .map(|l| l.trim().to_string())
-        .filter(|l| !l.starts_with("//"))
-        .collect()
+        .filter(|l| !l.is_empty() && !l.starts_with("//"))
+        .collect();
+    // テストモジュール（`#[cfg(test)]` の直後が `mod tests {`）の手前までを読む。
+    // 単独の `#[cfg(test)]` 付き関数では打ち切らない。
+    let end = lines
+        .windows(2)
+        .position(|w| w[0] == "#[cfg(test)]" && w[1] == "mod tests {")
+        .unwrap_or(lines.len());
+    lines[..end].to_vec()
+}
+
+#[test]
+fn prod_scans_up_to_the_last_production_item() {
+    let build = prod("template/build.rs");
+    assert!(build
+        .iter()
+        .any(|l| l.starts_with("pub const fn collect_array<")));
+    let tpl = prod("template.rs");
+    assert!(!tpl.iter().any(|l| l == "mod tests {"));
 }
 
 #[test]

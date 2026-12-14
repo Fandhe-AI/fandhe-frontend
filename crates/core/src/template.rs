@@ -8,7 +8,7 @@
 //!   （E0080）になる。静的テキストと静的属性値は [`escape_html`](crate::escape_html) と同一規則でエスケープする。
 //! - [`Template`] は記述木だけを入力に取る隠し API からしか作れない。生成済み HTML や束縛点配列を
 //!   外から受ける口は無く、隠し API を実行時に直接呼んでも検証とエスケープを通る。
-//! - `on*` 属性・`script`・`style` 等はコンパイル時に拒否する。URL 属性・`srcset` の静的な値は
+//! - `on*` 属性・`script`・`style`・`base`・`meta`・`link` 等はコンパイル時に拒否する。URL 属性・`srcset` の静的な値は
 //!   実行時の [`is_safe_url`](crate::is_safe_url) より厳しい検証を通し、束縛した URL 属性の
 //!   種類は属性名から自動で [`BindKind::UrlAttr`] になる。値を書く側は [`Binding::accepts`] を通す。
 //!
@@ -16,7 +16,8 @@
 //!
 //! [`Binding::path`] は `<template>` へパースした後のルート要素からの子インデックス列。
 //! 子の間に空白を出さず、隣り合うテキスト・空テキスト・パーサが再構成する入れ子
-//! （`table>tr`、`p>div` 等）・`pre` 先頭改行を拒否して、記述木の添字と DOM の添字を一致させる。
+//! （`table>tr`、`p>div`、暗黙に閉じる `rp>rp`・`optgroup>optgroup` 等、`textarea`・`title` の子要素）・
+//! `pre` 先頭改行・静的テキストの CR と NUL を拒否して、記述木の添字と DOM の添字を一致させる。
 //! テキスト束縛は雛形上では空白 1 文字のテキストノードになる。
 //!
 //! 既知の制限: 入れ子の `a`・`form` など、直接の親子で検出できないパーサ補正は塞いでいない。
@@ -498,6 +499,49 @@ mod tests {
         assert!(err(&ln("div", &[], &[TChild::El(&TD)])).contains("not allowed here"));
         assert!(err(&ln("tr", &[], &[TChild::BindText])).contains("text"));
         assert_eq!(err(&ln("tr", &[], &[TChild::El(&TD)])), "OK");
+        for tag in ["base", "meta", "link"] {
+            assert!(
+                err(&ln(tag, &[ba("href")], E)).contains("not allowed"),
+                "{tag}"
+            );
+        }
+        static B: TNode = n("b", &[], &[]);
+        static RP: TNode = n("rp", &[], &[]);
+        static RT: TNode = n("rt", &[], &[]);
+        static RB: TNode = n("rb", &[], &[]);
+        static OG: TNode = n("optgroup", &[], &[]);
+        static SEARCH: TNode = n("search", &[], &[]);
+        for (parent, child) in [
+            ("textarea", &B),
+            ("title", &B),
+            ("rp", &RP),
+            ("rt", &RP),
+            ("rp", &RT),
+            ("rtc", &RB),
+            ("p", &RT),
+            ("optgroup", &OG),
+            ("option", &OG),
+            ("p", &SEARCH),
+        ] {
+            let node = ln(parent, &[], Box::leak(Box::new([TChild::El(child)])));
+            assert!(
+                err(&node).contains("not allowed here"),
+                "{parent}>{}",
+                child.tag
+            );
+        }
+        static RTC: TNode = n("rtc", &[], &[TChild::El(&RT)]);
+        assert_eq!(err(&ln("ruby", &[], &[TChild::El(&RTC)])), "OK");
+        assert_eq!(
+            err(&ln("ruby", &[], &[TChild::El(&RB), TChild::El(&RP)])),
+            "OK"
+        );
+        for t in ["\r\nx", "a\rb", "\0", "a\0b"] {
+            let t: &'static str = Box::leak(t.to_string().into_boxed_str());
+            let kids: &'static [TChild] = Box::leak(Box::new([TChild::Text(t)]));
+            assert!(err(&ln("pre", &[], kids)).contains("CR and NUL"), "{t:?}");
+            assert!(err(&ln("div", &[], kids)).contains("CR and NUL"), "{t:?}");
+        }
         assert_eq!(err(&TR), "OK");
     }
 
