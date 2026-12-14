@@ -48,9 +48,10 @@ pub struct TNode {
     pub children: &'static [TChild],
 }
 
+/// パーサが挿入直後に閉じる要素（子を書くと兄弟へ付け替わり束縛点パスが崩れる）。
 const VOID: &[&str] = &[
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
-    "wbr",
+    "area", "base", "basefont", "bgsound", "br", "col", "embed", "hr", "img", "input", "keygen",
+    "link", "meta", "param", "source", "track", "wbr",
 ];
 
 /// 静的部分に書けない要素。パース結果が素直な子ノード列にならない、実行系を持つ、

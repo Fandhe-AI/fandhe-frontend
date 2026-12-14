@@ -194,29 +194,21 @@ pub mod __private {
     pub use super::build::{TAttr, TChild, TNode, TVal};
     use super::{build, Binding, Template};
 
-    /// 検証済みの HTML バイト列。記述木からしか作れない。
-    pub struct RenderedHtml<const N: usize>([u8; N]);
+    /// 1 つの記述木から一括で作った検証済みの HTML と束縛点。記述木からしか作れない。
+    pub struct Compiled<const N: usize, const M: usize>(&'static TNode, [u8; N], [Binding; M]);
 
-    impl<const N: usize> RenderedHtml<N> {
-        /// 記述木を検証して書き出す。
-        pub const fn render(root: &TNode) -> Self {
-            match build::render_array::<N>(root) {
-                Ok(a) => RenderedHtml(a),
+    impl<const N: usize, const M: usize> Compiled<N, M> {
+        /// 記述木を検証し、HTML と束縛点を同じ木から作る。
+        pub const fn build(root: &'static TNode) -> Self {
+            let html = match build::render_array::<N>(root) {
+                Ok(a) => a,
                 Err(m) => panic!("{}", m),
-            }
-        }
-    }
-
-    /// 記述木から収集した束縛点。記述木からしか作れない。
-    pub struct BindingSet<const M: usize>([Binding; M]);
-
-    impl<const M: usize> BindingSet<M> {
-        /// 記述木を検証して束縛点を集める。
-        pub const fn collect(root: &TNode) -> Self {
-            match build::collect_array::<M>(root) {
-                Ok(a) => BindingSet(a),
+            };
+            let binds = match build::collect_array::<M>(root) {
+                Ok(a) => a,
                 Err(m) => panic!("{}", m),
-            }
+            };
+            Compiled(root, html, binds)
         }
     }
 
@@ -236,20 +228,16 @@ pub mod __private {
         }
     }
 
-    /// 検証済みの部品から `Template` を作る。
-    pub const fn seal<const N: usize, const M: usize>(
-        tree: &'static TNode,
-        html: &'static RenderedHtml<N>,
-        bindings: &'static BindingSet<M>,
-    ) -> Template {
-        let html = match core::str::from_utf8(&html.0) {
+    /// 検証済みの部品から `Template` を作る。記述木・HTML・束縛点は同じ `Compiled` から取る。
+    pub const fn seal<const N: usize, const M: usize>(c: &'static Compiled<N, M>) -> Template {
+        let html = match core::str::from_utf8(&c.1) {
             Ok(s) => s,
             Err(_) => panic!("template: rendered HTML is not UTF-8"),
         };
         Template {
             html,
-            bindings: &bindings.0,
-            tree,
+            bindings: &c.2,
+            tree: c.0,
         }
     }
 }
@@ -263,12 +251,10 @@ macro_rules! template {
     ($($t:tt)*) => {{
         const TREE: &'static $crate::template::__private::TNode = $crate::__fandhe_tpl_el!($($t)*);
         const LEN: usize = $crate::template::__private::html_len(TREE);
-        const HTML: $crate::template::__private::RenderedHtml<LEN> =
-            $crate::template::__private::RenderedHtml::render(TREE);
         const NB: usize = $crate::template::__private::binding_count(TREE);
-        const BINDS: $crate::template::__private::BindingSet<NB> =
-            $crate::template::__private::BindingSet::collect(TREE);
-        $crate::template::__private::seal(TREE, &HTML, &BINDS)
+        const C: $crate::template::__private::Compiled<LEN, NB> =
+            $crate::template::__private::Compiled::build(TREE);
+        $crate::template::__private::seal(&C)
     }};
 }
 
@@ -486,6 +472,14 @@ mod tests {
         assert!(err(&ln("div onclick=x", &[], E)).contains("tag name"));
         assert!(err(&ln("div", &[sa("a", "1"), ba("A")], E)).contains("duplicate"));
         assert!(err(&ln("br", &[], T)).contains("void"));
+        static VB: TNode = n("b", &[], &[]);
+        for tag in ["param", "keygen", "basefont", "bgsound"] {
+            assert!(err(&ln(tag, &[], T)).contains("void"), "{tag}");
+            assert!(
+                err(&ln(tag, &[], &[TChild::El(&VB)])).contains("void"),
+                "{tag}"
+            );
+        }
         assert!(err(&ln("a", &[sa("href", "javascript:x")], E)).contains("URL"));
         assert!(err(&ln("div", &[], &[TChild::Text("a"), TChild::BindText])).contains("adjacent"));
         assert!(err(&ln("div", &[], &[TChild::BindText, TChild::Text("a")])).contains("adjacent"));

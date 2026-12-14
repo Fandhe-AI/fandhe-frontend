@@ -45,11 +45,10 @@ fn template_rs_public_fns_are_exactly_the_reviewed_set() {
             "pub fn accepts(&self, value: &str) -> bool {",
             "pub const fn html(&self) -> &'static str {",
             "pub const fn bindings(&self) -> &'static [Binding] {",
-            "pub const fn render(root: &TNode) -> Self {",
-            "pub const fn collect(root: &TNode) -> Self {",
+            "pub const fn build(root: &'static TNode) -> Self {",
             "pub const fn html_len(root: &TNode) -> usize {",
             "pub const fn binding_count(root: &TNode) -> usize {",
-            "pub const fn seal<const N: usize, const M: usize>(",
+            "pub const fn seal<const N: usize, const M: usize>(c: &'static Compiled<N, M>) -> Template {",
         ]
     );
 }
@@ -67,11 +66,17 @@ fn sealed_types_have_no_public_fields() {
             assert!(!l.starts_with("pub "), "pub field: {l}");
         }
     }
-    for l in lines.iter().filter(|l| {
-        l.starts_with("pub struct RenderedHtml") || l.starts_with("pub struct BindingSet")
-    }) {
-        assert!(l.contains("(["), "tuple field must be private: {l}");
-        assert!(!l.contains("(pub "), "{l}");
+    let compiled: Vec<_> = lines
+        .iter()
+        .filter(|l| l.starts_with("pub struct Compiled"))
+        .collect();
+    assert_eq!(compiled.len(), 1);
+    for l in compiled {
+        assert!(
+            l.contains(">(&'static TNode, ["),
+            "tuple fields must be private: {l}"
+        );
+        assert!(!l.contains("pub &") && !l.contains(", pub "), "{l}");
     }
 }
 
