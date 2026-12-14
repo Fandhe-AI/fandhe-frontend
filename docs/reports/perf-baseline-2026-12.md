@@ -3209,3 +3209,117 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）である。差
 - 生データは [`docs/reports/assets/csr-stage-timing-4366/`](assets/csr-stage-timing-4366/)（`plain.jsonl`・`marks.jsonl`・`full.jsonl`・`csrbase.jsonl`・`vanilla.jsonl`・`quiet.log`・`run-events.log`・`env.txt`・`wasm-sha256.txt`・`aggregate.txt`）。`csrbase`・`vanilla` は従来どおり `notes` から Chrome 実行ファイルのパスを除いた。ランナーの JSONL は区間 × 分類を反復の合計（`ct_sum`・`cn_sum`）、区間の時間を反復ごとに持つ
 - 手順は `bench/stage-timing/README.md` と `bench/PROTOCOL.md` §10.7。`(cd bench/csr && npm ci --ignore-scripts)` のあと `bash bench/stage-timing/spike.sh build`、`node bench/stage-timing/run.mjs --mode plain|marks|full --dist bench/.tmp/stage-timing/fandhe-<base|timed> --reps 100 --out <jsonl>`、`node bench/stage-timing/aggregate.mjs --plain … --marks … --full …`。`csrbase` は `spike.sh use base` のあと `node bench/csr/run_csr.mjs --framework fandhe`、vanilla は `node bench/csr/build.mjs` のあと `--framework vanilla`
 - 計測ドライバー（5 ラウンド・静かさの確認）は §2.4・§27 と同じくリポジトリへ入れていない（Mac mini の作業ディレクトリにある）
+
+## 34. DOM 所有権モデルのスパイクの Mac mini 計測と採否判定（#4368）
+
+決定記録 `docs/design/csr-dom-ownership-model.md` が採用した「コンパイル時テンプレート + DOM 所有権 + 前回キー列差分」へ進むかを、手書きスパイク `bench/owned-dom/`（#4367）と現行の `bench/csr/fandhe` を同じ条件で Mac mini 上で比べて判定した。製品コード（`crates/*`）・`templates/`・`bench/` は変えていない。§1〜§33 の数値は書き換えていない。
+
+### 34.1 計測条件
+
+- 計測コミット（BASE）は `301d15d3`（`301d15d3eee81510a4cf20c5822cddca37ea88f5`）。計測日は 2026-12-14 10:59〜11:17（+0900）
+- 計測機は Mac mini（§2 の条件）。M4・10 コア・16 GB、macOS 27.0.1、AC 電源、低電力モード無効、rustc 1.100.0、node v24.21.0、wasm-bindgen 0.2.127、wasm-opt 116、Chrome 155.0.8059.80（`assets/owned-dom-4368/env.txt`）
+- 構成は 2 つ。`fandhe` は `bench/csr/fandhe`（version 0.11.4）、`owned-dom` は `bench/owned-dom`（version 0.1.0）。BASE を同じ展開パスで 1 回ずつビルドし、以後 dist を変えていない。両 `meta.json` の `wasm_opt` は 116。両 `Cargo.lock` の wasm-bindgen は 0.2.127、`[profile.release]`（opt-level "s"・lto・codegen-units 1・panic abort・strip debuginfo）は一致している
+- sha256（短縮）: fandhe の wasm `93d0eb8b…`・glue `622a63cb…`・bootstrap `be57e340…`、owned-dom の wasm `8d701da2…`・glue `4eebe042…`・bootstrap `676f6b77…`（`wasm-sha256.txt`）
+- CSR は 5 ラウンドで、ラウンド k の構成順は (fandhe, owned-dom) を k−1 回転した並び（奇数ラウンドは fandhe が先）。1 ラン = 1 プロセスで、25 反復。owned-dom の全 5 ランに `--extra-ops` を付けた。追加操作は create・update・clear の 25 反復が終わった後に同じページで走るため、判定系列には影響しない。fandhe は swap・remove・select を持たないので付けていない
+- 全 10 ランで version と framework 名が期待どおりで、`rows_ok`・`escape_ok` は両構成とも全ランで真だった。無効ランは 0 件、基盤要因のやり直しも 0 件（`run-events.log`）
+
+### 34.2 判定ルール（計測前に固定）
+
+次の 4 つをすべて満たすとき「採用」とする。
+
+- (A) wasm の gzip が fandhe より 4,096 B 以上小さく、かつ glue・bootstrap を含む合計 gzip でも小さい
+- (B) owned-dom の `update_op_ms` の p50 中央値が 0.2 ms 以下
+- (C) `create_ms`・`clear_ms`・`create_op_ms`・`clear_op_ms` の p50 中央値が、どれも fandhe 比 +5% を超えない
+- (D) `rows_ok`・`escape_ok` が全ランで真
+
+- p50 は 5 ランの `p50_ms` の下側中央値（PROTOCOL §7、`floor(0.5*(N-1))` 番目）。`mean_ms` の中央値も併記し、採否は p50 で決める
+- 基準値は同じセッションで測った fandhe の値で、§31・§32・§33 の数値は流用していない
+- `run_csr` の p50 は約 0.1 ms 刻みに量子化される。clear 0.7→0.8 ms は +14% のように 1 段で (C) が不合格になり得るが、それでも p50 で決める。(B) の 0.2 ms も同じ刻みの p50 で判定する
+- 偽の `rows_ok`・`escape_ok` が 1 件でもあれば (D) 不合格とし、合格するまで測り直さない。やり直すのは出力 JSON が得られない基盤要因に限る
+
+### 34.3 静かさ
+
+- 開始前・ビルド前・各ラウンドの前・各ランの前に、1 分 load average が 3 未満で CPU 20% 以上のプロセスが無い状態が 30 秒おきに 3 回続くまで待った。待ちは 4 回（各 180 秒、累計 12 分）で、ビルド前に 3 回（他の利用者のビルドと索引処理）、ラウンド 1 の owned-dom の前に 1 回（`fseventsd`）。待ちの間の最大 load average は 21.45。他の利用者のプロセスには触れていない
+- 待ちを抜けた後の各ラン直前の 1 分 load average は 1.30〜1.64。各ラン直後は 1.28〜1.64
+- 値は `quiet.log` を正とする。閾値を超えたプロセスのコマンド名と CPU% だけを残し、ユーザー名・PID・パスは記録していない
+
+### 34.4 CSR の比較
+
+表は 5 ランの `p50_ms` の下側中央値（範囲）、`p95_ms` の中央値、`mean_ms` の中央値。差は owned-dom − fandhe。
+
+| 系列 | fandhe p50（範囲） | owned-dom p50（範囲） | fandhe p95 | owned-dom p95 | fandhe mean | owned-dom mean | p50 差 | mean 差 |
+|---|---|---|---|---|---|---|---|---|
+| create_ms | 6.600（6.500〜6.700） | 6.600（6.500〜6.800） | 7.600 | 7.600 | 6.836 | 6.820 | 0.000（0.0%） | −0.016（−0.2%） |
+| update_ms | 2.200（2.000〜2.200） | 1.600（1.500〜1.600） | 2.600 | 1.800 | 2.196 | 1.584 | −0.600（−27.3%） | −0.612（−27.9%） |
+| clear_ms | 0.700（0.700〜0.700） | 0.500（0.500〜0.600） | 0.800 | 0.600 | 0.716 | 0.520 | −0.200（−28.6%） | −0.196（−27.4%） |
+| create_op_ms | 1.400（1.400〜1.500） | 1.300（1.200〜1.300） | 1.600 | 1.400 | 1.396 | 1.288 | −0.100（−7.1%） | −0.108（−7.7%） |
+| update_op_ms | 0.500（0.500〜0.600） | 0.100（0.100〜0.100） | 0.700 | 0.100 | 0.568 | 0.068 | −0.400（−80.0%） | −0.500（−88.0%） |
+| clear_op_ms | 0.700（0.700〜0.700） | 0.500（0.500〜0.600） | 0.800 | 0.600 | 0.704 | 0.508 | −0.200（−28.6%） | −0.196（−27.8%） |
+| create_layout_ms（参考） | 5.200（5.200〜5.300） | 5.300（5.300〜5.300） | 6.300 | 6.400 | 5.452 | 5.548 | +0.100（+1.9%） | +0.096（+1.8%） |
+| update_layout_ms（参考） | 1.600（1.500〜1.700） | 1.500（1.500〜1.500） | 2.000 | 1.700 | 1.632 | 1.512 | −0.100（−6.2%） | −0.120（−7.4%） |
+| clear_layout_ms（参考） | 0.000（0.000〜0.000） | 0.000（0.000〜0.000） | 0.100 | 0.100 | 0.012 | 0.012 | 0.000 | 0.000 |
+
+ラン別の値（`p50_ms`、ラウンド 1〜5 の順。mean はラン別の一覧が `aggregate.txt` にある）。
+
+| 系列 | fandhe | owned-dom |
+|---|---|---|
+| create_ms | 6.6, 6.7, 6.7, 6.6, 6.5 | 6.8, 6.7, 6.5, 6.6, 6.6 |
+| update_op_ms | 0.5, 0.5, 0.6, 0.5, 0.6 | 0.1, 0.1, 0.1, 0.1, 0.1 |
+| clear_ms | 0.7, 0.7, 0.7, 0.7, 0.7 | 0.5, 0.6, 0.5, 0.5, 0.5 |
+
+- create の total は両構成とも約 6.6 ms で差が無い。total の大半は共通の create_layout_ms（約 5.2〜5.3 ms）で、スパイクが縮めたのは create_op の 0.1 ms だけである
+- p50 と `mean_ms` は全系列で同じ向きで、食い違いは無い
+
+### 34.5 参考: swap・remove・select（owned-dom のみ）
+
+fandhe はこれらの操作を持たないため比較対象は無い。
+
+| 系列 | p50（範囲） | p95 | mean |
+|---|---|---|---|
+| swap_ms | 0.400（0.300〜0.400） | 0.400 | 0.352 |
+| remove_ms | 0.300（0.300〜0.300） | 0.400 | 0.328 |
+| select_ms | 0.000（0.000〜0.000） | 0.100 | 0.032 |
+| swap_op_ms | 0.000（0.000〜0.000） | 0.100 | 0.036 |
+| remove_op_ms | 0.000（0.000〜0.000） | 0.100 | 0.036 |
+| select_op_ms | 0.000（0.000〜0.000） | 0.100 | 0.028 |
+
+### 34.6 payload
+
+| 構成 | ファイル | raw | gzip | Brotli |
+|---|---|---|---|---|
+| fandhe | bootstrap.js | 421 | 204 | 150 |
+| fandhe | fandhe_bench.js | 8,347 | 2,965 | 2,610 |
+| fandhe | fandhe_bench_bg.wasm | 94,536 | 40,710 | 33,638 |
+| fandhe | 合計 | 103,304 | 43,879 | 36,398 |
+| owned-dom | bootstrap.js | 395 | 254 | 203 |
+| owned-dom | owned_dom.js | 4,861 | 1,844 | 1,617 |
+| owned-dom | owned_dom_bg.wasm | 46,285 | 20,546 | 17,244 |
+| owned-dom | 合計 | 51,541 | 22,644 | 19,064 |
+
+- 差（owned-dom − fandhe）は wasm の gzip −20,164 B・Brotli −16,394 B、合計の gzip −21,235 B・Brotli −17,334 B
+
+### 34.7 判定
+
+| 基準 | 値 | 結果 |
+|---|---|---|
+| (A) wasm gzip −4,096 B 以上、合計 gzip も小さい | wasm −20,164 B、合計 −21,235 B | 満たす |
+| (B) owned-dom の update_op p50 ≤ 0.2 ms | 0.100 ms（mean 0.068 ms） | 満たす |
+| (C) create・clear の total と op の p50 が fandhe 比 +5% 以内 | create 0.0%、clear −28.6%、create_op −7.1%、clear_op −28.6% | 満たす |
+| (D) `rows_ok`・`escape_ok` が全ランで真 | 両構成 10 ラン全て真 | 満たす |
+
+- `mean_ms` で判定しても同じ結果で、p50 との食い違いは無い。採否は p50 で決めた。4 基準すべてを満たすため「採用」とする
+
+### 34.8 未検証・制約
+
+- counters（DOM 読み書き回数）・初期化時間・メモリは測っていない。paint を含まない（PROTOCOL §2.2）。P/E コアへの配置は制御していない
+- p50 は約 0.1 ms 刻みに量子化されている。(B) の 0.1 ms は刻みの下限に近く、0.2 ms との余裕は 1 段である。`mean_ms` は 0.068 ms だった
+- スパイクは手書きで、製品化後のマクロ出力と同一ではない。fandhe は REQ-1 の自己修復・読み戻し・MutationObserver・属性の照合など現行の安全機構を含む経路を測っており、スパイクはそれらを持たない。決定記録が既定から外して opt-in にする方針のため比較は方針どおりだが、payload の差 20 KB の全てが描画モデルの差ではない（機能の差を含む）。製品化後に同じ手順で再計測して差を確認する必要がある
+- swap・remove・select は fandhe に対応する操作が無く、比較していない
+
+### 34.9 再現手順・生データ
+
+- 生データは [`docs/reports/assets/owned-dom-4368/`](assets/owned-dom-4368/)（`csr-fandhe.jsonl`・`csr-owned-dom.jsonl`・`payload-fandhe.jsonl`・`payload-owned-dom.jsonl`・`quiet.log`・`run-events.log`・`env.txt`・`wasm-sha256.txt`・`aggregate.txt`・`README.txt`）。`csr-*.jsonl` は `notes` から Chrome 実行ファイルのパスを除いた
+- 手順は `(cd bench/csr && npm ci --ignore-scripts)`、`bash bench/csr/fandhe/build.sh`、`bash bench/owned-dom/build.sh`、`node bench/payload/measure.mjs --framework <fandhe|owned-dom>`、`node bench/csr/run_csr.mjs --framework fandhe`、`node bench/csr/run_csr.mjs --framework owned-dom --extra-ops`
+- 計測ドライバー（5 ラウンド・静かさの確認）と集計スクリプトは §2.4・§27・§33 と同じくリポジトリへ入れていない
+
+判定: 採用
