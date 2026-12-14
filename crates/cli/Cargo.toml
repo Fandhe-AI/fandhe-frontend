@@ -79,7 +79,8 @@ name = "fandhe-frontend-cli"
 # イシュー #4181: 同梱 app テンプレートの Cargo.lock を公開済みの core 0.6.3・app 0.4.3・interactive 0.3.3・wasm-client 0.11.9 へ再生成したことに伴う patch バンプ（main の 0.5.41 から 0.5.42）。
 # イシュー #4398: 同梱 app テンプレートの依存版数を追随したことに伴う patch バンプ（main の 0.5.42 から 0.5.43）。
 # イシュー #4401: 同梱 app テンプレートへ新しいテンプレート記述の SSR サンプルを足したことに伴う patch バンプ（main の 0.5.43 から 0.5.44）。
-version = "0.5.44"
+# イシュー #4181: 同梱 app テンプレートの Cargo.lock を公開済みの wasm-client 0.11.10 に合わせて再生成したことに伴う patch バンプ（main の 0.5.44 から 0.5.45）。
+version = "0.5.45"
 edition = "2021"
 description = "fandhe-frontend-cli: AI 自己保守フック向け `fw` コマンド（TASK-13.1、structure.toml のスキーマ・パース・生成）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"
