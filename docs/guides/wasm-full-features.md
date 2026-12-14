@@ -2,8 +2,8 @@
 
 本ドキュメントはイシュー #2330 を契機に作成しました。`fandhe-frontend-wasm-full`
 （イシュー #2326/#2327）が持つ 2 軸の Cargo feature（配線群別 33 件・
-scope 別 16 件、いずれも既定 on。このほか別枠 9 件も既定 on で、既定の
-合計は 58 件）と、`fandhe-frontend-dist-server`
+scope 別 16 件、いずれも既定 on。このほか別枠 9 件と `owned-dom`〔§15〕
+も既定 on で、既定の合計は 59 件）と、`fandhe-frontend-dist-server`
 （イシュー #2329）が配布する最小構成を、利用者向けに一箇所へ集約します。
 機械可読な一次情報（対応表そのもの）は `crates/wasm-full/src/lib.rs`
 クレート doc・`crates/wasm-full/Cargo.toml` の `[features]` 直前コメント
@@ -448,7 +448,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
 従来どおりの挙動を維持するには、`Cargo.toml` の依存指定へ `default` 配列
-と同じ 58 件を明示してください（`entry` 機能を使わないアプリは
+と同じ 59 件を明示してください（`entry` 機能を使わないアプリは
 `wasm-bindgen-exports` を省略できます）。
 
 ```toml
@@ -457,6 +457,7 @@ version = "0.47.0"
 default-features = false
 features = [
   "wasm-bindgen-exports",
+  "owned-dom",
   "keynav",
   "focus-visible",
   "avatar",
