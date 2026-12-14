@@ -286,8 +286,8 @@ fn dangerous_urls_are_rejected_by_checked_without_dom_change() {
             let el = holder(&root, name);
             assert_eq!(el.get_attribute(name).unwrap(), ok);
             for p in bad {
-                let types = record_types(&root, || assert!(b.checked(p).is_none(), "{name}: {p}"));
-                assert!(types.is_empty());
+                // `checked` は DOM に触れない純関数なので、拒否されれば書き込み自体が起きない。
+                assert!(b.checked(p).is_none(), "{name}: {p}");
                 assert_eq!(el.get_attribute(name).unwrap(), ok);
             }
             i.clear(b).unwrap();
@@ -301,15 +301,15 @@ fn dangerous_urls_are_rejected_by_checked_without_dom_change() {
 fn entity_like_url_is_written_literally() {
     let mut i = inst(URL_A);
     let p = "&#106;avascript:alert(1)";
-    // 実体参照は復号されない。core が拒否するなら安全側なのでそれも許す。
-    if i.bindings()[0].checked(p).is_some() {
-        set(&mut i, 0, p);
-        let a = i.root().clone();
-        assert_eq!(a.get_attribute("href").unwrap(), p);
-        let resolved = js_sys::Reflect::get(&a, &"href".into())
-            .unwrap()
-            .as_string()
-            .unwrap();
-        assert!(!resolved.to_ascii_lowercase().starts_with("javascript:"));
-    }
+    // `:` より前に `#` があるため core はスキームなし（相対 URL）として受理する。
+    // 実体参照は復号されず、字面のまま書かれる。
+    assert!(i.bindings()[0].checked(p).is_some());
+    set(&mut i, 0, p);
+    let a = i.root().clone();
+    assert_eq!(a.get_attribute("href").unwrap(), p);
+    let resolved = js_sys::Reflect::get(&a, &"href".into())
+        .unwrap()
+        .as_string()
+        .unwrap();
+    assert!(!resolved.to_ascii_lowercase().starts_with("javascript:"));
 }

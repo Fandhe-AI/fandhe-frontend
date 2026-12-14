@@ -83,7 +83,8 @@
 //! # テンプレート経路の入力境界（REQ-1）
 //!
 //! `ParsedTemplate::new` が受けるのは `fandhe_frontend_core::Template` だけで、
-//! `Template` は `template!` のリテラルからしか作れない。`TemplateInstance::set` が
+//! `Template` は公開 API（`#[doc(hidden)]` の `template::__private` を除く）では
+//! `template!` のリテラルからしか作れない。`TemplateInstance::set` が
 //! 受けるのは `fandhe_frontend_core::BoundValue` だけで、`BoundValue` は
 //! `Binding::checked`（URL・`srcset` 検証つき）からしか作れない。実行時の文字列を
 //! 静的部分へ渡す経路は無い。公開シグネチャと sink の行は
