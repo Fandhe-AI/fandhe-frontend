@@ -172,6 +172,11 @@ const fn eq_with(a: &str, b: &str, ic: bool) -> bool {
     true
 }
 
+/// パーサが挿入直後に閉じる要素か（SSR 描画の終了タグ省略の判定）。
+pub(crate) const fn is_void(tag: &str) -> bool {
+    has(VOID, tag)
+}
+
 const fn has(list: &[&str], s: &str) -> bool {
     let mut i = 0;
     while i < list.len() {

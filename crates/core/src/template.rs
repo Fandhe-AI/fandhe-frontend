@@ -31,6 +31,29 @@
 //! 既知の制限: 上記以外のパーサ補正（`<template>` 文脈のドキュメントモード依存の挙動等）は塞いでいない。
 //! 実パースとの一致は CSR ランタイム側の wasm テストで確認する。
 //!
+//! # SSR 描画とハイドレーションの契約
+//!
+//! [`HtmlWriter::template`](crate::HtmlWriter::template) / [`render_template`](crate::render_template) は、
+//! `values[i]` を `bindings()[i]` に対応させて書く。値は [`Binding::checked`] の戻り値（[`BoundValue`]）だけで、
+//! `&str` を直接渡す口は無い。テキストは本文用、属性は属性用の既定エスケープを通り、URL 属性は書く直前にも再検証する。
+//! `None` の属性は出さず、`None` のテキストは空として扱う。個数不一致・別の束縛の値は何も書かずに `Err`。
+//! 照合は [`Binding`] の値の等価（種類・属性名・パス）で行う。同形の束縛なら検証は同一のため安全。
+//!
+//! ハイドレーション用の印（`data-bind-*` 等）は付けない。束縛点は [`Binding::path`]（ルート要素からの
+//! 子インデックス列）で見つける。SSR の出力は [`Template::html`] と同じ要素・子の並びで、パス通りに辿れる。
+//! 補正は 2 つだけ。
+//!
+//! - 空のテキスト束縛（値が空文字・`None`・NUL だけ）は、テキストノードが作られず後続の兄弟の添字がずれるため
+//!   空コメント `<!---->` を書く。CSR 側はテキスト束縛のパスにコメントがあれば空の Text ノードに置き換える。
+//!   親が `textarea` / `title` のときは空文字・`None` だけが対象で、何も書かない（子は 1 つだけで、CSR 側は
+//!   Text が無ければ作る。RCDATA では NUL は U+FFFD になり Text が作られる）。
+//! - `pre` / `textarea` / `listing` の先頭の子がテキスト束縛で値が `\n` か `\r` で始まるとき（`pre` / `listing`
+//!   では先頭の NUL を除いて判定）、パーサが先頭の LF を 1 つ落とすため `\n` を 1 つ足す。
+//!
+//! 既知の制限: 値中の CR はパーサが LF に、NUL は除去または置換するため、Text の内容が値と一致しないことがある。
+//! 子の位置は上の補正で保つ。ハイドレーション時の内容検証で不一致なら作り直す（fail-closed）。
+//! マウント先からテンプレートのルート要素を見つける方法は呼び出し側の責務。
+//!
 //! # 例
 //!
 //! ```
@@ -112,7 +135,42 @@
 
 mod build;
 
+pub(crate) use build::is_void;
 pub use build::MAX_DEPTH;
+
+/// [`HtmlWriter::template`](crate::HtmlWriter::template) / [`render_template`](crate::render_template) へ渡した値列の不整合。
+///
+/// どちらの場合も何も書かない（fail-closed）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TemplateValueError {
+    /// 値の個数が [`Template::bindings`] の個数と違う。
+    CountMismatch {
+        /// 束縛点の個数。
+        expected: usize,
+        /// 渡された値の個数。
+        got: usize,
+    },
+    /// `index` 番目の値が、その位置の束縛点で [`Binding::checked`] を通したものではない。
+    BindingMismatch {
+        /// 不一致の位置。
+        index: usize,
+    },
+}
+
+impl core::fmt::Display for TemplateValueError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::CountMismatch { expected, got } => {
+                write!(f, "template: expected {expected} values, got {got}")
+            }
+            Self::BindingMismatch { index } => {
+                write!(f, "template: value {index} does not belong to its binding")
+            }
+        }
+    }
+}
+
+impl std::error::Error for TemplateValueError {}
 
 /// 束縛点の種類。属性名から自動で決まり、利用者は選べない。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,10 +198,18 @@ impl Binding {
         len: 0,
     };
 
+    /// `path[len..]` は 0 で埋める。収集時の作業領域に残る深い添字を持ち込まず、
+    /// derive の等価が種類と [`Binding::path`] だけで決まるようにする。
     pub(crate) const fn new(kind: BindKind, path: &[u16; MAX_DEPTH], len: usize) -> Binding {
+        let mut p = [0u16; MAX_DEPTH];
+        let mut i = 0;
+        while i < len {
+            p[i] = path[i];
+            i += 1;
+        }
         Binding {
             kind,
-            path: *path,
+            path: p,
             len: len as u8,
         }
     }
@@ -231,7 +297,6 @@ impl Template {
     }
 
     /// 記述木（クレート内の描画用）。
-    #[allow(dead_code)]
     pub(crate) const fn tree(&self) -> &'static build::TNode {
         self.tree
     }
