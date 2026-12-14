@@ -54,6 +54,7 @@ fn public_surface_is_exactly_the_reviewed_set() {
             "pub fn new(document: &Document, template: Template) -> Result<Self, JsValue> {",
             "pub fn template(&self) -> Template {",
             "pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {",
+            "pub fn adopt(",
             "pub struct TemplateInstance {",
             "impl TemplateInstance {",
             "pub fn root(&self) -> &Element {",
@@ -99,7 +100,7 @@ fn write_sinks_are_exactly_the_reviewed_set() {
             "tpl.set_inner_html(template.html());",
             "(SlotTarget::Text(t), BindKind::Text) => t.set_node_value(Some(next)),",
             "e.set_attribute(name, next)?",
-            "(SlotTarget::Text(t), BindKind::Text) => t.set_node_value(Some(\"\")),",
+            "t.set_node_value(Some(\"\"));",
         ],
         "write sink set changed"
     );

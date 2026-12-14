@@ -1,0 +1,445 @@
+//! 所有権モデルの CSR ランタイム（opt-in feature `owned-dom`、既定 off）。
+//!
+//! コンパイル時テンプレート（`fandhe_frontend_core::template!`）から DOM を実体化し、束縛点へ
+//! 直接書く。更新は前回値との比較（一覧は前回のキー列との差分）で、依存追跡は持たない。
+//! イベントは既存の `events::wire_events`（ルート委譲）をそのまま使う。
+//!
+//! # 領域
+//!
+//! 描画範囲は [`Region`] の定数列で宣言する。[`Region::Single`] は要素 id のコンテナ直下に
+//! テンプレートの実体を 1 つ、[`Region::List`] はコンテナの子を keyed 一覧として持つ。
+//! 領域の入れ子・重複は事前検証で `Err`（core の SSR はテンプレート内へ行を差し込めないため）。
+//!
+//! # ハイドレーション
+//!
+//! SSR は `render_template` の出力そのものとし、行や要素の間に空白を挟まない。
+//! 1 回だけ部分木全体の等価で検証して採用し（`ParsedTemplate::adopt`）、1 つでも不一致なら
+//! 領域を作り直す（fail-closed）。状態の復元は呼び出し側（`hydration::restore_state`）の責務。
+//!
+//! # 安全性
+//!
+//! DOM へは検証済みの `BoundValue` だけを書く。HTML の解釈口は持たない。更新のたびに、
+//! 一覧のコンテナと各行・Single のルート要素から `on*`・危険な URL・不正な `srcset` の属性を外す
+//! （危険属性以外の外部付与は照合しない）。
+
+use fandhe_frontend_core::{BindKind, Template};
+use std::borrow::Cow;
+
+/// 描画領域の宣言（コンパイル時定数）。
+#[derive(Clone, Copy, Debug)]
+pub enum Region {
+    /// `container`（要素 id）の直下に `template` の実体を 1 つ置く。
+    Single {
+        /// コンテナ要素の id。
+        container: &'static str,
+        /// 実体化するテンプレート。
+        template: Template,
+    },
+    /// `container`（要素 id）の子を `row` の keyed 一覧として持つ。
+    List {
+        /// コンテナ要素の id。
+        container: &'static str,
+        /// 1 行のテンプレート。
+        row: Template,
+    },
+}
+
+/// 領域の値を供給する状態。添字は `REGIONS`・`Template::bindings()` の添字。
+pub trait OwnedView: fandhe_frontend_interactive::Component + 'static {
+    /// 描画領域。
+    const REGIONS: &'static [Region];
+
+    /// Single 領域の束縛点の値。`None` は属性なし・テキスト空。
+    fn value(&self, region: usize, binding: usize) -> Option<Cow<'_, str>>;
+
+    /// List 領域の行数。
+    fn row_count(&self, _region: usize) -> usize {
+        0
+    }
+
+    /// List 領域の行のキー（一覧内で一意）。
+    fn row_key(&self, _region: usize, _row: usize) -> Cow<'_, str> {
+        Cow::Borrowed("")
+    }
+
+    /// List 領域の行の束縛点の値。
+    fn row_value(&self, _region: usize, _row: usize, _binding: usize) -> Option<Cow<'_, str>> {
+        None
+    }
+}
+
+/// 束縛点への書き込み操作。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WriteOp<'a> {
+    /// 値を書く。
+    Set(&'a str),
+    /// 属性を外す。
+    Clear,
+}
+
+/// 検証済みの値から書き込み操作を決める。`None` は、テキストは空、属性は外す。
+pub fn write_op<'a>(kind: BindKind, value: Option<&'a str>) -> WriteOp<'a> {
+    match (value, kind) {
+        (Some(s), _) => WriteOp::Set(s),
+        (None, BindKind::Text) => WriteOp::Set(""),
+        (None, _) => WriteOp::Clear,
+    }
+}
+
+/// 外部から付けられても残してはならない属性なら `true`。
+pub fn is_dangerous_attr(name: &str, value: &str) -> bool {
+    fandhe_frontend_core::is_event_handler_attr(name)
+        || (fandhe_frontend_core::is_url_attr(name) && !fandhe_frontend_core::is_safe_url(value))
+        || (name.eq_ignore_ascii_case("srcset") && !fandhe_frontend_core::is_safe_srcset(value))
+}
+
+#[cfg(target_arch = "wasm32")]
+pub use runtime::OwnedRuntime;
+
+#[cfg(target_arch = "wasm32")]
+mod runtime {
+    use super::{is_dangerous_attr, write_op, OwnedView, Region, WriteOp};
+    use crate::events::{wire_events, ActionRef};
+    use crate::DispatchOutcome;
+    use fandhe_frontend_core::{Binding, BoundValue};
+    use fandhe_frontend_wasm_client::{ParsedTemplate, TemplateInstance, TemplateList};
+    use std::borrow::Cow;
+    use std::cell::{Ref, RefCell};
+    use std::rc::Rc;
+    use wasm_bindgen::JsValue;
+    use web_sys::{Document, Element};
+
+    fn err(msg: &str) -> JsValue {
+        JsValue::from_str(msg)
+    }
+
+    enum State {
+        Single(TemplateInstance),
+        List(TemplateList),
+    }
+
+    struct Inner<C> {
+        component: RefCell<C>,
+        root: Element,
+        document: Document,
+        containers: Vec<Element>,
+        regions: RefCell<Vec<State>>,
+    }
+
+    /// 所有権モデルのランタイム。[`OwnedView::REGIONS`] の領域だけを所有する。
+    pub struct OwnedRuntime<C: OwnedView> {
+        inner: Rc<Inner<C>>,
+    }
+
+    fn write(inst: &mut TemplateInstance, b: &Binding, v: Option<&str>) -> Result<(), JsValue> {
+        let checked = v.and_then(|s| b.checked(s));
+        match write_op(b.kind(), checked.map(|c| c.as_str())) {
+            WriteOp::Set(s) => match b.checked(s) {
+                Some(bv) => inst.set(bv).map(|_| ()),
+                None => inst.clear(b),
+            },
+            WriteOp::Clear => inst.clear(b),
+        }
+    }
+
+    /// 領域のコンテナ要素を解決し、ルート配下・非重複・非入れ子を確かめる（DOM は変えない）。
+    fn resolve_containers(
+        document: &Document,
+        root: &Element,
+        regions: &[Region],
+    ) -> Result<Vec<Element>, JsValue> {
+        if regions.is_empty() {
+            return Err(err("owned-dom: no regions"));
+        }
+        let mut found: Vec<Element> = Vec::with_capacity(regions.len());
+        for r in regions {
+            let id = match r {
+                Region::Single { container, .. } | Region::List { container, .. } => container,
+            };
+            let el = document
+                .get_element_by_id(id)
+                .ok_or_else(|| err("owned-dom: container not found"))?;
+            if !root.contains(Some(&el)) {
+                return Err(err("owned-dom: container is outside the root"));
+            }
+            for prev in &found {
+                if prev.contains(Some(&el)) || el.contains(Some(prev)) {
+                    return Err(err("owned-dom: regions overlap"));
+                }
+            }
+            found.push(el);
+        }
+        Ok(found)
+    }
+
+    fn strip_dangerous_attrs(el: &Element) -> Result<(), JsValue> {
+        let attrs = el.attributes();
+        let mut bad: Vec<String> = Vec::new();
+        for i in 0..attrs.length() {
+            if let Some(a) = attrs.item(i) {
+                if is_dangerous_attr(&a.name(), &a.value()) {
+                    bad.push(a.name());
+                }
+            }
+        }
+        for name in bad {
+            el.remove_attribute(&name)?;
+        }
+        Ok(())
+    }
+
+    fn cow<'a>(v: &'a Option<Cow<'_, str>>) -> Option<&'a str> {
+        v.as_deref()
+    }
+
+    impl<C: OwnedView> Inner<C> {
+        /// 全領域を前回値と比べて書く。一覧のキー検証に落ちたら DOM は変えない。
+        fn refresh(&self) -> Result<(), JsValue> {
+            let comp = self.component.borrow();
+            let mut states = self.regions.borrow_mut();
+            for (i, st) in states.iter_mut().enumerate() {
+                match st {
+                    State::Single(inst) => {
+                        for (b, binding) in inst.bindings().iter().enumerate() {
+                            let v = comp.value(i, b);
+                            write(inst, binding, cow(&v))?;
+                        }
+                        strip_dangerous_attrs(inst.root())?;
+                    }
+                    State::List(list) => {
+                        let n = comp.row_count(i);
+                        let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
+                        list.update(&self.document, &keys, |pos, row| {
+                            for (b, binding) in row.bindings().iter().enumerate() {
+                                let v = comp.row_value(i, pos, b);
+                                write(row, binding, cow(&v))?;
+                            }
+                            Ok(())
+                        })
+                        .map_err(|_| err("owned-dom: list update failed"))?;
+                        if let Some(c) = self.containers.get(i) {
+                            strip_dangerous_attrs(c)?;
+                        }
+                        for row in list.rows() {
+                            strip_dangerous_attrs(row.root())?;
+                        }
+                    }
+                }
+            }
+            Ok(())
+        }
+    }
+
+    fn all_elements(container: &Element) -> Option<Vec<Element>> {
+        let mut out = Vec::new();
+        let mut node = container.first_child();
+        while let Some(n) = node {
+            out.push(wasm_bindgen::JsCast::dyn_into::<Element>(n.clone()).ok()?);
+            node = n.next_sibling();
+        }
+        Some(out)
+    }
+
+    fn build_single(
+        document: &Document,
+        container: &Element,
+        template: fandhe_frontend_core::Template,
+    ) -> Result<State, JsValue> {
+        let inst = ParsedTemplate::new(document, template)?.instantiate()?;
+        container.set_text_content(Some(""));
+        container.append_child(inst.root())?;
+        Ok(State::Single(inst))
+    }
+
+    fn build_list(
+        document: &Document,
+        container: &Element,
+        row: fandhe_frontend_core::Template,
+    ) -> Result<State, JsValue> {
+        Ok(State::List(TemplateList::new(
+            container.clone(),
+            ParsedTemplate::new(document, row)?,
+        )))
+    }
+
+    impl<C: OwnedView> OwnedRuntime<C> {
+        /// `root_id` の配下へ全領域を新規に描画する（CSR）。
+        pub fn mount(root_id: &str, component: C) -> Result<Self, JsValue> {
+            Self::start(root_id, component, false)
+        }
+
+        /// `root_id` の配下の SSR 出力を検証して採用する。不一致の領域は作り直す。
+        pub fn hydrate(root_id: &str, component: C) -> Result<Self, JsValue> {
+            Self::start(root_id, component, true)
+        }
+
+        fn start(root_id: &str, component: C, adopt: bool) -> Result<Self, JsValue> {
+            let document = web_sys::window()
+                .and_then(|w| w.document())
+                .ok_or_else(|| err("owned-dom: no document"))?;
+            let root = document
+                .get_element_by_id(root_id)
+                .ok_or_else(|| err("owned-dom: root not found"))?;
+            let containers = resolve_containers(&document, &root, C::REGIONS)?;
+            let mut states = Vec::with_capacity(containers.len());
+            for (i, (region, container)) in C::REGIONS.iter().zip(containers.iter()).enumerate() {
+                let st = match region {
+                    Region::Single { template, .. } => {
+                        match adopt
+                            .then(|| {
+                                Self::adopt_single(&document, container, template, &component, i)
+                            })
+                            .transpose()?
+                            .flatten()
+                        {
+                            Some(inst) => State::Single(inst),
+                            None => build_single(&document, container, *template)?,
+                        }
+                    }
+                    Region::List { row, .. } => {
+                        match adopt
+                            .then(|| Self::adopt_list(&document, container, row, &component, i))
+                            .transpose()?
+                            .flatten()
+                        {
+                            Some(list) => State::List(list),
+                            None => build_list(&document, container, *row)?,
+                        }
+                    }
+                };
+                states.push(st);
+            }
+            let inner = Rc::new(Inner {
+                component: RefCell::new(component),
+                root: root.clone(),
+                document,
+                containers,
+                regions: RefCell::new(states),
+            });
+            inner.refresh()?;
+            let handler = inner.clone();
+            wire_events(root, move |a: ActionRef| {
+                let _ = Self::dispatch(&handler, &a.action, &a.payload);
+            })?;
+            Ok(Self { inner })
+        }
+
+        fn adopt_single(
+            document: &Document,
+            container: &Element,
+            template: &fandhe_frontend_core::Template,
+            comp: &C,
+            region: usize,
+        ) -> Result<Option<TemplateInstance>, JsValue> {
+            let (Some(el), true) = (
+                container.first_element_child(),
+                container.child_nodes().length() == 1,
+            ) else {
+                return Ok(None);
+            };
+            let parsed = ParsedTemplate::new(document, *template)?;
+            let owned: Vec<Option<Cow<'_, str>>> = (0..template.bindings().len())
+                .map(|b| comp.value(region, b))
+                .collect();
+            let values = bound_values(template, &owned);
+            parsed.adopt(&el, &values)
+        }
+
+        fn adopt_list(
+            document: &Document,
+            container: &Element,
+            row: &fandhe_frontend_core::Template,
+            comp: &C,
+            region: usize,
+        ) -> Result<Option<TemplateList>, JsValue> {
+            let n = comp.row_count(region);
+            let Some(els) = all_elements(container) else {
+                return Ok(None);
+            };
+            if els.len() != n {
+                return Ok(None);
+            }
+            let parsed = ParsedTemplate::new(document, *row)?;
+            let mut rows = Vec::with_capacity(n);
+            for (pos, el) in els.iter().enumerate() {
+                let owned: Vec<Option<Cow<'_, str>>> = (0..row.bindings().len())
+                    .map(|b| comp.row_value(region, pos, b))
+                    .collect();
+                match parsed.adopt(el, &bound_values(row, &owned))? {
+                    Some(inst) => rows.push(inst),
+                    None => return Ok(None),
+                }
+            }
+            let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(region, r)).collect();
+            Ok(TemplateList::from_adopted(container.clone(), parsed, &keys, rows).ok())
+        }
+
+        fn dispatch(inner: &Rc<Inner<C>>, name: &str, payload: &str) -> DispatchOutcome {
+            {
+                let Ok(mut c) = inner.component.try_borrow_mut() else {
+                    return DispatchOutcome::Reentrant;
+                };
+                if !fandhe_frontend_interactive::dispatch(&mut *c, name, payload) {
+                    return DispatchOutcome::UnknownAction;
+                }
+            }
+            let _ = inner.refresh();
+            DispatchOutcome::Dispatched
+        }
+
+        /// DOM イベントを経由せず action を dispatch して更新を当てる。
+        /// 借用が取れなければ `Reentrant`、未知 action・不正 payload は `UnknownAction`（状態も DOM も不変）。
+        pub fn dispatch_action(&self, name: &str, payload: &str) -> DispatchOutcome {
+            Self::dispatch(&self.inner, name, payload)
+        }
+
+        /// 状態への共有借用。
+        pub fn component(&self) -> Ref<'_, C> {
+            self.inner.component.borrow()
+        }
+
+        /// ルート要素。
+        pub fn root(&self) -> &Element {
+            &self.inner.root
+        }
+    }
+
+    fn bound_values<'b, 'v>(
+        t: &'b fandhe_frontend_core::Template,
+        owned: &'v [Option<Cow<'_, str>>],
+    ) -> Vec<Option<BoundValue<'b, 'v>>> {
+        t.bindings()
+            .iter()
+            .zip(owned)
+            .map(|(b, v)| v.as_deref().and_then(|s| b.checked(s)))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_op_truth_table() {
+        for k in [
+            BindKind::Text,
+            BindKind::Attr("class"),
+            BindKind::UrlAttr("href"),
+        ] {
+            assert_eq!(write_op(k, Some("v")), WriteOp::Set("v"));
+        }
+        assert_eq!(write_op(BindKind::Text, None), WriteOp::Set(""));
+        assert_eq!(write_op(BindKind::Attr("class"), None), WriteOp::Clear);
+        assert_eq!(write_op(BindKind::UrlAttr("href"), None), WriteOp::Clear);
+    }
+
+    #[test]
+    fn dangerous_attr_rules() {
+        assert!(is_dangerous_attr("onclick", ""));
+        assert!(is_dangerous_attr("HREF", "javascript:alert(1)"));
+        assert!(is_dangerous_attr("srcset", "javascript:x 1x"));
+        assert!(!is_dangerous_attr("href", "/ok"));
+        assert!(!is_dangerous_attr("class", "javascript:x"));
+    }
+}

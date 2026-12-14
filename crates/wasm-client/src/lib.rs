@@ -79,6 +79,9 @@
 //!     書く経路を作らない。URL 属性の検証を型で強制するため）。テキストは
 //!     `nodeValue`、属性は `setAttribute` で書く。`TemplateInstance::clear` は
 //!     属性を外すかテキストを空にするだけで、値を書き込まない。
+//!     `ParsedTemplate::adopt`（ハイドレーション）が DOM へ書くのは、SSR の空コメントを
+//!     空の Text へ置き換える補正と、`textarea`/`title` への空の Text の追加だけ
+//!     （`replaceChild`・`appendChild`）。採用の判定は `isEqualNode` の部分木全体の等価で行う。
 //!
 //! # テンプレート経路の入力境界（REQ-1）
 //!
