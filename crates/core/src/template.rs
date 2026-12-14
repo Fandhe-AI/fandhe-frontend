@@ -1,0 +1,568 @@
+//! コンパイル時テンプレート（`template!`）と、静的 HTML 定数・束縛点の型（ADR-3、`docs/design/csr-dom-ownership-model.md`）。
+//!
+//! # 不変条件（REQ-1）
+//!
+//! - 静的部分の出どころは `template!` の引数に書いたリテラルだけ。マッチャはリテラルとキーワード
+//!   （`text` / `bind`）しか受けず、変数・式は `no rules expected` でコンパイルエラーになる。
+//! - 検証・エスケープ・HTML 生成・束縛点の収集は core の `const fn` が行う。違反は const 評価の失敗
+//!   （E0080）になる。静的テキストと静的属性値は [`escape_html`](crate::escape_html) と同一規則でエスケープする。
+//! - [`Template`] は記述木だけを入力に取る隠し API からしか作れない。生成済み HTML や束縛点配列を
+//!   外から受ける口は無く、隠し API を実行時に直接呼んでも検証とエスケープを通る。
+//! - `on*` 属性・`script`・`style` 等はコンパイル時に拒否する。URL 属性・`srcset` の静的な値は
+//!   実行時の [`is_safe_url`](crate::is_safe_url) より厳しい検証を通し、束縛した URL 属性の
+//!   種類は属性名から自動で [`BindKind::UrlAttr`] になる。値を書く側は [`Binding::accepts`] を通す。
+//!
+//! # パスの契約
+//!
+//! [`Binding::path`] は `<template>` へパースした後のルート要素からの子インデックス列。
+//! 子の間に空白を出さず、隣り合うテキスト・空テキスト・パーサが再構成する入れ子
+//! （`table>tr`、`p>div` 等）・`pre` 先頭改行を拒否して、記述木の添字と DOM の添字を一致させる。
+//! テキスト束縛は雛形上では空白 1 文字のテキストノードになる。
+//!
+//! 既知の制限: 入れ子の `a`・`form` など、直接の親子で検出できないパーサ補正は塞いでいない。
+//! 実パースとの一致は CSR ランタイム側の wasm テストで確認する。
+//!
+//! # 例
+//!
+//! ```
+//! use fandhe_frontend_core::{template, BindKind, Template};
+//!
+//! const ROW: Template = template!(
+//!     "tr" ("class" = bind) [
+//!         ("td" [ text ])
+//!         ("td" [ ("a" ("href" = bind, "title" = "x") [ text ]) ])
+//!     ]
+//! );
+//! assert_eq!(
+//!     ROW.html(),
+//!     r#"<tr><td> </td><td><a title="x"> </a></td></tr>"#
+//! );
+//! let kinds: Vec<_> = ROW.bindings().iter().map(|b| (b.kind(), b.path().to_vec())).collect();
+//! assert_eq!(kinds[0], (BindKind::Attr("class"), vec![]));
+//! assert_eq!(kinds[1], (BindKind::Text, vec![0, 0]));
+//! assert_eq!(kinds[2], (BindKind::UrlAttr("href"), vec![1, 0]));
+//! ```
+//!
+//! 実行時の値は静的部分へ渡せない（コンパイルエラー）。
+//!
+//! ```compile_fail
+//! use fandhe_frontend_core::template;
+//! let s = String::from("x");
+//! let _ = template!("p" [ s ]);
+//! ```
+//!
+//! 対になる正例（違いは `s` をリテラルにした 1 トークンだけ）。
+//!
+//! ```
+//! use fandhe_frontend_core::template;
+//! let _ = template!("p" [ "x" ]);
+//! ```
+//!
+//! ```compile_fail
+//! use fandhe_frontend_core::template;
+//! let s = String::from("x");
+//! let _ = template!("p" ("title" = s) [ "x" ]);
+//! ```
+//!
+//! ```compile_fail,E0080
+//! use fandhe_frontend_core::template;
+//! let _ = template!("p" ("onclick" = "x") [ "x" ]);
+//! ```
+//!
+//! ```compile_fail,E0080
+//! use fandhe_frontend_core::template;
+//! let _ = template!("p" ("onclick" = bind) [ "x" ]);
+//! ```
+//!
+//! ```compile_fail,E0080
+//! use fandhe_frontend_core::template;
+//! let _ = template!("script" [ "x" ]);
+//! ```
+//!
+//! ```compile_fail,E0080
+//! use fandhe_frontend_core::template;
+//! let _ = template!("a" ("href" = "javascript:alert(1)") [ "x" ]);
+//! ```
+//!
+//! 対になる正例（`href` の値だけが違う）。
+//!
+//! ```
+//! use fandhe_frontend_core::template;
+//! let _ = template!("a" ("href" = "/x") [ "x" ]);
+//! ```
+//!
+//! ```compile_fail,E0080
+//! use fandhe_frontend_core::template;
+//! let _ = template!("div onclick=x" [ "x" ]);
+//! ```
+//!
+//! ```compile_fail,E0080
+//! use fandhe_frontend_core::template;
+//! let _ = template!("p" [ "a" text ]);
+//! ```
+
+mod build;
+
+pub use build::MAX_DEPTH;
+
+/// 束縛点の種類。属性名から自動で決まり、利用者は選べない。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BindKind {
+    /// テキストノードの内容。
+    Text,
+    /// 通常の属性（属性名）。
+    Attr(&'static str),
+    /// URL 属性（[`URL_ATTRS`](crate::URL_ATTRS) と `srcset`）。値は書く前に [`Binding::accepts`] で検証する。
+    UrlAttr(&'static str),
+}
+
+/// 雛形上の動的な書き込み先。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Binding {
+    kind: BindKind,
+    path: [u16; MAX_DEPTH],
+    len: u8,
+}
+
+impl Binding {
+    pub(crate) const EMPTY: Binding = Binding {
+        kind: BindKind::Text,
+        path: [0; MAX_DEPTH],
+        len: 0,
+    };
+
+    pub(crate) const fn new(kind: BindKind, path: &[u16; MAX_DEPTH], len: usize) -> Binding {
+        Binding {
+            kind,
+            path: *path,
+            len: len as u8,
+        }
+    }
+
+    /// 束縛点の種類。
+    pub const fn kind(&self) -> BindKind {
+        self.kind
+    }
+
+    /// ルート要素からの子インデックス列。空列はルート要素自身。
+    pub fn path(&self) -> &[u16] {
+        &self.path[..self.len as usize]
+    }
+
+    /// 値を書いてよいかを判定する。URL 属性は `is_safe_url`、`srcset` は `is_safe_srcset` を通す。
+    pub fn accepts(&self, value: &str) -> bool {
+        match self.kind {
+            BindKind::UrlAttr(name) if name.eq_ignore_ascii_case("srcset") => {
+                crate::is_safe_srcset(value)
+            }
+            BindKind::UrlAttr(_) => crate::is_safe_url(value),
+            BindKind::Text | BindKind::Attr(_) => true,
+        }
+    }
+}
+
+/// コンパイル時に確定した静的 HTML と束縛点。
+#[derive(Clone, Copy, Debug)]
+pub struct Template {
+    html: &'static str,
+    bindings: &'static [Binding],
+    tree: &'static build::TNode,
+}
+
+impl Template {
+    /// `<template>` へ入れる静的 HTML。
+    pub const fn html(&self) -> &'static str {
+        self.html
+    }
+
+    /// 束縛点を文書順に並べたもの（同じ要素では属性が先、子が後）。
+    pub const fn bindings(&self) -> &'static [Binding] {
+        self.bindings
+    }
+
+    /// 記述木（クレート内の描画用）。
+    #[allow(dead_code)]
+    pub(crate) const fn tree(&self) -> &'static build::TNode {
+        self.tree
+    }
+}
+
+/// `template!` の展開先。直接使わない。
+#[doc(hidden)]
+pub mod __private {
+    pub use super::build::{TAttr, TChild, TNode, TVal};
+    use super::{build, Binding, Template};
+
+    /// 検証済みの HTML バイト列。記述木からしか作れない。
+    pub struct RenderedHtml<const N: usize>([u8; N]);
+
+    impl<const N: usize> RenderedHtml<N> {
+        /// 記述木を検証して書き出す。
+        pub const fn render(root: &TNode) -> Self {
+            match build::render_array::<N>(root) {
+                Ok(a) => RenderedHtml(a),
+                Err(m) => panic!("{}", m),
+            }
+        }
+    }
+
+    /// 記述木から収集した束縛点。記述木からしか作れない。
+    pub struct BindingSet<const M: usize>([Binding; M]);
+
+    impl<const M: usize> BindingSet<M> {
+        /// 記述木を検証して束縛点を集める。
+        pub const fn collect(root: &TNode) -> Self {
+            match build::collect_array::<M>(root) {
+                Ok(a) => BindingSet(a),
+                Err(m) => panic!("{}", m),
+            }
+        }
+    }
+
+    /// 検証後の HTML バイト数。
+    pub const fn html_len(root: &TNode) -> usize {
+        match build::measure(root) {
+            Ok(n) => n,
+            Err(m) => panic!("{}", m),
+        }
+    }
+
+    /// 検証後の束縛点数。
+    pub const fn binding_count(root: &TNode) -> usize {
+        match build::binding_count(root) {
+            Ok(n) => n,
+            Err(m) => panic!("{}", m),
+        }
+    }
+
+    /// 検証済みの部品から `Template` を作る。
+    pub const fn seal<const N: usize, const M: usize>(
+        tree: &'static TNode,
+        html: &'static RenderedHtml<N>,
+        bindings: &'static BindingSet<M>,
+    ) -> Template {
+        let html = match core::str::from_utf8(&html.0) {
+            Ok(s) => s,
+            Err(_) => panic!("template: rendered HTML is not UTF-8"),
+        };
+        Template {
+            html,
+            bindings: &bindings.0,
+            tree,
+        }
+    }
+}
+
+/// コンパイル時テンプレートを作る。文法と制約はモジュール doc を参照。
+///
+/// - 要素: `"tag" ("name" = "literal", "name2" = bind)? [ 子... ]`
+/// - 子: `"静的テキスト"` / `text`（テキスト束縛）/ `( 要素 )`
+#[macro_export]
+macro_rules! template {
+    ($($t:tt)*) => {{
+        const TREE: &'static $crate::template::__private::TNode = $crate::__fandhe_tpl_el!($($t)*);
+        const LEN: usize = $crate::template::__private::html_len(TREE);
+        const HTML: $crate::template::__private::RenderedHtml<LEN> =
+            $crate::template::__private::RenderedHtml::render(TREE);
+        const NB: usize = $crate::template::__private::binding_count(TREE);
+        const BINDS: $crate::template::__private::BindingSet<NB> =
+            $crate::template::__private::BindingSet::collect(TREE);
+        $crate::template::__private::seal(TREE, &HTML, &BINDS)
+    }};
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __fandhe_tpl_el {
+    ($tag:literal ( $($an:literal = $av:tt),* $(,)? ) [ $($c:tt)* ]) => {
+        &$crate::template::__private::TNode {
+            tag: $tag,
+            attrs: &[ $( $crate::__fandhe_tpl_attr!($an, $av) ),* ],
+            children: &[ $( $crate::__fandhe_tpl_child!($c) ),* ],
+        }
+    };
+    ($tag:literal [ $($c:tt)* ]) => {
+        &$crate::template::__private::TNode {
+            tag: $tag,
+            attrs: &[],
+            children: &[ $( $crate::__fandhe_tpl_child!($c) ),* ],
+        }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __fandhe_tpl_attr {
+    ($n:literal, bind) => {
+        $crate::template::__private::TAttr {
+            name: $n,
+            value: $crate::template::__private::TVal::Bind,
+        }
+    };
+    ($n:literal, $v:literal) => {
+        $crate::template::__private::TAttr {
+            name: $n,
+            value: $crate::template::__private::TVal::Static($v),
+        }
+    };
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __fandhe_tpl_child {
+    (text) => {
+        $crate::template::__private::TChild::BindText
+    };
+    (( $($e:tt)* )) => {
+        $crate::template::__private::TChild::El($crate::__fandhe_tpl_el!($($e)*))
+    };
+    ($l:literal) => {
+        $crate::template::__private::TChild::Text($l)
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build::{check_node, render_vec, TAttr, TChild, TNode, TVal};
+    use super::*;
+    use crate::{el, escape_html, render, text};
+
+    const fn n(tag: &'static str, attrs: &'static [TAttr], children: &'static [TChild]) -> TNode {
+        TNode {
+            tag,
+            attrs,
+            children,
+        }
+    }
+    const fn sa(name: &'static str, v: &'static str) -> TAttr {
+        TAttr {
+            name,
+            value: TVal::Static(v),
+        }
+    }
+    const fn ba(name: &'static str) -> TAttr {
+        TAttr {
+            name,
+            value: TVal::Bind,
+        }
+    }
+
+    fn ln(tag: &'static str, attrs: &[TAttr], children: &[TChild]) -> TNode {
+        n(
+            tag,
+            Box::leak(attrs.to_vec().into_boxed_slice()),
+            Box::leak(children.to_vec().into_boxed_slice()),
+        )
+    }
+
+    fn err(node: &TNode) -> &'static str {
+        match check_node(node, 1) {
+            Err(m) => m,
+            Ok(()) => "OK",
+        }
+    }
+
+    #[test]
+    fn equals_node_tree() {
+        const T: Template = template!(
+            "div" ("class" = "a&b<", "title" = "\"q\"'", "id" = bind) [
+                "<script>alert(1)</script> é&"
+                ("br" [])
+                ("span" [ text ])
+                ("p" [ ("b" [ "x" ]) text ])
+            ]
+        );
+        let expect = el(
+            "div",
+            vec![("class", "a&b<"), ("title", "\"q\"'")],
+            vec![
+                text("<script>alert(1)</script> é&"),
+                el("br", vec![], vec![]),
+                el("span", vec![], vec![text(" ")]),
+                el(
+                    "p",
+                    vec![],
+                    vec![el("b", vec![], vec![text("x")]), text(" ")],
+                ),
+            ],
+        );
+        assert_eq!(T.html(), render(&expect));
+        let got: Vec<_> = T
+            .bindings()
+            .iter()
+            .map(|b| (b.kind(), b.path().to_vec()))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (BindKind::Attr("id"), vec![]),
+                (BindKind::Text, vec![2, 0]),
+                (BindKind::Text, vec![3, 1]),
+            ]
+        );
+    }
+
+    #[test]
+    fn static_escape_matches_escape_html() {
+        const SAMPLES: &[&str] = &["", "plain", "<>&\"'", "日本語<b>", "a&amp;b", "'\"<script>"];
+        for s in SAMPLES {
+            let leaked: &'static str = Box::leak(s.to_string().into_boxed_str());
+            let attrs: &'static [TAttr] = Box::leak(Box::new([sa("title", leaked)]));
+            let node = ln("i", attrs, &[]);
+            let out = String::from_utf8(render_vec(&node).unwrap()).unwrap();
+            assert_eq!(out, format!("<i title=\"{}\"></i>", escape_html(s)));
+        }
+    }
+
+    #[test]
+    fn const_url_is_subset_of_runtime() {
+        let ok = [
+            "/a",
+            "a/b",
+            "#x",
+            "?q=1",
+            "https://e.com",
+            "HTTP://E.COM",
+            "mailto:a@b",
+            "tel:+81",
+            "",
+            "/p/a:b",
+            "//h/x",
+        ];
+        let ng = [
+            "javascript:alert(1)",
+            "JavaScript:x",
+            "data:text/html,x",
+            "vbscript:x",
+            "java\tscript:x",
+            " javascript:x",
+            "\u{1}javascript:x",
+            "blob:x",
+            "日本:x",
+            "http://a b",
+        ];
+        for (list, want) in [(&ok[..], true), (&ng[..], false)] {
+            for v in list {
+                let attrs: &'static [TAttr] = Box::leak(Box::new([sa(
+                    "href",
+                    Box::leak(v.to_string().into_boxed_str()),
+                )]));
+                let accepted = check_node(&ln("a", attrs, &[]), 1).is_ok();
+                assert_eq!(accepted, want, "{v:?}");
+                if accepted {
+                    assert!(crate::is_safe_url(v), "{v:?}");
+                }
+            }
+        }
+        for (v, want) in [
+            ("/a.png 1x, /b.png 2x", true),
+            ("/a.png 1x, javascript:x 2x", false),
+            ("data:x", false),
+        ] {
+            let attrs: &'static [TAttr] = Box::leak(Box::new([sa(
+                "srcset",
+                Box::leak(v.to_string().into_boxed_str()),
+            )]));
+            let accepted = check_node(&ln("img", attrs, &[]), 1).is_ok();
+            assert_eq!(accepted, want, "{v:?}");
+            if accepted {
+                assert!(crate::is_safe_srcset(v));
+            }
+        }
+    }
+
+    #[test]
+    fn rules_reject() {
+        const T: &[TChild] = &[TChild::Text("a")];
+        const E: &[TChild] = &[];
+        assert!(err(&ln("script", &[], E)).contains("not allowed"));
+        assert!(err(&ln("style", &[], E)).contains("not allowed"));
+        assert!(err(&ln("svg", &[], E)).contains("not allowed"));
+        assert!(err(&ln("div", &[sa("onclick", "x")], E)).contains("on*"));
+        assert!(err(&ln("div", &[ba("ONCLICK")], E)).contains("on*"));
+        assert!(err(&ln("div", &[sa("a b", "x")], E)).contains("attribute name"));
+        assert!(err(&ln("Div", &[], E)).contains("tag name"));
+        assert!(err(&ln("div onclick=x", &[], E)).contains("tag name"));
+        assert!(err(&ln("div", &[sa("a", "1"), ba("A")], E)).contains("duplicate"));
+        assert!(err(&ln("br", &[], T)).contains("void"));
+        assert!(err(&ln("a", &[sa("href", "javascript:x")], E)).contains("URL"));
+        assert!(err(&ln("div", &[], &[TChild::Text("a"), TChild::BindText])).contains("adjacent"));
+        assert!(err(&ln("div", &[], &[TChild::BindText, TChild::Text("a")])).contains("adjacent"));
+        assert!(err(&ln("div", &[], &[TChild::Text("")])).contains("empty"));
+        assert!(err(&ln("pre", &[], &[TChild::Text("\nx")])).contains("newline"));
+        static TD: TNode = n("td", &[], &[]);
+        static TR: TNode = n("tr", &[], &[]);
+        static DIV: TNode = n("div", &[], &[]);
+        assert!(err(&ln("table", &[], &[TChild::El(&TR)])).contains("not allowed here"));
+        assert!(err(&ln("p", &[], &[TChild::El(&DIV)])).contains("not allowed here"));
+        assert!(err(&ln("div", &[], &[TChild::El(&TD)])).contains("not allowed here"));
+        assert!(err(&ln("tr", &[], &[TChild::BindText])).contains("text"));
+        assert_eq!(err(&ln("tr", &[], &[TChild::El(&TD)])), "OK");
+        assert_eq!(err(&TR), "OK");
+    }
+
+    #[test]
+    fn depth_limit() {
+        static L0: TNode = n("b", &[], &[]);
+        static L1: TNode = n("b", &[], &[TChild::El(&L0)]);
+        static L2: TNode = n("b", &[], &[TChild::El(&L1)]);
+        static L3: TNode = n("b", &[], &[TChild::El(&L2)]);
+        static L4: TNode = n("b", &[], &[TChild::El(&L3)]);
+        static L5: TNode = n("b", &[], &[TChild::El(&L4)]);
+        static L6: TNode = n("b", &[], &[TChild::El(&L5)]);
+        static L7: TNode = n("b", &[], &[TChild::El(&L6)]);
+        static L8: TNode = n("b", &[], &[TChild::El(&L7)]);
+        static L9: TNode = n("b", &[], &[TChild::El(&L8)]);
+        static L10: TNode = n("b", &[], &[TChild::El(&L9)]);
+        static L11: TNode = n("b", &[], &[TChild::El(&L10)]);
+        static L12: TNode = n("b", &[], &[TChild::El(&L11)]);
+        static L13: TNode = n("b", &[], &[TChild::El(&L12)]);
+        static L14: TNode = n("b", &[], &[TChild::El(&L13)]);
+        static L15: TNode = n("b", &[], &[TChild::El(&L14)]);
+        static L16: TNode = n("b", &[], &[TChild::El(&L15)]);
+        assert_eq!(err(&L15), "OK");
+        assert!(err(&L16).contains("deep"));
+    }
+
+    #[test]
+    fn kinds_and_accepts() {
+        const T: Template =
+            template!("a"("href" = bind, "SRC" = bind, "srcset" = bind, "class" = bind)[text]);
+        let b = T.bindings();
+        assert_eq!(b[0].kind(), BindKind::UrlAttr("href"));
+        assert_eq!(b[1].kind(), BindKind::UrlAttr("SRC"));
+        assert_eq!(b[2].kind(), BindKind::UrlAttr("srcset"));
+        assert_eq!(b[3].kind(), BindKind::Attr("class"));
+        assert_eq!(b[4].kind(), BindKind::Text);
+        assert!(!b[0].accepts("javascript:alert(1)"));
+        assert!(b[0].accepts("/x"));
+        assert!(!b[2].accepts("/a 1x, javascript:x 2x"));
+        assert!(b[2].accepts("/a 1x, /b 2x"));
+        assert!(b[3].accepts("javascript:ok-for-class"));
+        assert_eq!(b[4].path(), &[0]);
+    }
+
+    #[test]
+    fn name_validators_agree_with_runtime() {
+        for name in [
+            "a", "a-b", "a1", "1a", "A", "", "a b", "a_b", "a:b", "x\"y", "a=b",
+        ] {
+            let node = ln(
+                "div",
+                Box::leak(Box::new([sa(
+                    Box::leak(name.to_string().into_boxed_str()),
+                    "v",
+                )])),
+                &[],
+            );
+            let ours = check_node(&node, 1).is_ok() && !crate::is_event_handler_attr(name);
+            if ours {
+                assert!(super::super::is_valid_attr_name(name), "{name:?}");
+            }
+            let tag: &'static str = Box::leak(name.to_string().into_boxed_str());
+            if check_node(&ln(tag, &[], &[]), 1).is_ok() {
+                assert!(super::super::is_valid_tag_name(tag), "{tag:?}");
+            }
+        }
+    }
+}

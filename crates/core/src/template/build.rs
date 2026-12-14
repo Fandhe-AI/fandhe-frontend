@@ -1,0 +1,654 @@
+//! テンプレート記述木の検証・HTML 生成・束縛点収集（すべて `const fn`）。
+//!
+//! 入力は `&'static` の記述木だけで、生成済み文字列を外から受ける口を持たない。
+//! 検証違反は `Err` で返り、コンパイル時評価の中では const panic（E0080）になる。
+
+use super::{BindKind, Binding};
+
+/// ルートからの要素の段数の上限（束縛点パスの長さの上限でもある）。
+pub const MAX_DEPTH: usize = 16;
+
+/// 属性値の記述。
+#[derive(Clone, Copy, Debug)]
+pub enum TVal {
+    /// 開発者が書いたリテラル。
+    Static(&'static str),
+    /// 実行時に束縛する値。
+    Bind,
+}
+
+/// 属性の記述。
+#[derive(Clone, Copy, Debug)]
+pub struct TAttr {
+    /// 属性名。
+    pub name: &'static str,
+    /// 属性値。
+    pub value: TVal,
+}
+
+/// 子ノードの記述。
+#[derive(Clone, Copy, Debug)]
+pub enum TChild {
+    /// 静的テキスト。
+    Text(&'static str),
+    /// テキスト束縛（雛形上は空白 1 文字のテキストノード）。
+    BindText,
+    /// 子要素。
+    El(&'static TNode),
+}
+
+/// 要素の記述。
+#[derive(Clone, Copy, Debug)]
+pub struct TNode {
+    /// タグ名。
+    pub tag: &'static str,
+    /// 属性列。
+    pub attrs: &'static [TAttr],
+    /// 子ノード列。
+    pub children: &'static [TChild],
+}
+
+const VOID: &[&str] = &[
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
+    "wbr",
+];
+
+/// 静的部分に書けない要素。パース結果が素直な子ノード列にならない、または実行系を持つもの。
+const FORBIDDEN: &[&str] = &[
+    "script",
+    "style",
+    "template",
+    "iframe",
+    "noembed",
+    "noframes",
+    "noscript",
+    "xmp",
+    "plaintext",
+    "svg",
+    "math",
+    "html",
+    "head",
+    "body",
+    "frame",
+    "frameset",
+    "image",
+];
+
+/// 直前の `p` を自動で閉じる要素（HTML Standard の p 終了条件）。
+const P_CLOSERS: &[&str] = &[
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "center",
+    "details",
+    "dialog",
+    "dir",
+    "div",
+    "dl",
+    "fieldset",
+    "figcaption",
+    "figure",
+    "footer",
+    "form",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hgroup",
+    "hr",
+    "li",
+    "listing",
+    "main",
+    "menu",
+    "nav",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "summary",
+    "table",
+    "ul",
+    "dd",
+    "dt",
+];
+
+const TABLE_FAMILY: &[&str] = &[
+    "tr", "td", "th", "thead", "tbody", "tfoot", "caption", "colgroup", "col",
+];
+
+/// テキストの子を持てない要素（パーサがテキストを移動・破棄する）。
+const NO_TEXT_PARENTS: &[&str] = &[
+    "table", "thead", "tbody", "tfoot", "tr", "colgroup", "select",
+];
+
+const fn eq(a: &str, b: &str) -> bool {
+    eq_with(a, b, false)
+}
+
+const fn eq_ic(a: &str, b: &str) -> bool {
+    eq_with(a, b, true)
+}
+
+const fn eq_with(a: &str, b: &str, ic: bool) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        let (x, y) = if ic {
+            (a[i].to_ascii_lowercase(), b[i].to_ascii_lowercase())
+        } else {
+            (a[i], b[i])
+        };
+        if x != y {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const fn has(list: &[&str], s: &str) -> bool {
+    let mut i = 0;
+    while i < list.len() {
+        if eq(list[i], s) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+const fn is_heading(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 2 && b[0] == b'h' && b[1] >= b'1' && b[1] <= b'6'
+}
+
+/// 小文字 ASCII 英字で始まり、小文字英数字と `-` だけで続くタグ名。
+const fn valid_tag(name: &str) -> bool {
+    let b = name.as_bytes();
+    if b.is_empty() || !b[0].is_ascii_lowercase() {
+        return false;
+    }
+    let mut i = 1;
+    while i < b.len() {
+        if !(b[i].is_ascii_lowercase() || b[i].is_ascii_digit() || b[i] == b'-') {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const fn valid_attr(name: &str) -> bool {
+    let b = name.as_bytes();
+    if b.is_empty() {
+        return false;
+    }
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if !(c.is_ascii_alphanumeric() || c == b'-' || c == b'_' || c == b':') {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const fn is_event_attr(name: &str) -> bool {
+    let b = name.as_bytes();
+    b.len() > 2 && b[0].eq_ignore_ascii_case(&b'o') && b[1].eq_ignore_ascii_case(&b'n')
+}
+
+const fn is_srcset(name: &str) -> bool {
+    eq_ic(name, "srcset")
+}
+
+const fn is_url_name(name: &str) -> bool {
+    let mut i = 0;
+    while i < crate::URL_ATTRS.len() {
+        if eq_ic(crate::URL_ATTRS[i], name) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// 静的 URL の検証。実行時の `is_safe_url` より厳しい部分集合
+/// （非 ASCII・制御文字・空白を含む値を拒否したうえで、スキームを許可リストで判定する）。
+const fn safe_url_token(v: &[u8]) -> bool {
+    let mut i = 0;
+    while i < v.len() {
+        let c = v[i];
+        if c <= 0x20 || c >= 0x7f {
+            return false;
+        }
+        i += 1;
+    }
+    let mut colon = v.len();
+    i = 0;
+    while i < v.len() {
+        if v[i] == b':' {
+            colon = i;
+            break;
+        }
+        if matches!(v[i], b'/' | b'?' | b'#' | b'\\') {
+            return true;
+        }
+        i += 1;
+    }
+    if colon == v.len() || colon == 0 || !v[0].is_ascii_alphabetic() {
+        return true;
+    }
+    let mut j = 1;
+    while j < colon {
+        let c = v[j];
+        if !(c.is_ascii_alphanumeric() || c == b'+' || c == b'.' || c == b'-') {
+            return true;
+        }
+        j += 1;
+    }
+    scheme_is(v, colon, "http")
+        || scheme_is(v, colon, "https")
+        || scheme_is(v, colon, "mailto")
+        || scheme_is(v, colon, "tel")
+}
+
+const fn scheme_is(v: &[u8], len: usize, s: &str) -> bool {
+    let s = s.as_bytes();
+    if len != s.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < len {
+        if v[i].to_ascii_lowercase() != s[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const fn safe_srcset(v: &str) -> bool {
+    let b = v.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] < 0x20 || b[i] >= 0x7f {
+            return false;
+        }
+        i += 1;
+    }
+    // 候補ごと（`,` 区切り）に先頭トークンを検証する。
+    let mut start = 0;
+    while start <= b.len() {
+        let mut end = start;
+        while end < b.len() && b[end] != b',' {
+            end += 1;
+        }
+        let mut s = start;
+        while s < end && b[s] == b' ' {
+            s += 1;
+        }
+        let mut e = s;
+        while e < end && b[e] != b' ' {
+            e += 1;
+        }
+        let (_, tail) = b.split_at(s);
+        let (tok, _) = tail.split_at(e - s);
+        if !safe_url_token(tok) {
+            return false;
+        }
+        start = end + 1;
+    }
+    true
+}
+
+const fn static_url_ok(name: &str, value: &str) -> bool {
+    if is_srcset(name) {
+        safe_srcset(value)
+    } else if is_url_name(name) {
+        safe_url_token(value.as_bytes())
+    } else {
+        true
+    }
+}
+
+const fn child_allowed(parent: &str, child: &str) -> bool {
+    if eq(parent, "table") {
+        return eq(child, "caption")
+            || eq(child, "colgroup")
+            || eq(child, "thead")
+            || eq(child, "tbody")
+            || eq(child, "tfoot");
+    }
+    if eq(parent, "thead") || eq(parent, "tbody") || eq(parent, "tfoot") {
+        return eq(child, "tr");
+    }
+    if eq(parent, "tr") {
+        return eq(child, "td") || eq(child, "th");
+    }
+    if eq(parent, "colgroup") {
+        return eq(child, "col");
+    }
+    if eq(parent, "select") {
+        return eq(child, "option") || eq(child, "optgroup");
+    }
+    if has(TABLE_FAMILY, child) {
+        return false;
+    }
+    if eq(parent, "p") {
+        return !has(P_CLOSERS, child);
+    }
+    if eq(parent, "li") {
+        return !eq(child, "li");
+    }
+    if eq(parent, "dd") || eq(parent, "dt") {
+        return !(eq(child, "dd") || eq(child, "dt"));
+    }
+    if eq(parent, "option") {
+        return !eq(child, "option");
+    }
+    if eq(parent, "a") {
+        return !eq(child, "a");
+    }
+    if eq(parent, "button") {
+        return !eq(child, "button");
+    }
+    if is_heading(parent) {
+        return !is_heading(child);
+    }
+    true
+}
+
+type Check = Result<(), &'static str>;
+
+macro_rules! tri {
+    ($e:expr) => {
+        match $e {
+            Ok(v) => v,
+            Err(m) => return Err(m),
+        }
+    };
+}
+
+const fn check_attrs(node: &TNode) -> Check {
+    let mut i = 0;
+    while i < node.attrs.len() {
+        let a = &node.attrs[i];
+        if !valid_attr(a.name) {
+            return Err("template: invalid attribute name");
+        }
+        if is_event_attr(a.name) {
+            return Err("template: event handler attributes (on*) are not allowed");
+        }
+        let mut j = 0;
+        while j < i {
+            if eq_ic(node.attrs[j].name, a.name) {
+                return Err("template: duplicate attribute on one element");
+            }
+            j += 1;
+        }
+        if let TVal::Static(v) = a.value {
+            if !static_url_ok(a.name, v) {
+                return Err("template: static URL attribute value is not a safe URL");
+            }
+        }
+        i += 1;
+    }
+    Ok(())
+}
+
+const fn check_children(node: &TNode, depth: usize) -> Check {
+    if node.children.len() > u16::MAX as usize {
+        return Err("template: too many children");
+    }
+    let no_text = has(NO_TEXT_PARENTS, node.tag);
+    let mut prev_text = false;
+    let mut i = 0;
+    while i < node.children.len() {
+        let is_text = match &node.children[i] {
+            TChild::Text(s) => {
+                if s.is_empty() {
+                    return Err("template: empty static text is not a DOM node");
+                }
+                if i == 0
+                    && s.as_bytes()[0] == b'\n'
+                    && (eq(node.tag, "pre") || eq(node.tag, "textarea") || eq(node.tag, "listing"))
+                {
+                    return Err("template: leading newline in pre/textarea/listing is dropped");
+                }
+                true
+            }
+            TChild::BindText => true,
+            TChild::El(child) => {
+                if !child_allowed(node.tag, child.tag) {
+                    return Err("template: element is not allowed here (parser would restructure)");
+                }
+                tri!(check_node(child, depth + 1));
+                false
+            }
+        };
+        if is_text {
+            if no_text {
+                return Err("template: text is not allowed directly in this element");
+            }
+            if prev_text {
+                return Err("template: adjacent text nodes would be merged");
+            }
+        }
+        prev_text = is_text;
+        i += 1;
+    }
+    Ok(())
+}
+
+/// 要素 1 つ（と子孫）を検証する。
+pub const fn check_node(node: &TNode, depth: usize) -> Check {
+    if depth > MAX_DEPTH {
+        return Err("template: nesting is too deep");
+    }
+    if !valid_tag(node.tag) {
+        return Err("template: invalid tag name");
+    }
+    if has(FORBIDDEN, node.tag) {
+        return Err("template: this element is not allowed in a static template");
+    }
+    tri!(check_attrs(node));
+    if has(VOID, node.tag) && !node.children.is_empty() {
+        return Err("template: void element cannot have children");
+    }
+    check_children(node, depth)
+}
+
+struct Sink<'a> {
+    buf: &'a mut [u8],
+    pos: usize,
+    write: bool,
+}
+
+impl Sink<'_> {
+    const fn put(&mut self, b: u8) {
+        if self.write && self.pos < self.buf.len() {
+            self.buf[self.pos] = b;
+        }
+        self.pos += 1;
+    }
+
+    const fn puts(&mut self, s: &str) {
+        let b = s.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            self.put(b[i]);
+            i += 1;
+        }
+    }
+
+    /// `escape_html`（Strict）と同一の規則。
+    const fn esc(&mut self, s: &str) {
+        let b = s.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            match b[i] {
+                b'&' => self.puts("&amp;"),
+                b'<' => self.puts("&lt;"),
+                b'>' => self.puts("&gt;"),
+                b'"' => self.puts("&quot;"),
+                b'\'' => self.puts("&#x27;"),
+                c => self.put(c),
+            }
+            i += 1;
+        }
+    }
+
+    const fn emit(&mut self, node: &TNode) {
+        self.put(b'<');
+        self.puts(node.tag);
+        let mut i = 0;
+        while i < node.attrs.len() {
+            if let TVal::Static(v) = node.attrs[i].value {
+                self.put(b' ');
+                self.puts(node.attrs[i].name);
+                self.puts("=\"");
+                self.esc(v);
+                self.put(b'"');
+            }
+            i += 1;
+        }
+        self.put(b'>');
+        if has(VOID, node.tag) {
+            return;
+        }
+        i = 0;
+        while i < node.children.len() {
+            match &node.children[i] {
+                TChild::Text(s) => self.esc(s),
+                TChild::BindText => self.put(b' '),
+                TChild::El(c) => self.emit(c),
+            }
+            i += 1;
+        }
+        self.puts("</");
+        self.puts(node.tag);
+        self.put(b'>');
+    }
+}
+
+/// 検証して出力バイト数を返す。
+pub const fn measure(root: &TNode) -> Result<usize, &'static str> {
+    tri!(check_node(root, 1));
+    let mut s = Sink {
+        buf: &mut [],
+        pos: 0,
+        write: false,
+    };
+    s.emit(root);
+    Ok(s.pos)
+}
+
+/// 検証して `N` バイトへ書き出す。長さ不一致は `Err`。
+pub const fn render_array<const N: usize>(root: &TNode) -> Result<[u8; N], &'static str> {
+    tri!(check_node(root, 1));
+    let mut arr = [0u8; N];
+    let mut s = Sink {
+        buf: &mut arr,
+        pos: 0,
+        write: true,
+    };
+    s.emit(root);
+    if s.pos != N {
+        return Err("template: rendered length mismatch");
+    }
+    Ok(arr)
+}
+
+/// 実行時に可変長で書き出す（テスト用）。
+#[cfg(test)]
+pub fn render_vec(root: &TNode) -> Result<Vec<u8>, &'static str> {
+    let n = measure(root)?;
+    let mut v = vec![0u8; n];
+    let mut s = Sink {
+        buf: &mut v,
+        pos: 0,
+        write: true,
+    };
+    s.emit(root);
+    Ok(v)
+}
+
+const fn attr_kind(name: &'static str) -> BindKind {
+    if is_srcset(name) || is_url_name(name) {
+        BindKind::UrlAttr(name)
+    } else {
+        BindKind::Attr(name)
+    }
+}
+
+const fn push(
+    out: &mut [Binding],
+    n: &mut usize,
+    kind: BindKind,
+    path: &[u16; MAX_DEPTH],
+    len: usize,
+) {
+    if *n < out.len() {
+        out[*n] = Binding::new(kind, path, len);
+    }
+    *n += 1;
+}
+
+const fn collect_into(
+    node: &TNode,
+    path: &mut [u16; MAX_DEPTH],
+    len: usize,
+    out: &mut [Binding],
+    n: &mut usize,
+) {
+    let mut i = 0;
+    while i < node.attrs.len() {
+        if let TVal::Bind = node.attrs[i].value {
+            push(out, n, attr_kind(node.attrs[i].name), path, len);
+        }
+        i += 1;
+    }
+    i = 0;
+    while i < node.children.len() {
+        if len < MAX_DEPTH {
+            path[len] = i as u16;
+            match &node.children[i] {
+                TChild::BindText => push(out, n, BindKind::Text, path, len + 1),
+                TChild::El(c) => collect_into(c, path, len + 1, out, n),
+                TChild::Text(_) => {}
+            }
+        }
+        i += 1;
+    }
+}
+
+/// 検証して束縛点の数を返す。
+pub const fn binding_count(root: &TNode) -> Result<usize, &'static str> {
+    tri!(check_node(root, 1));
+    let mut path = [0u16; MAX_DEPTH];
+    let mut n = 0;
+    collect_into(root, &mut path, 0, &mut [], &mut n);
+    Ok(n)
+}
+
+/// 検証して束縛点を文書順に `M` 個集める。個数不一致は `Err`。
+pub const fn collect_array<const M: usize>(root: &TNode) -> Result<[Binding; M], &'static str> {
+    tri!(check_node(root, 1));
+    let mut path = [0u16; MAX_DEPTH];
+    let mut out = [Binding::EMPTY; M];
+    let mut n = 0;
+    collect_into(root, &mut path, 0, &mut out, &mut n);
+    if n != M {
+        return Err("template: binding count mismatch");
+    }
+    Ok(out)
+}

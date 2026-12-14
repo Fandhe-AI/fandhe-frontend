@@ -6,7 +6,8 @@ name = "fandhe-frontend-app"
 # イシュー #4259: Document::render_body を追加（追加のみ・公開 API 互換）に伴う patch バンプ（0.3.2 から 0.3.3）。
 # イシュー #4260: HYDRATE_JS / HYDRATE_JS_PATH / APP_ROOT_ID を追加（追加のみ・公開 API 互換）に伴う patch バンプ（0.3.3 から 0.3.4）。
 # イシュー #4359: 依存する core の patch バンプへの追随、patch バンプ（main の 0.4.0 から 0.4.1）。
-version = "0.4.1"
+# イシュー #4371: 依存する core の patch バンプへの追随、patch バンプ（main の 0.4.1 から 0.4.2）。
+version = "0.4.2"
 edition = "2021"
 description = "fandhe-frontend-app: SSR/SSG/CSR 三モード共通のモード非依存コンポーネントライブラリ（fandhe-frontend-core のみに依存）。"
 license = "MIT OR Apache-2.0"
@@ -18,6 +19,6 @@ categories = ["web-programming"]
 # REQ-3 / coding-rust.md: 依存クレート追加は事前承認が必要。
 # fandhe-frontend-app は fandhe-frontend-core（path 依存）のみを持ち、外部クレートは追加しない。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.6.1" }
+fandhe-frontend-core = { path = "../core", version = "0.6.2" }
 
 [dev-dependencies]
