@@ -390,6 +390,14 @@ const fn child_allowed(parent: &str, child: &str) -> bool {
     if eq(parent, "button") {
         return !eq(child, "button");
     }
+    // form は form element pointer が設定済みだと内側の開始タグが無視され、
+    // nobr は adoption agency で兄弟へ付け替わる。
+    if eq(parent, "form") {
+        return !eq(child, "form");
+    }
+    if eq(parent, "nobr") {
+        return !eq(child, "nobr");
+    }
     if is_heading(parent) {
         return !is_heading(child);
     }

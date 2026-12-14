@@ -16,11 +16,11 @@
 //!
 //! [`Binding::path`] は `<template>` へパースした後のルート要素からの子インデックス列。
 //! 子の間に空白を出さず、隣り合うテキスト・空テキスト・パーサが再構成する入れ子
-//! （`table>tr`、`p>div`、暗黙に閉じる `rp>rp`・`optgroup>optgroup` 等、`textarea`・`title` の子要素）・
+//! （`table>tr`、`p>div`、暗黙に閉じる `rp>rp`・`optgroup>optgroup` 等、入れ子の `a>a`・`button>button`・`form>form`・`nobr>nobr`、`textarea`・`title` の子要素）・
 //! `pre` 先頭改行・静的テキストの CR と NUL を拒否して、記述木の添字と DOM の添字を一致させる。
 //! テキスト束縛は雛形上では空白 1 文字のテキストノードになる。
 //!
-//! 既知の制限: 入れ子の `a`・`form` など、直接の親子で検出できないパーサ補正は塞いでいない。
+//! 既知の制限: 間接の入れ子（`p>span>div`、`a>b>a` 等）のように、直接の親子で検出できないパーサ補正は塞いでいない。
 //! 実パースとの一致は CSR ランタイム側の wasm テストで確認する。
 //!
 //! # 例
@@ -505,6 +505,10 @@ mod tests {
         static RB: TNode = n("rb", &[], &[]);
         static OG: TNode = n("optgroup", &[], &[]);
         static SEARCH: TNode = n("search", &[], &[]);
+        static FORM: TNode = n("form", &[], &[]);
+        static NOBR: TNode = n("nobr", &[], &[]);
+        static A: TNode = n("a", &[], &[]);
+        static BUTTON: TNode = n("button", &[], &[]);
         for (parent, child) in [
             ("textarea", &B),
             ("title", &B),
@@ -516,6 +520,10 @@ mod tests {
             ("optgroup", &OG),
             ("option", &OG),
             ("p", &SEARCH),
+            ("form", &FORM),
+            ("nobr", &NOBR),
+            ("a", &A),
+            ("button", &BUTTON),
         ] {
             let node = ln(parent, &[], Box::leak(Box::new([TChild::El(child)])));
             assert!(
