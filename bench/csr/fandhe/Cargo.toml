@@ -23,16 +23,25 @@ members = ["."]
 fandhe-frontend-core = { path = "../../../crates/core" }
 # `apply_keyed_list` / `apply_keyed_list_with_previous`（DOM 適用経路の選定
 # 理由は src/lib.rs 冒頭 doc コメント参照）の再エクスポート元。
-fandhe-frontend-wasm-client = { path = "../../../crates/wasm-client", default-features = false }
+fandhe-frontend-wasm-client = { path = "../../../crates/wasm-client", default-features = false, optional = true }
+# 新 API（`owned-api`）: `OwnedRuntime`。opt-in feature `owned-dom` だけを有効にする。
+fandhe-frontend-wasm-full = { path = "../../../crates/wasm-full", default-features = false, features = ["owned-dom"], optional = true }
+fandhe-frontend-interactive = { path = "../../../crates/interactive", optional = true }
 wasm-bindgen = "0.2"
 
 [dependencies.web-sys]
 version = "0.3"
+optional = true
 features = ["Document", "Element", "Window"]
 
 # 割り当て数カウンタ（bench/PROTOCOL.md §10）。既定 off で、有効時のみ数える
 # global allocator を組み込む。依存は増やさない。
+# 既定は新 API（`OwnedRuntime`）。旧 API は #4378 の比較用で、#4381 で撤去する。
+# どちらか一方だけを有効にする（lib.rs が compile_error! で強制）。
 [features]
+default = ["owned-api"]
+owned-api = ["dep:fandhe-frontend-wasm-full", "dep:fandhe-frontend-interactive"]
+legacy-api = ["dep:fandhe-frontend-wasm-client", "dep:web-sys"]
 alloc-counter = []
 
 [lib]

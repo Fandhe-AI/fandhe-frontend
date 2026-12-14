@@ -167,6 +167,14 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
   再レビュー指摘 P1 x2 の是正）
   payload の対象は `PAYLOAD_FRAMEWORKS`（`ALL_FRAMEWORKS` + leptos + fandhe-thin の 9 種）で、既定実行では leptos・fandhe-thin の dist も必須とする。leptos は CSR 実行時間を報告しないため `ALL_FRAMEWORKS` には入れず、`run_csr.mjs` は `--framework leptos` の明示指定（同一 UI の `rows_ok`・`escape_ok` 検証用）でだけ受理する（#4230）。
 
+**fandhe の実装（#4378）**: `csr/fandhe/` は既定で新 API（wasm-full の `OwnedRuntime`、feature `owned-api`。
+`template!` の行テンプレートと `dispatch_action` で create/update/clear を行う）をビルドする。
+mount は最初の `bench_*` 呼び出しで遅延して行うため、`run_load.mjs` の初期化時間には含まれない。
+旧 API（`apply_keyed_list` 経路）は比較構成 `fandhe-legacy` として残し、`BENCH_FANDHE_API=legacy bash bench/csr/fandhe/build.sh`
+で `dist/fandhe-legacy/` へ出力する。`fandhe-legacy` は既定実行・payload の既定全種に入れず、`--framework fandhe-legacy` の
+明示指定でだけ受理する（比較対象数は変えない）。`BENCH_FANDHE_API` は未設定・`owned`・`legacy` のみ受け付ける。
+旧経路と `fandhe-legacy` は #4381 で撤去する。
+
 ### 2.3 payload（`payload/measure.mjs`）
 
 `csr/dist/<framework>/` の JS（fandhe・fandhe-thin・leptos は .wasm 含む）の raw / gzip
@@ -716,6 +724,10 @@ node bench/csr/build.mjs
 node bench/csr/run_counters.mjs [--framework <name>]   # 1 フレームワーク 1 行の JSON
 node bench/csr/lib/counter-stats.test.mjs              # 集計の自己テスト
 ```
+
+旧 API の比較構成は `BENCH_FANDHE_API=legacy BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh`
+（`dist/fandhe-legacy-counters/`）で作り、`--framework fandhe-legacy` で測る。`--stages` の工程別カウンタは旧 API の
+ビルドだけが持ち、新 API に対しては fail-closed で停止する（#4378）。
 
 `BENCH_ALLOC_COUNTER` は未設定・`0`・`1` のみ受け付ける。未設定のビルドは従来と同一（`.wasm` の
 バイト列も不変）で、feature は既定 off、製品クレート（`crates/*`）には入らない。

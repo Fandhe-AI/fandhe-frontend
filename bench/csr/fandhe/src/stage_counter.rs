@@ -5,7 +5,8 @@
 //! 引数は割り当てを起こさない整数で渡し、工程名は [`bench_stage_name`] が計測窓の外で返す。
 //! 全工程の合計が一括入口の計測値と一致することはランナーが検証する。
 
-use super::{build_label, build_tbody_node, tbody_element, STATE};
+use crate::build_label;
+use crate::legacy::{build_tbody_node, tbody_element, STATE};
 use fandhe_frontend_core::Node;
 use fandhe_frontend_wasm_client::{
     apply_keyed_list, apply_keyed_list_with_previous, KeyedDomState, KeyedListApplyResult,
@@ -111,7 +112,7 @@ pub fn bench_stage_run(op: u32, idx: u32) -> Result<(), JsValue> {
             }
             "lookup" => {
                 let element = tbody_element()?;
-                let document = crate::document()?;
+                let document = crate::legacy::document()?;
                 p.target = Some((document, element));
             }
             "prev_take" => {

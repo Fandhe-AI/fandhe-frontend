@@ -60,10 +60,13 @@ function collectTargetFiles(dir) {
 // ビルド時は "skipped"）を検証し、meta.json 不在・パース不能・フィールド不在は fail-closed で
 // エラー文字列を返す（wasm-opt の有無で payload の計測条件が変わることをサイレントに
 // 見過ごさないため。bench/PROTOCOL.md §2.3）。
-const WASM_FRAMEWORKS = ["fandhe", "fandhe-thin", "leptos", "owned-dom"];
+const WASM_FRAMEWORKS = ["fandhe", "fandhe-legacy", "fandhe-thin", "leptos", "owned-dom"];
 
 // build.sh の置き場が bench/csr/<name>/ ではない構成。
-const BUILD_SCRIPT_PATHS = { "owned-dom": "bench/owned-dom/build.sh" };
+const BUILD_SCRIPT_PATHS = {
+  "owned-dom": "bench/owned-dom/build.sh",
+  "fandhe-legacy": "BENCH_FANDHE_API=legacy bash bench/csr/fandhe/build.sh",
+};
 
 function readWasmOptState(name, dir) {
   const metaPath = join(dir, "meta.json");
