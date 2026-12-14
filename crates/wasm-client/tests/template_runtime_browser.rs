@@ -1,0 +1,166 @@
+//! `<template>` 実体化ランタイム（イシュー #4374）の実ブラウザ受け入れテスト。
+//!
+//! 実パースとの path の一致、複製の独立性、同値スキップ（URL 属性を除く）、
+//! 不合格 URL の除去、テキストの escape、path と種別が一致しない束縛の拒否を確かめる。
+
+#![cfg(target_arch = "wasm32")]
+
+use fandhe_frontend_core::{template, Template};
+use fandhe_frontend_wasm_client::{ParsedTemplate, TemplateInstance};
+use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_test::*;
+use web_sys::{Document, MutationObserver, MutationObserverInit};
+
+wasm_bindgen_test_configure!(run_in_browser);
+
+const ROW: Template =
+    template!("tr"("class" = bind)[("td"[text])("td"[("a"("href" = bind, "title" = bind)[text])])]);
+const ROOT_ATTR: Template = template!("div"("id" = bind)["x"]);
+const MULTI: Template = template!("p"[text ("b"[text]) text]);
+const IMG: Template = template!("div"[("img"("srcset" = bind)[])]);
+const OTHER: Template = template!("span"[text]);
+
+fn doc() -> Document {
+    web_sys::window().unwrap().document().unwrap()
+}
+
+fn inst(t: Template) -> TemplateInstance {
+    ParsedTemplate::new(&doc(), t)
+        .unwrap()
+        .instantiate()
+        .unwrap()
+}
+
+/// 観測を始め、`f` 実行後の記録件数を返す。
+fn count_records(root: &web_sys::Element, f: impl FnOnce()) -> u32 {
+    let cb = wasm_bindgen::closure::Closure::<dyn FnMut(JsValue, JsValue)>::new(|_, _| {});
+    let obs = MutationObserver::new(cb.as_ref().unchecked_ref()).unwrap();
+    let init = MutationObserverInit::new();
+    init.set_character_data(true);
+    init.set_attributes(true);
+    init.set_subtree(true);
+    init.set_child_list(true);
+    obs.observe_with_options(root, &init).unwrap();
+    f();
+    let n = obs.take_records().length();
+    obs.disconnect();
+    n
+}
+
+fn set(i: &mut TemplateInstance, idx: usize, v: &str) -> bool {
+    let b = &i.bindings()[idx];
+    i.set(b.checked(v).unwrap()).unwrap()
+}
+
+#[wasm_bindgen_test]
+fn instantiate_resolves_paths_against_real_parse() {
+    for t in [ROW, ROOT_ATTR, MULTI, IMG] {
+        let i = inst(t);
+        assert_eq!(i.root().outer_html(), t.html());
+    }
+    let mut i = inst(ROW);
+    set(&mut i, 1, "A");
+    set(&mut i, 4, "B");
+    let tds = i.root().query_selector_all("td").unwrap();
+    assert_eq!(tds.length(), 2);
+    assert_eq!(
+        i.root()
+            .query_selector("td > a")
+            .unwrap()
+            .unwrap()
+            .text_content()
+            .unwrap(),
+        "B"
+    );
+}
+
+#[wasm_bindgen_test]
+fn clones_are_independent() {
+    let p = ParsedTemplate::new(&doc(), OTHER).unwrap();
+    let mut a = p.instantiate().unwrap();
+    let b = p.instantiate().unwrap();
+    set(&mut a, 0, "left");
+    assert_eq!(a.root().text_content().unwrap(), "left");
+    assert_eq!(b.root().text_content().unwrap(), " ");
+}
+
+#[wasm_bindgen_test]
+fn text_and_attr_same_value_is_skipped() {
+    let mut i = inst(ROW);
+    assert!(set(&mut i, 1, "v"));
+    assert!(set(&mut i, 0, "c1"));
+    let root = i.root().clone();
+    let n = count_records(&root, || {
+        assert!(!set(&mut i, 1, "v"));
+        assert!(!set(&mut i, 0, "c1"));
+    });
+    assert_eq!(n, 0);
+    let n = count_records(&root, || {
+        assert!(set(&mut i, 1, "w"));
+        assert!(set(&mut i, 0, "c2"));
+    });
+    assert_eq!(n, 2);
+}
+
+#[wasm_bindgen_test]
+fn first_set_always_writes_even_for_placeholder_value() {
+    let mut i = inst(OTHER);
+    assert!(set(&mut i, 0, " "));
+}
+
+#[wasm_bindgen_test]
+fn url_attr_is_rewritten_even_when_unchanged() {
+    let mut i = inst(ROW);
+    assert!(set(&mut i, 2, "/ok"));
+    let root = i.root().clone();
+    let n = count_records(&root, || {
+        assert!(set(&mut i, 2, "/ok"));
+        assert!(set(&mut i, 2, "/ok"));
+    });
+    assert_eq!(n, 2);
+
+    let mut s = inst(IMG);
+    assert!(set(&mut s, 0, "/a.png 1x"));
+    let root = s.root().clone();
+    let n = count_records(&root, || {
+        assert!(set(&mut s, 0, "/a.png 1x"));
+    });
+    assert_eq!(n, 1);
+}
+
+#[wasm_bindgen_test]
+fn xss_rejected_url_is_cleared_and_next_set_writes() {
+    let mut i = inst(ROW);
+    set(&mut i, 2, "/ok");
+    let b = i.bindings()[2];
+    assert!(b.checked("javascript:alert(1)").is_none());
+    i.clear(&b).unwrap();
+    let a = i.root().query_selector("a").unwrap().unwrap();
+    assert!(!a.has_attribute("href"));
+    assert!(set(&mut i, 2, "/ok"));
+    assert_eq!(a.get_attribute("href").unwrap(), "/ok");
+}
+
+#[wasm_bindgen_test]
+fn escape_text_payload_stays_text() {
+    let mut i = inst(MULTI);
+    let before = i.root().child_nodes().length();
+    set(&mut i, 0, "<img src=x onerror=alert(1)>");
+    set(&mut i, 1, "<script>alert(1)</script>");
+    assert_eq!(i.root().child_nodes().length(), before);
+    assert!(i.root().query_selector("img, script").unwrap().is_none());
+    assert!(i
+        .root()
+        .text_content()
+        .unwrap()
+        .contains("<script>alert(1)</script>"));
+}
+
+#[wasm_bindgen_test]
+fn foreign_binding_is_rejected_without_dom_change() {
+    let mut i = inst(ROW);
+    let before = i.root().outer_html();
+    let foreign = &OTHER.bindings()[0];
+    assert!(i.set(foreign.checked("zzz").unwrap()).is_err());
+    assert_eq!(i.root().outer_html(), before);
+}

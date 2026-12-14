@@ -34,6 +34,9 @@
 //! 1. DOM への HTML 挿入は [`fandhe_frontend_core::render`] の出力（既定エスケープ済み）
 //!    **のみ**を経由する。`format!` による HTML 断片組み立て・ユーザー入力
 //!    の直接 `set_inner_html` 渡しを行わない。
+//!    例外は `ParsedTemplate::new`（wasm32 限定）が `<template>` 要素へ入れる
+//!    `fandhe_frontend_core::Template::html()` のみ（記述木から作るコンパイル時
+//!    定数で、実行時の文字列を受けない。受け取る型は `Template` に限る）。
 //! 2. `hydrate()` は対象 DOM に対し `set_inner_html` 等の再構築系 API を
 //!    **一切呼ばない**。イベントリスナーの後付け（`add_event_listener_with_callback`）
 //!    のみを行う。
@@ -70,6 +73,12 @@
 //!     clippy deny。到達不能分岐は「DOM・キャッシュ無変更で `false`/`None`
 //!     を返す」fail-closed へ倒す。既存の panic 回避方針（不変条件 6）の
 //!     機械強制版）。
+//! 11. `TemplateInstance`（wasm32 限定）の束縛点への書き込みは
+//!     `TemplateInstance::set` のみで行い、`fandhe_frontend_core` の
+//!     `Binding::checked` が返す `BoundValue` だけを受け取る（`&str` を直接
+//!     書く経路を作らない。URL 属性の検証を型で強制するため）。テキストは
+//!     `nodeValue`、属性は `setAttribute` で書く。`TemplateInstance::clear` は
+//!     属性を外すかテキストを空にするだけで、値を書き込まない。
 
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
@@ -90,6 +99,13 @@ use fandhe_frontend_core::Node;
 
 mod binding;
 pub use binding::*;
+
+#[cfg(target_arch = "wasm32")]
+mod template_dom;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod template_slot;
+#[cfg(target_arch = "wasm32")]
+pub use template_dom::{ParsedTemplate, TemplateInstance};
 
 #[cfg(target_arch = "wasm32")]
 mod binding_dom;

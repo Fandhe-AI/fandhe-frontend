@@ -169,3 +169,12 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 4. **`<template>` のパースと `set_inner_html` の不変条件**: core は `Template::html()` だけを提供し、DOM API は呼びません。`Template` は記述木だけを入力に取る隠し API からしか作れません（生成済み HTML を受ける口がありません）。#4374 が新しいパース入口を作るときは、受け取る型を `Template` に限り、wasm-client の不変条件へ追記します。
 
 パス保存規則: 束縛点のパスは記述木の子インデックスと `<template>` パース後の DOM の子インデックスが一致する前提です。隣り合うテキスト・空テキスト・`table>tr`・`p>div`・暗黙に閉じる組（`rp>rp` 等）・`textarea`/`title` の子要素といったパーサ再構成・`pre` 先頭改行・静的テキストと静的属性値の CR と NUL・深さ 16 超を拒否します。`a`・`button`・`form`・`nobr`・見出しは子孫全体で同名（見出しは見出し同士）を拒否し、`p` の子孫では `p` を閉じる要素群、`li`・`dd`・`dt` の子孫では同種要素（`ul`/`ol`/`menu`/`dir`・`dl` を挟めば可）を拒否します。祖先の集合で判定するため、パーサが実際には付け替えない並び（`a>table>td>a` 等）も保守的に拒否します。`select` の子は `option`・`optgroup`、`optgroup` の子は `option`、`option` の子はテキストだけです（customizable select の対応有無で結果が変わるため）。文書全体に効く `base`・`meta`・`link` と、`script`・`style`・`iframe`・`object`・`embed`・`applet`・`portal`・`fencedframe` 等は静的テンプレートに書けません。上記以外のパーサ補正（`<template>` 文脈のドキュメントモード依存の挙動等）は既知の制限で、実パースとの一致は #4374 の wasm テストで確かめます。
+
+## 追補: #4374 の決定（`fandhe-frontend-wasm-client` の template ランタイム）
+
+- HTML のパース入口は `ParsedTemplate::new` の 1 か所で、入力は core の `Template::html()` だけ。実行時の文字列を受ける API は作らない。パースは雛形ごとに 1 回で、以後は `cloneNode(true)` で複製する。
+- 束縛点への書き込みは `BoundValue` を受ける `TemplateInstance::set` だけ。テキストは `nodeValue`、属性は `setAttribute` で書く。DOM は読み戻さず、前回値は Rust 側が持つ。
+- 同値スキップはテキストと通常の属性だけに適用する。URL 属性（`href`・`src`・`srcset` 等）は §3.1 のとおり同値でも毎回書き戻す。
+- 検証不合格の URL は `TemplateInstance::clear` で属性ごと外す（SSR が不合格の URL 属性を出力しないのと同じ扱い）。
+- 書き込み先の束縛点は `Binding` の値の等価で探す。見つからなければ `Err` で DOM は変えない。path の解決失敗や種別の不一致も `Err`（fail-closed）。
+- 範囲外: 行要素と親要素に外部が付けた危険属性の除去（§3.1 の例外）は DOM の読み出しを伴うため本 issue では扱わない。keyed の差分は #4375、XSS 回帰の網羅は #4376、wasm-full への配線とハイドレーションは #4377。
