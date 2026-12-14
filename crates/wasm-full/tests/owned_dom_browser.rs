@@ -5,7 +5,7 @@
 #[path = "support/owned_dom_app.rs"]
 mod app;
 
-use app::{empty_page, ssr_page, App, HDR, ROW};
+use app::{empty_page, ssr_page, Act, App, HDR, ROW};
 use fandhe_frontend_core::Template;
 use fandhe_frontend_interactive::Component;
 use fandhe_frontend_wasm_full::owned_dom::{
@@ -125,14 +125,14 @@ fn input_event_dispatches_and_list_reorders_keeping_nodes() {
     let first = list.children().item(0).unwrap();
     assert_eq!(
         rt.dispatch_action("reverse", ""),
-        DispatchOutcome::Dispatched
+        Ok(DispatchOutcome::Dispatched)
     );
     assert_eq!(texts(&list), ["C", "!B", "A"]);
     assert!(list
         .last_element_child()
         .unwrap()
         .is_same_node(Some(&first)));
-    rt.dispatch_action("push", "d|D");
+    rt.dispatch_action("push", "d|D").unwrap();
     assert_eq!(texts(&list), ["C", "!B", "A", "D"]);
 }
 
@@ -142,29 +142,35 @@ fn dispatch_outcomes() {
     let rt = OwnedRuntime::mount("root", App::default()).unwrap();
     assert_eq!(
         rt.dispatch_action("nope", ""),
-        DispatchOutcome::UnknownAction
+        Ok(DispatchOutcome::UnknownAction)
     );
     assert_eq!(
         rt.dispatch_action("push", "no-separator"),
-        DispatchOutcome::UnknownAction
+        Ok(DispatchOutcome::UnknownAction)
     );
     let held = rt.component();
-    assert_eq!(rt.dispatch_action("inc", ""), DispatchOutcome::Reentrant);
+    assert_eq!(
+        rt.dispatch_action("inc", ""),
+        Ok(DispatchOutcome::Reentrant)
+    );
     drop(held);
     assert_eq!(rt.component().n, 0);
-    assert_eq!(rt.dispatch_action("inc", ""), DispatchOutcome::Dispatched);
+    assert_eq!(
+        rt.dispatch_action("inc", ""),
+        Ok(DispatchOutcome::Dispatched)
+    );
     assert_eq!(rt.component().n, 1);
 }
 
 #[wasm_bindgen_test]
-fn unsafe_url_is_not_written_and_attr_is_removed() {
+fn xss_unsafe_url_is_not_written_and_attr_is_removed() {
     empty_page(&doc());
     let rt = OwnedRuntime::mount("root", App::default()).unwrap();
     let a = by_id("hdr").query_selector("a").unwrap().unwrap();
     assert!(!a.has_attribute("href"));
-    rt.dispatch_action("href", "/ok");
+    rt.dispatch_action("href", "/ok").unwrap();
     assert_eq!(a.get_attribute("href").unwrap(), "/ok");
-    rt.dispatch_action("href", "javascript:alert(1)");
+    rt.dispatch_action("href", "javascript:alert(1)").unwrap();
     assert!(!a.has_attribute("href"));
 }
 
@@ -196,13 +202,13 @@ fn hydrate_adopts_matching_ssr_in_place() {
         .unwrap();
     btn.click();
     assert_eq!(hdr_root.get_attribute("class").unwrap(), "n3");
-    rt.dispatch_action("reverse", "");
+    rt.dispatch_action("reverse", "").unwrap();
     assert_eq!(texts(&by_id("list")), ["C", "!B", "A"]);
     assert!(rows[0].is_same_node(Some(&by_id("list").last_element_child().unwrap())));
 }
 
 #[wasm_bindgen_test]
-fn hydrate_rebuilds_when_injected_or_mismatched() {
+fn xss_hydrate_rebuilds_when_injected_or_mismatched() {
     // Single: SSR の後に on* 属性が差し込まれた。
     let app = app_with_rows();
     ssr_page(&doc(), &app);
@@ -236,7 +242,7 @@ fn hydrate_rebuilds_when_injected_or_mismatched() {
 }
 
 #[wasm_bindgen_test]
-fn external_dangerous_attrs_are_stripped_on_next_update() {
+fn xss_external_dangerous_attrs_are_stripped_on_next_update() {
     empty_page(&doc());
     let rt = OwnedRuntime::mount("root", app_with_rows()).unwrap();
     let hdr_root = by_id("hdr").first_element_child().unwrap();
@@ -247,7 +253,7 @@ fn external_dangerous_attrs_are_stripped_on_next_update() {
         el.set_attribute("href", "javascript:alert(1)").unwrap();
         el.set_attribute("data-keep", "1").unwrap();
     }
-    rt.dispatch_action("inc", "");
+    rt.dispatch_action("inc", "").unwrap();
     for el in [&hdr_root, &list, &row] {
         assert!(!el.has_attribute("onclick"));
         assert!(!el.has_attribute("href"));
@@ -330,4 +336,64 @@ fn pure_helpers() {
     assert_eq!(write_op(BindKind::Text, None), WriteOp::Set(""));
     assert_eq!(write_op(BindKind::Attr("class"), None), WriteOp::Clear);
     assert!(is_dangerous_attr("onload", ""));
+}
+
+/// 領域の並びを [List, Single] にした `App`（一覧の失敗が後ろの領域を止めないことの確認用）。
+struct ListFirst(App);
+impl Component for ListFirst {
+    type Action = Act;
+    fn update(&mut self, a: Act) {
+        self.0.update(a);
+    }
+    fn view(&self) -> fandhe_frontend_core::Node {
+        self.0.view()
+    }
+    fn decode_action(name: &str, payload: &str) -> Option<Act> {
+        App::decode_action(name, payload)
+    }
+}
+impl OwnedView for ListFirst {
+    const REGIONS: &'static [Region] = &[
+        Region::List {
+            container: "list",
+            row: ROW,
+        },
+        Region::Single {
+            container: "hdr",
+            template: HDR,
+        },
+    ];
+    fn value(&self, r: usize, b: usize) -> Option<Cow<'_, str>> {
+        self.0.value(r, b)
+    }
+    fn row_count(&self, r: usize) -> usize {
+        self.0.row_count(r)
+    }
+    fn row_key(&self, r: usize, row: usize) -> Cow<'_, str> {
+        self.0.row_key(r, row)
+    }
+    fn row_value(&self, r: usize, row: usize, b: usize) -> Option<Cow<'_, str>> {
+        self.0.row_value(r, row, b)
+    }
+}
+
+#[wasm_bindgen_test]
+fn xss_list_failure_still_updates_later_regions_and_strips_attrs() {
+    empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", ListFirst(app_with_rows())).unwrap();
+    let hdr_root = by_id("hdr").first_element_child().unwrap();
+    let list = by_id("list");
+    for el in [&hdr_root, &list] {
+        el.set_attribute("onclick", "alert(1)").unwrap();
+    }
+    // 重複キーで一覧の更新は失敗するが、状態は更新済みで呼び出し側へ Err が返る。
+    assert!(rt.dispatch_action("push", "a|dup").is_err());
+    assert_eq!(rt.component().0.rows.len(), 4);
+    assert!(!hdr_root.has_attribute("onclick"));
+    assert!(!list.has_attribute("onclick"));
+
+    hdr_root.set_attribute("onclick", "alert(1)").unwrap();
+    assert!(rt.dispatch_action("inc", "").is_err());
+    assert_eq!(hdr_root.get_attribute("class").unwrap(), "n3");
+    assert!(!hdr_root.has_attribute("onclick"));
 }

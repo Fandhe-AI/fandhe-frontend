@@ -192,41 +192,53 @@ mod runtime {
         v.as_deref()
     }
 
+    /// 最初のエラーだけを残す。
+    fn keep_first(first: &mut Option<JsValue>, r: Result<(), JsValue>) {
+        if let (None, Err(e)) = (&*first, r) {
+            *first = Some(e);
+        }
+    }
+
     impl<C: OwnedView> Inner<C> {
-        /// 全領域を前回値と比べて書く。一覧のキー検証に落ちたら DOM は変えない。
+        /// 全領域を前回値と比べて書き、各領域の危険属性を外す。
+        /// - 1 領域の失敗で止めず、後ろの領域の更新と全領域の危険属性の除去を必ず行う
+        /// - エラー: 最初に起きた失敗（一覧のキー検証に落ちた領域は DOM を変えない）
         fn refresh(&self) -> Result<(), JsValue> {
             let comp = self.component.borrow();
             let mut states = self.regions.borrow_mut();
+            let mut first: Option<JsValue> = None;
             for (i, st) in states.iter_mut().enumerate() {
                 match st {
                     State::Single(inst) => {
                         for (b, binding) in inst.bindings().iter().enumerate() {
                             let v = comp.value(i, b);
-                            write(inst, binding, cow(&v))?;
+                            keep_first(&mut first, write(inst, binding, cow(&v)));
                         }
-                        strip_dangerous_attrs(inst.root())?;
+                        keep_first(&mut first, strip_dangerous_attrs(inst.root()));
                     }
                     State::List(list) => {
                         let n = comp.row_count(i);
                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
-                        list.update(&self.document, &keys, |pos, row| {
-                            for (b, binding) in row.bindings().iter().enumerate() {
-                                let v = comp.row_value(i, pos, b);
-                                write(row, binding, cow(&v))?;
-                            }
-                            Ok(())
-                        })
-                        .map_err(|_| err("owned-dom: list update failed"))?;
+                        let updated = list
+                            .update(&self.document, &keys, |pos, row| {
+                                for (b, binding) in row.bindings().iter().enumerate() {
+                                    let v = comp.row_value(i, pos, b);
+                                    write(row, binding, cow(&v))?;
+                                }
+                                Ok(())
+                            })
+                            .map_err(|_| err("owned-dom: list update failed"));
+                        keep_first(&mut first, updated);
                         if let Some(c) = self.containers.get(i) {
-                            strip_dangerous_attrs(c)?;
+                            keep_first(&mut first, strip_dangerous_attrs(c));
                         }
                         for row in list.rows() {
-                            strip_dangerous_attrs(row.root())?;
+                            keep_first(&mut first, strip_dangerous_attrs(row.root()));
                         }
                     }
                 }
             }
-            Ok(())
+            first.map_or(Ok(()), Err)
         }
     }
 
@@ -318,6 +330,7 @@ mod runtime {
             });
             inner.refresh()?;
             let handler = inner.clone();
+            // DOM イベント経路は失敗の返し先が無い（危険属性の除去は refresh が失敗時も行う）。
             wire_events(root, move |a: ActionRef| {
                 let _ = Self::dispatch(&handler, &a.action, &a.payload);
             })?;
@@ -374,22 +387,30 @@ mod runtime {
             Ok(TemplateList::from_adopted(container.clone(), parsed, &keys, rows).ok())
         }
 
-        fn dispatch(inner: &Rc<Inner<C>>, name: &str, payload: &str) -> DispatchOutcome {
+        fn dispatch(
+            inner: &Rc<Inner<C>>,
+            name: &str,
+            payload: &str,
+        ) -> Result<DispatchOutcome, JsValue> {
             {
                 let Ok(mut c) = inner.component.try_borrow_mut() else {
-                    return DispatchOutcome::Reentrant;
+                    return Ok(DispatchOutcome::Reentrant);
                 };
                 if !fandhe_frontend_interactive::dispatch(&mut *c, name, payload) {
-                    return DispatchOutcome::UnknownAction;
+                    return Ok(DispatchOutcome::UnknownAction);
                 }
             }
-            let _ = inner.refresh();
-            DispatchOutcome::Dispatched
+            inner.refresh().map(|()| DispatchOutcome::Dispatched)
         }
 
         /// DOM イベントを経由せず action を dispatch して更新を当てる。
-        /// 借用が取れなければ `Reentrant`、未知 action・不正 payload は `UnknownAction`（状態も DOM も不変）。
-        pub fn dispatch_action(&self, name: &str, payload: &str) -> DispatchOutcome {
+        /// - 戻り値: 借用が取れなければ `Reentrant`、未知 action・不正 payload は `UnknownAction`（状態も DOM も不変）
+        /// - エラー: 状態は更新済みで、DOM 更新のどこかが失敗した（他の領域の更新と危険属性の除去は済んでいる）
+        pub fn dispatch_action(
+            &self,
+            name: &str,
+            payload: &str,
+        ) -> Result<DispatchOutcome, JsValue> {
             Self::dispatch(&self.inner, name, payload)
         }
 

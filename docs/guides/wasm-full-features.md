@@ -892,7 +892,8 @@ features = ["owned-dom"]
 - `OwnedRuntime::mount(root_id, component)` は CSR、`OwnedRuntime::hydrate(root_id, component)` は SSR 出力の採用です。
   状態の復元は呼び出し側が `hydration::restore_state` で行います。
 - イベントは既存の `events::wire_events`（`data-action`・`data-action-input`・`data-action-change` のルート委譲）を使います。
-  `dispatch_action` の戻り値（`DispatchOutcome`）の意味は `Runtime::dispatch_action` と同じです。
+  `dispatch_action` は `Result<DispatchOutcome, JsValue>` を返します。`Ok` の中身の意味は `Runtime::dispatch_action` と同じです。
+  `Err` は状態の更新後に DOM 更新のどこかが失敗したことを表します（一覧のキー重複など）。その場合も他の領域の更新と危険属性の除去は行います。
 - 更新は依存追跡を持たず、毎回すべての束縛点を前回値と比べ、変わったものだけ書きます。
 
 ### 15.2 SSR との契約

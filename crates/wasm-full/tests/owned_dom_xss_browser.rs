@@ -55,9 +55,10 @@ fn payloads_stay_text_on_mount_and_update() {
         let root = empty_page(&doc());
         let rt = OwnedRuntime::mount("root", hostile_app(p)).unwrap();
         assert_inert(&root, p);
-        rt.dispatch_action("push", &format!("{p}|{p}"));
-        rt.dispatch_action("label", p);
-        rt.dispatch_action("href", "data:text/html,<script>alert(1)</script>");
+        rt.dispatch_action("push", &format!("new|{p}")).unwrap();
+        rt.dispatch_action("label", p).unwrap();
+        rt.dispatch_action("href", "data:text/html,<script>alert(1)</script>")
+            .unwrap();
         assert!(
             root.query_selector("script, img, svg, b")
                 .unwrap()
@@ -116,7 +117,8 @@ fn injected_children_and_handlers_do_not_survive_hydrate() {
 fn data_payload_html_is_only_text() {
     let root = empty_page(&doc());
     let rt = OwnedRuntime::mount("root", App::default()).unwrap();
-    rt.dispatch_action("push", "k|<img src=x onerror=alert(1)>");
+    rt.dispatch_action("push", "k|<img src=x onerror=alert(1)>")
+        .unwrap();
     assert!(root.query_selector("img").unwrap().is_none());
     assert_eq!(
         doc()
