@@ -79,6 +79,80 @@
 //!     書く経路を作らない。URL 属性の検証を型で強制するため）。テキストは
 //!     `nodeValue`、属性は `setAttribute` で書く。`TemplateInstance::clear` は
 //!     属性を外すかテキストを空にするだけで、値を書き込まない。
+//!
+//! # テンプレート経路の入力境界（REQ-1）
+//!
+//! `ParsedTemplate::new` が受けるのは `fandhe_frontend_core::Template` だけで、
+//! `Template` は `template!` のリテラルからしか作れない。`TemplateInstance::set` が
+//! 受けるのは `fandhe_frontend_core::BoundValue` だけで、`BoundValue` は
+//! `Binding::checked`（URL・`srcset` 検証つき）からしか作れない。実行時の文字列を
+//! 静的部分へ渡す経路は無い。公開シグネチャと sink の行は
+//! `tests/template_runtime_boundary.rs` が完全一致で固定する。
+//!
+//! 両型は wasm32 限定のため、次の doctest は host で見える core の型で境界を示す。
+//! 各 `compile_fail` は 1 か所だけが違う正例と対にする。
+//!
+//! 実行時の文字列は `Template` として渡せない。
+//!
+//! ```compile_fail
+//! use fandhe_frontend_core::Template;
+//! fn parse(_: Template) {}
+//! let s = String::from("<script>alert(1)</script>");
+//! parse(s.as_str());
+//! ```
+//!
+//! ```
+//! use fandhe_frontend_core::{template, Template};
+//! fn parse(_: Template) {}
+//! const T: Template = template!("p"[text]);
+//! parse(T);
+//! ```
+//!
+//! 静的部分は文字列リテラルだけで、実行時の値は置けない。
+//!
+//! ```compile_fail
+//! use fandhe_frontend_core::{template, Template};
+//! const S: &str = "x";
+//! const T: Template = template!("p"[S]);
+//! ```
+//!
+//! ```
+//! use fandhe_frontend_core::{template, Template};
+//! const T: Template = template!("p"["x"]);
+//! ```
+//!
+//! `BoundValue` は検証なしで作れない。
+//!
+//! ```compile_fail
+//! use fandhe_frontend_core::BoundValue;
+//! fn set(_: BoundValue<'_, '_>) {}
+//! set("javascript:alert(1)");
+//! ```
+//!
+//! ```
+//! use fandhe_frontend_core::{template, BoundValue, Template};
+//! fn set(_: BoundValue<'_, '_>) {}
+//! const T: Template = template!("a"("href" = bind)[text]);
+//! set(T.bindings()[0].checked("/ok").unwrap());
+//! ```
+//!
+//! `on*` 属性は束縛点にできない（大文字小文字を問わずコンパイル時に拒否）。
+//! 実行時の二重ガードは `template_dom` の単体テストが固定する。
+//!
+//! ```compile_fail
+//! use fandhe_frontend_core::{template, Template};
+//! const T: Template = template!("a"("onclick" = bind)[text]);
+//! ```
+//!
+//! ```compile_fail
+//! use fandhe_frontend_core::{template, Template};
+//! const T: Template = template!("a"("OnMouseOver" = bind)[text]);
+//! ```
+//!
+//! ```
+//! use fandhe_frontend_core::{template, Template};
+//! const T: Template = template!("a"("title" = bind)[text]);
+//! ```
 
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
