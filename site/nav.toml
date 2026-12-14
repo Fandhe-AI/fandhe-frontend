@@ -64,6 +64,11 @@ source = "docs/guides/wasm-full-features.md"
 path = "/guides/wasm-full-features/"
 
 [[section.page]]
+title = "CSR ランタイム移行ガイド"
+source = "docs/guides/csr-runtime-migration.md"
+path = "/guides/csr-runtime-migration/"
+
+[[section.page]]
 title = "pre-styled-ui motion feature ガイド"
 source = "docs/guides/pre-styled-ui-motion-feature.md"
 path = "/guides/pre-styled-ui-motion-feature/"

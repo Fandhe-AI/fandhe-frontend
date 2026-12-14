@@ -881,6 +881,7 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 `default-features = false` の利用者は明示して有効にします。dist-server の最小構成（`WASM_DIST_FEATURES`）には含みません
 （配布 WASM のエントリは `Runtime` の `AppState` で、`owned_dom` に wasm-bindgen のエクスポートが無く、加えても配布物は変わらないため）。
 従来の `Runtime` は配線群の基盤として引き続き常に使えます（設計は `docs/design/csr-dom-ownership-model.md`）。
+移行の手順は [CSR ランタイム移行ガイド](./csr-runtime-migration.md) を参照してください。
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
