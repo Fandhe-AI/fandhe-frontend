@@ -21,12 +21,13 @@ import {
   validate,
   warmup,
 } from "../csr/lib/harness.mjs";
-import { CATEGORIES, IGNORED, RULES, baseName } from "./classify.mjs";
+import { CATEGORIES as LEGACY_CATEGORIES, IGNORED as LEGACY_IGNORED, RULES as LEGACY_RULES, baseName } from "./classify.mjs";
+import * as owned from "../owned-stage-timing/profile.mjs";
 
 // playwright-core は bench/csr の node_modules（npm ci --ignore-scripts 済み）から解決する。
 const { chromium } = createRequire(new URL("../csr/", import.meta.url))("playwright-core");
 
-export const SECTIONS = [
+export const LEGACY_SECTIONS = [
   "entry",
   "rows",
   "tree",
@@ -43,8 +44,14 @@ export const SECTIONS = [
   "exit",
 ];
 
+/** `--profile owned` は新 API 用（bench/owned-stage-timing/profile.mjs）。既定は旧 API の表。 */
+const PROFILES = {
+  legacy: { sections: LEGACY_SECTIONS, categories: LEGACY_CATEGORIES, rules: LEGACY_RULES, ignored: LEGACY_IGNORED },
+  owned: { sections: owned.SECTIONS, categories: owned.CATEGORIES, rules: owned.RULES, ignored: owned.IGNORED },
+};
+
 function parseArgs(argv) {
-  const out = { reps: 100, mode: null, dist: null, out: null };
+  const out = { reps: 100, mode: null, dist: null, out: null, profile: "legacy" };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
     const v = argv[i + 1];
@@ -53,9 +60,11 @@ function parseArgs(argv) {
     else if (k === "--dist") out.dist = v;
     else if (k === "--reps") out.reps = Number.parseInt(v, 10);
     else if (k === "--out") out.out = v;
+    else if (k === "--profile") out.profile = v;
     else throw new Error(`unknown argument: ${k}`);
   }
   if (!["plain", "marks", "full"].includes(out.mode)) throw new Error("--mode must be plain|marks|full");
+  if (!Object.hasOwn(PROFILES, out.profile)) throw new Error("--profile must be legacy|owned");
   if (!out.dist) throw new Error("--dist is required");
   if (!Number.isInteger(out.reps) || out.reps < 1) throw new Error("--reps must be a positive integer");
   return out;
@@ -246,6 +255,7 @@ async function main() {
       headless: true,
       args: ["--no-sandbox", "--disable-dev-shm-usage"],
     });
+    const profile = PROFILES[args.profile];
     const context = await browser.newContext();
     // 計測ページだけを cross-origin isolated にする（ハーネスの配信実装は変えない）。
     await context.route("**/*", async (route) => {
@@ -262,11 +272,11 @@ async function main() {
     const page = await context.newPage();
     await page.addInitScript(pageInit, {
       mode: args.mode,
-      sections: SECTIONS,
-      categories: CATEGORIES,
-      rules: RULES,
+      sections: profile.sections,
+      categories: profile.categories,
+      rules: profile.rules,
       baseNameSrc: baseName.toString(),
-      ignoredNames: [...IGNORED],
+      ignoredNames: [...profile.ignored],
     });
     await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "load" });
     await page.waitForFunction(
@@ -279,7 +289,7 @@ async function main() {
     const isolated = await page.evaluate(() => self.crossOriginIsolated === true);
     if (!isolated) throw new Error("page is not cross-origin isolated (COOP/COEP not applied)");
     const wantMarks = args.mode !== "plain";
-    const hasMarks = (meta.version ?? "").includes("+spike-timed");
+    const hasMarks = (meta.version ?? "").includes("+spike-timed") || (meta.version ?? "").includes("+spike-owned-timed");
     if (wantMarks !== hasMarks) throw new Error(`mode ${args.mode} does not match build version ${meta.version}`);
 
     const { rowsOk, escapeOk } = await validate(page);
@@ -320,8 +330,9 @@ async function main() {
       mode: args.mode,
       version: meta.version,
       reps: args.reps,
-      sections: SECTIONS,
-      categories: CATEGORIES,
+      profile: args.profile,
+      sections: profile.sections,
+      categories: profile.categories,
       ops,
       unclassified,
       calibration,

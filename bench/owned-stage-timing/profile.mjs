@@ -1,0 +1,85 @@
+// 新 API（OwnedRuntime）用の区間と import 分類。純データ（run.mjs が `--profile owned` で読む）。
+// 基本名は wasm-bindgen の `__wbg_<名前>_<16 桁 hash>` から hash を除いた形。同名の `length`・`get`・`item` は区別できない。
+
+export const SECTIONS = [
+  "entry",
+  "lookup",
+  "action",
+  "keys",
+  "validate",
+  "reconcile",
+  "rows_build",
+  "insert",
+  "assemble",
+  "commit_keys",
+  "strip",
+  "tail",
+  "exit",
+];
+
+export const CATEGORIES = [
+  "clone",
+  "resolve",
+  "write",
+  "insert",
+  "attr_scan",
+  "clear",
+  "dom_read_other",
+  "boundary_internal",
+  "observer",
+  "unclassified",
+];
+
+export const RULES = {
+  clone: ["cloneNode"],
+  resolve: [
+    "firstChild",
+    "nextSibling",
+    "nodeType",
+    "instanceof_Element",
+    "instanceof_Text",
+    "instanceof_Node",
+    "instanceof_HtmlTemplateElement",
+    "instanceof_HtmlInputElement",
+    "instanceof_HtmlSelectElement",
+    "instanceof_HtmlTextAreaElement",
+    "instanceof_InputEvent",
+    "instanceof_Window",
+  ],
+  write: ["set_nodeValue", "setAttribute", "set_innerHTML"],
+  insert: ["appendChild", "insertBefore", "createDocumentFragment", "remove"],
+  attr_scan: ["attributes", "hasAttribute", "removeAttribute", "name"],
+  clear: ["set_textContent"],
+  dom_read_other: [
+    "getElementById",
+    "getAttribute",
+    "isSameNode",
+    "parentElement",
+    "tagName",
+    "item",
+    "length",
+    "content",
+    "createElement",
+    "closest",
+    "contains",
+    "document",
+    "id",
+    "target",
+    "type",
+    "value",
+    "checked",
+    "isComposing",
+    "is",
+    "addEventListener",
+    "setTimeout",
+    "static_accessor_GLOBAL",
+    "static_accessor_GLOBAL_THIS",
+    "static_accessor_SELF",
+    "static_accessor_WINDOW",
+  ],
+  boundary_internal: ["__wbindgen_is_undefined", "__wbindgen_throw", "_wbg_cb_unref", "cb_unref"],
+  observer: [],
+};
+
+/** 区間マークは計時の対象外。 */
+export const IGNORED = new Set(["mark"]);

@@ -1,0 +1,14 @@
+diff --git a/crates/wasm-full/src/owned_dom.rs b/crates/wasm-full/src/owned_dom.rs
+index dfe28f8..74d1222 100644
+--- a/crates/wasm-full/src/owned_dom.rs
++++ b/crates/wasm-full/src/owned_dom.rs
+@@ -120,6 +120,9 @@ mod runtime {
+     }
+ 
+     fn write(inst: &mut TemplateInstance, b: &Binding, v: Option<&str>) -> Result<(), JsValue> {
++        for _ in 0..7 {
++            std::hint::black_box(v.and_then(|s| b.checked(std::hint::black_box(s))));
++        }
+         let checked = v.and_then(|s| b.checked(s));
+         match (write_op(b.kind(), checked.map(|c| c.as_str())), checked) {
+             (WriteOp::Set(_), Some(bv)) => inst.set(bv).map(|_| ()),
