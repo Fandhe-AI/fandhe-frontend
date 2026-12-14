@@ -4,7 +4,7 @@
 
 use fandhe_frontend_core::{render_template, template, Template};
 use fandhe_frontend_interactive::Component;
-use fandhe_frontend_wasm_full::owned_dom::{OwnedView, Region};
+use fandhe_frontend_wasm_full::owned_dom::{is_dangerous_attr, OwnedView, Region};
 use std::borrow::Cow;
 use web_sys::{Document, Element};
 
@@ -150,21 +150,19 @@ pub fn empty_page(document: &Document) -> Element {
     root
 }
 
-/// ルート配下に `on*` 属性・危険な `href` を持つ要素があれば `true`。
+/// ルート自身または配下の要素に、`owned_dom::is_dangerous_attr` が危険とする属性
+/// （`on*`・安全でない URL 属性・安全でない `srcset`）があれば `true`。
 pub fn has_dangerous_attr(root: &Element) -> bool {
     let all = root.query_selector_all("*").unwrap();
+    let mut els = vec![root.clone()];
     for i in 0..all.length() {
-        let el: Element = wasm_bindgen::JsCast::dyn_into(all.item(i).unwrap()).unwrap();
-        let attrs = el.attributes();
-        for j in 0..attrs.length() {
-            let a = attrs.item(j).unwrap();
-            let name = a.name();
-            if name.starts_with("on")
-                || (name == "href" && a.value().to_ascii_lowercase().contains("javascript:"))
-            {
-                return true;
-            }
-        }
+        els.push(wasm_bindgen::JsCast::dyn_into(all.item(i).unwrap()).unwrap());
     }
-    root.has_attribute("onclick")
+    els.iter().any(|el| {
+        let attrs = el.attributes();
+        (0..attrs.length()).any(|j| {
+            let a = attrs.item(j).unwrap();
+            is_dangerous_attr(&a.name(), &a.value())
+        })
+    })
 }
