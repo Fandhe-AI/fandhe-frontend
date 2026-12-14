@@ -42,8 +42,9 @@ fn template_rs_public_fns_are_exactly_the_reviewed_set() {
         vec![
             "pub const fn kind(&self) -> BindKind {",
             "pub fn path(&self) -> &[u16] {",
-            "pub fn checked<'a>(&self, value: &'a str) -> Option<BoundValue<'a>> {",
-            "pub const fn as_str(&self) -> &'a str {",
+            "pub fn checked<'b, 'v>(&'b self, value: &'v str) -> Option<BoundValue<'b, 'v>> {",
+            "pub const fn binding(&self) -> &'b Binding {",
+            "pub const fn as_str(&self) -> &'v str {",
             "pub const fn html(&self) -> &'static str {",
             "pub const fn bindings(&self) -> &'static [Binding] {",
             "pub const fn build(root: &'static TNode) -> Self {",
@@ -70,10 +71,13 @@ fn sealed_types_have_no_public_fields() {
     // 検証済みの値型は唯一のフィールドも非公開（検証を経ずに作れない）。
     let bound: Vec<_> = lines
         .iter()
-        .filter(|l| l.starts_with("pub struct BoundValue"))
+        .filter(|l| l.contains("pub struct BoundValue"))
         .collect();
     assert_eq!(bound.len(), 1);
-    assert_eq!(bound[0], "pub struct BoundValue<'a>(&'a str);");
+    assert_eq!(bound[0].trim(), "pub struct BoundValue<'b, 'v> {");
+    assert!(!lines
+        .iter()
+        .any(|l| l.trim().starts_with("pub binding") || l.trim().starts_with("pub value")));
     let compiled: Vec<_> = lines
         .iter()
         .filter(|l| l.starts_with("pub struct Compiled"))
@@ -101,16 +105,38 @@ fn no_string_assembly_in_template_sources() {
 }
 
 #[test]
-fn bound_value_is_only_constructed_inside_checked() {
+fn bound_value_is_only_constructed_inside_bound_module() {
     let lines = prod("template.rs");
-    let ctor: Vec<_> = lines.iter().filter(|l| l.contains("BoundValue(")).collect();
-    // 構築は `checked` の 1 件だけ（子モジュールからも作れないよう build.rs も走査する）。
+    // 構築は専用モジュールの `check` の 1 件だけ（子モジュールからも作れないよう build.rs も走査する）。
+    let ctor: Vec<_> = lines
+        .iter()
+        .filter(|l| l.contains("BoundValue {") && !l.contains("struct") && !l.contains("impl"))
+        .collect();
     assert_eq!(ctor.len(), 1, "{ctor:?}");
     assert!(!prod("template/build.rs")
         .iter()
         .any(|l| l.contains("BoundValue")));
     assert!(!lines.iter().any(|l| l.contains("impl From<")));
     assert!(!lines.iter().any(|l| l.contains("Default")));
+}
+
+#[test]
+fn bound_value_stays_tied_to_its_binding() {
+    use fandhe_frontend_core::{template, BindKind};
+    const T: fandhe_frontend_core::Template = template!("a"("href" = bind, "class" = bind)[text]);
+    let (href, class, txt) = (&T.bindings()[0], &T.bindings()[1], &T.bindings()[2]);
+    let v = txt.checked("javascript:x").unwrap();
+    assert_eq!(v.binding().kind(), BindKind::Text);
+    assert_ne!(v.binding().kind(), href.kind());
+    assert!(std::ptr::eq(v.binding(), txt));
+    assert_eq!(
+        class.checked("javascript:x").unwrap().binding().kind(),
+        BindKind::Attr("class")
+    );
+    assert!(href.checked("javascript:x").is_none());
+    let ok = href.checked("/a").unwrap();
+    assert_eq!(ok.binding().kind(), BindKind::UrlAttr("href"));
+    assert_eq!(ok.as_str(), "/a");
 }
 
 #[test]

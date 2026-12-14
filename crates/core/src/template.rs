@@ -159,31 +159,57 @@ impl Binding {
     }
 
     /// 束縛へ書く値の唯一の入口。URL 属性は `is_safe_url`、`srcset` は `is_safe_srcset` を通し、
-    /// 通らなければ `None`。書き込み側は戻り値の [`BoundValue`] だけを受け取る形にし、
-    /// 検証を通さない値を書けないようにする。通常の属性とテキストは変換せず通す
+    /// 通らなければ `None`。戻り値の [`BoundValue`] は検証元のこの束縛と不可分で、書き込み側は
+    /// [`BoundValue`] だけを受け取り、書き込み先は [`BoundValue::binding`] から取る
+    /// （別の `Binding` を併用しない）。通常の属性とテキストは変換せず通す
     /// （出力時のエスケープは書き込み側の責務で、既定エスケープ経路を使う）。
-    pub fn checked<'a>(&self, value: &'a str) -> Option<BoundValue<'a>> {
-        let ok = match self.kind {
+    pub fn checked<'b, 'v>(&'b self, value: &'v str) -> Option<BoundValue<'b, 'v>> {
+        bound::check(self, value)
+    }
+}
+
+/// 検証済みの値を専用モジュールに閉じ、検証を通さない生成を同モジュール外から書けないようにする。
+mod bound {
+    use super::{BindKind, Binding};
+
+    /// [`Binding::checked`] を通った値と、その検証元の束縛。この型は検証以外では作れない。
+    ///
+    /// 書き込み先（パス・属性名・種別）は [`BoundValue::binding`] から取る。別の `Binding` と
+    /// 組み合わせて書くことはできない。
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct BoundValue<'b, 'v> {
+        binding: &'b Binding,
+        value: &'v str,
+    }
+
+    impl<'b, 'v> BoundValue<'b, 'v> {
+        /// 検証元の束縛（書き込み先）。
+        pub const fn binding(&self) -> &'b Binding {
+            self.binding
+        }
+
+        /// 検証済みの文字列。
+        pub const fn as_str(&self) -> &'v str {
+            self.value
+        }
+    }
+
+    pub(super) fn check<'b, 'v>(
+        binding: &'b Binding,
+        value: &'v str,
+    ) -> Option<BoundValue<'b, 'v>> {
+        let ok = match binding.kind() {
             BindKind::UrlAttr(name) if name.eq_ignore_ascii_case("srcset") => {
                 crate::is_safe_srcset(value)
             }
             BindKind::UrlAttr(_) => crate::is_safe_url(value),
             BindKind::Text | BindKind::Attr(_) => true,
         };
-        ok.then_some(BoundValue(value))
+        ok.then_some(BoundValue { binding, value })
     }
 }
 
-/// [`Binding::checked`] を通った値。この型は検証以外では作れない。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BoundValue<'a>(&'a str);
-
-impl<'a> BoundValue<'a> {
-    /// 検証済みの文字列。
-    pub const fn as_str(&self) -> &'a str {
-        self.0
-    }
-}
+pub use bound::BoundValue;
 
 /// コンパイル時に確定した静的 HTML と束縛点。
 #[derive(Clone, Copy, Debug)]
