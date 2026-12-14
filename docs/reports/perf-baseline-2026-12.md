@@ -3551,3 +3551,37 @@ gzip / Brotli の bytes。合計は bootstrap を含む。
 
 - 生データは [`docs/reports/assets/owned-stage-timing-4397/`](assets/owned-stage-timing-4397/)（`plain`・`marks`・`full`・`nochecked`・`checkedx8`・`nostrip`・`both`・`legacy`・`csrowned`・`csrlegacy` の各 `.jsonl`、`quiet.log`・`events.log`・`wasm-sha256.txt`・`aggregate.txt`）。`csr*.jsonl` は `notes` から Chrome 実行ファイルのパスを除いた
 - 手順は `bench/owned-stage-timing/README.md`（`spike.sh build`、`run.mjs --profile owned`、`aggregate.mjs`）。計測ドライバー（5 ラウンド・静かさの確認）はリポジトリへ入れていない（§33・§35 と同じ）
+
+## 37. create の費用を安全機構を弱めずに削る実装と手元計測（#4398）
+
+### 37.1 変更
+
+- **束縛点の解決（wasm-client `template_dom`・`template_slot`）**: 束縛ごとにルートから辿り直す方式をやめ、直前の束縛の経路と共有する接頭辞のノードを使い回す走査にした。走査手順は `Template` の束縛の経路だけから `ParsedTemplate::new` で 1 回作り、文書順でない並びや重複経路では祖先から辿り直す側へ倒す（native 単体テストで素朴な解決と全束縛で一致を確認）。ルートの複製は束縛ごとから 0 回になり、`ROW`（`tr` に 2 つの `td`、各テキスト）の木の移動は 5 回から 4 回になる
+- **型確認は束縛ごとに残した**: テキストは `nodeType == TEXT_NODE` の 1 回だけにした（Text インターフェースに限られ、重複していた `instanceof` を外した）。属性は従来どおり `Element` へ確かめる。誤形状の DOM が `Err` になることを wasm テストで固定した
+- **`strip_dangerous_attrs`（wasm-full）**: `hasAttributes()` が偽なら走査せず戻る。属性が無ければ除去対象も無いので厳密に等価で、属性を持つ要素では呼び出しが 1 回増えるだけである
+- 書き込みの sink（`nodeValue`・`setAttribute`・`removeAttribute`）と入力境界（`BoundValue`・`Template`）は変えていない
+
+### 37.2 採らなかった案
+
+- **新規行の `strip_dangerous_attrs` を省く（§36.7-4）**: `template!` はハイフンを含むタグ名と `is` 属性の束縛を受け付け、カスタム要素の反応は `insertBefore`・`setAttribute` の中で同期的に走る。Mutation Events を残すブラウザでは `DOMNodeInserted` のリスナーも挿入中に走る。「複製から strip までに外部スクリプトは走らない」前提が成り立たず、危険属性の除去を弱めるため採らない
+- **`Binding::checked` の集約**: 寄与 0.2% で、書き込みの唯一の入口
+- **前回値 `String` のコピー省略**: update の同値スキップが前回値に依存する
+- **`cloneNode` の 1 回化**: 本節の範囲外
+
+### 37.3 手元計測（参考値。採否の判定は #4399）
+
+`bench/csr/run_csr.mjs --framework fandhe`（25 反復）を、変更前後のビルドで 3 ラウンド交互に実行した。条件は判定用でない: ホストの負荷が高く（load average 約 12）、wasm-opt は pin の 116 でなく別版のため `BENCH_SKIP_WASM_OPT=1` で両方を最適化なしにし、Chrome は 159 の Chrome for Testing を使った。相対比だけを読む。
+
+| ラウンド | create_op 前 (ms) | create_op 後 (ms) | update_op 前 | update_op 後 |
+|---|---|---|---|---|
+| 1 | 1.596 | 1.592 | 0.200 | 0.160 |
+| 2 | 1.624 | 1.588 | 0.184 | 0.164 |
+| 3 | 1.556 | 1.536 | 0.192 | 0.172 |
+| 中央値 | 1.596 | 1.588 | 0.192 | 0.164 |
+
+create_op の中央値の差は 0.008 ms（約 0.5%）で、タイマーの刻み（0.1 ms）とラウンド間のばらつき（約 0.07 ms）より小さく、効果は確認できなかった。3 ラウンドとも後が前以下だが、向きだけで有意とは言えない。§36 の見立て（解決の呼び出し減と `strip` の前置判定で約 0.1 ms）は、この条件では裏づけられていない。静かなホスト・pin の wasm-opt・工程別計測（`bench/owned-stage-timing`）での再確認は #4399 に委ねる。
+
+### 37.4 未検証
+
+- 工程別の再計測（解決・strip の寄与の変化）は行っていない
+- 属性を持つ行（`strip` の前置判定が 1 回の呼び出し増になる経路）の費用は測っていない
