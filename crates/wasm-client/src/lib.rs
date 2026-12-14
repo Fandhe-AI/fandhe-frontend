@@ -92,6 +92,13 @@ mod binding;
 pub use binding::*;
 
 #[cfg(target_arch = "wasm32")]
+mod template_dom;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod template_slot;
+#[cfg(target_arch = "wasm32")]
+pub use template_dom::{ParsedTemplate, TemplateInstance};
+
+#[cfg(target_arch = "wasm32")]
 mod binding_dom;
 #[cfg(target_arch = "wasm32")]
 pub use binding_dom::BindingTable;
