@@ -178,9 +178,15 @@ pub use binding::*;
 #[cfg(target_arch = "wasm32")]
 mod template_dom;
 #[cfg(any(test, target_arch = "wasm32"))]
+mod template_keyed;
+#[cfg(target_arch = "wasm32")]
+mod template_list;
+#[cfg(any(test, target_arch = "wasm32"))]
 mod template_slot;
 #[cfg(target_arch = "wasm32")]
 pub use template_dom::{ParsedTemplate, TemplateInstance};
+#[cfg(target_arch = "wasm32")]
+pub use template_list::{TemplateList, TemplateListError};
 
 #[cfg(target_arch = "wasm32")]
 mod binding_dom;

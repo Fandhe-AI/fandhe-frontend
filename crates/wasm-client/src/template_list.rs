@@ -1,0 +1,269 @@
+//! 前回のキー列と行ハンドルの表だけで一覧を更新する `TemplateList`（wasm32 配線層）。
+//!
+//! 差分は `template_keyed::reconcile` が決め、ここはその操作を DOM の書き込みへ写す。
+//! 一覧更新の経路では、コンテナ・接続済みの行・その子孫に対する読み出し API
+//! （`firstChild`・`nextSibling`・`childNodes`・`textContent`・`getAttribute`・`querySelector*` 等）を呼ばない。
+//! 例外は新規行の実体化（`ParsedTemplate::instantiate`）が、複製直後の未接続ノードを辿ることだけ。
+//! 行の値は `TemplateInstance::set(BoundValue)` 経由でのみ書く（`&str` を DOM へ直接書く口は持たない）。
+
+use crate::template_dom::{ParsedTemplate, TemplateInstance};
+use crate::template_keyed::{reconcile, validate_keys, Host, Ref};
+use fandhe_frontend_core::keyed::KeyedListError;
+use std::ops::Range;
+use wasm_bindgen::JsValue;
+use web_sys::{Document, Element, Node};
+
+/// [`TemplateList::update`] のエラー。メッセージにキー値を含めない。
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum TemplateListError {
+    /// キー列の検証に落ちた。DOM と一覧の状態は変わらない。
+    Key(KeyedListError),
+    /// DOM 操作または行の書き込みに失敗した。コンテナは空になり、一覧は空へ戻る。
+    Dom(JsValue),
+}
+
+impl From<JsValue> for TemplateListError {
+    fn from(value: JsValue) -> Self {
+        Self::Dom(value)
+    }
+}
+
+impl From<KeyedListError> for TemplateListError {
+    fn from(value: KeyedListError) -> Self {
+        Self::Key(value)
+    }
+}
+
+impl std::fmt::Display for TemplateListError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Key(e) => write!(f, "{e}"),
+            Self::Dom(_) => f.write_str("template list: DOM operation failed"),
+        }
+    }
+}
+
+impl std::error::Error for TemplateListError {}
+
+fn err(msg: &str) -> JsValue {
+    JsValue::from_str(msg)
+}
+
+/// コンテナ 1 つを所有する keyed 一覧。以後、コンテナの子はこの一覧だけが変える。
+pub struct TemplateList {
+    container: Element,
+    template: ParsedTemplate,
+    keys: Vec<String>,
+    rows: Vec<TemplateInstance>,
+}
+
+impl TemplateList {
+    /// `container` の既存の子を `textContent` の消去で取り除き、所有する。
+    pub fn new(container: Element, template: ParsedTemplate) -> Self {
+        container.set_text_content(Some(""));
+        Self {
+            container,
+            template,
+            keys: Vec::new(),
+            rows: Vec::new(),
+        }
+    }
+
+    /// 現在のキー列。
+    pub fn keys(&self) -> &[String] {
+        &self.keys
+    }
+
+    /// 現在の行（`keys()` と同順）。
+    pub fn rows(&self) -> &[TemplateInstance] {
+        &self.rows
+    }
+
+    /// 行数。
+    pub fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// 行が無ければ `true`。
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
+    }
+
+    /// 全行を取り除く（`textContent` の消去 1 回）。
+    pub fn clear(&mut self) {
+        self.container.set_text_content(Some(""));
+        self.keys.clear();
+        self.rows.clear();
+    }
+
+    /// キー列を揃え、各行について `fill(新しい位置, 行)` をちょうど 1 回呼ぶ。
+    ///
+    /// 呼び出し順は未規定（新規行は挿入前の未接続の状態で、残る行は並べ替えの後）。
+    /// キー検証に落ちたら DOM も状態も変えない。検証後の失敗は読み戻して直せないため、
+    /// コンテナを空にして一覧を空へ戻し、次の `update` は空から作り直す（fail-closed）。
+    /// 新規行の挿入は連続区間ごとに 1 回で、2 件以上は fragment 1 つにまとめる
+    /// （1 件は fragment を作らず直接挿入する）。
+    pub fn update<K, F>(
+        &mut self,
+        document: &Document,
+        keys: &[K],
+        mut fill: F,
+    ) -> Result<(), TemplateListError>
+    where
+        K: AsRef<str>,
+        F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+    {
+        validate_keys(keys)?;
+        let old_keys = std::mem::take(&mut self.keys);
+        let old_rows = std::mem::take(&mut self.rows);
+        match self.apply(document, &old_keys, old_rows, keys, &mut fill) {
+            Ok(rows) => {
+                self.keys = keys.iter().map(|k| k.as_ref().to_owned()).collect();
+                self.rows = rows;
+                Ok(())
+            }
+            Err(e) => {
+                self.container.set_text_content(Some(""));
+                Err(TemplateListError::Dom(e))
+            }
+        }
+    }
+
+    fn apply<K, F>(
+        &self,
+        document: &Document,
+        old_keys: &[String],
+        old_rows: Vec<TemplateInstance>,
+        keys: &[K],
+        fill: &mut F,
+    ) -> Result<Vec<TemplateInstance>, JsValue>
+    where
+        K: AsRef<str>,
+        F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+    {
+        if old_keys.len() != old_rows.len() {
+            return Err(err("template list: state mismatch"));
+        }
+        let mut host = DomHost {
+            container: &self.container,
+            document,
+            template: &self.template,
+            old: &old_rows,
+            fresh: (0..keys.len()).map(|_| None).collect(),
+            fill,
+        };
+        let mapping = reconcile(&mut host, old_keys, keys)?;
+        let mut fresh = host.fresh;
+        let mut old_slots: Vec<Option<TemplateInstance>> = old_rows.into_iter().map(Some).collect();
+        let mut rows = Vec::with_capacity(keys.len());
+        for (i, source) in mapping.iter().enumerate() {
+            let row = match source {
+                Some(j) => {
+                    let mut row = old_slots
+                        .get_mut(*j)
+                        .and_then(Option::take)
+                        .ok_or_else(|| err("template list: missing old row"))?;
+                    fill(i, &mut row)?;
+                    row
+                }
+                None => fresh
+                    .get_mut(i)
+                    .and_then(Option::take)
+                    .ok_or_else(|| err("template list: missing new row"))?,
+            };
+            rows.push(row);
+        }
+        Ok(rows)
+    }
+}
+
+struct DomHost<'a, F> {
+    container: &'a Element,
+    document: &'a Document,
+    template: &'a ParsedTemplate,
+    old: &'a [TemplateInstance],
+    fresh: Vec<Option<TemplateInstance>>,
+    fill: &'a mut F,
+}
+
+impl<F> DomHost<'_, F>
+where
+    F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+{
+    fn node(&self, r: Ref) -> Result<&Node, JsValue> {
+        let row = match r {
+            Ref::Old(j) => self.old.get(j),
+            Ref::New(i) => self.fresh.get(i).and_then(Option::as_ref),
+        };
+        row.map(|row| row.root().as_ref())
+            .ok_or_else(|| err("template list: unknown row"))
+    }
+
+    fn create(&mut self, i: usize) -> Result<TemplateInstance, JsValue> {
+        let mut row = self.template.instantiate()?;
+        (self.fill)(i, &mut row)?;
+        Ok(row)
+    }
+
+    fn store(&mut self, i: usize, row: TemplateInstance) -> Result<(), JsValue> {
+        *self
+            .fresh
+            .get_mut(i)
+            .ok_or_else(|| err("template list: new row out of range"))? = Some(row);
+        Ok(())
+    }
+}
+
+impl<F> Host for DomHost<'_, F>
+where
+    F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+{
+    type Error = JsValue;
+
+    fn remove_all(&mut self) -> Result<(), JsValue> {
+        self.container.set_text_content(Some(""));
+        Ok(())
+    }
+
+    fn remove(&mut self, old: usize) -> Result<(), JsValue> {
+        self.old
+            .get(old)
+            .ok_or_else(|| err("template list: unknown row"))?
+            .root()
+            .remove();
+        Ok(())
+    }
+
+    fn insert_new_run(&mut self, run: Range<usize>, anchor: Option<Ref>) -> Result<(), JsValue> {
+        let anchor_node = match anchor {
+            Some(a) => Some(self.node(a)?.clone()),
+            None => None,
+        };
+        let container: &Node = self.container.as_ref();
+        if run.len() == 1 {
+            let row = self.create(run.start)?;
+            container.insert_before(row.root(), anchor_node.as_ref())?;
+            return self.store(run.start, row);
+        }
+        let fragment = self.document.create_document_fragment();
+        for i in run {
+            let row = self.create(i)?;
+            fragment.append_child(row.root())?;
+            self.store(i, row)?;
+        }
+        container.insert_before(&fragment, anchor_node.as_ref())?;
+        Ok(())
+    }
+
+    fn move_before(&mut self, old: usize, anchor: Option<Ref>) -> Result<(), JsValue> {
+        let anchor_node = match anchor {
+            Some(a) => Some(self.node(a)?.clone()),
+            None => None,
+        };
+        let node = self.node(Ref::Old(old))?;
+        let container: &Node = self.container.as_ref();
+        container.insert_before(node, anchor_node.as_ref())?;
+        Ok(())
+    }
+}

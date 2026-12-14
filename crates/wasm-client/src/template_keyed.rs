@@ -1,0 +1,591 @@
+//! 前回のキー列だけで行の DOM 順を揃える keyed 差分（純 Rust・DOM 非依存）。
+//!
+//! DOM を読み戻さず、移動の anchor は行ハンドル（[`Ref`]）で指す。操作は [`Host`] への書き込みだけ。
+//! キーの引き当ては整列済み `Vec` + 二分探索で行い、`HashMap` を使わない（ハッシュ衝突の攻撃面を持たない）。
+//! 新規行は連続区間ごとに [`Host::insert_new_run`] 1 回（高速経路は区間が全体になる）。
+
+use fandhe_frontend_core::keyed::{KeyedListError, MAX_KEYED_LIST_ITEMS, MAX_KEYED_LIST_KEY_BYTES};
+use std::ops::Range;
+
+/// 行ハンドル。`Old(j)` は前回の j 番目、`New(i)` は今回の i 番目に作った行。
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+pub(crate) enum Ref {
+    /// 前回の列の位置。
+    Old(usize),
+    /// 今回の列の位置（今回作った行）。
+    New(usize),
+}
+
+/// DOM 操作の抽象。すべて書き込みで、読み出しを持たない。
+pub(crate) trait Host {
+    /// DOM 操作の失敗。[`reconcile`] はそのまま返す。
+    type Error;
+    /// 全行を一括で取り除く。
+    fn remove_all(&mut self) -> Result<(), Self::Error>;
+    /// 前回の `old` 番目の行を取り除く。
+    fn remove(&mut self, old: usize) -> Result<(), Self::Error>;
+    /// 今回の `run` 番目の行を未接続で作り、`anchor` の直前へ 1 回で挿入する（`None` は末尾）。
+    ///
+    /// 2 件以上は fragment 1 つにまとめ、1 件は fragment を作らず直接挿入する。
+    fn insert_new_run(&mut self, run: Range<usize>, anchor: Option<Ref>)
+        -> Result<(), Self::Error>;
+    /// 前回の `old` 番目の行を `anchor` の直前へ移す（`None` は末尾）。
+    fn move_before(&mut self, old: usize, anchor: Option<Ref>) -> Result<(), Self::Error>;
+}
+
+/// キー長の合計を飽和加算で求める。
+///
+/// 借用キーは同じバッファを指せるため、wasm32 では通常の加算が溢れて上限検査を迂回しうる。
+/// 溢れた場合は `usize::MAX` になり、必ず上限超過として拒否される。
+fn total_key_bytes(lens: impl IntoIterator<Item = usize>) -> usize {
+    lens.into_iter().fold(0usize, usize::saturating_add)
+}
+
+/// 新しいキー列の件数・総バイト数・空キー・重複を検証する。
+///
+/// core の `keyed_list` と同じ順序・同じ値の `Err` を返す（`KeyHashCollision` を除く）。
+/// 走査順で最初に該当した位置が対象で、同じ位置なら空キーが先。
+pub(crate) fn validate_keys<K: AsRef<str>>(keys: &[K]) -> Result<(), KeyedListError> {
+    if keys.len() > MAX_KEYED_LIST_ITEMS {
+        return Err(KeyedListError::TooManyItems { count: keys.len() });
+    }
+    let total_bytes = total_key_bytes(keys.iter().map(|k| k.as_ref().len()));
+    if total_bytes > MAX_KEYED_LIST_KEY_BYTES {
+        return Err(KeyedListError::KeyBytesExceeded { total_bytes });
+    }
+    let empty = keys.iter().position(|k| k.as_ref().is_empty());
+    let mut sorted: Vec<(&str, usize)> = keys
+        .iter()
+        .enumerate()
+        .filter(|(_, k)| !k.as_ref().is_empty())
+        .map(|(i, k)| (k.as_ref(), i))
+        .collect();
+    sorted.sort_unstable();
+    // 同じキーの最初と 2 番目の出現が隣り合う。`duplicate_index` が最小の組が最初の重複。
+    let duplicate = sorted
+        .windows(2)
+        .filter_map(|w| match w {
+            [(ka, first), (kb, second)] if ka == kb => Some((*first, *second)),
+            _ => None,
+        })
+        .min_by_key(|&(_, second)| second);
+    match (empty, duplicate) {
+        (Some(index), Some((_, second))) if index <= second => {
+            Err(KeyedListError::EmptyKey { index })
+        }
+        (_, Some((first_index, duplicate_index))) => Err(KeyedListError::DuplicateKey {
+            first_index,
+            duplicate_index,
+        }),
+        (Some(index), None) => Err(KeyedListError::EmptyKey { index }),
+        (None, None) => Ok(()),
+    }
+}
+
+fn same<K: AsRef<str>>(a: &str, b: &K) -> bool {
+    a == b.as_ref()
+}
+
+/// `old` から `new` へ DOM 順を揃え、新位置ごとの旧位置（新規は `None`）を返す。
+///
+/// 前提: 両列とも [`validate_keys`] 済み（キーは一意）。
+pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
+    host: &mut H,
+    old: &[String],
+    new: &[K],
+) -> Result<Vec<Option<usize>>, H::Error> {
+    if new.is_empty() {
+        if !old.is_empty() {
+            host.remove_all()?;
+        }
+        return Ok(Vec::new());
+    }
+    if old.is_empty() {
+        host.insert_new_run(0..new.len(), None)?;
+        return Ok(vec![None; new.len()]);
+    }
+
+    let start = old.iter().zip(new).take_while(|(a, b)| same(a, b)).count();
+    let (old_rest, new_rest) = (
+        old.get(start..).unwrap_or(&[]),
+        new.get(start..).unwrap_or(&[]),
+    );
+    let suffix = old_rest
+        .iter()
+        .rev()
+        .zip(new_rest.iter().rev())
+        .take_while(|(a, b)| same(a, b))
+        .count();
+    let old_end = old.len().saturating_sub(suffix);
+    let new_end = new.len().saturating_sub(suffix);
+
+    let mut mapping: Vec<Option<usize>> = vec![None; new.len()];
+    for (i, slot) in mapping.iter_mut().enumerate() {
+        if i < start {
+            *slot = Some(i);
+        } else if i >= new_end {
+            *slot = Some(old_end + (i - new_end));
+        }
+    }
+    // 中間区間の末尾側の次行。なければ末尾へ接続する。
+    let tail_anchor = (old_end < old.len()).then_some(Ref::Old(old_end));
+    let old_mid = old.get(start..old_end).unwrap_or(&[]);
+    let new_mid = new.get(start..new_end).unwrap_or(&[]);
+
+    if old_mid.is_empty() {
+        if !new_mid.is_empty() {
+            host.insert_new_run(start..new_end, tail_anchor)?;
+        }
+        return Ok(mapping);
+    }
+    if new_mid.is_empty() {
+        for j in start..old_end {
+            host.remove(j)?;
+        }
+        return Ok(mapping);
+    }
+
+    if is_swap(old_mid, new_mid) {
+        host.move_before(old_end - 1, Some(Ref::Old(start)))?;
+        host.move_before(start, tail_anchor)?;
+        for (i, slot) in mapping.iter_mut().enumerate() {
+            if i == start {
+                *slot = Some(old_end - 1);
+            } else if i + 1 == new_end {
+                *slot = Some(start);
+            } else if i > start && i < new_end {
+                *slot = Some(i);
+            }
+        }
+        return Ok(mapping);
+    }
+
+    let mut index: Vec<(&str, usize)> = old_mid
+        .iter()
+        .enumerate()
+        .map(|(k, key)| (key.as_str(), start + k))
+        .collect();
+    index.sort_unstable();
+    let mut used = vec![false; old_mid.len()];
+    let mut sources: Vec<Option<usize>> = Vec::with_capacity(new_mid.len());
+    for key in new_mid {
+        let key = key.as_ref();
+        let found = index
+            .binary_search_by(|entry| entry.0.cmp(key))
+            .ok()
+            .and_then(|pos| index.get(pos))
+            .map(|entry| entry.1)
+            .and_then(|j| {
+                let flag = used.get_mut(j - start)?;
+                if *flag {
+                    None
+                } else {
+                    *flag = true;
+                    Some(j)
+                }
+            });
+        sources.push(found);
+    }
+
+    // 前回のキーが 1 つも残らないなら、行ごとの remove を避けて全置換にする。
+    if start == 0 && suffix == 0 && sources.iter().all(Option::is_none) {
+        host.remove_all()?;
+        host.insert_new_run(0..new.len(), None)?;
+        return Ok(mapping);
+    }
+
+    for (k, was_used) in used.iter().enumerate() {
+        if !was_used {
+            host.remove(start + k)?;
+        }
+    }
+
+    let existing: Vec<usize> = sources.iter().flatten().copied().collect();
+    let keep = lis_flags(&existing);
+    let mut anchor = tail_anchor;
+    let mut rank = existing.len();
+    // 新しい列を末尾から走査する。新規行は連続区間ごとに、区間の直後の anchor へまとめて挿入する。
+    let mut run_end: Option<usize> = None;
+    for (k, source) in sources.iter().enumerate().rev() {
+        let i = start + k;
+        match source {
+            None => {
+                run_end.get_or_insert(i + 1);
+            }
+            Some(j) => {
+                if let Some(end) = run_end.take() {
+                    host.insert_new_run(i + 1..end, anchor)?;
+                    anchor = Some(Ref::New(i + 1));
+                }
+                rank = rank.saturating_sub(1);
+                // 判定できない場合は動かす側へ倒す。
+                if !keep.get(rank).copied().unwrap_or(false) {
+                    host.move_before(*j, anchor)?;
+                }
+                if let Some(slot) = mapping.get_mut(i) {
+                    *slot = Some(*j);
+                }
+                anchor = Some(Ref::Old(*j));
+            }
+        }
+    }
+    if let Some(end) = run_end {
+        host.insert_new_run(start..end, anchor)?;
+    }
+    Ok(mapping)
+}
+
+/// 中間区間が「両端の入れ替え + 内側は同順」なら `true`。
+fn is_swap<K: AsRef<str>>(old_mid: &[String], new_mid: &[K]) -> bool {
+    let n = old_mid.len();
+    if n < 2 || new_mid.len() != n {
+        return false;
+    }
+    let (Some(of), Some(ol), Some(nf), Some(nl)) = (
+        old_mid.first(),
+        old_mid.last(),
+        new_mid.first(),
+        new_mid.last(),
+    ) else {
+        return false;
+    };
+    if !(same(of, nl) && same(ol, nf)) {
+        return false;
+    }
+    let inner_old = old_mid.get(1..n - 1).unwrap_or(&[]);
+    let inner_new = new_mid.get(1..n - 1).unwrap_or(&[]);
+    inner_old.iter().zip(inner_new).all(|(a, b)| same(a, b))
+}
+
+/// 相異なる値の列に対する最長増加部分列。残す要素に `true` を立てる（O(n log n)）。
+fn lis_flags(seq: &[usize]) -> Vec<bool> {
+    let at = |i: usize| seq.get(i).copied().unwrap_or(usize::MAX);
+    let mut tails: Vec<usize> = Vec::new();
+    let mut prev: Vec<Option<usize>> = vec![None; seq.len()];
+    for (i, &value) in seq.iter().enumerate() {
+        let pos = tails.partition_point(|&t| at(t) < value);
+        if let Some(p) = prev.get_mut(i) {
+            *p = pos.checked_sub(1).and_then(|q| tails.get(q).copied());
+        }
+        match tails.get_mut(pos) {
+            Some(t) => *t = i,
+            None => tails.push(i),
+        }
+    }
+    let mut flags = vec![false; seq.len()];
+    let mut cur = tails.last().copied();
+    while let Some(c) = cur {
+        if let Some(f) = flags.get_mut(c) {
+            *f = true;
+        }
+        cur = prev.get(c).copied().flatten();
+    }
+    flags
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fandhe_frontend_core::{el, keyed::keyed_list};
+
+    #[derive(Default)]
+    struct Mock {
+        dom: Vec<Ref>,
+        removes: usize,
+        remove_alls: usize,
+        runs: usize,
+        created: usize,
+        moves: usize,
+        calls: usize,
+    }
+
+    impl Mock {
+        fn pos(&self, r: Ref) -> Result<usize, ()> {
+            self.dom.iter().position(|x| *x == r).ok_or(())
+        }
+    }
+
+    impl Host for Mock {
+        type Error = ();
+        fn remove_all(&mut self) -> Result<(), ()> {
+            self.calls += 1;
+            self.dom.clear();
+            self.remove_alls += 1;
+            Ok(())
+        }
+        fn remove(&mut self, old: usize) -> Result<(), ()> {
+            self.calls += 1;
+            let at = self.pos(Ref::Old(old))?;
+            self.dom.remove(at);
+            self.removes += 1;
+            Ok(())
+        }
+        fn insert_new_run(&mut self, run: Range<usize>, anchor: Option<Ref>) -> Result<(), ()> {
+            self.calls += 1;
+            assert!(!run.is_empty());
+            let at = match anchor {
+                Some(a) => self.pos(a)?,
+                None => self.dom.len(),
+            };
+            for (at, i) in (at..).zip(run) {
+                self.dom.insert(at, Ref::New(i));
+                self.created += 1;
+            }
+            self.runs += 1;
+            Ok(())
+        }
+        fn move_before(&mut self, old: usize, anchor: Option<Ref>) -> Result<(), ()> {
+            self.calls += 1;
+            let at = self.pos(Ref::Old(old))?;
+            self.dom.remove(at);
+            let at = match anchor {
+                Some(a) => self.pos(a)?,
+                None => self.dom.len(),
+            };
+            self.dom.insert(at, Ref::Old(old));
+            self.moves += 1;
+            Ok(())
+        }
+    }
+
+    fn keys(v: &[u32]) -> Vec<String> {
+        v.iter().map(|k| format!("k{k}")).collect()
+    }
+
+    fn run(old: &[u32], new: &[u32]) -> Mock {
+        let (old, new) = (keys(old), keys(new));
+        let mut mock = Mock {
+            dom: (0..old.len()).map(Ref::Old).collect(),
+            ..Mock::default()
+        };
+        let mapping = reconcile(&mut mock, &old, &new).unwrap();
+        assert_eq!(mapping.len(), new.len());
+        let expected: Vec<Ref> = mapping
+            .iter()
+            .enumerate()
+            .map(|(i, m)| m.map_or(Ref::New(i), Ref::Old))
+            .collect();
+        assert_eq!(mock.dom, expected);
+        for (i, m) in mapping.iter().enumerate() {
+            if let Some(j) = m {
+                assert_eq!(old[*j], new[i]);
+            }
+        }
+        mock
+    }
+
+    fn seq(n: u32) -> Vec<u32> {
+        (0..n).collect()
+    }
+
+    #[test]
+    fn empty_to_n_is_one_run() {
+        let m = run(&[], &seq(1000));
+        assert_eq!((m.runs, m.created, m.moves, m.removes), (1, 1000, 0, 0));
+    }
+
+    #[test]
+    fn n_to_empty_is_one_remove_all() {
+        let m = run(&seq(1000), &[]);
+        assert_eq!((m.remove_alls, m.removes, m.calls), (1, 0, 1));
+    }
+
+    #[test]
+    fn same_order_has_no_ops() {
+        assert_eq!(run(&seq(1000), &seq(1000)).calls, 0);
+        assert_eq!(run(&[], &[]).calls, 0);
+    }
+
+    #[test]
+    fn append_prepend_and_middle_insert_are_one_run() {
+        let m = run(&seq(10), &seq(13));
+        assert_eq!((m.runs, m.created, m.moves), (1, 3, 0));
+        let new: Vec<u32> = (100..103).chain(0..10).collect();
+        let m = run(&seq(10), &new);
+        assert_eq!((m.runs, m.created, m.moves), (1, 3, 0));
+        let new: Vec<u32> = (0..5).chain(100..102).chain(5..10).collect();
+        let m = run(&seq(10), &new);
+        assert_eq!((m.runs, m.created, m.moves), (1, 2, 0));
+    }
+
+    #[test]
+    fn full_replace_is_remove_all_plus_one_run() {
+        let new: Vec<u32> = (1000..1100).collect();
+        let m = run(&seq(100), &new);
+        assert_eq!((m.remove_alls, m.removes, m.runs, m.moves), (1, 0, 1, 0));
+    }
+
+    #[test]
+    fn remove_one_moves_nothing() {
+        let mut new = seq(1000);
+        new.remove(1);
+        let m = run(&seq(1000), &new);
+        assert_eq!((m.removes, m.moves, m.runs, m.calls), (1, 0, 0, 1));
+    }
+
+    #[test]
+    fn swap_is_two_moves() {
+        let mut new = seq(1000);
+        new.swap(1, 998);
+        let m = run(&seq(1000), &new);
+        assert_eq!((m.moves, m.removes, m.runs), (2, 0, 0));
+        let mut new = seq(5);
+        new.swap(0, 4);
+        assert_eq!(run(&seq(5), &new).moves, 2);
+        assert_eq!(run(&[1, 2], &[2, 1]).moves, 2);
+    }
+
+    #[test]
+    fn reverse_moves_n_minus_one() {
+        let new: Vec<u32> = (0..100).rev().collect();
+        assert_eq!(run(&seq(100), &new).moves, 99);
+    }
+
+    #[test]
+    fn mixed_new_runs_split_by_kept_rows() {
+        let new = vec![3, 200, 1, 7, 201, 202, 0, 9, 8];
+        let m = run(&seq(10), &new);
+        assert_eq!(m.runs, 2);
+        assert_eq!(m.created, 3);
+    }
+
+    fn lis_len(v: &[usize]) -> usize {
+        let mut best = vec![1usize; v.len()];
+        for i in 0..v.len() {
+            for j in 0..i {
+                if v[j] < v[i] {
+                    best[i] = best[i].max(best[j] + 1);
+                }
+            }
+        }
+        best.into_iter().max().unwrap_or(0)
+    }
+
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+    }
+
+    #[test]
+    fn random_transitions_keep_order_and_bound_ops() {
+        let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+        for case in 0..600 {
+            let n = (rng.next() % 40) as usize;
+            let old = seq(n as u32);
+            let mut new: Vec<u32> = old
+                .iter()
+                .copied()
+                .filter(|_| !rng.next().is_multiple_of(7))
+                .collect();
+            for i in (1..new.len()).rev() {
+                if rng.next().is_multiple_of(3) {
+                    let k = (rng.next() % (i as u64 + 1)) as usize;
+                    new.swap(i, k);
+                }
+            }
+            for extra in 0..(rng.next() % 5) as u32 {
+                let at = (rng.next() % (new.len() as u64 + 1)) as usize;
+                new.insert(at, 1000 + extra);
+            }
+            let m = run(&old, &new);
+            let existing: Vec<usize> = new
+                .iter()
+                .filter(|k| **k < 1000)
+                .map(|k| *k as usize)
+                .collect();
+            // 全置換・swap 経路を除く一般経路の上限。swap は 2 回なので +1 の余裕を持つ。
+            let bound = existing.len() - lis_len(&existing) + 1;
+            assert!(
+                m.moves <= bound,
+                "case {case}: moves {} for {new:?}",
+                m.moves
+            );
+            // 新規行の挿入回数は連続区間の数以下（全体が 1 回の高速経路を含む）。
+            let mut runs = 0;
+            let mut prev_new = false;
+            for k in &new {
+                let is_new = *k >= 1000;
+                if is_new && !prev_new {
+                    runs += 1;
+                }
+                prev_new = is_new;
+            }
+            assert!(
+                m.runs <= runs.max(1),
+                "case {case}: runs {} > {runs}",
+                m.runs
+            );
+        }
+    }
+
+    #[test]
+    fn validate_matches_core_keyed_list() {
+        let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+        for _ in 0..1000 {
+            let n = (rng.next() % 12) as usize;
+            let ks: Vec<String> = (0..n)
+                .map(|_| match rng.next() % 6 {
+                    0 => String::new(),
+                    v => format!("k{}", v + rng.next() % 3),
+                })
+                .collect();
+            let items = ks
+                .iter()
+                .map(|k| (k.clone(), el("li", vec![], vec![])))
+                .collect();
+            let core = keyed_list("ul", vec![], "items", items).map(|_| ());
+            assert_eq!(validate_keys(&ks), core, "{ks:?}");
+        }
+    }
+
+    #[test]
+    fn validate_limits_match_core() {
+        let many: Vec<String> = (0..MAX_KEYED_LIST_ITEMS + 1)
+            .map(|i| format!("k{i}"))
+            .collect();
+        let items = many
+            .iter()
+            .map(|k| (k.clone(), el("li", vec![], vec![])))
+            .collect();
+        assert_eq!(
+            validate_keys(&many),
+            keyed_list("ul", vec![], "items", items).map(|_| ())
+        );
+        let big = vec!["x".repeat(MAX_KEYED_LIST_KEY_BYTES + 1)];
+        let items = big
+            .iter()
+            .map(|k| (k.clone(), el("li", vec![], vec![])))
+            .collect();
+        assert_eq!(
+            validate_keys(&big),
+            keyed_list("ul", vec![], "items", items).map(|_| ())
+        );
+        assert!(matches!(
+            validate_keys(&big),
+            Err(KeyedListError::KeyBytesExceeded { .. })
+        ));
+    }
+
+    #[test]
+    fn total_key_bytes_saturates_instead_of_wrapping() {
+        // wasm32 では 1 MiB のキー 4096 件の合計が 2^32 で 0 に折り返す。
+        // 折り返さず usize::MAX に留まり、上限超過として拒否されること。
+        assert_eq!(total_key_bytes([usize::MAX, 1]), usize::MAX);
+        assert_eq!(
+            total_key_bytes([usize::MAX / 2 + 1, usize::MAX / 2 + 1]),
+            usize::MAX
+        );
+        assert!(total_key_bytes([usize::MAX, 1]) > MAX_KEYED_LIST_KEY_BYTES);
+        let one_mib = 1usize << 20;
+        let total = total_key_bytes(std::iter::repeat_n(one_mib, MAX_KEYED_LIST_ITEMS));
+        assert!(total > MAX_KEYED_LIST_KEY_BYTES);
+        assert_eq!(total_key_bytes([0usize; 0]), 0);
+        assert_eq!(total_key_bytes([3, 4]), 7);
+    }
+}
