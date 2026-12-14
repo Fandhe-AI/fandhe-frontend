@@ -3698,3 +3698,12 @@ gzip / Brotli の bytes。合計は bootstrap を含む。
 - 計測ドライバー（5 ラウンド・静かさの確認）と集計スクリプトは §35.9 と同じくリポジトリへ入れていない
 
 判定: 採用
+
+## 39. 旧 keyed 照合経路の扱いと配布サイズの差分（#4402）
+
+- 決定: 旧 keyed 照合経路（wasm-client の `apply_keyed_list*` 系）は削除しない。`Runtime`（既定 on の layout-animation・stagger・drag-gesture・presence 配線、dist-server の配布 WASM、`bench/jfb/fandhe`）がこの経路を feature ゲートなしで呼び、`OwnedRuntime` は `events::wire_events` 以外を配線せず `AppState` も `OwnedView` を持たないため。移行の手引き §1・§2 の約束も維持する。理由・撤去の前提条件・追跡先（未起票、起票にはユーザー承認が要る）は `docs/design/csr-dom-ownership-model.md` の「追補: #4402 の決定」を正とする。
+- 変更範囲: `crates/` は不変で、bench 側は「#4402 で撤去する」という注記を残す理由と撤去条件へ書き換えただけ（コメントのみ）。`bench/csr/fandhe` は wasm32 向けに既定構成と `legacy-api,alloc-counter` 構成の両方で `cargo build --release --locked` が通ることを確認した。
+- wasm gzip の差分: 0 B の見込み（ビルド入力が同一のため）。dist ビルド（`build.sh`）は手元の wasm-bindgen-cli が 0.2.128 で Cargo.lock の 0.2.127 と不一致のため停止し、sha256・raw・gzip・Brotli の実測は未検証。
+- 参考値（今回の差分ではない）: §38.5 の旧 API の wasm gzip 40,717 B と新 API の 28,888 B の差は、旧経路を製品から外せた場合の上限の目安。
+- CSR bench の測り直し: 製品コードが不変のため行っていない（未検証）。
+- 再現: `bash bench/csr/fandhe/build.sh` と `BENCH_FANDHE_API=legacy bash bench/csr/fandhe/build.sh` のあと、`node bench/payload/measure.mjs --framework fandhe` と `--framework fandhe-legacy`（wasm-bindgen-cli 0.2.127 が前提）。

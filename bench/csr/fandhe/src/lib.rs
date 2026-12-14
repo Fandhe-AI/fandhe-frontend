@@ -14,7 +14,7 @@
 //! # 2 構成（#4378）
 //!
 //! - `owned-api`（既定）: `OwnedRuntime`（`template!` + 所有権モデル）。action 経由の `dispatch_action` で更新する
-//! - `legacy-api`: 旧 `apply_keyed_list` 経路。比較用で #4402 で撤去する
+//! - `legacy-api`: 旧 `apply_keyed_list` 経路。比較用。旧経路を製品から外すときに撤去する
 //!
 //! どちらか一方だけを有効にする。
 //!
