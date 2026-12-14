@@ -44,7 +44,7 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4313: update の nodeType 再読み取りと子リスト再列挙を減らす（内部実装のみ、main の 0.11.2 から 0.11.3）。
 # イシュー #4359: keyed 適用の達成 Node 表とキー集合の値型を揃えた（内部実装のみ）、patch バンプ（main の 0.11.3 から 0.11.4）。
 # イシュー #4371: 依存する core の patch バンプへの追随、patch バンプ（main の 0.11.4 から 0.11.5）。
-# イシュー #4372: 同梱 app テンプレートの依存版数を追随したことに伴うpatch バンプ（main の 0.11.5 から 0.11.6）。
+# イシュー #4372: 依存する core・app・interactive の patch バンプへの追随、patch バンプ（main の 0.11.5 から 0.11.6）。
 version = "0.11.6"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
