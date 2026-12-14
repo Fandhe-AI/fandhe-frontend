@@ -4,23 +4,11 @@
 //! 直接書く。更新は前回値との比較（一覧は前回のキー列との差分）で、依存追跡は持たない。
 //! イベントは既存の `events::wire_events`（ルート委譲）をそのまま使う。
 //!
-//! # 領域
+//! - 領域: [`Region`] の定数列で宣言する。入れ子・重複は事前検証で `Err`
+//! - ハイドレーション: 部分木全体の等価で 1 回だけ検証し、不一致なら作り直す（fail-closed）
+//! - 安全性: DOM へは検証済みの `BoundValue` だけを書き、HTML の解釈口は持たない
 //!
-//! 描画範囲は [`Region`] の定数列で宣言する。[`Region::Single`] は要素 id のコンテナ直下に
-//! テンプレートの実体を 1 つ、[`Region::List`] はコンテナの子を keyed 一覧として持つ。
-//! 領域の入れ子・重複は事前検証で `Err`（core の SSR はテンプレート内へ行を差し込めないため）。
-//!
-//! # ハイドレーション
-//!
-//! SSR は `render_template` の出力そのものとし、行や要素の間に空白を挟まない。
-//! 1 回だけ部分木全体の等価で検証して採用し（`ParsedTemplate::adopt`）、1 つでも不一致なら
-//! 領域を作り直す（fail-closed）。状態の復元は呼び出し側（`hydration::restore_state`）の責務。
-//!
-//! # 安全性
-//!
-//! DOM へは検証済みの `BoundValue` だけを書く。HTML の解釈口は持たない。更新のたびに、
-//! 一覧のコンテナと各行・Single のルート要素から `on*`・危険な URL・不正な `srcset` の属性を外す
-//! （危険属性以外の外部付与は照合しない）。
+//! 契約の詳細は `docs/guides/wasm-full-features.md` §15 を参照。
 
 use fandhe_frontend_core::{BindKind, Template};
 use std::borrow::Cow;
@@ -133,12 +121,10 @@ mod runtime {
 
     fn write(inst: &mut TemplateInstance, b: &Binding, v: Option<&str>) -> Result<(), JsValue> {
         let checked = v.and_then(|s| b.checked(s));
-        match write_op(b.kind(), checked.map(|c| c.as_str())) {
-            WriteOp::Set(s) => match b.checked(s) {
-                Some(bv) => inst.set(bv).map(|_| ()),
-                None => inst.clear(b),
-            },
-            WriteOp::Clear => inst.clear(b),
+        match (write_op(b.kind(), checked.map(|c| c.as_str())), checked) {
+            (WriteOp::Set(_), Some(bv)) => inst.set(bv).map(|_| ()),
+            // 値なしのテキストは clear が空文字を書く。
+            _ => inst.clear(b),
         }
     }
 
@@ -188,10 +174,6 @@ mod runtime {
         Ok(())
     }
 
-    fn cow<'a>(v: &'a Option<Cow<'_, str>>) -> Option<&'a str> {
-        v.as_deref()
-    }
-
     /// 最初のエラーだけを残す。
     fn keep_first(first: &mut Option<JsValue>, r: Result<(), JsValue>) {
         if let (None, Err(e)) = (&*first, r) {
@@ -212,7 +194,7 @@ mod runtime {
                     State::Single(inst) => {
                         for (b, binding) in inst.bindings().iter().enumerate() {
                             let v = comp.value(i, b);
-                            keep_first(&mut first, write(inst, binding, cow(&v)));
+                            keep_first(&mut first, write(inst, binding, v.as_deref()));
                         }
                         keep_first(&mut first, strip_dangerous_attrs(inst.root()));
                     }
@@ -223,7 +205,7 @@ mod runtime {
                             .update(&self.document, &keys, |pos, row| {
                                 for (b, binding) in row.bindings().iter().enumerate() {
                                     let v = comp.row_value(i, pos, b);
-                                    write(row, binding, cow(&v))?;
+                                    write(row, binding, v.as_deref())?;
                                 }
                                 Ok(())
                             })
