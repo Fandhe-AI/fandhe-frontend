@@ -36,29 +36,45 @@ fn prod_scans_up_to_the_last_production_item() {
 }
 
 #[test]
-fn public_fns_are_exactly_the_reviewed_set() {
+fn public_surface_is_exactly_the_reviewed_set() {
+    // `pub`（`pub async fn`・`pub unsafe fn`・`pub extern`・`pub(crate)` 等を含む）と
+    // trait impl（`impl From<&str> for ..` 等）を含む全 `impl` 行を拾う。
     let got = lines_where("template_dom.rs", |l| {
-        l.starts_with("pub fn ") || l.starts_with("pub const fn ")
+        l.starts_with("pub ")
+            || l.starts_with("pub(")
+            || l.starts_with("impl ")
+            || l.starts_with("impl<")
+            || l.starts_with("unsafe impl")
     });
     assert_eq!(
         got,
         vec![
+            "pub struct ParsedTemplate {",
+            "impl ParsedTemplate {",
             "pub fn new(document: &Document, template: Template) -> Result<Self, JsValue> {",
             "pub fn template(&self) -> Template {",
             "pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {",
+            "pub struct TemplateInstance {",
+            "impl TemplateInstance {",
             "pub fn root(&self) -> &Element {",
             "pub fn bindings(&self) -> &'static [Binding] {",
             "pub fn set(&mut self, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
             "pub fn clear(&mut self, binding: &Binding) -> Result<(), JsValue> {",
         ],
-        "public surface changed: no public fn may accept a runtime string"
+        "public surface changed: no public item or impl may accept a runtime string"
     );
 }
 
 #[test]
 fn the_only_html_parse_entry_is_the_template_html_line() {
+    // 名前に `html` を含まない HTML 解釈 sink（`Range::create_contextual_fragment`・
+    // `Document::write*`/`writeln*`・`DomParser::parse_from_string`）も拾う。
     let got = lines_where("template_dom.rs", |l| {
         l.to_ascii_lowercase().contains("html")
+            || l.contains("contextual_fragment")
+            || l.contains(".write")
+            || l.contains("writeln")
+            || l.contains("parse_from_string")
     });
     assert_eq!(
         got,
@@ -67,7 +83,7 @@ fn the_only_html_parse_entry_is_the_template_html_line() {
             "let tpl: HtmlTemplateElement = el",
             "tpl.set_inner_html(template.html());",
         ],
-        "html sink set changed (set_outer_html / insert_adjacent_html / raw_html must not appear)"
+        "html sink set changed (set_outer_html / insert_adjacent_html / create_contextual_fragment / document.write / parse_from_string / raw_html must not appear)"
     );
 }
 
