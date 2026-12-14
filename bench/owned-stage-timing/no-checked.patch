@@ -1,0 +1,19 @@
+diff --git a/crates/core/src/template.rs b/crates/core/src/template.rs
+index 781a12b..3eb2d9e 100644
+--- a/crates/core/src/template.rs
++++ b/crates/core/src/template.rs
+@@ -264,13 +264,7 @@ mod bound {
+         binding: &'b Binding,
+         value: &'v str,
+     ) -> Option<BoundValue<'b, 'v>> {
+-        let ok = match binding.kind() {
+-            BindKind::UrlAttr(name) if name.eq_ignore_ascii_case("srcset") => {
+-                crate::is_safe_srcset(value)
+-            }
+-            BindKind::UrlAttr(_) => crate::is_safe_url(value),
+-            BindKind::Text | BindKind::Attr(_) => true,
+-        };
++        let ok = true;
+         ok.then_some(BoundValue { binding, value })
+     }
+ }
