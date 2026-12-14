@@ -55,7 +55,14 @@ assert.equal(opMean(plain[0], "create"), 1.4);
 
 // 検証: mode・version の不一致で失敗する。
 assert.throws(() => validateRuns(plain, "plain", { mode: "marks" }), /mode is plain/);
-assert.throws(() => validateRuns(plain, "plain", { version: "+spike-owned-timed" }), /lacks/);
+assert.throws(() => validateRuns(plain, "plain", { version: "+spike-owned-timed" }), /does not end with/);
+// 構成名の部分一致では通さない（両方除去のデータを nochecked として渡したら失敗する）。
+const bothRun = [run({ mode: "plain", ver: "owned-nochecked-nostrip", opMs: 1.2 })];
+assert.throws(() => validateRuns(bothRun, "nochecked", { version: "+spike-owned-nochecked" }), /does not end with/);
+assert.throws(() => render({ plain, marks: [marks], full: [full], nochecked: bothRun }), /does not end with/);
+// marks・full は profile と区間表が owned のものでなければ失敗する。
+assert.throws(() => render({ plain, marks: [{ ...marks, profile: "legacy" }], full: [full] }), /profile is legacy, expected owned/);
+assert.throws(() => render({ plain, marks: [marks], full: [{ ...full, sections: ["entry"] }] }), /sections differ/);
 assert.throws(() => render({ plain, marks: plain, full: [full] }), /mode is plain, expected marks/);
 
 const text = render({ plain, marks: [marks], full: [full], nochecked: none, checkedx8: x8 });

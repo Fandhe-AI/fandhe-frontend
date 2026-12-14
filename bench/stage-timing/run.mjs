@@ -46,8 +46,8 @@ export const LEGACY_SECTIONS = [
 
 /** `--profile owned` は新 API 用（bench/owned-stage-timing/profile.mjs）。既定は旧 API の表。 */
 const PROFILES = {
-  legacy: { sections: LEGACY_SECTIONS, categories: LEGACY_CATEGORIES, rules: LEGACY_RULES, ignored: LEGACY_IGNORED },
-  owned: { sections: owned.SECTIONS, categories: owned.CATEGORIES, rules: owned.RULES, ignored: owned.IGNORED },
+  legacy: { sections: LEGACY_SECTIONS, categories: LEGACY_CATEGORIES, rules: LEGACY_RULES, ignored: LEGACY_IGNORED, timedMark: "+spike-timed" },
+  owned: { sections: owned.SECTIONS, categories: owned.CATEGORIES, rules: owned.RULES, ignored: owned.IGNORED, timedMark: "+spike-owned-timed" },
 };
 
 function parseArgs(argv) {
@@ -289,7 +289,13 @@ async function main() {
     const isolated = await page.evaluate(() => self.crossOriginIsolated === true);
     if (!isolated) throw new Error("page is not cross-origin isolated (COOP/COEP not applied)");
     const wantMarks = args.mode !== "plain";
-    const hasMarks = (meta.version ?? "").includes("+spike-timed") || (meta.version ?? "").includes("+spike-owned-timed");
+    // マーク番号の意味は profile ごとに違うので、マーク入りビルドの印は profile と結び付けて照合する。
+    const version = meta.version ?? "";
+    const markProfile = Object.keys(PROFILES).find((p) => version.endsWith(PROFILES[p].timedMark)) ?? null;
+    if (markProfile !== null && markProfile !== args.profile) {
+      throw new Error(`build version ${meta.version} is a ${markProfile} timed build, but --profile is ${args.profile}`);
+    }
+    const hasMarks = markProfile !== null;
     if (wantMarks !== hasMarks) throw new Error(`mode ${args.mode} does not match build version ${meta.version}`);
 
     const { rowsOk, escapeOk } = await validate(page);

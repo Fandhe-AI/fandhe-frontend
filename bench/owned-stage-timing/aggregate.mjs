@@ -8,6 +8,7 @@
 // 除去構成の差は同じラウンドの plain との対で取る（run_csr の p50 は 0.1 ms 刻みで差を分解できない）。
 import { fileURLToPath } from "node:url";
 import { mean, median, p50, range, readJsonl } from "../stage-timing/aggregate.mjs";
+import { CATEGORIES, SECTIONS } from "./profile.mjs";
 
 export const fmt = (x, d = 3) => x.toFixed(d);
 const OPS = ["create", "update", "clear"];
@@ -95,9 +96,12 @@ export function validateRuns(runs, name, expect) {
   runs.forEach((r, i) => {
     const where = `${name} run ${i + 1}`;
     if (expect.mode && r.mode !== expect.mode) throw new Error(`${where}: mode is ${r.mode}, expected ${expect.mode}`);
-    if (expect.version && !(r.version ?? "").includes(expect.version)) throw new Error(`${where}: version ${r.version} lacks ${expect.version}`);
+    // 構成名は互いの部分文字列になりうる（owned-nochecked と owned-nochecked-nostrip）ので末尾一致で照合する。
+    if (expect.version && !(r.version ?? "").endsWith(expect.version)) throw new Error(`${where}: version ${r.version} does not end with ${expect.version}`);
+    if (expect.profile && r.profile !== expect.profile) throw new Error(`${where}: profile is ${r.profile}, expected ${expect.profile}`);
     if (!r.rows_ok || !r.escape_ok) throw new Error(`${where}: rows_ok/escape_ok is not true`);
     if (expect.sections && JSON.stringify(r.sections) !== JSON.stringify(expect.sections)) throw new Error(`${where}: sections differ`);
+    if (expect.categories && JSON.stringify(r.categories) !== JSON.stringify(expect.categories)) throw new Error(`${where}: categories differ`);
   });
 }
 
@@ -105,8 +109,9 @@ export function render(input) {
   const { plain, marks, full } = input;
   if (!plain?.length || !marks?.length || !full?.length) throw new Error("plain, marks and full each need at least 1 line");
   validateRuns(plain, "plain", { mode: "plain", version: "+spike-owned-base" });
-  validateRuns(marks, "marks", { mode: "marks", version: "+spike-owned-timed" });
-  validateRuns(full, "full", { mode: "full", version: "+spike-owned-timed", sections: marks[0].sections });
+  const owned = { profile: "owned", sections: SECTIONS, categories: CATEGORIES };
+  validateRuns(marks, "marks", { mode: "marks", version: "+spike-owned-timed", ...owned });
+  validateRuns(full, "full", { mode: "full", version: "+spike-owned-timed", ...owned });
   const opt = [
     ["nochecked", "owned-nochecked"],
     ["checkedx8", "owned-checkedx8"],

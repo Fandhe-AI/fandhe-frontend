@@ -46,4 +46,5 @@ pin の wasm-opt が無い手元では `BENCH_SKIP_WASM_OPT=1` でスモーク�
 - 本ベンチの束縛はテキストだけで URL 検証は走らない。`checked` の寄与は URL 属性を持たない行での下限
 - `length`・`item` は配列・NodeList・NamedNodeMap で区別できない。`strip` 区間の時間はマークで直接取る
 - update は残る行への `fill` が `assemble` 区間に入る。clear は `reconcile` 区間の `textContent` 消去が支配する
+- 行の実体化と挿入の区間（`rows_build`・`insert`）は `insert_new_run` の 2 行以上の経路にだけマークを置く。1 行だけの連続区間で作る行は `reconcile` 区間に入る（本ベンチの create は 1,000 行が 1 区間なので影響しない）
 - paint（PROTOCOL §2.2）と P/E コアの配置は測っていない
