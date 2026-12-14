@@ -1,0 +1,27 @@
+2026-12-14 21:21:13 BUILD start
+2026-12-14 21:21:38 BUILD done
+be57e3405bf1edbbfe6151fe0419ad71a1e9ffe49cb9f38890efe7a882c1cdbc  fandhe bootstrap.js
+c24b22d13cdc8e30246393679e6de0deea298e311f41cd780d1b59e858c179dd  fandhe fandhe_bench_bg.wasm
+e0011c840f83f6d1ec19b68fcd1f89839f016c7b818bf57718b974b016b34428  fandhe fandhe_bench.js
+be57e3405bf1edbbfe6151fe0419ad71a1e9ffe49cb9f38890efe7a882c1cdbc  fandhe-legacy bootstrap.js
+f6cff7529ca96659ebe1e132989861c8ce7c3544f3d1c283f1f39f61b138e808  fandhe-legacy fandhe_bench_bg.wasm
+54a0e2df37ca50baf31c519b08732092fd33f32a965fe89c68a7a926e0b49cb3  fandhe-legacy fandhe_bench.js
+2026-12-14 21:21:39 meta fandhe: {"framework":"fandhe-frontend","version":"0.11.10","wasm_opt":"116","api":"owned","wasm_full_version":"0.49.27"}
+2026-12-14 21:21:39 meta fandhe-legacy: {"framework":"fandhe-frontend","version":"0.11.10","wasm_opt":"116","api":"legacy"}
+2026-12-14 21:21:39 PAYLOAD done
+2026-12-14 21:22:39 ROUND 1 start
+2026-12-14 21:23:41 run round=1 cfg=fandhe-legacy rc=0 attempt=1 "version":"0.11.10" "rows_ok":true "escape_ok":true
+2026-12-14 21:24:42 run round=1 cfg=fandhe rc=0 attempt=1 "version":"0.11.10" "rows_ok":true "escape_ok":true
+2026-12-14 21:29:13 ROUND 2 start
+2026-12-14 21:30:14 run round=2 cfg=fandhe rc=0 attempt=1 "version":"0.11.10" "rows_ok":true "escape_ok":true
+2026-12-14 21:31:16 run round=2 cfg=fandhe-legacy rc=0 attempt=1 "version":"0.11.10" "rows_ok":true "escape_ok":true
+2026-12-14 21:35:16 ROUND 3 start
+2026-12-14 21:36:18 run round=3 cfg=fandhe-legacy rc=0 attempt=1 "version":"0.11.10" "rows_ok":true "escape_ok":true
+2026-12-14 21:40:20 run round=3 cfg=fandhe rc=0 attempt=1 "version":"0.11.10" "rows_ok":true "escape_ok":true
+2026-12-14 21:44:20 ROUND 4 start
+2026-12-14 21:45:22 run round=4 cfg=fandhe rc=0 attempt=1 "version":"0.11.10" "rows_ok":true "escape_ok":true
+2026-12-14 21:46:23 run round=4 cfg=fandhe-legacy rc=0 attempt=1 "version":"0.11.10" "rows_ok":true "escape_ok":true
+2026-12-14 21:50:23 ROUND 5 start
+2026-12-14 21:51:25 run round=5 cfg=fandhe-legacy rc=0 attempt=1 "version":"0.11.10" "rows_ok":true "escape_ok":true
+2026-12-14 21:55:27 run round=5 cfg=fandhe rc=0 attempt=1 "version":"0.11.10" "rows_ok":true "escape_ok":true
+2026-12-14 21:55:27 MEASURE_DONE

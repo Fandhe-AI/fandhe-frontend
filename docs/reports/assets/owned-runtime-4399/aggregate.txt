@@ -1,0 +1,36 @@
+# series: p50median(min-max) p95median meanmedian | per-run p50 | per-run mean
+create_ms fandhe-legacy: p50=6.600 (6.500-6.800) p95=7.100 mean=6.752 | p50s=6.60,6.60,6.60,6.50,6.80 | means=6.796,6.752,6.732,6.568,6.852
+create_ms fandhe: p50=6.900 (6.700-6.900) p95=7.800 mean=6.948 | p50s=6.90,6.90,6.70,6.80,6.90 | means=6.948,7.096,6.868,6.996,6.928
+  diff(fandhe - fandhe-legacy): p50 +0.300 (4.5%)  mean +0.196 (2.9%)
+update_ms fandhe-legacy: p50=2.100 (2.000-2.100) p95=2.400 mean=2.116 | p50s=2.10,2.10,2.10,2.10,2.00 | means=2.116,2.088,2.164,2.136,2.112
+update_ms fandhe: p50=1.700 (1.600-1.700) p95=1.900 mean=1.660 | p50s=1.70,1.60,1.60,1.70,1.70 | means=1.724,1.660,1.648,1.672,1.652
+  diff(fandhe - fandhe-legacy): p50 -0.400 (-19.0%)  mean -0.456 (-21.6%)
+clear_ms fandhe-legacy: p50=0.700 (0.700-0.700) p95=0.800 mean=0.720 | p50s=0.70,0.70,0.70,0.70,0.70 | means=0.724,0.684,0.728,0.700,0.720
+clear_ms fandhe: p50=0.600 (0.600-0.600) p95=0.600 mean=0.568 | p50s=0.60,0.60,0.60,0.60,0.60 | means=0.548,0.564,0.568,0.568,0.568
+  diff(fandhe - fandhe-legacy): p50 -0.100 (-14.3%)  mean -0.152 (-21.1%)
+create_op_ms fandhe-legacy: p50=1.400 (1.300-1.400) p95=1.600 mean=1.384 | p50s=1.40,1.40,1.40,1.30,1.40 | means=1.416,1.384,1.432,1.344,1.380
+create_op_ms fandhe: p50=1.400 (1.300-1.400) p95=1.600 mean=1.412 | p50s=1.30,1.40,1.40,1.40,1.40 | means=1.388,1.424,1.376,1.428,1.412
+  diff(fandhe - fandhe-legacy): p50 +0.000 (0.0%)  mean +0.028 (2.0%)
+update_op_ms fandhe-legacy: p50=0.600 (0.500-0.600) p95=0.700 mean=0.580 | p50s=0.50,0.60,0.50,0.60,0.60 | means=0.568,0.580,0.568,0.584,0.580
+update_op_ms fandhe: p50=0.200 (0.100-0.200) p95=0.200 mean=0.160 | p50s=0.20,0.10,0.10,0.20,0.20 | means=0.184,0.144,0.148,0.164,0.160
+  diff(fandhe - fandhe-legacy): p50 -0.400 (-66.7%)  mean -0.420 (-72.4%)
+clear_op_ms fandhe-legacy: p50=0.700 (0.600-0.700) p95=0.800 mean=0.692 | p50s=0.70,0.60,0.70,0.70,0.70 | means=0.692,0.660,0.708,0.672,0.712
+clear_op_ms fandhe: p50=0.600 (0.500-0.600) p95=0.600 mean=0.548 | p50s=0.60,0.50,0.50,0.60,0.60 | means=0.536,0.548,0.552,0.548,0.560
+  diff(fandhe - fandhe-legacy): p50 -0.100 (-14.3%)  mean -0.144 (-20.8%)
+create_layout_ms fandhe-legacy: p50=5.200 (5.100-5.300) p95=5.800 mean=5.368 | p50s=5.20,5.20,5.20,5.10,5.30 | means=5.380,5.368,5.300,5.224,5.472
+create_layout_ms fandhe: p50=5.300 (5.200-5.400) p95=6.400 mean=5.560 | p50s=5.40,5.30,5.20,5.20,5.30 | means=5.560,5.672,5.492,5.568,5.516
+  diff(fandhe - fandhe-legacy): p50 +0.100 (1.9%)  mean +0.192 (3.6%)
+update_layout_ms fandhe-legacy: p50=1.500 (1.500-1.500) p95=1.700 mean=1.548 | p50s=1.50,1.50,1.50,1.50,1.50 | means=1.548,1.508,1.596,1.552,1.532
+update_layout_ms fandhe: p50=1.500 (1.400-1.500) p95=1.700 mean=1.508 | p50s=1.50,1.40,1.50,1.50,1.50 | means=1.540,1.516,1.500,1.508,1.492
+  diff(fandhe - fandhe-legacy): p50 +0.000 (0.0%)  mean -0.040 (-2.6%)
+clear_layout_ms fandhe-legacy: p50=0.000 (0.000-0.000) p95=0.100 mean=0.024 | p50s=0.00,0.00,0.00,0.00,0.00 | means=0.032,0.024,0.020,0.028,0.008
+clear_layout_ms fandhe: p50=0.000 (0.000-0.000) p95=0.100 mean=0.016 | p50s=0.00,0.00,0.00,0.00,0.00 | means=0.012,0.016,0.016,0.020,0.008
+  diff(fandhe - fandhe-legacy): p50 +0.000 (n/a)  mean -0.008 (-33.3%)
+runs: 5 5 rows_ok/escape_ok all true: True
+payload fandhe-legacy {"framework": "fandhe-legacy", "files": [{"file": "bootstrap.js", "raw": 421, "gzip": 204, "brotli": 150}, {"file": "fandhe_bench.js", "raw": 8347, "gzip": 2965, "brotli": 2612}, {"file": "fandhe_bench_bg.wasm", "raw": 94552, "gzip": 40717, "brotli": 33748}], "total_raw": 103320, "total_gzip": 43886, "total_brotli": 36510, "wasm": {"file": "fandhe_bench_bg.wasm", "raw": 94552, "gzip": 40717, "brotli": 33748}}
+payload fandhe {"framework": "fandhe", "files": [{"file": "bootstrap.js", "raw": 421, "gzip": 204, "brotli": 150}, {"file": "fandhe_bench.js", "raw": 10349, "gzip": 3440, "brotli": 3000}, {"file": "fandhe_bench_bg.wasm", "raw": 63814, "gzip": 28888, "brotli": 24450}], "total_raw": 74584, "total_gzip": 32532, "total_brotli": 27600, "wasm": {"file": "fandhe_bench_bg.wasm", "raw": 63814, "gzip": 28888, "brotli": 24450}}
+A wasm gzip diff -11829 total gzip diff -11354 -> True
+B update_op p50 0.200 mean 0.160 -> True
+C create_ms 4.5%, clear_ms -14.3%, create_op_ms 0.0%, clear_op_ms -14.3% -> True
+D True
+VERDICT adopt
