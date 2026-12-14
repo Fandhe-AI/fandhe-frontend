@@ -7,10 +7,12 @@
 //! 実行時の文字列を HTML や静的部分として受ける経路は無い（根拠は crate doc「テンプレート経路の
 //! 入力境界」の doctest と `tests/template_runtime_boundary.rs`）。
 
-use crate::template_slot::{find_slot, is_rcdata_tag, needs_clear, needs_write};
+use crate::template_slot::{
+    find_slot, is_rcdata_tag, needs_clear, needs_write, run_walk, walk_plan, WalkStep,
+};
 use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{Document, Element, HtmlTemplateElement, Node, Text};
+use web_sys::{Document, Element, HtmlTemplateElement, Node};
 
 fn err(msg: &str) -> JsValue {
     JsValue::from_str(msg)
@@ -30,6 +32,7 @@ fn is_attr_write_rejected(name: &str, value: &str) -> bool {
 pub struct ParsedTemplate {
     template: Template,
     root: Element,
+    plan: Vec<WalkStep>,
 }
 
 impl ParsedTemplate {
@@ -52,7 +55,12 @@ impl ParsedTemplate {
         let root = first
             .dyn_into::<Element>()
             .map_err(|_| err("template: root is not an element"))?;
-        Ok(Self { template, root })
+        let plan = walk_plan(template.bindings());
+        Ok(Self {
+            template,
+            root,
+            plan,
+        })
     }
 
     /// 元の雛形。
@@ -67,18 +75,33 @@ impl ParsedTemplate {
             .clone_node_with_deep(true)?
             .dyn_into::<Element>()
             .map_err(|_| err("template: clone is not an element"))?;
-        let mut slots = Vec::with_capacity(self.template.bindings().len());
-        for b in self.template.bindings() {
-            slots.push(Slot {
-                target: resolve(&root, b)?,
-                prev: None,
-            });
-        }
+        let slots = self
+            .resolve_all(&root)?
+            .into_iter()
+            .map(|target| Slot { target, prev: None })
+            .collect();
         Ok(TemplateInstance {
             template: self.template,
             root,
             slots,
         })
+    }
+
+    /// 全束縛点を走査手順で解決する。束縛ごとに型を確かめ、位置か型が合わなければ `Err`。
+    fn resolve_all(&self, root: &Element) -> Result<Vec<SlotTarget>, JsValue> {
+        let nodes = run_walk(
+            &self.plan,
+            Node::from(root.clone()),
+            Node::first_child,
+            Node::next_sibling,
+        )
+        .map_err(|()| err("template: binding path out of range"))?;
+        self.template
+            .bindings()
+            .iter()
+            .zip(nodes)
+            .map(|(b, n)| typed(n, b))
+            .collect()
     }
 
     /// 描画済みの SSR の `root` を部分木全体の等価（`isEqualNode`）で検証して採用する。
@@ -125,16 +148,13 @@ impl ParsedTemplate {
             return Ok(None);
         }
         let mut slots = Vec::with_capacity(bindings.len());
-        for (b, v) in bindings.iter().zip(values) {
+        for ((b, v), target) in bindings.iter().zip(values).zip(self.resolve_all(root)?) {
             let prev = match (v, b.kind()) {
                 (Some(v), _) => Some(v.as_str().to_owned()),
                 (None, BindKind::Text) => Some(String::new()),
                 (None, _) => None,
             };
-            slots.push(Slot {
-                target: resolve(root, b)?,
-                prev,
-            });
+            slots.push(Slot { target, prev });
         }
         Ok(Some(TemplateInstance {
             template: self.template,
@@ -189,7 +209,7 @@ fn normalize_empty_text(
 }
 
 enum SlotTarget {
-    Text(Text),
+    Text(Node),
     Element(Element),
 }
 
@@ -198,23 +218,15 @@ struct Slot {
     prev: Option<String>,
 }
 
-fn resolve(root: &Element, binding: &Binding) -> Result<SlotTarget, JsValue> {
-    let mut node: Node = root.clone().into();
-    for &idx in binding.path() {
-        let mut child = node.first_child();
-        for _ in 0..idx {
-            child = child.and_then(|c| c.next_sibling());
-        }
-        node = child.ok_or_else(|| err("template: binding path out of range"))?;
-    }
+/// 解決したノードの型を確かめる（fail-closed）。`nodeType` の Text は Text インターフェースに限られる。
+fn typed(node: Node, binding: &Binding) -> Result<SlotTarget, JsValue> {
     match binding.kind() {
         BindKind::Text => {
-            if node.node_type() != Node::TEXT_NODE {
-                return Err(err("template: binding is not a text node"));
+            if node.node_type() == Node::TEXT_NODE {
+                Ok(SlotTarget::Text(node))
+            } else {
+                Err(err("template: binding is not a text node"))
             }
-            node.dyn_into::<Text>()
-                .map(SlotTarget::Text)
-                .map_err(|_| err("template: binding is not a text node"))
         }
         BindKind::Attr(_) | BindKind::UrlAttr(_) => node
             .dyn_into::<Element>()
@@ -313,8 +325,45 @@ impl TemplateInstance {
 
 #[cfg(test)]
 mod tests {
-    use super::is_attr_write_rejected;
+    use super::{is_attr_write_rejected, ParsedTemplate};
+    use fandhe_frontend_core::{template, Template};
     use wasm_bindgen_test::*;
+
+    const SHAPE: Template = template!("div"("class" = bind)[("p"[text])("a"("href" = bind)[text])]);
+
+    fn parsed() -> (ParsedTemplate, web_sys::Document) {
+        let doc = web_sys::window().unwrap().document().unwrap();
+        (ParsedTemplate::new(&doc, SHAPE).unwrap(), doc)
+    }
+
+    fn el(doc: &web_sys::Document, html: &str) -> web_sys::Element {
+        let e = doc.create_element("div").unwrap();
+        e.set_inner_html(html);
+        e
+    }
+
+    #[wasm_bindgen_test]
+    fn resolve_all_accepts_matching_shape() {
+        let (p, _) = parsed();
+        assert_eq!(p.instantiate().unwrap().bindings().len(), 4);
+    }
+
+    #[wasm_bindgen_test]
+    fn resolve_all_rejects_wrong_node_types_and_ranges() {
+        let (p, doc) = parsed();
+        // テキスト位置が要素 / 属性位置の要素が無い / 経路が範囲外 / テキスト位置がコメント。
+        for html in [
+            "<p><b>x</b></p><a>y</a>",
+            "<p>x</p>",
+            "<p></p><a></a>",
+            "<p><!--c--></p><a>y</a>",
+            "<p>x</p>text",
+        ] {
+            let root = el(&doc, html);
+            assert!(p.resolve_all(&root).is_err(), "{html}");
+        }
+        assert!(p.resolve_all(&el(&doc, "<p>x</p><a>y</a>")).is_ok());
+    }
 
     #[wasm_bindgen_test]
     fn attr_guard_rejects_event_handler_attrs() {
