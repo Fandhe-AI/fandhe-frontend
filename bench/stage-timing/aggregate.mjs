@@ -136,11 +136,26 @@ const ROW_LABELS = [
   ["other", "その他（入口・出口・束縛点解決・commit）"],
 ];
 
+/** 各ランの mode・sections・categories が期待どおりか確かめ、違えば失敗させる。 */
+export function validateRuns(runs, mode, ref) {
+  runs.forEach((r, i) => {
+    const where = `${mode} run ${i + 1}`;
+    if (r.mode !== mode) throw new Error(`${where}: mode is ${JSON.stringify(r.mode)}, expected ${JSON.stringify(mode)} (wrong file passed for --${mode}?)`);
+    for (const key of ["sections", "categories"]) {
+      if (!Array.isArray(r[key]) || r[key].length === 0) throw new Error(`${where}: ${key} is missing or empty`);
+      if (ref && JSON.stringify(r[key]) !== JSON.stringify(ref[key])) throw new Error(`${where}: ${key} differ from the first marks run`);
+    }
+  });
+}
+
 /** 3 構成の JSONL から markdown を作る。 */
 export function render({ plain, marks, full }) {
   const out = [];
   const nr = Math.min(marks.length, full.length);
   if (nr === 0) throw new Error(`no rounds to aggregate: marks has ${marks.length} lines, full has ${full.length} lines (need at least 1 each)`);
+  validateRuns(marks, "marks");
+  validateRuns(plain, "plain");
+  validateRuns(full, "full", marks[0]);
   out.push(`ラウンド数: plain ${plain.length} / marks ${marks.length} / full ${full.length}（行の値は marks と full の同順位の対）`);
   out.push("");
   out.push("### op_ms と計測の負荷（ms、ランごとの反復平均の中央値。p50 は反復 p50 の中央値）");

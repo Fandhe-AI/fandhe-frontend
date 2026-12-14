@@ -36,6 +36,15 @@ f2.calibration.wrapper.inner_recorded_ns_per_call = 1000;
 const r2 = buildRows(mk(false), f2, "create");
 assert.ok(Math.abs(r2.rows.dom_write - 0.4) < 1e-9);
 // marks か full が空なら、分かる文言で失敗する。
-assert.throws(() => render({ plain: [], marks: [], full: [mk(true)] }), /no rounds to aggregate/);
-assert.throws(() => render({ plain: [], marks: [mk(false)], full: [] }), /no rounds to aggregate/);
+assert.throws(() => render({ plain: [], marks: [], full: [{ ...mk(true), mode: "full" }] }), /no rounds to aggregate/);
+assert.throws(() => render({ plain: [], marks: [{ ...mk(false), mode: "marks" }], full: [] }), /no rounds to aggregate/);
+// mode が指定と違う、または sections/categories が揃わないと分かる文言で失敗する。
+const withMode = (run, mode) => ({ ...run, mode });
+const m1 = withMode(mk(false), "marks");
+const f1 = withMode(mk(true), "full");
+assert.throws(() => render({ plain: [], marks: [f1], full: [f1] }), /marks run 1: mode is "full", expected "marks"/);
+assert.throws(() => render({ plain: [m1], marks: [m1], full: [f1] }), /plain run 1: mode is "marks", expected "plain"/);
+assert.throws(() => render({ plain: [], marks: [m1], full: [m1] }), /full run 1: mode is "marks", expected "full"/);
+assert.throws(() => render({ plain: [], marks: [m1], full: [{ ...f1, sections: sections.slice(1) }] }), /full run 1: sections differ/);
+assert.throws(() => render({ plain: [], marks: [{ ...m1, categories: [] }], full: [f1] }), /marks run 1: categories is missing or empty/);
 console.log("aggregate.test.mjs: ok");

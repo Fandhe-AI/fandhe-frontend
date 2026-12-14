@@ -37,5 +37,5 @@ pin の wasm-opt が無い手元では `BENCH_SKIP_WASM_OPT=1` でスモーク�
 - per-call 計時は約 5 µs 刻みの量子化を受けるため、反復の平均だけを使う。`full` は import の包みで op 時間が増える（`plain` との差が負荷）
 - `length`・`get`・`item` は配列・NodeList・NamedNodeMap で区別できず `dom_read` に入る。`attr_enum` は下限
 - `stale_update_keys` が空でない経路、paint（PROTOCOL §2.2）、P/E コアの配置は測っていない
-- `compose` の旧木 drop は `stale_update_keys` が空の経路だけを `old_drop` に分けている。空でない経路は `compose` に含まれる
+- `compose` の旧木 drop は `stale_update_keys` が空の経路だけを `old_drop` に分けている（`compose` の区間マークも else 分岐だけ）。空でない経路では `compose_achieved_children` の処理全体と旧木の drop が `cache` 区間に含まれる（今回の 3 操作はいずれも空の経路を通るので計測値には影響しない）
 - 生データを大きくしないため、JSONL は区間 × 分類を反復の合計だけで持つ（`ct_sum`・`cn_sum`）。区間の時間 `t` は反復ごと
