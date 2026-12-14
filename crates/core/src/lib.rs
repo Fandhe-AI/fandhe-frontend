@@ -21,6 +21,7 @@
 //!    属性ごとスキップする（fail-closed、`docs/policy/attribute-output-policy.md`。wasm-client の `binding_dom.rs` にも適用）。
 //! 9. [`is_event_handler_attr`]（`on` で始まる属性）は値によらず出力しない。インタラクションは `data-bind-*` の束縛点方式。
 //! 10. [`Template`] の静的部分はリテラル由来で、検証とエスケープを必ず経由する（`template` モジュール）。
+//!     SSR 描画（[`render_template`]）の動的な値は [`BoundValue`] だけを受け、テキスト・属性とも既定エスケープを通る。
 //!
 //! void 要素（HTML Standard 13.1.2 の 13 要素）は start tag のみ出力し、渡された children は出力しない
 //! （`docs/design/void-element-serialization.md`）。タグ・束縛・keyed・JSON-LD・ハイドレーション支援の契約は各モジュールの doc を参照。
@@ -49,7 +50,7 @@ pub use escape::{escape_html, escape_html_into, EscapeProfile};
 pub use json_ld::json_ld;
 pub use seo::{SeoError, SeoHead, TwitterCard};
 pub use tags::*;
-pub use template::{BindKind, Binding, BoundValue, Template};
+pub use template::{BindKind, Binding, BoundValue, Template, TemplateValueError};
 pub use url::{is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr, URL_ATTRS};
 pub use writer::HtmlWriter;
 
@@ -370,6 +371,50 @@ pub fn render(node: &Node) -> String {
     let mut w = HtmlWriter::with_capacity(estimated_html_len(node));
     w.node(node);
     w.finish()
+}
+
+/// テンプレートに値を埋めて HTML 文字列へ描画する（SSR 用）。
+///
+/// `values[i]` は `t.bindings()[i]` に対応する。値は [`Binding::checked`] の結果で、既定エスケープ
+/// （Strict）を通って書かれる。契約の詳細は [`template`] モジュールを参照。
+///
+/// # Errors
+///
+/// 個数不一致・対応しない束縛の値は [`TemplateValueError`]（何も書かない）。
+///
+/// # Examples
+///
+/// ```
+/// use fandhe_frontend_core::{render_template, template, Template};
+///
+/// const T: Template = template!("a" ("href" = bind) [ text ]);
+/// let b = T.bindings();
+/// let html = render_template(
+///     &T,
+///     &[b[0].checked("/x?a=1&b=2"), b[1].checked("<b>")],
+/// )
+/// .unwrap();
+/// assert_eq!(html, r#"<a href="/x?a=1&amp;b=2">&lt;b&gt;</a>"#);
+/// ```
+///
+/// 値は `&str` では渡せない（[`BoundValue`] 必須）。
+///
+/// ```compile_fail
+/// use fandhe_frontend_core::{render_template, template, Template};
+/// const T: Template = template!("p" [ text ]);
+/// let _ = render_template(&T, &[Some("x")]);
+/// ```
+pub fn render_template(
+    t: &Template,
+    values: &[Option<BoundValue<'_, '_>>],
+) -> Result<String, TemplateValueError> {
+    let extra = values
+        .iter()
+        .flatten()
+        .fold(0usize, |n, v| n.saturating_add(v.as_str().len()));
+    let mut w = HtmlWriter::with_capacity(t.html().len().saturating_add(extra));
+    w.template(t, values)?;
+    Ok(w.finish())
 }
 
 /// [`EscapeProfile`] を指定してノード木を HTML 文字列へレンダリングする。

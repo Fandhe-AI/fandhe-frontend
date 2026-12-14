@@ -40,6 +40,7 @@ fn writer_public_methods_are_exactly_the_reviewed_set() {
             "pub fn text_fmt(&mut self, args: fmt::Arguments<'_>) {",
             "pub fn text(&mut self, s: &str) {",
             "pub fn node(&mut self, node: &Node) {",
+            "pub fn template(",
             "pub fn finish(self) -> String {",
         ]
     );
@@ -68,8 +69,24 @@ fn writer_raw_push_sites_are_exactly_the_reviewed_set() {
             "buf.push_str(k);",
             "Node::RawHtml(s) => buf.push_str(s),",
             "buf.push('>');",
+            // テンプレート描画: 開始タグの閉じ・空テキスト束縛の位置保持コメント・先頭 LF 補正（固定リテラル）。
+            "buf.push('>');",
+            "buf.push_str(\"<!---->\");",
+            "buf.push('\\n');",
         ]
     );
+}
+
+#[test]
+fn writer_template_takes_bound_values_only() {
+    let src = read_src("writer.rs");
+    let i = src.find("pub fn template(").expect("template");
+    let sig = &src[i..i + 200];
+    assert!(
+        sig.contains("values: &[Option<BoundValue<'_, '_>>]"),
+        "{sig}"
+    );
+    assert!(!sig.contains("&str"), "{sig}");
 }
 
 #[test]

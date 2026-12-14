@@ -7,9 +7,11 @@
 use std::fmt;
 
 use super::escape::{push_dq_attr_value, push_text, EscapeCtx, StrictCtx};
+use super::template::__private::{TChild, TNode, TVal};
+use super::template::is_void;
 use super::{
     classify_tag, is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr,
-    is_valid_attr_name, Node, TagClass,
+    is_valid_attr_name, BoundValue, Node, TagClass, Template, TemplateValueError,
 };
 
 /// エスケープ済みの HTML を組み立てるライター。
@@ -164,6 +166,33 @@ impl HtmlWriter {
         write_node::<StrictCtx>(&mut self.buf, node);
     }
 
+    /// テンプレートに値を埋めて書く（SSR 用）。[`render_template`](crate::render_template) と同一の出力。
+    ///
+    /// `values[i]` は `t.bindings()[i]` に対応する。書き始める前に個数と対応を検査し、
+    /// 不一致なら何も書かずに `Err`。動的な値は [`BoundValue`] からだけ取り、
+    /// テキストと属性値はエスケープ、属性は名前・URL も再検査する。
+    /// ハイドレーション用の補正は [`template`](crate::template) モジュールの契約を参照。
+    pub fn template(
+        &mut self,
+        t: &Template,
+        values: &[Option<BoundValue<'_, '_>>],
+    ) -> Result<(), TemplateValueError> {
+        let binds = t.bindings();
+        if values.len() != binds.len() {
+            return Err(TemplateValueError::CountMismatch {
+                expected: binds.len(),
+                got: values.len(),
+            });
+        }
+        for (index, (b, v)) in binds.iter().zip(values).enumerate() {
+            if v.is_some_and(|v| v.binding() != b) {
+                return Err(TemplateValueError::BindingMismatch { index });
+            }
+        }
+        write_template_node(&mut self.buf, t.tree(), values, &mut 0);
+        Ok(())
+    }
+
     /// 書き込み済みの HTML を取り出す。
     pub fn finish(self) -> String {
         self.buf
@@ -260,6 +289,67 @@ fn write_node<P: EscapeCtx>(buf: &mut String, node: &Node) {
             close_tag(buf, tag);
         }
     }
+}
+
+/// RCDATA 要素（子の `<!---->` がコメントにならない）。
+fn is_rcdata(tag: &str) -> bool {
+    matches!(tag, "textarea" | "title")
+}
+
+/// 先頭の LF をパーサが 1 つ落とす要素。
+fn drops_leading_lf(tag: &str) -> bool {
+    matches!(tag, "pre" | "textarea" | "listing")
+}
+
+/// 記述木を値つきで書く。`next` は次に使う値の添字（束縛点は文書順で属性が先、子が後）。
+fn write_template_node(
+    buf: &mut String,
+    node: &TNode,
+    values: &[Option<BoundValue<'_, '_>>],
+    next: &mut usize,
+) {
+    open_tag(buf, node.tag);
+    for a in node.attrs {
+        match a.value {
+            TVal::Static(v) => write_attr::<StrictCtx>(buf, a.name, v),
+            TVal::Bind => {
+                let v = values.get(*next).copied().flatten();
+                *next += 1;
+                if let Some(v) = v {
+                    write_attr::<StrictCtx>(buf, a.name, v.as_str());
+                }
+            }
+        }
+    }
+    buf.push('>');
+    if is_void(node.tag) {
+        return;
+    }
+    for (i, c) in node.children.iter().enumerate() {
+        match c {
+            TChild::Text(s) => push_text_escaped::<StrictCtx>(buf, s),
+            TChild::El(e) => write_template_node(buf, e, values, next),
+            TChild::BindText => {
+                let s = values
+                    .get(*next)
+                    .copied()
+                    .flatten()
+                    .map_or("", |v| v.as_str());
+                *next += 1;
+                if s.is_empty() {
+                    if !is_rcdata(node.tag) {
+                        buf.push_str("<!---->");
+                    }
+                } else {
+                    if i == 0 && drops_leading_lf(node.tag) && s.starts_with('\n') {
+                        buf.push('\n');
+                    }
+                    push_text_escaped::<StrictCtx>(buf, s);
+                }
+            }
+        }
+    }
+    close_tag(buf, node.tag);
 }
 
 #[cfg(test)]
