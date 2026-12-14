@@ -14,6 +14,16 @@ fn err(msg: &str) -> JsValue {
     JsValue::from_str(msg)
 }
 
+/// 属性へ書けない値なら `true`（`on*`・危険な URL・不正な `srcset`）。
+///
+/// [`BoundValue`] の検証に加え、属性 sink の直前でも同じ判定を名前で行う二重の fail-closed。
+/// 種別（`Attr`/`UrlAttr`）に依らず属性名で判定する。
+fn is_attr_write_rejected(name: &str, value: &str) -> bool {
+    fandhe_frontend_core::is_event_handler_attr(name)
+        || (fandhe_frontend_core::is_url_attr(name) && !fandhe_frontend_core::is_safe_url(value))
+        || (name.eq_ignore_ascii_case("srcset") && !fandhe_frontend_core::is_safe_srcset(value))
+}
+
 /// 1 回だけパースした雛形。`instantiate` で複製して使う。
 pub struct ParsedTemplate {
     template: Template,
@@ -124,6 +134,7 @@ impl TemplateInstance {
     /// 検証済みの値を束縛点へ書く。書いたら `true`、同値スキップなら `false`。
     ///
     /// 対応する束縛点が無ければ `Err` で DOM は変えない。URL 属性は同値でも毎回書く。
+    /// 属性 sink の直前の再検証に落ちた値は書かず、その属性を外して `Err` を返す。
     pub fn set(&mut self, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {
         let binding = value.binding();
         let idx = find_slot(self.template.bindings(), binding)
@@ -139,6 +150,11 @@ impl TemplateInstance {
         match (&slot.target, binding.kind()) {
             (SlotTarget::Text(t), BindKind::Text) => t.set_node_value(Some(next)),
             (SlotTarget::Element(e), BindKind::Attr(name) | BindKind::UrlAttr(name)) => {
+                if is_attr_write_rejected(name, next) {
+                    e.remove_attribute(name)?;
+                    slot.prev = None;
+                    return Err(err("template: attribute value rejected"));
+                }
                 e.set_attribute(name, next)?
             }
             _ => return Err(err("template: binding kind mismatch")),
@@ -166,5 +182,45 @@ impl TemplateInstance {
         }
         slot.prev = None;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_attr_write_rejected;
+    use wasm_bindgen_test::*;
+
+    #[wasm_bindgen_test]
+    fn attr_guard_rejects_event_handler_attrs() {
+        for name in ["onclick", "ONERROR", "onLoad"] {
+            assert!(is_attr_write_rejected(name, "alert(1)"), "{name}");
+            assert!(is_attr_write_rejected(name, ""), "{name}");
+        }
+    }
+
+    #[wasm_bindgen_test]
+    fn attr_guard_rejects_unsafe_url_attrs() {
+        for (name, v) in [
+            ("href", "javascript:alert(1)"),
+            ("HREF", " JavaScript:alert(1)"),
+            ("src", "data:text/html,<script>alert(1)</script>"),
+            ("action", "vbscript:msgbox(1)"),
+            ("srcset", "/a.png 1x, javascript:alert(1) 2x"),
+        ] {
+            assert!(is_attr_write_rejected(name, v), "{name}={v}");
+        }
+    }
+
+    #[wasm_bindgen_test]
+    fn attr_guard_allows_safe_values() {
+        for (name, v) in [
+            ("href", "/ok"),
+            ("href", "https://example.com/"),
+            ("srcset", "/a.png 1x, /b.png 2x"),
+            ("class", "javascript:alert(1)"),
+            ("title", "<script>"),
+        ] {
+            assert!(!is_attr_write_rejected(name, v), "{name}={v}");
+        }
     }
 }
