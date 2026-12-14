@@ -51,6 +51,7 @@ fn render_list(titles: &[String]) -> Result<String, fandhe_frontend_core::Templa
 
 状態型に `Component` と `OwnedView` を実装し、`OwnedRuntime::mount`（CSR）または `OwnedRuntime::hydrate`（SSR 出力の採用）を、自前の `#[wasm_bindgen]` 関数から呼びます。
 `owned_dom` は wasm-bindgen のエクスポートを持ちません。
+領域のコンテナはルート要素の内側（ルート自身を含む）になければ拒否されます。§3.1 の出力は `id="app"` のルート要素で包んで配置するか、ルート id にコンテナ自身の id（`"items"`）を渡します。
 
 ```rust
 use fandhe_frontend_core::{template, Node, Template};
@@ -98,7 +99,7 @@ impl OwnedView for Items {
     }
 }
 
-// mount の戻り値（OwnedRuntime<Items>）は呼び出し側が保持する。
+// mount / hydrate の戻り値（OwnedRuntime<Items>）は呼び出し側が保持する。
 fn start(rows: Vec<Item>) -> Result<OwnedRuntime<Items>, wasm_bindgen::JsValue> {
     OwnedRuntime::hydrate("app", Items { rows })
 }
