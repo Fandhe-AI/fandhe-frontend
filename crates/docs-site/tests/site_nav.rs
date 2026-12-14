@@ -119,7 +119,7 @@ fn site_nav_registers_all_pages_with_expected_paths() {
 
     // Blocks セクションは block ごとに本テストを書き換える運用が破綻するため、
     // Blocks 分のページ数は `blocks::all_blocks()`（唯一の正）から導出する。
-    // Blocks 以外の合計ページ数は 286 で固定（イシュー #4401 で Guides に CSR ランタイム移行ガイドが加わり 285 → 286）する（内訳
+    // Blocks 以外の合計ページ数は 286 で固定する（内訳
     // 〔Getting Started / Guides / Examples / Primitives / Themes /
     // Wireframes / API Reference〕の増減履歴はコミット履歴を参照する）。
     let expected_blocks_page_count = blocks::all_blocks().len() + 1; // + 索引ページ

@@ -60,8 +60,13 @@ use std::borrow::Cow;
 
 const ROW: Template = template!("li" [ text ]);
 
+struct Item {
+    id: u64,
+    title: String,
+}
+
 struct Items {
-    titles: Vec<String>,
+    rows: Vec<Item>,
 }
 
 impl Component for Items {
@@ -82,19 +87,20 @@ impl OwnedView for Items {
         None
     }
     fn row_count(&self, _region: usize) -> usize {
-        self.titles.len()
+        self.rows.len()
     }
+    // キーは行を一意に識別する安定値にする（行番号は並べ替え・途中削除で全行の書き換えになる）。
     fn row_key(&self, _region: usize, row: usize) -> Cow<'_, str> {
-        Cow::Owned(row.to_string())
+        Cow::Owned(self.rows.get(row).map_or_else(String::new, |r| r.id.to_string()))
     }
     fn row_value(&self, _region: usize, row: usize, _binding: usize) -> Option<Cow<'_, str>> {
-        self.titles.get(row).map(|t| Cow::Borrowed(t.as_str()))
+        self.rows.get(row).map(|r| Cow::Borrowed(r.title.as_str()))
     }
 }
 
 // mount の戻り値（OwnedRuntime<Items>）は呼び出し側が保持する。
-fn start(titles: Vec<String>) -> Result<OwnedRuntime<Items>, wasm_bindgen::JsValue> {
-    OwnedRuntime::hydrate("app", Items { titles })
+fn start(rows: Vec<Item>) -> Result<OwnedRuntime<Items>, wasm_bindgen::JsValue> {
+    OwnedRuntime::hydrate("app", Items { rows })
 }
 ```
 
