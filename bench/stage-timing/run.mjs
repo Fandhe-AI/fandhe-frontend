@@ -21,7 +21,7 @@ import {
   validate,
   warmup,
 } from "../csr/lib/harness.mjs";
-import { CATEGORIES, RULES } from "./classify.mjs";
+import { CATEGORIES, IGNORED, RULES, baseName } from "./classify.mjs";
 
 // playwright-core は bench/csr の node_modules（npm ci --ignore-scripts 済み）から解決する。
 const { chromium } = createRequire(new URL("../csr/", import.meta.url))("playwright-core");
@@ -62,7 +62,7 @@ function parseArgs(argv) {
 }
 
 // ページ内の初期化スクリプト（addInitScript）。mode が marks/full のとき __fwStage と計測関数を定義する。
-function pageInit({ mode, sections, categories, rules }) {
+function pageInit({ mode, sections, categories, rules, baseNameSrc, ignoredNames }) {
   const NC = categories.length;
   const NS = sections.length;
   const S = {
@@ -85,13 +85,11 @@ function pageInit({ mode, sections, categories, rules }) {
     };
   }
   if (mode === "full") {
-    const base = (name) => {
-      const noHash = name.replace(/_[0-9a-f]{16}$/, "");
-      return noHash.startsWith("__wbg_") ? noHash.slice(6) : noHash;
-    };
+    const base = new Function("return " + baseNameSrc)();
+    const ignored = new Set(ignoredNames);
     const classify = (name) => {
       const b = base(name);
-      if (b === "mark") return -1;
+      if (ignored.has(b)) return -1;
       for (let c = 0; c < NC; c += 1) {
         const list = rules[categories[c]];
         if (list && list.includes(b)) return c;
@@ -239,14 +237,15 @@ async function main() {
   if (!existsSync(join(distDir, "index.html"))) throw new Error("dist has no index.html (run spike.sh build)");
   const meta = readMeta(distDir);
   const server = await startStaticServer(distDir);
-  const { port } = server.address();
-  const chromiumPath = resolveChromiumPath();
-  const browser = await chromium.launch({
-    executablePath: chromiumPath,
-    headless: true,
-    args: ["--no-sandbox", "--disable-dev-shm-usage"],
-  });
+  let browser;
   try {
+    const { port } = server.address();
+    const chromiumPath = resolveChromiumPath();
+    browser = await chromium.launch({
+      executablePath: chromiumPath,
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
     const context = await browser.newContext();
     // 計測ページだけを cross-origin isolated にする（ハーネスの配信実装は変えない）。
     await context.route("**/*", async (route) => {
@@ -266,6 +265,8 @@ async function main() {
       sections: SECTIONS,
       categories: CATEGORIES,
       rules: RULES,
+      baseNameSrc: baseName.toString(),
+      ignoredNames: [...IGNORED],
     });
     await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: "load" });
     await page.waitForFunction(
@@ -336,7 +337,7 @@ async function main() {
       process.exitCode = 1;
     }
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
     await new Promise((resolve) => server.close(resolve));
   }
 }

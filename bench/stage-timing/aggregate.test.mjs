@@ -47,4 +47,7 @@ assert.throws(() => render({ plain: [m1], marks: [m1], full: [f1] }), /plain run
 assert.throws(() => render({ plain: [], marks: [m1], full: [m1] }), /full run 1: mode is "marks", expected "full"/);
 assert.throws(() => render({ plain: [], marks: [m1], full: [{ ...f1, sections: sections.slice(1) }] }), /full run 1: sections differ/);
 assert.throws(() => render({ plain: [], marks: [{ ...m1, categories: [] }], full: [f1] }), /marks run 1: categories is missing or empty/);
+// marks の 2 ラン目以降が 1 ラン目と揃わなければ失敗する。plain が空でも失敗する。
+assert.throws(() => render({ plain: [m1], marks: [m1, { ...m1, sections: sections.slice(1) }], full: [f1, f1] }), /marks run 2: sections differ/);
+assert.throws(() => render({ plain: [], marks: [m1], full: [f1] }), /plain has 0 lines/);
 console.log("aggregate.test.mjs: ok");

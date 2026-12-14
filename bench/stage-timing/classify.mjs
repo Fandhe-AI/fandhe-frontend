@@ -65,7 +65,7 @@ export const RULES = {
 };
 
 /** 区間マークは計時の対象外（`ignore`）。 */
-const IGNORED = new Set(["mark"]);
+export const IGNORED = new Set(["mark"]);
 
 /** import 名の hash 接尾辞と `__wbg_` 接頭辞を除いた基本名。 */
 export function baseName(importName) {

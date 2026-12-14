@@ -153,9 +153,10 @@ export function render({ plain, marks, full }) {
   const out = [];
   const nr = Math.min(marks.length, full.length);
   if (nr === 0) throw new Error(`no rounds to aggregate: marks has ${marks.length} lines, full has ${full.length} lines (need at least 1 each)`);
-  validateRuns(marks, "marks");
-  validateRuns(plain, "plain");
+  validateRuns(marks, "marks", marks[0]);
   validateRuns(full, "full", marks[0]);
+  if (plain.length === 0) throw new Error("plain has 0 lines (need at least 1; pass --plain with a plain-mode JSONL)");
+  validateRuns(plain, "plain");
   out.push(`ラウンド数: plain ${plain.length} / marks ${marks.length} / full ${full.length}（行の値は marks と full の同順位の対）`);
   out.push("");
   out.push("### op_ms と計測の負荷（ms、ランごとの反復平均の中央値。p50 は反復 p50 の中央値）");
