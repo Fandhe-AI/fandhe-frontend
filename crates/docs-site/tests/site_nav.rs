@@ -119,15 +119,15 @@ fn site_nav_registers_all_pages_with_expected_paths() {
 
     // Blocks セクションは block ごとに本テストを書き換える運用が破綻するため、
     // Blocks 分のページ数は `blocks::all_blocks()`（唯一の正）から導出する。
-    // Blocks 以外の合計ページ数は 285 で固定する（内訳
+    // Blocks 以外の合計ページ数は 286 で固定する（内訳
     // 〔Getting Started / Guides / Examples / Primitives / Themes /
     // Wireframes / API Reference〕の増減履歴はコミット履歴を参照する）。
     let expected_blocks_page_count = blocks::all_blocks().len() + 1; // + 索引ページ
     let non_blocks_page_count = pages.len() - expected_blocks_page_count;
     assert_eq!(
         non_blocks_page_count,
-        285,
-        "expected 285 non-/blocks/ pages, got {non_blocks_page_count} \
+        286,
+        "expected 286 non-/blocks/ pages, got {non_blocks_page_count} \
          (total={}, blocks={expected_blocks_page_count})",
         pages.len()
     );

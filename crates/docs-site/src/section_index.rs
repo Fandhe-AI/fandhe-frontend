@@ -112,6 +112,11 @@ pub const GUIDES: &[IndexCard] = &[
         description: "wasm-full の Cargo feature 一覧と、default-features を切る場合の移行手順。",
     },
     IndexCard {
+        path: "/guides/csr-runtime-migration/",
+        title: "CSR ランタイム移行ガイド",
+        description: "wasm-full 0.50.0 で既定になった OwnedRuntime への移行と、従来の Runtime を使い続ける方法。",
+    },
+    IndexCard {
         path: "/guides/pre-styled-ui-motion-feature/",
         title: "pre-styled-ui motion feature ガイド",
         description: "motion feature（既定 off）の有効化手順と、無効時のゼロコスト保証。",

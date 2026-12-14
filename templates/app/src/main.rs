@@ -18,13 +18,18 @@
 //! （`clippy.toml` の `disallowed-methods` が検出する）。
 //! `demo_counter_fragment` は `fandhe_frontend_core::bind_text` / `fandhe_frontend_core::keyed_list`
 //! （束縛点 API）の使用サンプルであり、`dist/demo.html` へ書き出す。
-//! いずれも HTML 文字列の直接組み立てはしない（ノード木 API のみ）。
+//! `demo_owned_fragment` は `template!` と `HtmlWriter::template` による新しいテンプレート記述の
+//! SSR サンプルで、`dist/owned-demo.html` へ書き出す（`OwnedRuntime` が hydrate できる形）。
+//! `wasm/` の CSR glue は wasm-client 経路のまま（移行は `docs/guides/csr-runtime-migration.md`）。
+//! いずれも HTML 文字列の直接組み立てはしない（ノード木・テンプレート API のみ）。
 
 #![forbid(unsafe_code)]
 
 use fandhe_frontend_app::{DemoItemDetailLoader, DemoItemsLoader, Item, Loader};
 use fandhe_frontend_core::keyed::keyed_list;
-use fandhe_frontend_core::{bind_text, div, el, li, render, text, Node};
+use fandhe_frontend_core::{
+    bind_text, div, el, li, render, template, text, HtmlWriter, Node, Template, TemplateValueError,
+};
 use std::fs;
 use std::path::Path;
 
@@ -61,7 +66,41 @@ fn main() {
     let demo_html = render(&demo_counter_fragment(&items));
     write_page(dist_dir, "demo.html", &demo_html);
 
-    println!("wrote {} pages to dist/", items.len() + 2);
+    // 新しいテンプレート記述（template! + HtmlWriter）の SSR サンプル。
+    match demo_owned_fragment(&items) {
+        Ok(html) => write_page(dist_dir, "owned-demo.html", &html),
+        Err(e) => {
+            eprintln!("fw-template-app: failed to render owned demo: {e:?}");
+            std::process::exit(1);
+        }
+    }
+
+    println!("wrote {} pages to dist/", items.len() + 3);
+}
+
+/// `OwnedRuntime` の `Region::List` に対応する行テンプレート（束縛 0 が行のテキスト）。
+const DEMO_ROW: Template = template!("li" [ text ]);
+
+/// `template!` の行を `HtmlWriter::template` で書く SSR サンプル。
+///
+/// コンテナ直下には空白を挟まない（hydrate の契約）。値は `BoundValue` 経由でエスケープされる。
+///
+/// # Errors
+///
+/// テンプレートと値の個数・対応が合わないとき。
+fn demo_owned_fragment(items: &[Item]) -> Result<String, TemplateValueError> {
+    let mut w = HtmlWriter::new();
+    let mut result = Ok(());
+    w.element("ul", &[("id", "owned-items")], |w| {
+        for it in items {
+            let b = DEMO_ROW.bindings();
+            if let Err(e) = w.template(&DEMO_ROW, &[b[0].checked(&it.title)]) {
+                result = Err(e);
+                return;
+            }
+        }
+    });
+    result.map(|()| w.finish())
 }
 
 /// `fandhe_frontend_core::bind_text` / `fandhe_frontend_core::keyed_list`（束縛点 API）の使用サンプル。
@@ -104,5 +143,23 @@ fn write_page(dist_dir: &Path, filename: &str, html: &str) {
     if let Err(e) = fs::write(&path, html) {
         eprintln!("fw-template-app: failed to write `{}`: {e}", path.display());
         std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn owned_demo_escapes_xss_payload() {
+        let items = vec![Item {
+            id: "1".to_string(),
+            title: "<script>alert(1)</script>".to_string(),
+            body: String::new(),
+        }];
+        let html = demo_owned_fragment(&items).expect("render");
+        assert!(!html.contains("<script>"), "{html}");
+        assert!(html.contains("&lt;script&gt;"), "{html}");
+        assert!(html.starts_with(r#"<ul id="owned-items"><li>"#), "{html}");
     }
 }

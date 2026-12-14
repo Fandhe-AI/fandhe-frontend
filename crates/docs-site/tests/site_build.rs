@@ -186,7 +186,7 @@ fn build_site_succeeds_for_the_real_repository_site() {
     // イシュー #2732: Blocks セクションは親トラッキング #2730（301 block の
     // 大量追加を予定）により今後 block ごとに本テストを書き換える運用が
     // 破綻するため、Blocks 分のページ数は `blocks::all_blocks()`（唯一の正）から
-    // 導出する。Blocks 以外の合計ページ数は 286 で固定する（イシュー #3290 で
+    // 導出する。Blocks 以外の合計ページ数は 287 で固定する（イシュー #3290 で
     // Examples に vercel-ssg が加わり 280 → 281。イシュー #3291 で Guides に
     // デプロイガイドが加わり 281 → 282。イシュー #3341 で Examples に
     // vercel-ssr が加わり 282 → 283。イシュー #3700 で `/assets/`
@@ -199,7 +199,7 @@ fn build_site_succeeds_for_the_real_repository_site() {
     let non_blocks_written_count = report.written.len() - expected_blocks_page_count;
     assert_eq!(
         non_blocks_written_count,
-        286,
+        287,
         "実サイトの生成ページ数（Blocks 以外）が期待値と異なる: \
          total={}, blocks={expected_blocks_page_count}, written={:?}",
         report.written.len(),
