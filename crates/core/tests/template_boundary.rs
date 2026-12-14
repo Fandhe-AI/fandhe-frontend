@@ -42,7 +42,8 @@ fn template_rs_public_fns_are_exactly_the_reviewed_set() {
         vec![
             "pub const fn kind(&self) -> BindKind {",
             "pub fn path(&self) -> &[u16] {",
-            "pub fn accepts(&self, value: &str) -> bool {",
+            "pub fn checked<'a>(&self, value: &'a str) -> Option<BoundValue<'a>> {",
+            "pub const fn as_str(&self) -> &'a str {",
             "pub const fn html(&self) -> &'static str {",
             "pub const fn bindings(&self) -> &'static [Binding] {",
             "pub const fn build(root: &'static TNode) -> Self {",
@@ -66,6 +67,13 @@ fn sealed_types_have_no_public_fields() {
             assert!(!l.starts_with("pub "), "pub field: {l}");
         }
     }
+    // 検証済みの値型は唯一のフィールドも非公開（検証を経ずに作れない）。
+    let bound: Vec<_> = lines
+        .iter()
+        .filter(|l| l.starts_with("pub struct BoundValue"))
+        .collect();
+    assert_eq!(bound.len(), 1);
+    assert_eq!(bound[0], "pub struct BoundValue<'a>(&'a str);");
     let compiled: Vec<_> = lines
         .iter()
         .filter(|l| l.starts_with("pub struct Compiled"))
@@ -90,4 +98,49 @@ fn no_string_assembly_in_template_sources() {
             );
         }
     }
+}
+
+#[test]
+fn bound_value_is_only_constructed_inside_checked() {
+    let lines = prod("template.rs");
+    let ctor: Vec<_> = lines.iter().filter(|l| l.contains("BoundValue(")).collect();
+    // 構築は `checked` の 1 件だけ（子モジュールからも作れないよう build.rs も走査する）。
+    assert_eq!(ctor.len(), 1, "{ctor:?}");
+    assert!(!prod("template/build.rs")
+        .iter()
+        .any(|l| l.contains("BoundValue")));
+    assert!(!lines.iter().any(|l| l.contains("impl From<")));
+    assert!(!lines.iter().any(|l| l.contains("Default")));
+}
+
+#[test]
+fn url_binding_rejects_dangerous_values() {
+    use fandhe_frontend_core::template;
+    const T: fandhe_frontend_core::Template =
+        template!("a"("href" = bind, "srcset" = bind, "class" = bind)[text]);
+    let href = &T.bindings()[0];
+    let srcset = &T.bindings()[1];
+    for bad in [
+        "javascript:alert(1)",
+        "JAVASCRIPT:alert(1)",
+        "JaVaScRiPt:x",
+        " javascript:x",
+        "\tjavascript:x",
+        "java\nscript:x",
+        "java\tscript:x",
+        "\u{1}javascript:x",
+        "data:text/html,x",
+        "DATA:text/html,x",
+        "vbscript:x",
+    ] {
+        assert!(href.checked(bad).is_none(), "{bad:?}");
+    }
+    assert!(srcset.checked("/a 1x, javascript:x 2x").is_none());
+    assert!(srcset.checked("data:x 1x").is_none());
+    assert_eq!(href.checked("/ok").unwrap().as_str(), "/ok");
+    assert_eq!(
+        href.checked("HTTPS://e.com").unwrap().as_str(),
+        "HTTPS://e.com"
+    );
+    assert!(T.bindings()[2].checked("javascript:x").is_some());
 }

@@ -49,7 +49,7 @@ pub use escape::{escape_html, escape_html_into, EscapeProfile};
 pub use json_ld::json_ld;
 pub use seo::{SeoError, SeoHead, TwitterCard};
 pub use tags::*;
-pub use template::{BindKind, Binding, Template};
+pub use template::{BindKind, Binding, BoundValue, Template};
 pub use url::{is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr, URL_ATTRS};
 pub use writer::HtmlWriter;
 

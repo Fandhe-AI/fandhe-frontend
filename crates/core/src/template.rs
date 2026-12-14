@@ -10,17 +10,25 @@
 //!   外から受ける口は無く、隠し API を実行時に直接呼んでも検証とエスケープを通る。
 //! - `on*` 属性・`script`・`style`・`base`・`meta`・`link` 等はコンパイル時に拒否する。URL 属性・`srcset` の静的な値は
 //!   実行時の [`is_safe_url`](crate::is_safe_url) より厳しい検証を通し、束縛した URL 属性の
-//!   種類は属性名から自動で [`BindKind::UrlAttr`] になる。値を書く側は [`Binding::accepts`] を通す。
+//!   種類は属性名から自動で [`BindKind::UrlAttr`] になる。
+//! - 束縛へ値を書く入口は [`Binding::checked`] だけで、戻り値の [`BoundValue`] は検証を通った値からしか
+//!   作れない（フィールド非公開・`From`/`Default` なし）。CSR ランタイム・SSR 描画の書き込み関数は
+//!   `&str` ではなく [`BoundValue`] を受ける形にして、書き込みを必ずこの入口へ通す。
+//! - `srcdoc` は束縛できない。`style` は束縛できるが、値の検証は行わない（インライン CSS を許す
+//!   CSP を前提にしない運用が必要）。`is` 等のカスタム要素用属性も通常の属性として束縛できる。
 //!
 //! # パスの契約
 //!
 //! [`Binding::path`] は `<template>` へパースした後のルート要素からの子インデックス列。
 //! 子の間に空白を出さず、隣り合うテキスト・空テキスト・パーサが再構成する入れ子
-//! （`table>tr`、`p>div`、暗黙に閉じる `rp>rp`・`optgroup>optgroup` 等、入れ子の `a>a`・`button>button`・`form>form`・`nobr>nobr`、`textarea`・`title` の子要素）・
-//! `pre` 先頭改行・静的テキストの CR と NUL を拒否して、記述木の添字と DOM の添字を一致させる。
+//! （`table>tr`、`p>div`、暗黙に閉じる `rp>rp`・`optgroup>optgroup` 等、子孫全体での `a`・`button`・`form`・`nobr`・
+//! 見出しの入れ子、`p` の子孫の `p` 終了要素、`li`・`dd`・`dt` の子孫の同種要素、`textarea`・`title` の子要素、
+//! `option` の子要素）・`pre` 先頭改行・静的テキスト／静的属性値の CR と NUL を拒否して、記述木の添字と
+//! DOM の添字を一致させる。`select` の子は `option`・`optgroup`、`optgroup` の子は `option` に限る。
 //! テキスト束縛は雛形上では空白 1 文字のテキストノードになる。
 //!
-//! 既知の制限: 間接の入れ子（`p>span>div`、`a>b>a` 等）のように、直接の親子で検出できないパーサ補正は塞いでいない。
+//! 子孫の規則は祖先の集合で判定するため、パーサが実際には付け替えない並び（`a>table>td>a` 等）も保守的に拒否する。
+//! 既知の制限: 上記以外のパーサ補正（`<template>` 文脈のドキュメントモード依存の挙動等）は塞いでいない。
 //! 実パースとの一致は CSR ランタイム側の wasm テストで確認する。
 //!
 //! # 例
@@ -113,7 +121,7 @@ pub enum BindKind {
     Text,
     /// 通常の属性（属性名）。
     Attr(&'static str),
-    /// URL 属性（[`URL_ATTRS`](crate::URL_ATTRS) と `srcset`）。値は書く前に [`Binding::accepts`] で検証する。
+    /// URL 属性（[`URL_ATTRS`](crate::URL_ATTRS) と `srcset`）。値は [`Binding::checked`] が検証する。
     UrlAttr(&'static str),
 }
 
@@ -150,15 +158,30 @@ impl Binding {
         &self.path[..self.len as usize]
     }
 
-    /// 値を書いてよいかを判定する。URL 属性は `is_safe_url`、`srcset` は `is_safe_srcset` を通す。
-    pub fn accepts(&self, value: &str) -> bool {
-        match self.kind {
+    /// 束縛へ書く値の唯一の入口。URL 属性は `is_safe_url`、`srcset` は `is_safe_srcset` を通し、
+    /// 通らなければ `None`。書き込み側は戻り値の [`BoundValue`] だけを受け取る形にし、
+    /// 検証を通さない値を書けないようにする。通常の属性とテキストは変換せず通す
+    /// （出力時のエスケープは書き込み側の責務で、既定エスケープ経路を使う）。
+    pub fn checked<'a>(&self, value: &'a str) -> Option<BoundValue<'a>> {
+        let ok = match self.kind {
             BindKind::UrlAttr(name) if name.eq_ignore_ascii_case("srcset") => {
                 crate::is_safe_srcset(value)
             }
             BindKind::UrlAttr(_) => crate::is_safe_url(value),
             BindKind::Text | BindKind::Attr(_) => true,
-        }
+        };
+        ok.then_some(BoundValue(value))
+    }
+}
+
+/// [`Binding::checked`] を通った値。この型は検証以外では作れない。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BoundValue<'a>(&'a str);
+
+impl<'a> BoundValue<'a> {
+    /// 検証済みの文字列。
+    pub const fn as_str(&self) -> &'a str {
+        self.0
     }
 }
 
@@ -548,6 +571,129 @@ mod tests {
     }
 
     #[test]
+    fn indirect_nesting_rejected() {
+        static A: TNode = n("a", &[], &[]);
+        static BTN: TNode = n("button", &[], &[]);
+        static FORM: TNode = n("form", &[], &[]);
+        static NOBR: TNode = n("nobr", &[], &[]);
+        static DIV: TNode = n("div", &[], &[]);
+        static P: TNode = n("p", &[], &[]);
+        static H2: TNode = n("h2", &[], &[]);
+        static LI: TNode = n("li", &[], &[]);
+        static DD: TNode = n("dd", &[], &[]);
+        static UL: TNode = n("ul", &[], &[TChild::El(&LI)]);
+        static DL: TNode = n("dl", &[], &[TChild::El(&DD)]);
+        static TABLE: TNode = n("table", &[], &[]);
+        // 中継の `b` を挟んだ組（祖先, 子孫）。
+        for (outer, inner) in [
+            ("a", &A),
+            ("button", &BTN),
+            ("form", &FORM),
+            ("nobr", &NOBR),
+            ("p", &DIV),
+            ("p", &P),
+            ("p", &TABLE),
+            ("p", &UL),
+            ("h1", &H2),
+            ("li", &LI),
+            ("dt", &DD),
+        ] {
+            let mid = ln("b", &[], Box::leak(Box::new([TChild::El(inner)])));
+            let mid: &'static TNode = Box::leak(Box::new(mid));
+            let node = ln(outer, &[], Box::leak(Box::new([TChild::El(mid)])));
+            assert!(
+                err(&node).contains("not allowed here"),
+                "{outer}>b>{}",
+                inner.tag
+            );
+            // 2 段挟んでも拒否される。
+            let mid2 = ln("i", &[], Box::leak(Box::new([TChild::El(mid)])));
+            let mid2: &'static TNode = Box::leak(Box::new(mid2));
+            let node = ln(outer, &[], Box::leak(Box::new([TChild::El(mid2)])));
+            assert!(err(&node).contains("not allowed here"), "{outer}>i>b>..");
+        }
+        // 境界の `ul` / `dl` を挟む li・dd は許す。
+        let n1 = ln("li", &[], Box::leak(Box::new([TChild::El(&UL)])));
+        assert_eq!(err(&n1), "OK");
+        let n2 = ln("dd", &[], Box::leak(Box::new([TChild::El(&DL)])));
+        assert_eq!(err(&n2), "OK");
+        // 無関係な子孫は許す。
+        static SPAN: TNode = n("span", &[], &[TChild::Text("x")]);
+        let mid = ln("b", &[], Box::leak(Box::new([TChild::El(&SPAN)])));
+        let mid: &'static TNode = Box::leak(Box::new(mid));
+        assert_eq!(
+            err(&ln("p", &[], Box::leak(Box::new([TChild::El(mid)])))),
+            "OK"
+        );
+        // 兄弟位置の同名は許す（祖先ではない）。
+        let sib = ln(
+            "div",
+            &[],
+            Box::leak(Box::new([TChild::El(&A), TChild::El(&A)])),
+        );
+        assert_eq!(err(&sib), "OK");
+    }
+
+    #[test]
+    fn select_family_children() {
+        static OPT: TNode = n("option", &[], &[TChild::Text("x")]);
+        static OG: TNode = n("optgroup", &[], &[TChild::El(&OPT)]);
+        static B: TNode = n("b", &[], &[]);
+        static HR: TNode = n("hr", &[], &[]);
+        static DIV: TNode = n("div", &[], &[]);
+        assert_eq!(
+            err(&ln("select", &[], &[TChild::El(&OG), TChild::El(&OPT)])),
+            "OK"
+        );
+        for (parent, child) in [
+            ("option", &B),
+            ("option", &DIV),
+            ("optgroup", &B),
+            ("optgroup", &DIV),
+            ("select", &B),
+            ("select", &HR),
+            ("select", &DIV),
+        ] {
+            let node = ln(parent, &[], Box::leak(Box::new([TChild::El(child)])));
+            assert!(
+                err(&node).contains("not allowed here"),
+                "{parent}>{}",
+                child.tag
+            );
+        }
+        assert_eq!(err(&ln("option", &[], &[TChild::Text("t")])), "OK");
+    }
+
+    #[test]
+    fn static_attr_cr_nul_and_new_forbidden() {
+        for v in ["a\rb", "a\0b", "\r\n"] {
+            let v: &'static str = Box::leak(v.to_string().into_boxed_str());
+            let attrs: &'static [TAttr] = Box::leak(Box::new([sa("title", v)]));
+            assert!(err(&ln("i", attrs, &[])).contains("CR and NUL"), "{v:?}");
+        }
+        let attrs: &'static [TAttr] = Box::leak(Box::new([sa("title", "a\nb\tc")]));
+        assert_eq!(err(&ln("i", attrs, &[])), "OK");
+        for tag in [
+            "object",
+            "embed",
+            "applet",
+            "portal",
+            "fencedframe",
+            "iframe",
+        ] {
+            assert!(err(&ln(tag, &[], &[])).contains("not allowed"), "{tag}");
+        }
+    }
+
+    #[test]
+    fn srcdoc_bind_rejected_style_allowed() {
+        assert!(err(&ln("div", &[ba("srcdoc")], &[])).contains("srcdoc"));
+        assert!(err(&ln("div", &[ba("SRCDOC")], &[])).contains("srcdoc"));
+        assert_eq!(err(&ln("div", &[ba("style")], &[])), "OK");
+        assert_eq!(err(&ln("div", &[ba("is")], &[])), "OK");
+    }
+
+    #[test]
     fn depth_limit() {
         static L0: TNode = n("b", &[], &[]);
         static L1: TNode = n("b", &[], &[TChild::El(&L0)]);
@@ -580,11 +726,11 @@ mod tests {
         assert_eq!(b[2].kind(), BindKind::UrlAttr("srcset"));
         assert_eq!(b[3].kind(), BindKind::Attr("class"));
         assert_eq!(b[4].kind(), BindKind::Text);
-        assert!(!b[0].accepts("javascript:alert(1)"));
-        assert!(b[0].accepts("/x"));
-        assert!(!b[2].accepts("/a 1x, javascript:x 2x"));
-        assert!(b[2].accepts("/a 1x, /b 2x"));
-        assert!(b[3].accepts("javascript:ok-for-class"));
+        assert!(b[0].checked("javascript:alert(1)").is_none());
+        assert_eq!(b[0].checked("/x").map(|v| v.as_str()), Some("/x"));
+        assert!(b[2].checked("/a 1x, javascript:x 2x").is_none());
+        assert!(b[2].checked("/a 1x, /b 2x").is_some());
+        assert!(b[3].checked("javascript:ok-for-class").is_some());
         assert_eq!(b[4].path(), &[0]);
     }
 

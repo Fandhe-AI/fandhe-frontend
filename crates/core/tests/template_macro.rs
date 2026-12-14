@@ -20,7 +20,7 @@ fn bindings_are_exposed() {
     assert_eq!(b.len(), 2);
     assert_eq!(b[0].kind(), BindKind::UrlAttr("href"));
     assert_eq!(b[0].path(), &[1]);
-    assert!(!b[0].accepts("javascript:alert(1)"));
+    assert!(b[0].checked("javascript:alert(1)").is_none());
     assert_eq!(b[1].kind(), BindKind::Text);
     assert_eq!(b[1].path(), &[1, 0]);
 }

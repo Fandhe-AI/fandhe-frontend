@@ -77,6 +77,11 @@ const FORBIDDEN: &[&str] = &[
     "frame",
     "frameset",
     "image",
+    "object",
+    "embed",
+    "applet",
+    "portal",
+    "fencedframe",
 ];
 
 /// 直前の `p` を自動で閉じる要素（HTML Standard の p 終了条件）。
@@ -366,6 +371,14 @@ const fn child_allowed(parent: &str, child: &str) -> bool {
     if eq(parent, "select") {
         return eq(child, "option") || eq(child, "optgroup");
     }
+    // select の子孫はブラウザ（customizable select の対応有無）でパース結果が変わるため、
+    // option はテキストだけ、optgroup は option だけを許す。
+    if eq(parent, "option") {
+        return false;
+    }
+    if eq(parent, "optgroup") {
+        return eq(child, "option");
+    }
     if has(TABLE_FAMILY, child) {
         return false;
     }
@@ -377,12 +390,6 @@ const fn child_allowed(parent: &str, child: &str) -> bool {
     }
     if eq(parent, "dd") || eq(parent, "dt") {
         return !(eq(child, "dd") || eq(child, "dt"));
-    }
-    if eq(parent, "option") {
-        return !(eq(child, "option") || eq(child, "optgroup"));
-    }
-    if eq(parent, "optgroup") {
-        return !eq(child, "optgroup");
     }
     if eq(parent, "a") {
         return !eq(child, "a");
@@ -402,6 +409,63 @@ const fn child_allowed(parent: &str, child: &str) -> bool {
         return !is_heading(child);
     }
     true
+}
+
+const ANC_A: u32 = 1;
+const ANC_BUTTON: u32 = 1 << 1;
+const ANC_FORM: u32 = 1 << 2;
+const ANC_NOBR: u32 = 1 << 3;
+const ANC_P: u32 = 1 << 4;
+const ANC_HEADING: u32 = 1 << 5;
+const ANC_LI: u32 = 1 << 6;
+const ANC_DD: u32 = 1 << 7;
+
+/// 祖先の集合へ `tag` を加える。`li` は `ul` 等、`dd`/`dt` は `dl` が境界になるので、そこで集合から外す。
+const fn anc_with(anc: u32, tag: &str) -> u32 {
+    let mut a = anc;
+    if eq(tag, "ul") || eq(tag, "ol") || eq(tag, "menu") || eq(tag, "dir") {
+        a &= !ANC_LI;
+    }
+    if eq(tag, "dl") {
+        a &= !ANC_DD;
+    }
+    if eq(tag, "a") {
+        a |= ANC_A;
+    }
+    if eq(tag, "button") {
+        a |= ANC_BUTTON;
+    }
+    if eq(tag, "form") {
+        a |= ANC_FORM;
+    }
+    if eq(tag, "nobr") {
+        a |= ANC_NOBR;
+    }
+    if eq(tag, "p") {
+        a |= ANC_P;
+    }
+    if is_heading(tag) {
+        a |= ANC_HEADING;
+    }
+    if eq(tag, "li") {
+        a |= ANC_LI;
+    }
+    if eq(tag, "dd") || eq(tag, "dt") {
+        a |= ANC_DD;
+    }
+    a
+}
+
+/// 祖先のどれかが `child` の開始で閉じられる・付け替えられる組か（間接の入れ子を含む保守的な判定）。
+const fn anc_conflict(anc: u32, child: &str) -> bool {
+    (anc & ANC_A != 0 && eq(child, "a"))
+        || (anc & ANC_BUTTON != 0 && eq(child, "button"))
+        || (anc & ANC_FORM != 0 && eq(child, "form"))
+        || (anc & ANC_NOBR != 0 && eq(child, "nobr"))
+        || (anc & ANC_P != 0 && has(P_CLOSERS, child))
+        || (anc & ANC_HEADING != 0 && is_heading(child))
+        || (anc & ANC_LI != 0 && eq(child, "li"))
+        || (anc & ANC_DD != 0 && (eq(child, "dd") || eq(child, "dt")))
 }
 
 /// パーサが正規化（CR）・破棄（NUL）する文字を含むか。
@@ -445,9 +509,21 @@ const fn check_attrs(node: &TNode) -> Check {
             }
             j += 1;
         }
-        if let TVal::Static(v) = a.value {
-            if !static_url_ok(a.name, v) {
-                return Err("template: static URL attribute value is not a safe URL");
+        match a.value {
+            TVal::Static(v) => {
+                if has_cr_or_nul(v) {
+                    return Err(
+                        "template: CR and NUL in static attribute value are rewritten by the parser",
+                    );
+                }
+                if !static_url_ok(a.name, v) {
+                    return Err("template: static URL attribute value is not a safe URL");
+                }
+            }
+            TVal::Bind => {
+                if eq_ic(a.name, "srcdoc") {
+                    return Err("template: srcdoc cannot be bound");
+                }
             }
         }
         i += 1;
@@ -455,7 +531,7 @@ const fn check_attrs(node: &TNode) -> Check {
     Ok(())
 }
 
-const fn check_children(node: &TNode, depth: usize) -> Check {
+const fn check_children(node: &TNode, depth: usize, anc: u32) -> Check {
     if node.children.len() > u16::MAX as usize {
         return Err("template: too many children");
     }
@@ -481,10 +557,10 @@ const fn check_children(node: &TNode, depth: usize) -> Check {
             }
             TChild::BindText => true,
             TChild::El(child) => {
-                if !child_allowed(node.tag, child.tag) {
+                if !child_allowed(node.tag, child.tag) || anc_conflict(anc, child.tag) {
                     return Err("template: element is not allowed here (parser would restructure)");
                 }
-                tri!(check_node(child, depth + 1));
+                tri!(check_in(child, depth + 1, anc));
                 false
             }
         };
@@ -504,6 +580,11 @@ const fn check_children(node: &TNode, depth: usize) -> Check {
 
 /// 要素 1 つ（と子孫）を検証する。
 pub const fn check_node(node: &TNode, depth: usize) -> Check {
+    check_in(node, depth, 0)
+}
+
+/// `anc` は `node` の祖先（`node` を含まない）の集合。
+const fn check_in(node: &TNode, depth: usize, anc: u32) -> Check {
     if depth > MAX_DEPTH {
         return Err("template: nesting is too deep");
     }
@@ -517,7 +598,7 @@ pub const fn check_node(node: &TNode, depth: usize) -> Check {
     if has(VOID, node.tag) && !node.children.is_empty() {
         return Err("template: void element cannot have children");
     }
-    check_children(node, depth)
+    check_children(node, depth, anc_with(anc, node.tag))
 }
 
 struct Sink<'a> {
