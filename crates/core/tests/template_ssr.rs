@@ -151,6 +151,21 @@ fn value_from_another_binding_is_rejected() {
 }
 
 #[test]
+fn same_shape_binding_from_another_template_is_accepted() {
+    // T の 2 番目の束縛は、先に深い兄弟（p > i > text）を辿った後のパス [1]。
+    static T: Template = template!("div"[("p"[("b"[])("i"[text])])text]);
+    static U: Template = template!("div"[("p"[])text]);
+    assert_eq!(T.bindings()[1].path(), U.bindings()[0].path());
+    assert_eq!(T.bindings()[1], U.bindings()[0]);
+    let got = render_template(
+        &T,
+        &[T.bindings()[0].checked("a"), U.bindings()[0].checked("z")],
+    )
+    .unwrap();
+    assert_eq!(got, "<div><p><b></b><i>a</i></p>z</div>");
+}
+
+#[test]
 fn binding_is_compared_by_value_not_address() {
     const T: Template = template!("p"[text]);
     // 毎回別の const 実体から取った束縛でも通る。

@@ -197,10 +197,18 @@ impl Binding {
         len: 0,
     };
 
+    /// `path[len..]` は 0 で埋める。収集時の作業領域に残る深い添字を持ち込まず、
+    /// derive の等価が種類と [`Binding::path`] だけで決まるようにする。
     pub(crate) const fn new(kind: BindKind, path: &[u16; MAX_DEPTH], len: usize) -> Binding {
+        let mut p = [0u16; MAX_DEPTH];
+        let mut i = 0;
+        while i < len {
+            p[i] = path[i];
+            i += 1;
+        }
         Binding {
             kind,
-            path: *path,
+            path: p,
             len: len as u8,
         }
     }
