@@ -98,6 +98,53 @@ fn leading_lf_is_doubled_only_for_first_child_of_pre_like() {
 }
 
 #[test]
+fn nul_only_text_binding_keeps_child_positions() {
+    // パーサは本文の NUL を捨てるため、NUL だけの値は空として扱う。
+    static T: Template = template!("p"[text("span"[])]);
+    let r = |v: &str| render_template(&T, &[T.bindings()[0].checked(v)]).unwrap();
+    assert_eq!(r("\0"), "<p><!----><span></span></p>");
+    assert_eq!(r("\0\0"), "<p><!----><span></span></p>");
+    assert_eq!(r("\0a"), "<p>\0a<span></span></p>");
+    static P: Template = template!("pre"[text]);
+    assert_eq!(
+        render_template(&P, &[P.bindings()[0].checked("\0")]).unwrap(),
+        "<pre><!----></pre>"
+    );
+    // RCDATA では NUL は U+FFFD になり Text が作られるため、そのまま書く。
+    static A: Template = template!("textarea"[text]);
+    assert_eq!(
+        render_template(&A, &[A.bindings()[0].checked("\0")]).unwrap(),
+        "<textarea>\0</textarea>"
+    );
+}
+
+#[test]
+fn leading_cr_is_treated_as_leading_lf_for_pre_like() {
+    // CR は前処理で LF になり、先頭なら落とされるため `\n` を足す。
+    static P: Template = template!("pre" [ text ("span" []) ]);
+    let r = |v: &str| render_template(&P, &[P.bindings()[0].checked(v)]).unwrap();
+    assert_eq!(r("\r"), "<pre>\n\r<span></span></pre>");
+    assert_eq!(r("\r\n"), "<pre>\n\r\n<span></span></pre>");
+    assert_eq!(r("\rabc"), "<pre>\n\rabc<span></span></pre>");
+    assert_eq!(r("\0\n"), "<pre>\n\0\n<span></span></pre>");
+    static L: Template = template!("listing"[text]);
+    assert_eq!(
+        render_template(&L, &[L.bindings()[0].checked("\r")]).unwrap(),
+        "<listing>\n\r</listing>"
+    );
+    static A: Template = template!("textarea"[text]);
+    assert_eq!(
+        render_template(&A, &[A.bindings()[0].checked("\rx")]).unwrap(),
+        "<textarea>\n\rx</textarea>"
+    );
+    static D: Template = template!("div"[text]);
+    assert_eq!(
+        render_template(&D, &[D.bindings()[0].checked("\rx")]).unwrap(),
+        "<div>\rx</div>"
+    );
+}
+
+#[test]
 fn none_attribute_is_omitted() {
     static T: Template = template!("a"("href" = bind, "class" = bind)["x"]);
     let b = T.bindings();

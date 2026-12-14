@@ -336,12 +336,20 @@ fn write_template_node(
                     .flatten()
                     .map_or("", |v| v.as_str());
                 *next += 1;
-                if s.is_empty() {
-                    if !is_rcdata(node.tag) {
+                let rcdata = is_rcdata(node.tag);
+                // RCDATA 以外ではパーサが NUL を捨てるため、NUL を除いた先頭で空・先頭改行を判定する。
+                let head = if rcdata {
+                    s
+                } else {
+                    s.trim_start_matches('\0')
+                };
+                if head.is_empty() {
+                    if !rcdata {
                         buf.push_str("<!---->");
                     }
                 } else {
-                    if i == 0 && drops_leading_lf(node.tag) && s.starts_with('\n') {
+                    // CR は前処理で LF になるため、`\r` 始まりも先頭の LF として落とされる。
+                    if i == 0 && drops_leading_lf(node.tag) && head.starts_with(['\n', '\r']) {
                         buf.push('\n');
                     }
                     push_text_escaped::<StrictCtx>(buf, s);
