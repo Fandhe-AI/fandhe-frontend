@@ -15,10 +15,12 @@
 //! 4. 属性名は出力前にホワイトリスト検証し、不正な名前（空白・`=`・`"` 等）は panic せず出力からスキップする。
 //! 5. タグ名は `&'static str` に限定し、出力前に `is_valid_tag_name` でも検証する。不正なタグ名の要素は出力全体をスキップする。
 //! 6. `#![forbid(unsafe_code)]` で `unsafe` を禁止する（`unsafe` は WASM バインディング層・FFI 境界に限る）。
-//! 7. `[dependencies]` は常に空を維持する（`view!`/`html!` のような独自マクロも使わない。マクロ DSL は依存グラフを押し上げる: PoC-2）。
+//! 7. `[dependencies]` は常に空を維持し、proc-macro は使わない（マクロ DSL は依存グラフを押し上げる: PoC-2）。
+//!    例外は外部依存のない `macro_rules!` の `template!` だけ（ADR-3 §3.2）。
 //! 8. [`URL_ATTRS`] の属性値は [`is_safe_url`]（`url` モジュール）を通過したものだけを出力し、不合格（`javascript:` 等）は
 //!    属性ごとスキップする（fail-closed、`docs/policy/attribute-output-policy.md`。wasm-client の `binding_dom.rs` にも適用）。
 //! 9. [`is_event_handler_attr`]（`on` で始まる属性）は値によらず出力しない。インタラクションは `data-bind-*` の束縛点方式。
+//! 10. [`Template`] の静的部分はリテラル由来で、検証とエスケープを必ず経由する（`template` モジュール）。
 //!
 //! void 要素（HTML Standard 13.1.2 の 13 要素）は start tag のみ出力し、渡された children は出力しない
 //! （`docs/design/void-element-serialization.md`）。タグ・束縛・keyed・JSON-LD・ハイドレーション支援の契約は各モジュールの doc を参照。
@@ -37,6 +39,7 @@ mod json_ld;
 pub mod keyed;
 mod seo;
 mod tags;
+pub mod template;
 mod url;
 mod writer;
 
@@ -46,6 +49,7 @@ pub use escape::{escape_html, escape_html_into, EscapeProfile};
 pub use json_ld::json_ld;
 pub use seo::{SeoError, SeoHead, TwitterCard};
 pub use tags::*;
+pub use template::{BindKind, Binding, BoundValue, Template};
 pub use url::{is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr, URL_ATTRS};
 pub use writer::HtmlWriter;
 
