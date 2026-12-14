@@ -3067,7 +3067,7 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）である。差
 - 計測機は Mac mini（§2 の条件）。M4・10 コア・16 GB、macOS 27.0.1、AC 電源、低電力モード無効、rustc 1.100.0、node v24.21.0、wasm-bindgen 0.2.127、wasm-opt 116、Chrome 155.0.8059.80（`assets/csr-stage-timing-4366/env.txt`）
 - 構成は 5 つ。いずれも BASE を同じ展開パスでビルドした
   - `plain`: パッチなし（base）を新ランナー `run.mjs --mode plain` で測る。計測の負荷の基準
-  - `marks`: `stage-timing.patch`（sha256 `af854511c477770e…`）を当てたビルドを `--mode marks` で測る。区間マークだけを記録する
+  - `marks`: `stage-timing.patch`（計測時の sha256 `af854511c477770e…`）を当てたビルドを `--mode marks` で測る。区間マークだけを記録する。計測後にパッチの `lib.rs` の挿入位置だけを直した（`keyed_apply_result` の doc コメントが `stage_mark` に付いていた）。現在のパッチの sha256 は異なる。変わったのは doc コメントの付け先だけで、作り直した wasm との照合はしていない
   - `full`: `marks` と同じビルドを `--mode full` で測る。区間マークに加え、wasm の全 import を包んで区間 × 分類の時間と回数を取る
   - `csrbase`: base を従来の `run_csr.mjs --framework fandhe` で測る。§32 と同じ条件の参照値
   - `vanilla`: `run_csr.mjs --framework vanilla`。create_op の比較対象で、同じセッションの値

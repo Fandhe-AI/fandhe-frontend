@@ -1,6 +1,6 @@
 // aggregate.mjs の純関数テスト（素の node 実行）。
 import assert from "node:assert/strict";
-import { buildRows, mean, median, p50, range } from "./aggregate.mjs";
+import { buildRows, mean, median, p50, range, render } from "./aggregate.mjs";
 
 assert.equal(median([3, 1, 2]), 2);
 assert.equal(median([4, 1, 3, 2]), 2, "偶数個は下側");
@@ -35,4 +35,7 @@ const f2 = mk(true);
 f2.calibration.wrapper.inner_recorded_ns_per_call = 1000;
 const r2 = buildRows(mk(false), f2, "create");
 assert.ok(Math.abs(r2.rows.dom_write - 0.4) < 1e-9);
+// marks か full が空なら、分かる文言で失敗する。
+assert.throws(() => render({ plain: [], marks: [], full: [mk(true)] }), /no rounds to aggregate/);
+assert.throws(() => render({ plain: [], marks: [mk(false)], full: [] }), /no rounds to aggregate/);
 console.log("aggregate.test.mjs: ok");

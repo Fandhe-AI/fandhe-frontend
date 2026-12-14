@@ -136,19 +136,19 @@ index 0db7727..d41b254 100644
      let Node::Element {
          attrs: old_parent_attrs,
 diff --git a/crates/wasm-client/src/lib.rs b/crates/wasm-client/src/lib.rs
-index 6005538..83eda48 100644
+index 6005538..0761682 100644
 --- a/crates/wasm-client/src/lib.rs
 +++ b/crates/wasm-client/src/lib.rs
-@@ -134,6 +134,9 @@ mod keyed_children_cache;
- /// ゲートせず常時コンパイルし、`fandhe-frontend-wasm-full` の判定ロジック
- /// が native `cargo test` から本型を直接構築してテストできるようにする
- /// （モジュール doc 参照）。
-+#[doc(hidden)]
-+pub mod stage_mark;
-+
+@@ -137,6 +137,9 @@ mod keyed_children_cache;
  mod keyed_apply_result;
  pub use keyed_apply_result::KeyedListApplyResult;
  
++#[doc(hidden)]
++pub mod stage_mark;
++
+ /// keyed list コンテナの外部変更を検知する `MutationObserver` 監視。
+ /// `KeyedDomState` が保持する型のため native でもコンパイルする（生成は wasm32 のみ）。
+ #[cfg_attr(
 diff --git a/crates/wasm-client/src/stage_mark.rs b/crates/wasm-client/src/stage_mark.rs
 new file mode 100644
 index 0000000..34a9b0b
