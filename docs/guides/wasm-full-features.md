@@ -911,8 +911,5 @@ features = ["owned-dom"]
 
 - `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
 - keynav・headless scope・position などの配線は `Runtime` のものです。`OwnedRuntime` が配線するのは `events::wire_events` だけです。
-- 危険属性の除去は両経路とも既定で行います（REQ-1）。
-
-- 外部が付けた属性の照合と `MutationObserver` による検知は持ちません。
-- 更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
+- 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
   （属性の読み出しを伴います）。それ以外の外部付与属性は残ります。

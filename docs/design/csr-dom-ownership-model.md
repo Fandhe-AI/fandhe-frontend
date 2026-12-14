@@ -201,6 +201,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 ## 追補: #4400 の決定
 
 - `owned-dom` を wasm-full の `default` に加えた（加算のみ。`--no-default-features` / `--all-features` とも成立）。
-- 従来の `Runtime` の keyed 照合・自己修復・読み戻し・ChildListWatch は feature で切り離さない。既定 on の配線（layout-animation・stagger・drag-gesture・presence）が keyed 経路上にあり、`OwnedRuntime` は `events::wire_events` 以外を配線せず、`AppState` は `OwnedView` を持たないため。切り離しには配線の移設か keyed 差分への置換が要り、別 issue とする。#4402 で旧経路を削除する際はこの点を確認すること。
+- 従来の `Runtime` の keyed 照合・自己修復・読み戻し・ChildListWatch は feature で切り離さない。既定 on の配線（layout-animation・stagger・drag-gesture・presence）が keyed 経路上にあり、`OwnedRuntime` は `events::wire_events` 以外を配線せず、`AppState` は `OwnedView` を持たないため。切り離しには配線の移設か keyed 差分への置換が要る。
+- 受け入れ条件からの逸脱: #4400 の決定事項「自己修復・読み戻し・MutationObserver は既定から外し opt-in にする」は本 issue では満たさない（`Runtime` 側の照合・自己修復・読み戻し・ChildListWatch は既定 on のまま）。追跡先は起票候補（未起票、起票にはユーザー承認が要る）「`Runtime` の keyed 照合・自己修復・読み戻し・ChildListWatch を opt-in feature へ切り離す（既定 on の配線の移設を含む）」とする。#4402 で旧経路を削除する際もこの点を確認すること。
 - §3.1 の例外（危険属性の除去）は既定で維持する。
 - dist-server の最小構成には加えない（`owned_dom` に wasm-bindgen エクスポートが無く配布物が変わらない）。
