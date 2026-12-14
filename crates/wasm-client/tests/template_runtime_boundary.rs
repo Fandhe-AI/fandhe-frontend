@@ -26,6 +26,26 @@ fn lines_where(name: &str, f: impl Fn(&str) -> bool) -> Vec<String> {
     prod(name).into_iter().filter(|l| f(l)).collect()
 }
 
+/// `f` に当たる行を、`{` か `;` で終わる行まで後続行と空白 1 つで結合して返す（複数行の宣言も署名全体を照合する）。
+fn decls_where(name: &str, f: impl Fn(&str) -> bool) -> Vec<String> {
+    let lines = prod(name);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if f(&lines[i]) {
+            let mut decl = lines[i].clone();
+            while !(decl.ends_with('{') || decl.ends_with(';')) && i + 1 < lines.len() {
+                i += 1;
+                decl.push(' ');
+                decl.push_str(&lines[i]);
+            }
+            out.push(decl);
+        }
+        i += 1;
+    }
+    out
+}
+
 #[test]
 fn prod_scans_up_to_the_last_production_item() {
     let got = prod("template_dom.rs");
@@ -39,7 +59,7 @@ fn prod_scans_up_to_the_last_production_item() {
 fn public_surface_is_exactly_the_reviewed_set() {
     // `pub`（`pub async fn`・`pub unsafe fn`・`pub extern`・`pub(crate)` 等を含む）と
     // trait impl（`impl From<&str> for ..` 等）を含む全 `impl` 行を拾う。
-    let got = lines_where("template_dom.rs", |l| {
+    let got = decls_where("template_dom.rs", |l| {
         l.starts_with("pub ")
             || l.starts_with("pub(")
             || l.starts_with("impl ")
@@ -54,11 +74,12 @@ fn public_surface_is_exactly_the_reviewed_set() {
             "pub fn new(document: &Document, template: Template) -> Result<Self, JsValue> {",
             "pub fn template(&self) -> Template {",
             "pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {",
-            "pub fn adopt(",
+            "pub fn adopt( &self, root: &Element, values: &[Option<BoundValue<'_, '_>>], ) -> Result<Option<TemplateInstance>, JsValue> {",
             "pub struct TemplateInstance {",
             "impl TemplateInstance {",
             "pub fn root(&self) -> &Element {",
             "pub fn bindings(&self) -> &'static [Binding] {",
+            "pub(crate) fn is_from(&self, parsed: &ParsedTemplate) -> bool {",
             "pub fn set(&mut self, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
             "pub fn clear(&mut self, binding: &Binding) -> Result<(), JsValue> {",
         ],
@@ -83,6 +104,8 @@ fn the_only_html_parse_entry_is_the_template_html_line() {
             "use web_sys::{Document, Element, HtmlTemplateElement, Node, Text};",
             "let tpl: HtmlTemplateElement = el",
             "tpl.set_inner_html(template.html());",
+            // 行のテンプレート一致の判定（読み取りの比較のみ）。
+            "self.template.html() == parsed.template.html()",
         ],
         "html sink set changed (set_outer_html / insert_adjacent_html / create_contextual_fragment / document.write / parse_from_string / raw_html must not appear)"
     );

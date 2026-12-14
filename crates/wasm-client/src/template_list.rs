@@ -74,8 +74,9 @@ impl TemplateList {
     /// SSR が描画済みの行を採用して所有する（ハイドレーション用）。
     ///
     /// `rows` は `ParsedTemplate::adopt` で採用した行で、`keys` と同順。キー列の検証に加え、
-    /// 件数の一致と、`container` の子が `rows` の根と同一の並びであること（この 1 回だけ読み出す）
-    /// を確かめる。どれかに落ちたら DOM を変えずに `Err` を返す。
+    /// 件数の一致、全行が `template` から作られたこと、`container` の子が `rows` の根と
+    /// 同一の並びであること（この 1 回だけ読み出す）を確かめる。どれかに落ちたら
+    /// DOM を変えずに `Err` を返す。
     pub fn from_adopted<K: AsRef<str>>(
         container: Element,
         template: ParsedTemplate,
@@ -83,7 +84,7 @@ impl TemplateList {
         rows: Vec<TemplateInstance>,
     ) -> Result<Self, TemplateListError> {
         validate_keys(keys)?;
-        if keys.len() != rows.len() {
+        if keys.len() != rows.len() || !rows.iter().all(|r| r.is_from(&template)) {
             return Err(TemplateListError::Dom(err("template list: adopt mismatch")));
         }
         let mut node = container.first_child();

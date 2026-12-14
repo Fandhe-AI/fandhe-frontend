@@ -252,6 +252,14 @@ fn from_adopted_errs_without_touching_dom() {
         TemplateList::from_adopted(tbody.clone(), p, &["a", "a"], insts),
         Err(TemplateListError::Key(_))
     ));
+    // 行が別のテンプレートから作られている（根の並びは一致する）
+    const OTHER: Template = template!("tr"("class" = bind)[("td"[text])]);
+    let insts = adopt_rows(&parsed(ROW), &rows, &keys);
+    assert!(matches!(
+        TemplateList::from_adopted(tbody.clone(), parsed(OTHER), &keys, insts),
+        Err(TemplateListError::Dom(_))
+    ));
+    assert_eq!(tbody.inner_html(), before);
     // 余分な子
     let extra = doc().create_element("tr").unwrap();
     tbody.append_child(&extra).unwrap();

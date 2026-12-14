@@ -241,6 +241,12 @@ impl TemplateInstance {
         self.template.bindings()
     }
 
+    /// `parsed` と同じテンプレート（静的 HTML と束縛点が一致）から作った行なら `true`。
+    pub(crate) fn is_from(&self, parsed: &ParsedTemplate) -> bool {
+        self.template.html() == parsed.template.html()
+            && self.template.bindings() == parsed.template.bindings()
+    }
+
     /// 検証済みの値を束縛点へ書く。書いたら `true`、同値スキップなら `false`。
     ///
     /// 対応する束縛点が無ければ `Err` で DOM は変えない。URL 属性は同値でも毎回書く。
