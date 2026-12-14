@@ -34,6 +34,14 @@ pub(crate) trait Host {
     fn move_before(&mut self, old: usize, anchor: Option<Ref>) -> Result<(), Self::Error>;
 }
 
+/// キー長の合計を飽和加算で求める。
+///
+/// 借用キーは同じバッファを指せるため、wasm32 では通常の加算が溢れて上限検査を迂回しうる。
+/// 溢れた場合は `usize::MAX` になり、必ず上限超過として拒否される。
+fn total_key_bytes(lens: impl IntoIterator<Item = usize>) -> usize {
+    lens.into_iter().fold(0usize, usize::saturating_add)
+}
+
 /// 新しいキー列の件数・総バイト数・空キー・重複を検証する。
 ///
 /// core の `keyed_list` と同じ順序・同じ値の `Err` を返す（`KeyHashCollision` を除く）。
@@ -42,7 +50,7 @@ pub(crate) fn validate_keys<K: AsRef<str>>(keys: &[K]) -> Result<(), KeyedListEr
     if keys.len() > MAX_KEYED_LIST_ITEMS {
         return Err(KeyedListError::TooManyItems { count: keys.len() });
     }
-    let total_bytes: usize = keys.iter().map(|k| k.as_ref().len()).sum();
+    let total_bytes = total_key_bytes(keys.iter().map(|k| k.as_ref().len()));
     if total_bytes > MAX_KEYED_LIST_KEY_BYTES {
         return Err(KeyedListError::KeyBytesExceeded { total_bytes });
     }
@@ -562,5 +570,22 @@ mod tests {
             validate_keys(&big),
             Err(KeyedListError::KeyBytesExceeded { .. })
         ));
+    }
+
+    #[test]
+    fn total_key_bytes_saturates_instead_of_wrapping() {
+        // wasm32 では 1 MiB のキー 4096 件の合計が 2^32 で 0 に折り返す。
+        // 折り返さず usize::MAX に留まり、上限超過として拒否されること。
+        assert_eq!(total_key_bytes([usize::MAX, 1]), usize::MAX);
+        assert_eq!(
+            total_key_bytes([usize::MAX / 2 + 1, usize::MAX / 2 + 1]),
+            usize::MAX
+        );
+        assert!(total_key_bytes([usize::MAX, 1]) > MAX_KEYED_LIST_KEY_BYTES);
+        let one_mib = 1usize << 20;
+        let total = total_key_bytes(std::iter::repeat_n(one_mib, MAX_KEYED_LIST_ITEMS));
+        assert!(total > MAX_KEYED_LIST_KEY_BYTES);
+        assert_eq!(total_key_bytes([0usize; 0]), 0);
+        assert_eq!(total_key_bytes([3, 4]), 7);
     }
 }
