@@ -22,7 +22,7 @@ export const PAYLOAD_FRAMEWORKS = [...ALL_FRAMEWORKS, ...CSR_PAYLOAD_ONLY_FRAMEW
 // owned-dom: DOM 所有権モデルの手書きスパイク（#4367、bench/owned-dom/）。dist は bench/owned-dom/build.sh が
 // bench/csr/dist/owned-dom/ へ出力する。
 // fandhe-legacy: fandhe の旧 API（apply_keyed_list 経路）の比較構成（#4378）。`BENCH_FANDHE_API=legacy bash
-// bench/csr/fandhe/build.sh` が bench/csr/dist/fandhe-legacy/ へ出力する。#4381 で旧経路を消すときに一緒に撤去する。
+// bench/csr/fandhe/build.sh` が bench/csr/dist/fandhe-legacy/ へ出力する。#4402 で旧経路を消すときに一緒に撤去する。
 export const SPIKE_FRAMEWORKS = ["owned-dom", "fandhe-legacy"];
 
 // `--framework` の許可リスト（既定実行の対象 + payload 専用 + スパイク）。

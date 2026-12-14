@@ -2,8 +2,8 @@
 
 本ドキュメントはイシュー #2330 を契機に作成しました。`fandhe-frontend-wasm-full`
 （イシュー #2326/#2327）が持つ 2 軸の Cargo feature（配線群別 33 件・
-scope 別 16 件、いずれも既定 on。このほか別枠 9 件も既定 on で、既定の
-合計は 58 件）と、`fandhe-frontend-dist-server`
+scope 別 16 件、いずれも既定 on。このほか別枠 9 件と `owned-dom`〔§15〕
+も既定 on で、既定の合計は 59 件）と、`fandhe-frontend-dist-server`
 （イシュー #2329）が配布する最小構成を、利用者向けに一箇所へ集約します。
 機械可読な一次情報（対応表そのもの）は `crates/wasm-full/src/lib.rs`
 クレート doc・`crates/wasm-full/Cargo.toml` の `[features]` 直前コメント
@@ -443,19 +443,21 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.46.0 | overlay・sidebar・command が消費する keydown では汎用 keydown 配線が action を見送る（排他、イシュー #3768。これまで両方発火していた組み合わせが部品優先の片方のみになる） |
 | 0.40.4 | PR #2582 で origin/main（#2539 の `count-up` feature 統合で 0.40.3 到達）を再取り込み。本 PR 側も 0.40.3 のため同一版数の衝突として #638 条項に従い +1 して 0.40.4 とする。あわせて `fandhe-frontend-animation` の依存 version 要求を 0.17.1 へ追随した |
 | 0.49.26 | opt-in feature `owned-dom`（既定 off、イシュー #4377）。`default` 配列・配線群別 feature・dist-server の最小構成は変えない |
+| 0.50.0 | `owned-dom` を `default` に追加（イシュー #4400）。`default-features = false` で使う場合は `features = ["owned-dom"]` を明示する。dist-server の最小構成は変えない |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
 従来どおりの挙動を維持するには、`Cargo.toml` の依存指定へ `default` 配列
-と同じ 58 件を明示してください（`entry` 機能を使わないアプリは
+と同じ 59 件を明示してください（`entry` 機能を使わないアプリは
 `wasm-bindgen-exports` を省略できます）。
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.47.0"
+version = "0.50.0"
 default-features = false
 features = [
   "wasm-bindgen-exports",
+  "owned-dom",
   "keynav",
   "focus-visible",
   "avatar",
@@ -873,15 +875,17 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 - 配線は 1 root につき 1 回です。入れ子の配線 root では内側だけが反映します。
 - 1 イベントで `"focus"` と本体アクションの 2 回 dispatch するため、`on_update` も 2 回走ります。
 
-## 15. opt-in feature `owned-dom`（既定 off、イシュー #4377）
+## 15. feature `owned-dom`（既定 on、イシュー #4377/#4400）
 
-所有権モデルの CSR ランタイム（`fandhe_frontend_wasm_full::owned_dom`）を使うための opt-in feature です。
-`default` 配列・配線群別 feature・scope feature・dist-server の最小構成には含まれず、
-有効にしない限り既存の `Runtime` 経路とバンドルに影響しません（設計は `docs/design/csr-dom-ownership-model.md`）。
+所有権モデルの CSR ランタイム（`fandhe_frontend_wasm_full::owned_dom`）の feature です。0.50.0 から `default` 配列に含まれます。
+`default-features = false` の利用者は明示して有効にします。dist-server の最小構成（`WASM_DIST_FEATURES`）には含みません
+（配布 WASM のエントリは `Runtime` の `AppState` で、`owned_dom` に wasm-bindgen のエクスポートが無く、加えても配布物は変わらないため）。
+従来の `Runtime` は配線群の基盤として引き続き常に使えます（設計は `docs/design/csr-dom-ownership-model.md`）。
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.49.26"
+version = "0.50.0"
+# default-features = false の場合のみ明示する
 features = ["owned-dom"]
 ```
 
@@ -904,8 +908,9 @@ features = ["owned-dom"]
 - hydrate は部分木全体の等価（`isEqualNode`）を 1 回だけ検証して採用します。SSR の後に属性・子要素・テキストが
   差し込まれていた、値が違う、件数が違う、値に CR が含まれる、のいずれでも領域を作り直します（fail-closed）。
 
-### 15.3 既定経路との違い
+### 15.3 従来の `Runtime` 経路との違い
 
-- 外部が付けた属性の照合と `MutationObserver` による検知は持ちません。
-- 更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
+- `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
+- keynav・headless scope・position などの配線は `Runtime` のものです。`OwnedRuntime` が配線するのは `events::wire_events` だけです。
+- 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
   （属性の読み出しを伴います）。それ以外の外部付与属性は残ります。

@@ -426,10 +426,11 @@
 //! `crates/wasm-full/tests/feature_gating_contract.rs` が新しい対応を
 //! 機械検知することを確認する（(d')）。
 
-//! # opt-in: `owned-dom`
+//! # 既定の CSR ランタイム: `owned-dom`
 //!
-//! 既定 off の feature `owned-dom` で、所有権モデルの CSR ランタイム `owned_dom` を有効にする
-//! （配線群別 feature の表には含まれない。詳細は `docs/guides/wasm-full-features.md` §15）。
+//! 既定 on の feature `owned-dom` が、所有権モデルの CSR ランタイム `owned_dom` を有効にする
+//! （`default-features = false` のときは明示する）。従来の `Runtime` は配線の基盤として引き続き使える。
+//! 詳細は `docs/guides/wasm-full-features.md` §15。
 #![deny(unsafe_code)]
 
 #[cfg(feature = "add-to-basket")]

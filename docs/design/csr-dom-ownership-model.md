@@ -197,3 +197,11 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - `TemplateInstance::clear` は冪等にした。属性は前回値が無ければ DOM を呼ばず、テキストは前回値が空なら書かない。URL 属性は §3.1 の自己修復のため毎回外す。
 - §3.1 の例外（外部が付けた危険属性の除去）は wasm-full が担う。更新の最後に、一覧のコンテナ・各行のルート・Single のルートの `on*`・危険な URL・不正な `srcset` を外す。それ以外の外部付与属性の照合・`MutationObserver` は持たない（既定経路側の範囲は #4379・#4381 で決める）。読み出しの費用は #4378 の計測に含める。
 - 制限: 領域の入れ子は不可（core の SSR がテンプレート内へ行を差し込めない）。値中の CR・NUL は作り直しになる。
+
+## 追補: #4400 の決定
+
+- `owned-dom` を wasm-full の `default` に加えた（加算のみ。`--no-default-features` / `--all-features` とも成立）。
+- 従来の `Runtime` の keyed 照合・自己修復・読み戻し・ChildListWatch は feature で切り離さない。既定 on の配線（layout-animation・stagger・drag-gesture・presence）が keyed 経路上にあり、`OwnedRuntime` は `events::wire_events` 以外を配線せず、`AppState` は `OwnedView` を持たないため。切り離しには配線の移設か keyed 差分への置換が要る。
+- 受け入れ条件からの逸脱: #4400 の決定事項「自己修復・読み戻し・MutationObserver は既定から外し opt-in にする」は本 issue では満たさない（`Runtime` 側の照合・自己修復・読み戻し・ChildListWatch は既定 on のまま）。追跡先は起票候補（未起票、起票にはユーザー承認が要る）「`Runtime` の keyed 照合・自己修復・読み戻し・ChildListWatch を opt-in feature へ切り離す（既定 on の配線の移設を含む）」とする。#4402 で旧経路を削除する際もこの点を確認すること。
+- §3.1 の例外（危険属性の除去）は既定で維持する。
+- dist-server の最小構成には加えない（`owned_dom` に wasm-bindgen エクスポートが無く配布物が変わらない）。
