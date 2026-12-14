@@ -799,6 +799,25 @@ node bench/csr/lib/stage-stats.test.mjs                         # 工程の分�
 - 限界は §10.4 を引き継ぐ（wasm-bindgen 内部の import は数えない）。工程名は Rust の固定一覧で、`bench_stage_name` が
   計測窓の外で返す
 
+### 10.7 工程別の時間（#4366、診断用）
+
+create・update・clear の op 時間を、木の構築・照合・DOM 読み書き・旧木の drop に分けて測る。製品クレート（`crates/*`）は変えない。
+計測専用ビルドに区間マーク（`__fwStage.mark`）を足し、ランナー `bench/stage-timing/run.mjs` が `performance.now()` で時間を取る。
+
+```bash
+bash bench/stage-timing/spike.sh build                                   # base と timed（stage-timing.patch 適用）をビルド
+node bench/stage-timing/run.mjs --mode plain|marks|full --dist bench/.tmp/stage-timing/fandhe-<base|timed> --out <jsonl>
+node bench/stage-timing/aggregate.mjs --plain <jsonl> --marks <jsonl> --full <jsonl>
+node bench/stage-timing/classify.test.mjs && node bench/stage-timing/aggregate.test.mjs
+```
+
+- `run_csr.mjs` の `__benchMeasure` は変えない（§4）。区間マークはランナーが定義する別の計測点で、fandhe の計測用ビルドにだけある。
+  未定義のページで開くと import が例外を投げて止まる
+- 計測ページは COOP/COEP を付けて cross-origin isolated にし、`performance.now()` を約 5 µs 刻みにする。`run_csr.mjs` の値（約 100 µs 刻み）とは分解能が違う
+- `full` は wasm の全 import を包んで区間 × 分類の時間と回数を取る。ラッパー自身の負荷と per-call 計時の偏りを較正で測り、補正前後を併記する。
+  個々の呼び出しの値は使わず、反復の平均だけを使う
+- 照合（Rust のみ）の時間は、区間の時間から DOM 境界の時間を引いた推定である。手順・限界・生データの扱いは `bench/stage-timing/README.md`
+
 ## 11. HTTP 込み SSR（dist-server 経由、#4228）
 
 `bench-ssr` は描画時間だけを測る。1 リクエストに占める描画の割合を知るため、実際の配信経路（hyper + tokio +

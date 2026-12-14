@@ -1,0 +1,172 @@
+diff --git a/bench/csr/fandhe/src/lib.rs b/bench/csr/fandhe/src/lib.rs
+index f28a067..a78573b 100644
+--- a/bench/csr/fandhe/src/lib.rs
++++ b/bench/csr/fandhe/src/lib.rs
+@@ -26,6 +26,7 @@ use fandhe_frontend_wasm_client::{
+     apply_keyed_list, apply_keyed_list_with_previous, KeyedDomState, KeyedListApplyResult,
+ };
+ use wasm_bindgen::prelude::wasm_bindgen;
++use fandhe_frontend_wasm_client::stage_mark::mark;
+ use wasm_bindgen::JsValue;
+ 
+ /// ベンチ対象の tbody 要素の DOM id（`index.html` と対応、build.sh は
+@@ -186,6 +187,7 @@ fn tbody_element() -> Result<web_sys::Element, JsValue> {
+ /// 前回木・新木とも複製せず所有で渡し、`Achieved` のときだけ書き戻す
+ /// （Runtime も同じく所有で渡す）。
+ fn apply_and_commit(new_node: Node) -> Result<(), JsValue> {
++    mark(4);
+     let element = tbody_element()?;
+     let document = document()?;
+ 
+@@ -203,12 +205,14 @@ fn apply_and_commit(new_node: Node) -> Result<(), JsValue> {
+             ),
+             None => apply_keyed_list(&document, &element, new_node, &mut dom_state),
+         };
++        mark(12);
+         // `Achieved` 以外では空のまま戻る。
+         cell.borrow_mut().dom_state = dom_state;
+         if let KeyedListApplyResult::Achieved { node, .. } = result {
+             cell.borrow_mut().previous = Some(node);
+         }
+     });
++    mark(13);
+     Ok(())
+ }
+ 
+@@ -224,8 +228,11 @@ fn apply_and_commit(new_node: Node) -> Result<(), JsValue> {
+ /// `build_tbody_node` の keyed list 不変条件違反時に `Err` を返す。
+ #[wasm_bindgen]
+ pub fn bench_create() -> Result<(), JsValue> {
++    mark(1);
+     let rows: Vec<(u32, String)> = (0..1000u32).map(|id| (id, build_label(id))).collect();
++    mark(2);
+     let new_node = build_tbody_node(&rows)?;
++    mark(3);
+     STATE.with(|cell| cell.borrow_mut().rows = rows);
+     apply_and_commit(new_node)
+ }
+@@ -239,15 +246,17 @@ pub fn bench_create() -> Result<(), JsValue> {
+ /// `Err` を返す。
+ #[wasm_bindgen]
+ pub fn bench_update() -> Result<(), JsValue> {
+-    let new_node = STATE.with(|cell| {
++    mark(1);
++    STATE.with(|cell| {
+         let mut state = cell.borrow_mut();
+         for (id, label) in state.rows.iter_mut() {
+             if *id % 10 == 0 {
+                 label.push_str(" !!!");
+             }
+         }
+-        build_tbody_node(&state.rows)
+-    })?;
++    });
++    mark(2);
++    let new_node = STATE.with(|cell| build_tbody_node(&cell.borrow().rows))?;
+     apply_and_commit(new_node)
+ }
+ 
+@@ -259,7 +268,9 @@ pub fn bench_update() -> Result<(), JsValue> {
+ /// `Err` を返す。
+ #[wasm_bindgen]
+ pub fn bench_clear() -> Result<(), JsValue> {
++    mark(1);
+     STATE.with(|cell| cell.borrow_mut().rows = Vec::new());
++    mark(2);
+     let new_node = build_tbody_node(&[])?;
+     apply_and_commit(new_node)
+ }
+diff --git a/crates/wasm-client/src/keyed_apply.rs b/crates/wasm-client/src/keyed_apply.rs
+index b17a881..5da3cc2 100644
+--- a/crates/wasm-client/src/keyed_apply.rs
++++ b/crates/wasm-client/src/keyed_apply.rs
+@@ -2628,6 +2628,10 @@ pub(crate) fn compose_achieved_children(
+             old_index.insert(node_key(&n).unwrap_or_default().to_string(), i);
+             old_slots.push(Some(n));
+         }
++    } else {
++        crate::stage_mark::mark(10);
++        drop(old_nodes);
++        crate::stage_mark::mark(11);
+     }
+ 
+     let mut out = Vec::with_capacity(new_nodes.len());
+diff --git a/crates/wasm-client/src/keyed_dom.rs b/crates/wasm-client/src/keyed_dom.rs
+index 0db7727..d41b254 100644
+--- a/crates/wasm-client/src/keyed_dom.rs
++++ b/crates/wasm-client/src/keyed_dom.rs
+@@ -1526,6 +1526,7 @@ fn apply_keyed_list_core(
+         );
+     }
+ 
++    crate::stage_mark::mark(6);
+     let new_nodes = keyed_children(new_children);
+     let new_items = item_views(&new_nodes);
+     let old_is_placeholders = matches!(old_items, OldItems::Placeholders(_));
+@@ -1557,6 +1558,7 @@ fn apply_keyed_list_core(
+         OldItems::Previous(nodes) => item_views(nodes),
+         OldItems::Placeholders(items) => items.iter().map(|(k, n)| (k.as_str(), n)).collect(),
+     };
++    crate::stage_mark::mark(7);
+     let mut outcome = crate::keyed_apply::apply_ops_with_items(&mut dom, &old_views, &new_items);
+     drop(old_views);
+ 
+@@ -1636,6 +1638,7 @@ fn apply_keyed_list_core(
+     // （`fandhe_frontend_core::keyed::BIND_LIST_ATTR`）は子アイテムの
+     // `data-key` と同じ理由で同期対象から除外され、`new_parent_attrs`
+     // 側の表記のまま末尾に保持される（`sync_parent_attrs` doc 参照）。
++    crate::stage_mark::mark(8);
+     let list_element_handle = list_element.clone();
+     let achieved_parent_attrs = crate::keyed_apply::sync_parent_attrs(
+         &mut dom,
+@@ -1644,6 +1647,7 @@ fn apply_keyed_list_core(
+         &new_parent_attrs,
+     );
+ 
++    crate::stage_mark::mark(9);
+     // 観測が自前の挿入の件数だけで説明できなければ未検証へ戻す（一致なら照合を省く）。
+     if let Some(w) = &watch {
+         crate::keyed_children_cache::reopen_if_changed(
+@@ -1910,6 +1914,7 @@ pub fn apply_keyed_list_with_previous(
+     dom_state: &mut crate::KeyedDomState,
+ ) -> KeyedListApplyResult {
+     // 先に取り出して空にする。`Achieved` 以外の全経路で状態は空のまま戻る。
++    crate::stage_mark::mark(5);
+     let carried = dom_state.take();
+     let Node::Element {
+         attrs: old_parent_attrs,
+diff --git a/crates/wasm-client/src/lib.rs b/crates/wasm-client/src/lib.rs
+index 6005538..0761682 100644
+--- a/crates/wasm-client/src/lib.rs
++++ b/crates/wasm-client/src/lib.rs
+@@ -137,6 +137,9 @@ mod keyed_children_cache;
+ mod keyed_apply_result;
+ pub use keyed_apply_result::KeyedListApplyResult;
+ 
++#[doc(hidden)]
++pub mod stage_mark;
++
+ /// keyed list コンテナの外部変更を検知する `MutationObserver` 監視。
+ /// `KeyedDomState` が保持する型のため native でもコンパイルする（生成は wasm32 のみ）。
+ #[cfg_attr(
+diff --git a/crates/wasm-client/src/stage_mark.rs b/crates/wasm-client/src/stage_mark.rs
+new file mode 100644
+index 0000000..34a9b0b
+--- /dev/null
++++ b/crates/wasm-client/src/stage_mark.rs
+@@ -0,0 +1,15 @@
++//! 計測専用: 区間マークを JS の `__fwStage.mark` へ通知する（#4366 のスパイクのみ。製品には入れない）。
++
++use wasm_bindgen::prelude::wasm_bindgen;
++
++#[wasm_bindgen]
++extern "C" {
++    #[wasm_bindgen(js_namespace = __fwStage, js_name = mark)]
++    fn mark_raw(id: u32);
++}
++
++/// 区間 `id` の開始を通知する。`__fwStage` が未定義なら JS 例外になる（fail-closed）。
++#[doc(hidden)]
++pub fn mark(id: u32) {
++    mark_raw(id);
++}
