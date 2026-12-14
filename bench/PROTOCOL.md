@@ -173,7 +173,7 @@ mount は最初の `bench_*` 呼び出しで遅延して行うため、`run_load
 旧 API（`apply_keyed_list` 経路）は比較構成 `fandhe-legacy` として残し、`BENCH_FANDHE_API=legacy bash bench/csr/fandhe/build.sh`
 で `dist/fandhe-legacy/` へ出力する。`fandhe-legacy` は既定実行・payload の既定全種に入れず、`--framework fandhe-legacy` の
 明示指定でだけ受理する（比較対象数は変えない）。`BENCH_FANDHE_API` は未設定・`owned`・`legacy` のみ受け付ける。
-旧経路と `fandhe-legacy` は #4402 で撤去する。
+wasm-client の keyed 経路は既定 on の `Runtime`（配線群・dist-server 配布 WASM）の基盤として出荷が続くため、`fandhe-legacy` は同一ハーネスで測れる比較構成として残す。撤去は旧 keyed 経路を製品から外すときに行う（`docs/design/csr-dom-ownership-model.md` の #4402 追補）。
 
 ### 2.3 payload（`payload/measure.mjs`）
 

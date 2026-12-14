@@ -1,4 +1,4 @@
-//! 旧 API（`apply_keyed_list` 経路）の bench アプリ。#4378 の比較用で、#4402 で旧経路を消すときに撤去する。
+//! 旧 API（`apply_keyed_list` 経路）の bench アプリ。出荷が続く keyed 経路の比較用で、旧経路を製品から外すときに撤去する。
 
 use super::{build_label, u32_string};
 use fandhe_frontend_core::{keyed::keyed_list, td, text, tr, Node};

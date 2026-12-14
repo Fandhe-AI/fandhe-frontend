@@ -39,7 +39,7 @@ features = ["Document", "Element", "Window"]
 # 有効にする（lib.rs が compile_error! で強制）。
 default = ["owned-api"]
 owned-api = ["dep:fandhe-frontend-wasm-full", "dep:fandhe-frontend-interactive"]
-# 旧 API は #4378 の比較用で、#4402 で撤去する。
+# 旧 API は比較用。keyed 経路は `Runtime` の基盤として出荷が続くため、製品から外すときに撤去する。
 legacy-api = ["dep:fandhe-frontend-wasm-client", "dep:web-sys"]
 # 割り当て数カウンタ（bench/PROTOCOL.md §10）。既定 off で、有効時のみ数える
 # global allocator を組み込む。依存は増やさない。

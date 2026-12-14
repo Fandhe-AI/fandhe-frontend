@@ -205,3 +205,11 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - 受け入れ条件からの逸脱: #4400 の決定事項「自己修復・読み戻し・MutationObserver は既定から外し opt-in にする」は本 issue では満たさない（`Runtime` 側の照合・自己修復・読み戻し・ChildListWatch は既定 on のまま）。追跡先は起票候補（未起票、起票にはユーザー承認が要る）「`Runtime` の keyed 照合・自己修復・読み戻し・ChildListWatch を opt-in feature へ切り離す（既定 on の配線の移設を含む）」とする。#4402 で旧経路を削除する際もこの点を確認すること。
 - §3.1 の例外（危険属性の除去）は既定で維持する。
 - dist-server の最小構成には加えない（`owned_dom` に wasm-bindgen エクスポートが無く配布物が変わらない）。
+
+## 追補: #4402 の決定
+
+- 旧 keyed 照合経路（`apply_keyed_list_core` 系・`keyed_apply`・`keyed_dom`・`child_list_watch`）は削除しない。#4400 の追補どおり既定 on の配線（layout-animation・stagger・drag-gesture・presence）が keyed 経路上にあり、`OwnedRuntime` は `events::wire_events` しか配線せず、`AppState` も `OwnedView` を持たないため。
+- `Runtime` の `apply_keyed_list` / `apply_keyed_list_with_previous` 呼び出しは feature ゲートを持たず、dist-server の配布 WASM と `bench/jfb/fandhe` もこの経路を通る。wasm-client の keyed 系公開 API は製品コードから使われており、`docs/guides/csr-runtime-migration.md` §1・§2 は `Runtime`・`AppState`・`hydrate`・`mount_csr` を常に使えると約束している。
+- 撤去の前提条件: 既定 on の配線群を `OwnedRuntime` へ移すこと、`AppState` と dist-server の配布エントリを `OwnedView` に対応させること、移行の手引き §1・§2 の約束を改訂すること。追跡先は起票候補（未起票、起票にはユーザー承認が要る）「`Runtime` の配線を `OwnedRuntime` へ移し、旧 keyed 照合経路を削除する」。#4400 の起票候補と統合して扱える。
+- bench の `fandhe-legacy`（`legacy-api`・`legacy.rs`・`stage_counter.rs`）は、出荷が続く keyed 経路を同一ハーネスで測る唯一の構成のため残す。撤去は旧経路を製品から外すときに行う。
+- 配布サイズの差分は `docs/reports/perf-baseline-2026-12.md` §39 に記録した。

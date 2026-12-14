@@ -23,7 +23,7 @@
 #
 # 旧 API の比較構成（#4378）: BENCH_FANDHE_API=legacy のとき feature `legacy-api` で bench/csr/dist/fandhe-legacy/
 # （BENCH_ALLOC_COUNTER=1 併用時は fandhe-legacy-counters/）へ出力する。未設定・owned は新 API（OwnedRuntime、既定）。
-# それ以外の値は停止する。#4402 で旧経路を消すときに撤去する。meta.json に "api" を記録する。
+# それ以外の値は停止する。旧 keyed 経路を製品から外すときに撤去する。meta.json に "api" を記録する。
 #
 # シェル変数はすべてクォートする（.claude/rules/security.md A01/A03）。
 set -euo pipefail
