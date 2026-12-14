@@ -1,0 +1,178 @@
+2026-12-14 07:50:18 pre-build load=[4.61 2.14 1.56] BUSY  waited=0s -> wait 180s
+2026-12-14 07:53:18 pre-build load=[1.35 1.71 1.48] check=1/3 ok
+2026-12-14 07:53:48 pre-build load=[1.42 1.69 1.48] check=2/3 ok
+2026-12-14 07:54:18 pre-build load=[1.45 1.67 1.48] check=3/3 ok
+2026-12-14 07:54:18 pre-build PASSED waited=180s
+2026-12-14 07:54:43 round1-before load=[6.05 2.72 1.86] BUSY mds_stores:366.9  waited=0s -> wait 180s
+2026-12-14 07:57:43 round1-before load=[1.78 2.20 1.80] check=1/3 ok
+2026-12-14 07:58:13 round1-before load=[1.76 2.15 1.79] check=2/3 ok
+2026-12-14 07:58:43 round1-before load=[1.46 2.03 1.77] check=3/3 ok
+2026-12-14 07:58:43 round1-before PASSED waited=180s
+2026-12-14 07:58:43 round1-plain-run-before load=[1.46 2.03 1.77] check=1/3 ok
+2026-12-14 07:59:13 round1-plain-run-before load=[1.49 1.98 1.75] check=2/3 ok
+2026-12-14 07:59:43 round1-plain-run-before load=[1.30 1.89 1.73] check=3/3 ok
+2026-12-14 07:59:43 round1-plain-run-before PASSED waited=0s
+2026-12-14 07:59:47 round1-plain-run after load=[1.30 1.89 1.73]
+2026-12-14 07:59:47 round1-marks-run-before load=[1.30 1.89 1.73] BUSY mds:28.4  waited=0s -> wait 180s
+2026-12-14 08:02:47 round1-marks-run-before load=[1.38 1.62 1.64] check=1/3 ok
+2026-12-14 08:03:17 round1-marks-run-before load=[1.34 1.59 1.63] check=2/3 ok
+2026-12-14 08:03:47 round1-marks-run-before load=[1.35 1.56 1.61] check=3/3 ok
+2026-12-14 08:03:47 round1-marks-run-before PASSED waited=180s
+2026-12-14 08:03:50 round1-marks-run after load=[1.35 1.56 1.61]
+2026-12-14 08:03:50 round1-full-run-before load=[1.35 1.56 1.61] check=1/3 ok
+2026-12-14 08:04:20 round1-full-run-before load=[1.22 1.51 1.59] check=2/3 ok
+2026-12-14 08:04:50 round1-full-run-before load=[1.02 1.43 1.56] check=3/3 ok
+2026-12-14 08:04:50 round1-full-run-before PASSED waited=0s
+2026-12-14 08:04:54 round1-full-run after load=[1.18 1.45 1.57]
+2026-12-14 08:04:54 round1-csrbase-run-before load=[1.18 1.45 1.57] BUSY fseventsd:31.0 mds_stores:30.4 mds:29.6  waited=0s -> wait 180s
+2026-12-14 08:07:54 round1-csrbase-run-before load=[1.22 1.41 1.53] check=1/3 ok
+2026-12-14 08:08:24 round1-csrbase-run-before load=[1.06 1.36 1.51] check=2/3 ok
+2026-12-14 08:08:54 round1-csrbase-run-before load=[1.17 1.35 1.50] check=3/3 ok
+2026-12-14 08:08:54 round1-csrbase-run-before PASSED waited=180s
+2026-12-14 08:08:56 round1-csrbase-run after load=[1.24 1.36 1.50]
+2026-12-14 08:08:56 round1-vanilla-run-before load=[1.24 1.36 1.50] BUSY mds_stores:44.5 mds:29.8 fseventsd:24.8  waited=0s -> wait 180s
+2026-12-14 08:11:56 round1-vanilla-run-before load=[1.26 1.34 1.47] check=1/3 ok
+2026-12-14 08:12:26 round1-vanilla-run-before load=[1.27 1.34 1.46] check=2/3 ok
+2026-12-14 08:12:56 round1-vanilla-run-before load=[1.46 1.37 1.47] check=3/3 ok
+2026-12-14 08:12:56 round1-vanilla-run-before PASSED waited=180s
+2026-12-14 08:12:58 round1-vanilla-run after load=[1.46 1.37 1.47]
+2026-12-14 08:12:58 round1-after after load=[1.46 1.37 1.47]
+2026-12-14 08:12:58 round2-before load=[1.46 1.37 1.47] BUSY mds:24.9  waited=0s -> wait 180s
+2026-12-14 08:15:58 round2-before load=[1.44 1.38 1.44] check=1/3 ok
+2026-12-14 08:16:28 round2-before load=[1.43 1.38 1.44] check=2/3 ok
+2026-12-14 08:16:58 round2-before load=[1.27 1.34 1.42] check=3/3 ok
+2026-12-14 08:16:58 round2-before PASSED waited=180s
+2026-12-14 08:16:58 round2-marks-run-before load=[1.27 1.34 1.42] check=1/3 ok
+2026-12-14 08:17:28 round2-marks-run-before load=[1.23 1.33 1.41] check=2/3 ok
+2026-12-14 08:17:58 round2-marks-run-before load=[1.24 1.33 1.41] BUSY other:23.0  waited=0s -> wait 180s
+2026-12-14 08:20:58 round2-marks-run-before load=[1.75 1.57 1.49] check=1/3 ok
+2026-12-14 08:21:28 round2-marks-run-before load=[1.51 1.53 1.48] check=2/3 ok
+2026-12-14 08:21:58 round2-marks-run-before load=[1.53 1.54 1.49] check=3/3 ok
+2026-12-14 08:21:58 round2-marks-run-before PASSED waited=180s
+2026-12-14 08:22:02 round2-marks-run after load=[1.53 1.54 1.49]
+2026-12-14 08:22:02 round2-full-run-before load=[1.53 1.54 1.49] BUSY mds:27.2 mds_stores:25.2 fseventsd:23.2  waited=0s -> wait 180s
+2026-12-14 08:25:02 round2-full-run-before load=[1.35 1.42 1.44] check=1/3 ok
+2026-12-14 08:25:32 round2-full-run-before load=[1.64 1.47 1.46] check=2/3 ok
+2026-12-14 08:26:02 round2-full-run-before load=[1.80 1.52 1.47] check=3/3 ok
+2026-12-14 08:26:02 round2-full-run-before PASSED waited=180s
+2026-12-14 08:26:05 round2-full-run after load=[1.80 1.52 1.47]
+2026-12-14 08:26:05 round2-csrbase-run-before load=[1.80 1.52 1.47] BUSY mds:30.0 mds_stores:29.4 fseventsd:25.4  waited=0s -> wait 180s
+2026-12-14 08:29:06 round2-csrbase-run-before load=[1.51 1.46 1.45] check=1/3 ok
+2026-12-14 08:29:36 round2-csrbase-run-before load=[1.38 1.43 1.43] check=2/3 ok
+2026-12-14 08:30:06 round2-csrbase-run-before load=[1.23 1.38 1.42] check=3/3 ok
+2026-12-14 08:30:06 round2-csrbase-run-before PASSED waited=180s
+2026-12-14 08:30:07 round2-csrbase-run after load=[1.23 1.38 1.42]
+2026-12-14 08:30:07 round2-vanilla-run-before load=[1.23 1.38 1.42] BUSY PerfPowerServices:52.0 runningboardd:30.6 mds_stores:26.6 mediaanalysisd:21.2 mds:21.1  waited=0s -> wait 180s
+2026-12-14 08:33:07 round2-vanilla-run-before load=[1.11 1.29 1.37] check=1/3 ok
+2026-12-14 08:33:37 round2-vanilla-run-before load=[1.43 1.34 1.39] check=2/3 ok
+2026-12-14 08:34:07 round2-vanilla-run-before load=[1.26 1.31 1.37] check=3/3 ok
+2026-12-14 08:34:07 round2-vanilla-run-before PASSED waited=180s
+2026-12-14 08:34:09 round2-vanilla-run after load=[4.60 2.00 1.62]
+2026-12-14 08:34:09 round2-plain-run-before load=[4.60 2.00 1.62] BUSY mds_stores:28.4 mds:26.5  waited=0s -> wait 180s
+2026-12-14 08:37:09 round2-plain-run-before load=[1.48 1.67 1.54] check=1/3 ok
+2026-12-14 08:37:39 round2-plain-run-before load=[1.34 1.62 1.53] check=2/3 ok
+2026-12-14 08:38:09 round2-plain-run-before load=[1.42 1.62 1.53] check=3/3 ok
+2026-12-14 08:38:09 round2-plain-run-before PASSED waited=180s
+2026-12-14 08:38:13 round2-plain-run after load=[1.55 1.64 1.54]
+2026-12-14 08:38:13 round2-after after load=[1.55 1.64 1.54]
+2026-12-14 08:38:13 round3-before load=[1.55 1.64 1.54] BUSY mds:25.8 mds_stores:24.3 fseventsd:20.1  waited=0s -> wait 180s
+2026-12-14 08:41:13 round3-before load=[1.07 1.40 1.45] check=1/3 ok
+2026-12-14 08:41:43 round3-before load=[1.73 1.54 1.50] check=2/3 ok
+2026-12-14 08:42:13 round3-before load=[1.51 1.50 1.49] check=3/3 ok
+2026-12-14 08:42:13 round3-before PASSED waited=180s
+2026-12-14 08:42:13 round3-full-run-before load=[1.51 1.50 1.49] check=1/3 ok
+2026-12-14 08:42:43 round3-full-run-before load=[1.39 1.47 1.48] check=2/3 ok
+2026-12-14 08:43:13 round3-full-run-before load=[1.31 1.44 1.46] check=3/3 ok
+2026-12-14 08:43:13 round3-full-run-before PASSED waited=0s
+2026-12-14 08:43:17 round3-full-run after load=[1.37 1.45 1.47]
+2026-12-14 08:43:17 round3-csrbase-run-before load=[1.37 1.45 1.47] check=1/3 ok
+2026-12-14 08:43:47 round3-csrbase-run-before load=[1.30 1.43 1.46] check=2/3 ok
+2026-12-14 08:44:17 round3-csrbase-run-before load=[1.87 1.57 1.51] check=3/3 ok
+2026-12-14 08:44:17 round3-csrbase-run-before PASSED waited=0s
+2026-12-14 08:44:18 round3-csrbase-run after load=[3.72 1.96 1.65]
+2026-12-14 08:44:18 round3-vanilla-run-before load=[3.72 1.96 1.65] BUSY mds_stores:38.4  waited=0s -> wait 180s
+2026-12-14 08:47:18 round3-vanilla-run-before load=[1.38 1.61 1.55] check=1/3 ok
+2026-12-14 08:47:48 round3-vanilla-run-before load=[1.23 1.55 1.53] check=2/3 ok
+2026-12-14 08:48:19 round3-vanilla-run-before load=[1.21 1.51 1.52] check=3/3 ok
+2026-12-14 08:48:19 round3-vanilla-run-before PASSED waited=180s
+2026-12-14 08:48:20 round3-vanilla-run after load=[1.21 1.51 1.52]
+2026-12-14 08:48:20 round3-plain-run-before load=[1.21 1.51 1.52] BUSY fseventsd:28.6 mds:27.5 mds_stores:20.7  waited=0s -> wait 180s
+2026-12-14 08:51:20 round3-plain-run-before load=[1.03 1.31 1.43] check=1/3 ok
+2026-12-14 08:51:50 round3-plain-run-before load=[1.02 1.28 1.41] check=2/3 ok
+2026-12-14 08:52:20 round3-plain-run-before load=[0.93 1.24 1.39] check=3/3 ok
+2026-12-14 08:52:20 round3-plain-run-before PASSED waited=180s
+2026-12-14 08:52:24 round3-plain-run after load=[0.93 1.24 1.39]
+2026-12-14 08:52:24 round3-marks-run-before load=[0.93 1.24 1.39] BUSY mds:27.7  waited=0s -> wait 180s
+2026-12-14 08:55:24 round3-marks-run-before load=[1.20 1.21 1.35] check=1/3 ok
+2026-12-14 08:55:54 round3-marks-run-before load=[1.45 1.27 1.36] check=2/3 ok
+2026-12-14 08:56:24 round3-marks-run-before load=[1.21 1.23 1.34] check=3/3 ok
+2026-12-14 08:56:24 round3-marks-run-before PASSED waited=180s
+2026-12-14 08:56:27 round3-marks-run after load=[1.21 1.23 1.34]
+2026-12-14 08:56:27 round3-after after load=[1.21 1.23 1.34]
+2026-12-14 08:56:27 round4-before load=[1.21 1.23 1.34] BUSY mds:25.0  waited=0s -> wait 180s
+2026-12-14 08:59:27 round4-before load=[1.39 1.31 1.35] check=1/3 ok
+2026-12-14 08:59:57 round4-before load=[1.45 1.33 1.35] check=2/3 ok
+2026-12-14 09:00:28 round4-before load=[1.53 1.36 1.36] check=3/3 ok
+2026-12-14 09:00:28 round4-before PASSED waited=180s
+2026-12-14 09:00:28 round4-csrbase-run-before load=[1.53 1.36 1.36] check=1/3 ok
+2026-12-14 09:00:58 round4-csrbase-run-before load=[1.35 1.33 1.35] check=2/3 ok
+2026-12-14 09:01:28 round4-csrbase-run-before load=[1.34 1.33 1.34] check=3/3 ok
+2026-12-14 09:01:28 round4-csrbase-run-before PASSED waited=0s
+2026-12-14 09:01:29 round4-csrbase-run after load=[1.55 1.37 1.36]
+2026-12-14 09:01:29 round4-vanilla-run-before load=[1.55 1.37 1.36] BUSY mds_stores:28.5  waited=0s -> wait 180s
+2026-12-14 09:04:29 round4-vanilla-run-before load=[1.29 1.29 1.32] check=1/3 ok
+2026-12-14 09:04:59 round4-vanilla-run-before load=[1.18 1.26 1.31] check=2/3 ok
+2026-12-14 09:05:29 round4-vanilla-run-before load=[1.36 1.30 1.32] check=3/3 ok
+2026-12-14 09:05:29 round4-vanilla-run-before PASSED waited=180s
+2026-12-14 09:05:31 round4-vanilla-run after load=[1.36 1.30 1.32]
+2026-12-14 09:05:31 round4-plain-run-before load=[1.36 1.30 1.32] BUSY mds:27.1 mds_stores:20.1 fseventsd:20.0  waited=0s -> wait 180s
+2026-12-14 09:08:31 round4-plain-run-before load=[1.11 1.23 1.29] check=1/3 ok
+2026-12-14 09:09:01 round4-plain-run-before load=[1.02 1.19 1.27] check=2/3 ok
+2026-12-14 09:09:31 round4-plain-run-before load=[1.35 1.25 1.29] check=3/3 ok
+2026-12-14 09:09:31 round4-plain-run-before PASSED waited=180s
+2026-12-14 09:09:35 round4-plain-run after load=[1.35 1.25 1.29]
+2026-12-14 09:09:35 round4-marks-run-before load=[1.35 1.25 1.29] check=1/3 ok
+2026-12-14 09:10:05 round4-marks-run-before load=[1.33 1.26 1.29] check=2/3 ok
+2026-12-14 09:10:35 round4-marks-run-before load=[1.48 1.30 1.30] check=3/3 ok
+2026-12-14 09:10:35 round4-marks-run-before PASSED waited=0s
+2026-12-14 09:10:38 round4-marks-run after load=[1.44 1.29 1.30]
+2026-12-14 09:10:38 round4-full-run-before load=[1.44 1.29 1.30] BUSY mds:25.1  waited=0s -> wait 180s
+2026-12-14 09:13:38 round4-full-run-before load=[1.26 1.30 1.30] check=1/3 ok
+2026-12-14 09:14:08 round4-full-run-before load=[1.26 1.29 1.29] check=2/3 ok
+2026-12-14 09:14:38 round4-full-run-before load=[1.33 1.31 1.30] check=3/3 ok
+2026-12-14 09:14:38 round4-full-run-before PASSED waited=180s
+2026-12-14 09:14:42 round4-full-run after load=[1.30 1.30 1.30]
+2026-12-14 09:14:42 round4-after after load=[1.30 1.30 1.30]
+2026-12-14 09:14:42 round5-before load=[1.30 1.30 1.30] BUSY mds:26.6  waited=0s -> wait 180s
+2026-12-14 09:17:42 round5-before load=[1.63 1.45 1.36] check=1/3 ok
+2026-12-14 09:18:12 round5-before load=[1.44 1.42 1.35] check=2/3 ok
+2026-12-14 09:18:42 round5-before load=[1.27 1.38 1.33] check=3/3 ok
+2026-12-14 09:18:42 round5-before PASSED waited=180s
+2026-12-14 09:18:42 round5-vanilla-run-before load=[1.27 1.38 1.33] check=1/3 ok
+2026-12-14 09:19:12 round5-vanilla-run-before load=[1.36 1.39 1.34] check=2/3 ok
+2026-12-14 09:19:42 round5-vanilla-run-before load=[1.15 1.34 1.32] check=3/3 ok
+2026-12-14 09:19:42 round5-vanilla-run-before PASSED waited=0s
+2026-12-14 09:19:44 round5-vanilla-run after load=[1.15 1.34 1.32]
+2026-12-14 09:19:44 round5-plain-run-before load=[1.15 1.34 1.32] check=1/3 ok
+2026-12-14 09:20:14 round5-plain-run-before load=[1.14 1.32 1.31] check=2/3 ok
+2026-12-14 09:20:44 round5-plain-run-before load=[1.40 1.35 1.33] check=3/3 ok
+2026-12-14 09:20:44 round5-plain-run-before PASSED waited=0s
+2026-12-14 09:20:48 round5-plain-run after load=[1.45 1.36 1.33]
+2026-12-14 09:20:48 round5-marks-run-before load=[1.45 1.36 1.33] BUSY mds:26.6 mds_stores:25.6 fseventsd:24.9  waited=0s -> wait 180s
+2026-12-14 09:23:48 round5-marks-run-before load=[1.17 1.23 1.27] check=1/3 ok
+2026-12-14 09:24:18 round5-marks-run-before load=[1.17 1.23 1.27] check=2/3 ok
+2026-12-14 09:24:48 round5-marks-run-before load=[0.93 1.16 1.24] check=3/3 ok
+2026-12-14 09:24:48 round5-marks-run-before PASSED waited=180s
+2026-12-14 09:24:51 round5-marks-run after load=[1.01 1.17 1.24]
+2026-12-14 09:24:51 round5-full-run-before load=[1.01 1.17 1.24] check=1/3 ok
+2026-12-14 09:25:21 round5-full-run-before load=[1.29 1.23 1.26] check=2/3 ok
+2026-12-14 09:25:51 round5-full-run-before load=[1.18 1.21 1.25] check=3/3 ok
+2026-12-14 09:25:51 round5-full-run-before PASSED waited=0s
+2026-12-14 09:25:55 round5-full-run after load=[1.18 1.21 1.25]
+2026-12-14 09:25:55 round5-csrbase-run-before load=[1.18 1.21 1.25] BUSY mds_stores:24.3 mds:24.1 fseventsd:21.4  waited=0s -> wait 180s
+2026-12-14 09:28:55 round5-csrbase-run-before load=[1.53 1.27 1.26] check=1/3 ok
+2026-12-14 09:29:25 round5-csrbase-run-before load=[1.54 1.29 1.27] check=2/3 ok
+2026-12-14 09:29:55 round5-csrbase-run-before load=[1.41 1.28 1.26] check=3/3 ok
+2026-12-14 09:29:55 round5-csrbase-run-before PASSED waited=180s
+2026-12-14 09:29:57 round5-csrbase-run after load=[1.41 1.28 1.26]
+2026-12-14 09:29:57 round5-after after load=[1.41 1.28 1.26]
