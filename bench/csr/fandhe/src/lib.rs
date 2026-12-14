@@ -7,8 +7,9 @@
 //! - update: `i % 10 == 0` の行の label 末尾へ ` !!!` を追記して再描画する（100 行更新）
 //! - clear: 全行削除する
 //!
-//! label は既定エスケープ対象の 5 文字（`& < > " '`）を含み、[`fandhe_frontend_core::text`]
-//! でのみ出力する。`raw_html()` は使わない（`.claude/rules/coding-rust.md` REQ-1）。
+//! label は既定エスケープ対象の 5 文字（`& < > " '`）を含み、テキストとしてのみ出力する。
+//! `owned-api` は `template!` のテキスト束縛、`legacy-api` は [`fandhe_frontend_core::text`]
+//! を用いる。`raw_html()` は使わない（`.claude/rules/coding-rust.md` REQ-1）。
 //!
 //! # 2 構成（#4378）
 //!
