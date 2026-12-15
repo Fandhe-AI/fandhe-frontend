@@ -458,7 +458,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.51.0"
+version = "0.52.0"
 default-features = false
 features = [
   "wasm-bindgen-exports",
@@ -890,7 +890,7 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.51.0"
+version = "0.52.0"
 # default-features = false の場合のみ明示する
 features = ["owned-dom"]
 ```
