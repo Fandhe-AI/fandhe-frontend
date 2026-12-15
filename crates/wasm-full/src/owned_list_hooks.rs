@@ -71,6 +71,12 @@ impl ListChange {
         }
         out
     }
+
+    /// 差分が無ければ `true`。
+    #[cfg_attr(not(feature = "stagger"), allow(dead_code))]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.inserted.is_empty() && self.removed.is_empty() && self.moved.is_empty()
+    }
 }
 
 /// コンテナの opt-in 属性の有無（DOM から切り離した入力）。
@@ -83,6 +89,9 @@ pub(crate) struct ContainerOptIn {
     pub(crate) presence_auto: bool,
     #[cfg_attr(not(feature = "stagger"), allow(dead_code))]
     pub(crate) stagger_auto_first: bool,
+    /// stagger の添字で、値が増える方向の上書きを止めるか（コンテナの `data-fandhe-presence-auto`）。
+    #[cfg_attr(not(feature = "stagger"), allow(dead_code))]
+    pub(crate) stagger_freeze: bool,
 }
 
 /// 1 領域の要否。有効な feature の分のフィールドだけを持つ。
@@ -101,6 +110,8 @@ pub(crate) struct RegionPlan {
     pub(crate) presence: bool,
     #[cfg(feature = "stagger")]
     pub(crate) stagger: bool,
+    #[cfg(feature = "stagger")]
+    pub(crate) stagger_freeze: bool,
     #[cfg(feature = "drag-gesture")]
     pub(crate) drag: bool,
     #[cfg(feature = "drag-gesture")]
@@ -124,6 +135,8 @@ impl RegionPlan {
             presence: optin.presence_auto,
             #[cfg(feature = "stagger")]
             stagger: optin.stagger_auto_first,
+            #[cfg(feature = "stagger")]
+            stagger_freeze: optin.stagger_auto_first && optin.stagger_freeze,
             #[cfg(feature = "drag-gesture")]
             drag: template_has_attr(row, "data-fandhe-drag"),
             // 復元が要るのは、行の更新で書き換わりうる `style`・軸・`data-fandhe-drag` を束縛するときだけ。
@@ -411,6 +424,11 @@ mod dom {
                                     .has_attribute("data-fandhe-stagger-auto-first"),
                                 #[cfg(not(feature = "stagger"))]
                                 stagger_auto_first: false,
+                                #[cfg(feature = "stagger")]
+                                stagger_freeze: c
+                                    .has_attribute(crate::stagger_index::PRESENCE_AUTO_ATTR),
+                                #[cfg(not(feature = "stagger"))]
+                                stagger_freeze: false,
                             },
                             row,
                         )
@@ -646,9 +664,12 @@ mod dom {
                         keys: list.keys(),
                         rows: list.rows(),
                     };
+                    let Some(plan) = self.plan.regions.get(i) else {
+                        continue;
+                    };
                     run_after(
                         &view,
-                        &self.plan.regions[i],
+                        plan,
                         self.initial,
                         self.snapshots.get(i).and_then(Option::as_ref),
                     );
@@ -695,7 +716,7 @@ mod dom {
     /// 初回（`initial`）だけ更新前を空とみなす。初回でないのに控えが無ければ、既存の行を
     /// 挿入と取り違えないよう差分を作らず何もしない。
     #[cfg_attr(
-        not(any(feature = "drag-gesture", feature = "presence")),
+        not(any(feature = "drag-gesture", feature = "presence", feature = "stagger")),
         allow(unused_variables)
     )]
     pub(crate) fn run_after(
@@ -720,6 +741,14 @@ mod dom {
                     .collect()
             })
             .unwrap_or_default();
+        // stagger: 初回と構造の変化の後だけ全行へ位置を書く。値だけの更新では触らない。
+        #[cfg(feature = "stagger")]
+        if region.stagger && (initial || !change.is_empty()) {
+            crate::stagger_index::sync_stagger_index_rows(
+                view.rows.iter().map(TemplateInstance::root),
+                region.stagger_freeze,
+            );
+        }
         // 後段の順序は stagger → presence → drag → FLIP → shared-layout。
         // 初回は配線時の root 全体の再同期が全行を attach するので、ここでは何もしない。
         #[cfg(feature = "presence")]
@@ -879,6 +908,14 @@ mod tests {
     }
 
     #[test]
+    fn change_is_empty_only_without_any_diff() {
+        assert!(ch(&["a", "b"], &["a", "b"]).is_empty());
+        assert!(!ch(&["a"], &["a", "b"]).is_empty());
+        assert!(!ch(&["a", "b"], &["b", "a"]).is_empty());
+        assert!(!ch(&["a", "b"], &["a"]).is_empty());
+    }
+
+    #[test]
     fn change_initial_inserts_everything() {
         let c = ch(&[], &["a", "b"]);
         assert_eq!(
@@ -962,11 +999,12 @@ mod tests {
         let p = RegionPlan::derive(
             ContainerOptIn {
                 stagger_auto_first: true,
+                stagger_freeze: true,
                 ..Default::default()
             },
             &template!("li"[text]),
         );
-        assert!(p.stagger && !p.needs_before() && p.needs_after());
+        assert!(p.stagger && p.stagger_freeze && !p.needs_before() && p.needs_after());
         let p = RegionPlan::derive(
             ContainerOptIn::default(),
             &template!("li"("data-fandhe-drag" = "")[text]),
