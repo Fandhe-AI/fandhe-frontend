@@ -342,13 +342,12 @@ mod runtime {
                 snapshots = states
                     .iter()
                     .enumerate()
-                    .map(|(i, st)| match st {
-                        State::List(l)
-                            if self.motion.regions.get(i).is_some_and(|r| r.needs_before()) =>
-                        {
+                    .map(|(i, st)| match (st, self.motion.regions.get(i)) {
+                        // 後段を持つ領域はキー列を必ず控え、行の根は前段が要る領域だけ控える。
+                        (State::List(l), Some(r)) if r.needs_after() => {
                             Some(crate::owned_list_hooks::ListSnapshot::capture(
                                 l.keys(),
-                                l.rows(),
+                                r.needs_before().then(|| l.rows()),
                             ))
                         }
                         _ => None,

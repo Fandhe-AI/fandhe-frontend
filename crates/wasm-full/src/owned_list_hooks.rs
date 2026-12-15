@@ -2,6 +2,7 @@
 //!
 //! 行は DOM に目印を出さず、`TemplateList` のキー列とハンドル表で識別する。反映（`Inner::apply`）は
 //! 全領域の更新の前に [`ListSnapshot`] を控え（前段）、後に [`ListChange`] を計算して渡す（後段）。
+//! 後段のフックを持つ領域は 2 回目以降の反映で必ずキー列を控え、全行を挿入として扱うのは初回だけにする。
 //! 利用者には公開せず、順序は固定する。
 //!
 //! - 要否: mount 時に 1 回だけ [`MotionPlan`] を作る。opt-in の属性を後から付け外しても反映しない
@@ -13,11 +14,8 @@
 //!   - 前段: shared-layout の捕捉 → FLIP の計測と停止 → presence の撮影 → shared-layout の停止
 //!   - 後段: stagger → presence のゴースト → drag → FLIP の再生 → shared-layout の再生
 //! - 対象は List 領域だけ。shared-layout を Single 領域へ広げるかは #4426 で判断する
-// feature の組み合わせと対象 arch で読まれない項目が出るため、dead_code を許す。
-#![allow(dead_code)]
-
 use fandhe_frontend_core::{BindKind, Template};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// 更新前後のキー列の差分。位置は更新後（`inserted`・`moved`）または更新前（`removed`）の添字。
 ///
@@ -25,6 +23,7 @@ use std::collections::HashMap;
 /// - `removed`: 更新後に無いキーの更新前の位置
 /// - `moved`: 両方にあるキーのうち、残った行どうしの相対順位が変わったものの更新後の位置
 ///   （`[a,b,c]` から `[c,b,a]` で `b` は順位が変わらないので入らない）
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ListChange {
     pub(crate) inserted: Vec<usize>,
@@ -32,6 +31,7 @@ pub(crate) struct ListChange {
     pub(crate) moved: Vec<usize>,
 }
 
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 impl ListChange {
     /// 更新前のキー列（初回は空）と更新後のキー列から差分を作る。キーは各列内で一意とする。
     pub(crate) fn between<K: AsRef<str>>(before: &[K], after: &[K]) -> Self {
@@ -39,18 +39,18 @@ impl ListChange {
         for (i, k) in before.iter().enumerate() {
             before_pos.insert(k.as_ref(), i);
         }
-        let mut after_set: HashMap<&str, ()> = HashMap::with_capacity(after.len());
+        let mut after_set: HashSet<&str> = HashSet::with_capacity(after.len());
         let mut out = Self::default();
         // 更新前の列で、更新後にも残るキーの更新前の位置（更新前の順）。
         let mut survivors_before: Vec<usize> = Vec::new();
         for (i, k) in after.iter().enumerate() {
-            after_set.insert(k.as_ref(), ());
+            after_set.insert(k.as_ref());
             if !before_pos.contains_key(k.as_ref()) {
                 out.inserted.push(i);
             }
         }
         for (i, k) in before.iter().enumerate() {
-            if after_set.contains_key(k.as_ref()) {
+            if after_set.contains(k.as_ref()) {
                 survivors_before.push(i);
             } else {
                 out.removed.push(i);
@@ -75,14 +75,19 @@ impl ListChange {
 }
 
 /// コンテナの opt-in 属性の有無（DOM から切り離した入力）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct ContainerOptIn {
+    #[cfg_attr(not(feature = "layout-animation"), allow(dead_code))]
     pub(crate) flip_auto: bool,
+    #[cfg_attr(not(feature = "presence"), allow(dead_code))]
     pub(crate) presence_auto: bool,
+    #[cfg_attr(not(feature = "stagger"), allow(dead_code))]
     pub(crate) stagger_auto_first: bool,
 }
 
 /// 1 領域の要否。有効な feature の分のフィールドだけを持つ。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RegionPlan {
     #[cfg(feature = "layout-animation")]
@@ -99,6 +104,7 @@ pub(crate) struct RegionPlan {
     pub(crate) drag_restore: bool,
 }
 
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 impl RegionPlan {
     /// List 領域の要否を、コンテナの opt-in と行の雛形から導く。
     #[allow(unused_variables)]
@@ -120,7 +126,8 @@ impl RegionPlan {
         }
     }
 
-    /// 更新前の控え（キー列と行の根）が要るなら `true`。
+    /// 更新前の行の根の控えが要るなら `true`（前段の計測と presence の撮影）。
+    /// キー列は [`Self::needs_after`] の領域なら常に控える。
     pub(crate) fn needs_before(&self) -> bool {
         #[allow(unused_mut)]
         let mut need = false;
@@ -147,11 +154,13 @@ impl RegionPlan {
 }
 
 /// 領域ごとの要否表。添字は `OwnedView::REGIONS`。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MotionPlan {
     pub(crate) regions: Vec<RegionPlan>,
 }
 
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 impl MotionPlan {
     /// どの領域も要らなければ `true`。この場合、反映はフックのために何もしない。
     pub(crate) fn is_empty(&self) -> bool {
@@ -160,6 +169,7 @@ impl MotionPlan {
 }
 
 /// 領域の更新結果。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RegionOutcome {
     /// 一覧ではない領域。
@@ -171,6 +181,7 @@ pub(crate) enum RegionOutcome {
 }
 
 /// 後段の対象にする領域の添字。失敗した領域は種類によらず外す。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 pub(crate) fn after_targets(outcomes: &[RegionOutcome], plan: &MotionPlan) -> Vec<usize> {
     outcomes
         .iter()
@@ -183,11 +194,27 @@ pub(crate) fn after_targets(outcomes: &[RegionOutcome], plan: &MotionPlan) -> Ve
 }
 
 /// 雛形が属性 `name` を静的にも束縛でも持つなら `true`。
+// 雛形を調べるのは layout-animation と drag-gesture の要否だけ。
+#[cfg_attr(
+    any(
+        not(target_arch = "wasm32"),
+        not(any(feature = "layout-animation", feature = "drag-gesture"))
+    ),
+    allow(dead_code)
+)]
 pub(crate) fn template_has_attr(t: &Template, name: &str) -> bool {
     template_binds_attr(t, name) || html_has_attr(t.html(), name)
 }
 
 /// 雛形が属性 `name` を束縛するなら `true`。
+// 雛形を調べるのは layout-animation と drag-gesture の要否だけ。
+#[cfg_attr(
+    any(
+        not(target_arch = "wasm32"),
+        not(any(feature = "layout-animation", feature = "drag-gesture"))
+    ),
+    allow(dead_code)
+)]
 pub(crate) fn template_binds_attr(t: &Template, name: &str) -> bool {
     t.bindings().iter().any(|b| match b.kind() {
         BindKind::Attr(n) | BindKind::UrlAttr(n) => n.eq_ignore_ascii_case(name),
@@ -199,6 +226,14 @@ pub(crate) fn template_binds_attr(t: &Template, name: &str) -> bool {
 ///
 /// html はコンパイル時に作られ、属性値は二重引用符で囲まれ `"`・`<` はエスケープ済み。
 /// テキストや属性値の中の文字列を属性名と取り違えない。
+// 雛形を調べるのは layout-animation と drag-gesture の要否だけ。
+#[cfg_attr(
+    any(
+        not(target_arch = "wasm32"),
+        not(any(feature = "layout-animation", feature = "drag-gesture"))
+    ),
+    allow(dead_code)
+)]
 pub(crate) fn html_has_attr(html: &str, name: &str) -> bool {
     let b = html.as_bytes();
     let mut i = 0;
@@ -278,24 +313,25 @@ mod dom {
     pub(crate) struct ListView<'a> {
         pub(crate) region: usize,
         // container と rows は後続の配線（FLIP・stagger・presence・drag）が読む。
-        #[allow(dead_code)]
         pub(crate) container: &'a Element,
         pub(crate) keys: &'a [String],
-        #[allow(dead_code)]
         pub(crate) rows: &'a [TemplateInstance],
     }
 
     /// 前段で控える更新前のキー列と各行の根。後段の終わりに drop する。
+    /// 行の根は `needs_before` の領域だけ控え、それ以外は空（キー列だけの安価な控え）。
     pub(crate) struct ListSnapshot {
         pub(crate) keys: Vec<String>,
         pub(crate) rows: Vec<Element>,
     }
 
     impl ListSnapshot {
-        pub(crate) fn capture(keys: &[String], rows: &[TemplateInstance]) -> Self {
+        /// `rows` が `None` ならキー列だけを控える。
+        pub(crate) fn capture(keys: &[String], rows: Option<&[TemplateInstance]>) -> Self {
             Self {
                 keys: keys.to_vec(),
-                rows: rows.iter().map(|r| r.root().clone()).collect(),
+                rows: rows
+                    .map_or_else(Vec::new, |rs| rs.iter().map(|r| r.root().clone()).collect()),
             }
         }
     }
@@ -340,10 +376,15 @@ mod dom {
     }
 
     /// 後段の入口。差分を計算して配線へ渡す（配線は後続イシューで足す）。
-    /// `snapshot` が `None`（初回・控え不要）なら更新前は空とみなす。
+    /// 初回（`initial`）だけ更新前を空とみなす。初回でないのに控えが無ければ、既存の行を
+    /// 挿入と取り違えないよう差分を作らず何もしない。
     pub(crate) fn run_after(view: &ListView<'_>, initial: bool, snapshot: Option<&ListSnapshot>) {
         let empty: [String; 0] = [];
-        let before: &[String] = snapshot.map_or(&empty[..], |s| &s.keys[..]);
+        let before: &[String] = match (initial, snapshot) {
+            (true, _) => &empty[..],
+            (false, Some(s)) => &s.keys[..],
+            (false, None) => return,
+        };
         let change = ListChange::between(before, view.keys);
         let removed: Vec<Element> = snapshot
             .map(|s| {
@@ -354,20 +395,19 @@ mod dom {
                     .collect()
             })
             .unwrap_or_default();
+        let _ = (view.region, view.container, view.rows, initial);
         #[cfg(test)]
         record::push(view, initial, before, &change, removed);
         #[cfg(not(test))]
-        let _ = (
-            view.region,
-            view.container,
-            view.rows,
-            initial,
-            change,
-            removed,
-        );
+        let _ = (change, removed);
     }
 
+    // 記録を読むブラウザテストは layout-animation か presence のときだけ入る。
     #[cfg(test)]
+    #[cfg_attr(
+        not(any(feature = "layout-animation", feature = "presence")),
+        allow(dead_code)
+    )]
     pub(crate) mod record {
         use super::{ListChange, ListView};
         use std::cell::RefCell;
@@ -633,6 +673,15 @@ mod browser_tests {
 
     /// `#hk-root` の下に 2 つの一覧のコンテナを作る。`opt_in` が偽の一覧は属性を付けない。
     fn page(opt_a: bool, opt_b: bool) -> Element {
+        page_with(
+            opt_a,
+            opt_b,
+            &["data-fandhe-flip-auto", "data-fandhe-presence-auto"],
+        )
+    }
+
+    /// `page` と同じ構成で、opt-in の一覧に付ける属性を `attrs` で選ぶ。
+    fn page_with(opt_a: bool, opt_b: bool, attrs: &[&str]) -> Element {
         let d = doc();
         if let Some(old) = d.get_element_by_id("hk-root") {
             old.remove();
@@ -643,8 +692,9 @@ mod browser_tests {
             let ul = d.create_element("ul").unwrap();
             ul.set_id(id);
             if opt {
-                ul.set_attribute("data-fandhe-flip-auto", "").unwrap();
-                ul.set_attribute("data-fandhe-presence-auto", "").unwrap();
+                for a in attrs {
+                    ul.set_attribute(a, "").unwrap();
+                }
             }
             root.append_child(&ul).unwrap();
         }
@@ -729,6 +779,40 @@ mod browser_tests {
         assert_eq!(c.removed_els.len(), 1);
         assert!(c.removed_els[0].is_same_node(Some(&before[1])));
         assert!(!c.removed_els[0].is_connected());
+    }
+
+    /// 前段の控えが要らない（stagger だけの）領域も、2 回目以降は新しい行だけを挿入とする。
+    #[cfg(feature = "stagger")]
+    #[wasm_bindgen_test]
+    fn after_only_region_diffs_against_previous_keys() {
+        page_with(true, false, &["data-fandhe-stagger-auto-first"]);
+        let rt = OwnedRuntime::mount(
+            "hk-root",
+            App {
+                a: keys(&["a", "b"]),
+                b: vec![],
+            },
+        )
+        .unwrap();
+        let calls = take();
+        assert!(calls_for(&calls, 0)[0].initial);
+        assert_eq!(calls_for(&calls, 0)[0].inserted, ["a", "b"]);
+
+        assert!(set(&rt, &["b", "a", "n"], &[]).unwrap());
+        let calls = take();
+        let c = &calls_for(&calls, 0)[0];
+        assert!(!c.initial);
+        assert_eq!(c.before, ["a", "b"]);
+        assert_eq!(c.inserted, ["n"]);
+        assert_eq!(c.moved, ["b", "a"]);
+
+        assert!(set(&rt, &["b", "n"], &[]).unwrap());
+        let calls = take();
+        let c = &calls_for(&calls, 0)[0];
+        assert!(c.inserted.is_empty());
+        assert_eq!(c.removed, ["a"]);
+        // 行の根は控えないので、除去された要素は渡さない。
+        assert!(c.removed_els.is_empty());
     }
 
     #[wasm_bindgen_test]

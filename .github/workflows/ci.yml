@@ -969,9 +969,9 @@ jobs:
         if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
         run: |
           set -euo pipefail
-          CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --lib -- owned_list_hooks 2>&1 | tee /tmp/owned-list-hooks.log
-          if ! grep -qE 'test result: ok\. 6 passed; 0 failed' /tmp/owned-list-hooks.log; then
-            echo "::error::owned_list_hooks browser tests did not report '6 passed; 0 failed' (filter typo/rename would silently pass 0 tests)." >&2
+          CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --lib -- owned_list_hooks 2>&1 | tee "${RUNNER_TEMP}/owned-list-hooks.log"
+          if ! grep -qE 'test result: ok\. 7 passed; 0 failed' "${RUNNER_TEMP}/owned-list-hooks.log"; then
+            echo "::error::owned_list_hooks browser tests did not report '7 passed; 0 failed' (filter typo/rename would silently pass 0 tests)." >&2
             exit 1
           fi
 
