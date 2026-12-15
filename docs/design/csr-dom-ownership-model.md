@@ -436,6 +436,17 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 - ゴーストから剥がす属性は、決定 3 の 3 つに `data-action-keydown` を加えた 4 つとする。ゴーストは `inert` だが、プログラムからの dispatch に備える。
 - 既知の制限: presence を opt-in した一覧では、値だけの更新でも前段で全行の座標を読む（強制レイアウトが 1 回起きる）。
 
+### 追補: #4426 の決定（layout-animation の配線）
+
+- FLIP は opt-in した List 領域だけ。前段が各行の見た目の矩形（`flip::measure`）を測ってから進行中の FLIP を止め（束縛の書き込みより前）、後段が全領域の書き込みの後に Last を測って再生する。行の識別は `TemplateList` のキー列と行の根の対で、`data-key` は読まない。入れ子の FLIP の所有契約（祖先をたどる処理）と dirty field ごとの順序は引き継がない。
+- shared-layout は `layout_id` を持つ領域（List と Single）のコンテナの子孫だけを対象にし、root 全体は走査しない。コンテナ自身は利用者の HTML なので含めない。Single 領域を含めるのは、View Transition 用の `view-transition-name` の付け外しと、束縛した id の付け替えに追従するため。
+  - 突合は旧要素が DOM に接続中だと「曖昧」として対象外にする（`pair_by_id`）。JS の shared-layout が動くのは、旧い要素が DOM から外れ、新しい要素が同じ id を持つ構成（一覧の行の入れ替え・待避場所の一覧からの移動）である。Single 領域で id の付け替えだけをする構成は、JS の遷移は起きず、名前の付け替えだけが働く。
+- 前段の停止は範囲を絞る。`style` を束縛する `layout_id` の領域は、コンテナ配下の shared を止める（復元が束縛値を上書きしないため）。FLIP と `layout_id` が両方ある領域は、行の要素そのものの shared だけを止める（子孫は止めない）。それ以外では止めず、無関係な更新で進行中の遷移が目的地へ跳ばないようにする。
+- 入力が前回と同じ領域は、前段の FLIP の計測と停止、shared の停止を省く。入力はキー列と全束縛点の値で、FLIP の領域と `style` を束縛する `layout_id` の領域だけが反映のたびに読み、前回の成功した反映の分を複製して持つ（失敗した領域は捨てて、次は変化ありとみなす）。同じ入力なら書き込みで DOM は変わらないので、止めなくても束縛値は上書きされない。費用は、反映のたびにその領域の値を読み直して比べることと、値の複製を保持すること。このため別の領域の行の増減で押し下げられただけの一覧は FLIP しない。旧 `Runtime` が dirty field に関係する一覧だけを捕捉していたのと同じ範囲である。
+- 後段の順序は stagger → presence → drag → FLIP → shared-layout。shared-layout は FLIP が再生した行（子孫を含む）を除き、失敗していない `layout_id` の領域に対して root 単位で 1 回再生する。
+- View Transition: UA に任せる反映（`is_real_vt` が真）では計測と再生をせず、進行中の FLIP と shared の停止だけを書き込みの前に全領域で行う（差分反映で同じ要素を使い回すため、止めないと収束時の復元が束縛値を上書きする）。shared は `style` の束縛の有無によらず、`layout_id` を持つ全領域のコンテナ配下で止める（UA が補正途中の状態を取り込まないようにする）。`view-transition-name` を旧要素側（`startViewTransition` の前）と新要素側（コールバック内）に付ける。同期のフォールバック（非対応・throw）では JS の FLIP と shared-layout が動く。一覧の FLIP も UA に任せる反映では止める（UA の morph との二重補正を避ける）。
+- 旧テストとの対応: 入れ子の FLIP を扱う 3 件（`nested_flip_lists_do_not_double_correct_*`・`inner_only_dirty_stops_and_recaptures_in_progress_outer_flip`）、行自身が FLIP の一覧である 1 件（`binding_only_write_survives_old_flip_stop_when_row_is_itself_a_flip_list`）、入れ子の一覧と dirty を前提にする interaction の 1 件は、領域が入れ子にならず dirty の概念が無いため対応する版を持たない。それ以外は `owned` モジュールの版（ブラウザテスト）で確かめる。
+
 ### 属性出力方針・既定エスケープとの関係
 
 - 既定案は行の目印を DOM に出さない。新しい属性の出力は生じず、[`attribute-output-policy.md`](../policy/attribute-output-policy.md) §3.1（URL の許可スキーム）と §3.2（`on*` の不出力）の適用範囲は変わらない。
@@ -467,7 +478,7 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 |---|---|
 | #4424 | `MotionPlan`・`ListView`・2 段のフックを wasm-full の `OwnedRuntime` に実装する。`TemplateList` は API を変えず、上の契約を rustdoc に書く。挿入・移動・削除でフックが呼ばれることを native とブラウザのテストで確かめ、feature を切るとコードが入らないことも確かめる |
 | #4425 | ゴースト行と更新の共存（末尾挿入・一括消去・除去タイマー）をブラウザテストで確かめる |
-| #4426 | FLIP と shared-layout を移す（View Transition は #4421 と調整する） |
+| #4426（実装済み） | FLIP と shared-layout を移す（View Transition は #4421 と調整する）。決定は上の「追補: #4426 の決定」 |
 | #4428 / #4429 / #4430 | stagger・presence（`snapshot_rows` の入力変更を含む）・drag を移す |
 
 ### 確信度・見直す条件
@@ -503,4 +514,4 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 - ハイドレーション: `ParsedTemplate::adopt_nested` が親の期待木に子の行を入れ、部分木全体の等価を 1 回だけ確かめる。不一致（行数・要素の並び・内容）は一覧全体を作り直す。上限を超える状態は採用せず、作り直したあとの初回の反映で `Err` になる。
 - `strip_dangerous_attrs` は #4437 まで現状維持で、外側のコンテナと各行の根に加えて、各行の子一覧の置き場と子の行の根にも当てる。#4437 で外側の分と一緒に消える。
 - 範囲外: 子一覧へのアニメーションのフック（`owned_list_hooks` は外側の一覧だけを扱う）。`AppState` に入れ子の field は足さない。受け入れ条件の「入れ子の field を持つ `AppState`」は、`OwnedView` を実装したテスト用の状態型（`owned_dom_browser.rs` の入れ子のテスト）で確かめた。
-- 公開 API の変化: core 0.6.4（加算のみ）、wasm-client 0.11.14（加算のみ）、wasm-full 0.54.0（`Region::NestedList` の追加。網羅的 `match` を壊すため minor）。
+- 公開 API の変化: core 0.6.4（加算のみ）、wasm-client 0.11.14（加算のみ）、wasm-full 0.55.0（`Region::NestedList` の追加。網羅的 `match` を壊すため minor）。

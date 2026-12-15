@@ -1458,8 +1458,9 @@ name = "fandhe-frontend-wasm-full"
 # PR #4462 の指摘: `OwnedRuntime::wire` の重複した position 配線を外す（内部実装のみ、main の 0.52.0 から 0.52.1）。
 # イシュー #4433: `owned_app_state`（`AppState` の `OwnedView` 実装と CSR 骨格 glue）を追加（公開 API の追加のみ、main の 0.52.1 から 0.52.2）。
 # イシュー #4429: `OwnedRuntime` が presence の退場アニメーションを配線する（既定の挙動の追加、main の 0.52.2 から 0.53.0）。
-# イシュー #4434: Region::NestedList の追加（網羅的 match を壊す）に伴う minor バンプ（main の 0.53.0 から 0.54.0）。
-version = "0.54.0"
+# イシュー #4426: `OwnedRuntime` が layout-animation（一覧の FLIP と shared-layout）を配線する（既定 on の挙動の追加、main の 0.53.0 から 0.54.0）。
+# イシュー #4434: Region::NestedList の追加（網羅的 match を壊す）に伴う minor バンプ（main の 0.54.0 から 0.55.0）。
+version = "0.55.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"

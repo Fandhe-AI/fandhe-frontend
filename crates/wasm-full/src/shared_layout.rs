@@ -25,6 +25,9 @@
 //! と同じ契約）。`Runtime::apply_update_for_dirty`/`rerender`/
 //! `view_transition_swap` の該当箇所から呼ばれる。
 //!
+//! `OwnedRuntime` は領域のコンテナの子孫だけを対象にする版（`*_in`・`stop_elements`）を、反映の前段と
+//! 後段から呼ぶ（`owned_list_hooks`）。
+//!
 //! # ハンドル保持
 //!
 //! 再生中の `fandhe_frontend_animation::flip::FlipAnimation` は
@@ -242,6 +245,31 @@ mod wiring {
         result
     }
 
+    /// `scopes` の各要素の子孫（スコープ自身は含めない）で [`LAYOUT_ID_ATTR`] を持つ要素を集める。
+    /// コンテナ自身は利用者の HTML なので対象にしない（`OwnedRuntime` 用）。
+    #[cfg(feature = "owned-dom")]
+    fn collect_in(scopes: &[Element]) -> Vec<(String, HtmlElement)> {
+        let mut result = Vec::new();
+        let selector = format!("[{LAYOUT_ID_ATTR}]");
+        for scope in scopes {
+            let Ok(node_list) = scope.query_selector_all(&selector) else {
+                continue;
+            };
+            for i in 0..node_list.length() {
+                let Some(Ok(element)) = node_list.get(i).map(|n| n.dyn_into::<Element>()) else {
+                    continue;
+                };
+                let Some(id) = element.get_attribute(LAYOUT_ID_ATTR) else {
+                    continue;
+                };
+                if let Ok(html) = element.dyn_into::<HtmlElement>() {
+                    result.push((id, html));
+                }
+            }
+        }
+        result
+    }
+
     /// `root` 配下の [`LAYOUT_ID_ATTR`] 付き各要素へ、その id を CSS
     /// `view-transition-name` として書き込む（View Transitions API への
     /// 委譲時専用、モジュール doc「呼び出しタイミング」参照）。
@@ -292,10 +320,24 @@ mod wiring {
     /// fail-safe: 曖昧な状況では何もしない側へ倒す）。
     #[cfg(any(feature = "view-transitions", feature = "view-transition-preset"))]
     pub fn assign_transition_names(root: &Element) {
+        assign_names(root, collect(root));
+    }
+
+    /// [`assign_transition_names`] の、`scopes` の子孫だけを対象にする版（`OwnedRuntime` 用）。
+    #[cfg(all(
+        feature = "owned-dom",
+        any(feature = "view-transitions", feature = "view-transition-preset")
+    ))]
+    pub(crate) fn assign_transition_names_in(root: &Element, scopes: &[Element]) {
+        assign_names(root, collect_in(scopes));
+    }
+
+    #[cfg(any(feature = "view-transitions", feature = "view-transition-preset"))]
+    fn assign_names(root: &Element, entries: Vec<(String, HtmlElement)>) {
         let root_id = root_scope_id(root);
         let mut seen = std::collections::HashSet::new();
         let mut current: HashMap<String, HtmlElement> = HashMap::new();
-        for (id, element) in collect(root) {
+        for (id, element) in entries {
             if !seen.insert(id.clone()) {
                 continue;
             }
@@ -356,6 +398,17 @@ mod wiring {
     /// は空の iterator に対して `measure` を 0 回呼ぶ）。
     #[must_use]
     pub fn capture_before(root: &Element) -> Option<SharedSnapshot> {
+        capture_entries(collect(root))
+    }
+
+    /// [`capture_before`] の、`scopes` の子孫だけを対象にする版（`OwnedRuntime` 用）。
+    #[cfg(feature = "owned-dom")]
+    #[must_use]
+    pub(crate) fn capture_before_in(scopes: &[Element]) -> Option<SharedSnapshot> {
+        capture_entries(collect_in(scopes))
+    }
+
+    fn capture_entries(entries: Vec<(String, HtmlElement)>) -> Option<SharedSnapshot> {
         // `PREV_TRANSITION_NAMES` の prune。
         // `assign_transition_names` の retain は同じ root_id が
         // 再度呼ばれた時にのみ走るため、ルート自体が DOM から除去され
@@ -366,7 +419,6 @@ mod wiring {
         // の要素を全ルート横断で掃除する（`ACTIVE` の prune と同じ設計：
         // 判定は要素固有の状態のみで、他ルートへの書き込み・削除は行わない）。
         PREV_TRANSITION_NAMES.with(|cell| cell.borrow_mut().retain(|_, el| el.is_connected()));
-        let entries = collect(root);
         let snapshot = if entries.is_empty() {
             None
         } else {
@@ -402,6 +454,21 @@ mod wiring {
         ACTIVE.with(|cell| {
             cell.borrow_mut()
                 .retain(|(pid, _), entry| *pid != root_id || !scope.contains(Some(&entry.element)));
+        });
+    }
+
+    /// `root` に属する進行中の遷移のうち、対象要素が `elements` のどれかそのものであるものだけを
+    /// 止める（子孫は止めない。`OwnedRuntime` 用）。
+    #[cfg(feature = "owned-dom")]
+    pub(crate) fn stop_elements(root: &Element, elements: &[Element]) {
+        let root_id = root_scope_id(root);
+        ACTIVE.with(|cell| {
+            cell.borrow_mut().retain(|(pid, _), entry| {
+                *pid != root_id
+                    || !elements
+                        .iter()
+                        .any(|el| el.is_same_node(Some(entry.element.unchecked_ref())))
+            });
         });
     }
 
@@ -449,10 +516,30 @@ mod wiring {
         snapshot: Option<SharedSnapshot>,
         excluded: &[Element],
     ) {
+        play_entries(root, snapshot, collect(root), excluded);
+    }
+
+    /// [`play_after_excluding`] の、`scopes` の子孫だけを対象にする版（`OwnedRuntime` 用）。
+    #[cfg(feature = "owned-dom")]
+    pub(crate) fn play_after_excluding_in(
+        root: &Element,
+        scopes: &[Element],
+        snapshot: Option<SharedSnapshot>,
+        excluded: &[Element],
+    ) {
+        play_entries(root, snapshot, collect_in(scopes), excluded);
+    }
+
+    fn play_entries(
+        root: &Element,
+        snapshot: Option<SharedSnapshot>,
+        entries: Vec<(String, HtmlElement)>,
+        excluded: &[Element],
+    ) {
         let Some(snapshot) = snapshot else {
             return;
         };
-        let after: Vec<(String, HtmlElement)> = collect(root)
+        let after: Vec<(String, HtmlElement)> = entries
             .into_iter()
             .filter(|(_, html)| !excluded.iter().any(|ex| ex.contains(Some(html))))
             .collect();
@@ -778,5 +865,13 @@ mod wiring {
 #[cfg(target_arch = "wasm32")]
 #[cfg(any(feature = "view-transitions", feature = "view-transition-preset"))]
 pub(crate) use wiring::assign_transition_names;
+#[cfg(all(
+    target_arch = "wasm32",
+    feature = "owned-dom",
+    any(feature = "view-transitions", feature = "view-transition-preset")
+))]
+pub(crate) use wiring::assign_transition_names_in;
 #[cfg(target_arch = "wasm32")]
 pub use wiring::{capture_before, play_after, play_after_excluding, stop_within};
+#[cfg(all(target_arch = "wasm32", feature = "owned-dom"))]
+pub(crate) use wiring::{capture_before_in, play_after_excluding_in, stop_elements};
