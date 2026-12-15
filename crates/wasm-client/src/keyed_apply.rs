@@ -367,7 +367,7 @@ pub(crate) trait KeyedListDom {
     /// 経由の親要素なら `data-bind-list`）で、`old_attrs`/`new_attrs` には
     /// 呼び出し元が既に含めない契約（多層防御として実装側でも明示的に
     /// 除外する）。URL スキーム・イベントハンドラ属性の検証は
-    /// [`crate::keyed_dom::build_dom_node`] と同一の述語を `web-sys`
+    /// [`crate::build_dom_node`] と同一の述語を `web-sys`
     /// アダプタが共有して行う（本トレイトのモジュール doc 参照）。
     ///
     /// # 削除判定の基準
