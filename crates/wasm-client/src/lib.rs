@@ -265,10 +265,16 @@ pub use keyed_dom_state::KeyedDomState;
 mod keyed_dom;
 #[cfg(target_arch = "wasm32")]
 pub use keyed_dom::{
-    apply_keyed_list, apply_keyed_list_with_previous, build_dom_node, clear_keyed_list_container,
+    apply_keyed_list, apply_keyed_list_with_previous, clear_keyed_list_container,
     collect_keyed_list_nodes, find_keyed_list_node, find_list_element,
     sanitize_keyed_list_node_for_achieved, take_keyed_list_node, take_keyed_list_nodes_for_cache,
 };
+
+/// `Node` 木から DOM 部分木を構築する（`RawHtml` は fail-closed に拒否）。
+#[cfg(target_arch = "wasm32")]
+mod dom_build;
+#[cfg(target_arch = "wasm32")]
+pub use dom_build::build_dom_node;
 
 /// view 外パラメータ付き部分描画（サブツリー再マウント）の safe ヘルパ
 /// （イシュー #1121、`docs/api/hydration-api.md` 第 12 節参照）。
