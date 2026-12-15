@@ -398,13 +398,13 @@ mod runtime {
             }
             let inner = Rc::new(Inner {
                 component: Rc::new(RefCell::new(component)),
-                root: root.clone(),
+                root,
                 document,
                 containers,
                 regions: RefCell::new(states),
             });
             inner.refresh_shared()?;
-            let rt = Self {
+            let mut rt = Self {
                 inner,
                 retained: Retained::default(),
             };
@@ -413,7 +413,8 @@ mod runtime {
         }
 
         /// `mount`・`hydrate` 共通の配線の並び。`start` が 1 回だけ呼ぶ唯一の置き場で、
-        /// 配線の追加はここへ足せば両経路に効く。
+        /// 配線の追加はここへ足せば両経路に効く。値を保持する配線は `&mut self` 経由で
+        /// [`OwnedRuntime::retain`] へ渡す。
         ///
         /// - 先頭は `events::wire_events`（常時配線・feature ゲートなし）
         /// - feature ゲート付きの配線は `#[cfg(feature = "...")]` 付きの 1 文として `Cargo.toml` の
@@ -421,7 +422,8 @@ mod runtime {
         /// - `action-keydown` の汎用 keydown 配線は最後に足す（部品専用の keydown が
         ///   `preventDefault` したキーを譲るため）
         /// - 失敗は `?` で返す。DOM イベント経路の反映の失敗は返し先が無いので捨てる
-        fn wire(&self) -> Result<(), JsValue> {
+        ///   （危険属性の除去は反映が失敗時も行う）
+        fn wire(&mut self) -> Result<(), JsValue> {
             let handler = self.refresher();
             wire_events(self.inner.root.clone(), move |a: ActionRef| {
                 let _ = handler.dispatch(&a.action, &a.payload);
