@@ -4,7 +4,7 @@
 //! `OwnedRuntime::mount` に渡し、操作は JFB の実クリックが `data-action` 委譲リスナーを通って起きる。
 //! 画面の骨格は `index.html` の静的 HTML で、ランタイムが所有するのは `tbody#tbody` の keyed 一覧だけ。
 //!
-//! 行数が [`MAX_KEYED_LIST_ITEMS`] を超えると一覧の更新は `Err` になり DOM は変わらない。
+//! 行数が [`MAX_KEYED_LIST_ITEMS`](fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS) を超えると一覧の更新は `Err` になり DOM は変わらない。
 //! JFB 07（10,000 行）はこのため計測しない（PROTOCOL §9.4）。行の値は束縛点にだけ書かれる。
 
 #![deny(unsafe_code)]
