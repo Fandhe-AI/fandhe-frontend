@@ -8,6 +8,7 @@
 //! - ハイドレーション: 部分木全体の等価で 1 回だけ検証し、不一致なら作り直す（fail-closed）
 //! - 安全性: DOM へは検証済みの `BoundValue` だけを書き、HTML の解釈口は持たない
 //! - 配線の受け口: `shared_component`（状態の共有）・`refresher`（反映）・`retain`（配線が持つ値の保持）
+//! - View Transition 付きの反映: `apply_with_view_transition*`（feature `view-transitions` / `view-transition-preset`）
 //!
 //! 契約の詳細は `docs/guides/wasm-full-features.md` §15 を参照。
 
@@ -521,6 +522,62 @@ mod runtime {
         /// ルート要素。
         pub fn root(&self) -> &Element {
             &self.inner.root
+        }
+    }
+
+    #[cfg(any(feature = "view-transitions", feature = "view-transition-preset"))]
+    impl<C: OwnedView> Refresher<C> {
+        /// View Transition で包んで共有状態を差分反映する（feature `view-transitions`）。
+        ///
+        /// - 状態はコールバックの実行時に読む（遅れて実行されても最新を反映する）
+        /// - 非対応のブラウザや呼び出しが throw したときは同期で反映する
+        /// - 状態が可変借用中・反映中で見送ったとき、DOM は変えない（失敗も捨てる）
+        /// - 呼ぶ前に状態の借用を解放しておく
+        #[cfg(feature = "view-transitions")]
+        pub fn apply_with_view_transition(&self) {
+            self.refresh_in_view_transition(None);
+        }
+
+        /// プリセット付きの [`Self::apply_with_view_transition`]（feature `view-transition-preset`）。
+        #[cfg(feature = "view-transition-preset")]
+        pub fn apply_with_view_transition_named(
+            &self,
+            preset: crate::view_transition_preset::ViewTransitionPreset,
+        ) {
+            self.refresh_in_view_transition(Some(preset));
+        }
+
+        fn refresh_in_view_transition(
+            &self,
+            preset: Option<crate::view_transition_preset::ViewTransitionPreset>,
+        ) {
+            let inner = self.inner.clone();
+            // layout-animation との連携（`is_real_vt` による FLIP の切り替え）は #4426。
+            crate::view_transition::with_view_transition(
+                &self.inner.document,
+                preset,
+                move |_is_real_vt| {
+                    let _ = inner.refresh_shared();
+                },
+            );
+        }
+    }
+
+    #[cfg(any(feature = "view-transitions", feature = "view-transition-preset"))]
+    impl<C: OwnedView> OwnedRuntime<C> {
+        /// [`Refresher::apply_with_view_transition`] へ委譲する。
+        #[cfg(feature = "view-transitions")]
+        pub fn apply_with_view_transition(&self) {
+            self.refresher().apply_with_view_transition();
+        }
+
+        /// [`Refresher::apply_with_view_transition_named`] へ委譲する。
+        #[cfg(feature = "view-transition-preset")]
+        pub fn apply_with_view_transition_named(
+            &self,
+            preset: crate::view_transition_preset::ViewTransitionPreset,
+        ) {
+            self.refresher().apply_with_view_transition_named(preset);
         }
     }
 

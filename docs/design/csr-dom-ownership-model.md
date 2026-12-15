@@ -213,3 +213,10 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - 撤去の前提条件: 既定 on の配線群を `OwnedRuntime` へ移すこと、`AppState` と dist-server の配布エントリを `OwnedView` に対応させること、移行の手引き §1・§2 の約束を改訂すること。追跡先は起票候補（未起票、起票にはユーザー承認が要る）「`Runtime` の配線を `OwnedRuntime` へ移し、旧 keyed 照合経路を削除する」。#4400 の起票候補と統合して扱える。
 - bench の `fandhe-legacy`（`legacy-api`・`legacy.rs`・`stage_counter.rs`）は、出荷が続く keyed 経路を同一ハーネスで測る唯一の構成のため残す。撤去は旧経路を製品から外すときに行う。
 - 配布サイズの差分は `docs/reports/perf-baseline-2026-12.md` §39 に記録した。
+
+## 追補: #4421 の決定
+
+- View Transition 付きの反映は、`with_view_transition` のコールバック内で `refresh_shared()`（差分反映）を呼ぶ形にした。`view()` の木から作り直す経路は持たないため、旧 `view_transition_swap` は移植しない。状態はコールバックの実行時に読む。
+- 公開位置は `Refresher` と `OwnedRuntime`（委譲）。feature ゲートは旧 API と同じ（`view-transitions` / `view-transition-preset`）。
+- `rerender` は作らない。領域とテンプレートはコンパイル時定数で、出力はすべて束縛点と一覧から導かれ、`refresh()` が毎回すべてを前回値と比べるため、構造フォールバックが要らない。DOM の作り直しが要るのは外部が DOM を書き換えた後の修復だけで、これは自己修復を持たない方針（外部の DOM 操作に関与しない）に反する。構造が変わる画面は `Region::List` か領域ごとの値で表す。
+- layout-animation・shared-layout との連携（`assign_transition_names`、`is_real_vt` による FLIP の切り替え）は #4426 で扱う。
