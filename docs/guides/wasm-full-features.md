@@ -740,8 +740,9 @@ let list = keyed_list("ul", vec![("aria-live", "polite")], "log", items);
 - `Err` は必ず明示的に扱い、フォールバック表示（件数超過の案内など）を `view()`
   で返す。ログへキー値や項目の中身を出さない。
 
-上限定数は HashDoS 対策の防御のため、引き上げたり `keyed_list()` を迂回したり
-しないでください。値の根拠は `MAX_KEYED_LIST_ITEMS` の rustdoc を参照してください。
+上限は HashDoS 対策の防御です。現在の値（65,536 件）からさらに引き上げたり、
+`keyed_list()` を迂回したりしないでください。現在の値の根拠は
+`MAX_KEYED_LIST_ITEMS` の rustdoc にあります。
 
 ## 13. 外部からの action 起動（`Runtime::dispatch_action`）
 
