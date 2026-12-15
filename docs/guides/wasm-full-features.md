@@ -444,6 +444,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.40.4 | PR #2582 で origin/main（#2539 の `count-up` feature 統合で 0.40.3 到達）を再取り込み。本 PR 側も 0.40.3 のため同一版数の衝突として #638 条項に従い +1 して 0.40.4 とする。あわせて `fandhe-frontend-animation` の依存 version 要求を 0.17.1 へ追随した |
 | 0.49.26 | opt-in feature `owned-dom`（既定 off、イシュー #4377）。`default` 配列・配線群別 feature・dist-server の最小構成は変えない |
 | 0.50.0 | `owned-dom` を `default` に追加（イシュー #4400）。`default-features = false` で使う場合は `features = ["owned-dom"]` を明示する。dist-server の最小構成は変えない |
+| 0.50.1 | `OwnedRuntime` に配線の受け口（`shared_component`・`refresher`・`retain`）を追加（イシュー #4413）。公開 API の追加のみ |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -453,7 +454,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.50.0"
+version = "0.50.1"
 default-features = false
 features = [
   "wasm-bindgen-exports",
@@ -885,7 +886,7 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.50.0"
+version = "0.50.1"
 # default-features = false の場合のみ明示する
 features = ["owned-dom"]
 ```
@@ -900,6 +901,12 @@ features = ["owned-dom"]
   `dispatch_action` は `Result<DispatchOutcome, JsValue>` を返します。`Ok` の中身の意味は `Runtime::dispatch_action` と同じです。
   `Err` は状態の更新後に DOM 更新のどこかが失敗したことを表します（一覧のキー重複など）。その場合も他の領域の更新と危険属性の除去は行います。
 - 更新は依存追跡を持たず、毎回すべての束縛点を前回値と比べ、変わったものだけ書きます。
+- 配線の受け口:
+  - `shared_component()` は状態を `Rc<RefCell<C>>` で返します。既存の `wire_*_component` へそのまま渡せます。
+  - `refresher()` は clone できる反映の入口です。`apply(&C)` は配線が状態の借用を握ったまま呼び、`refresh()` は借用を解放した後に呼び、`dispatch(name, payload)` は action を dispatch して反映します。
+    `on_update()` は既存配線の `on_update` 引数へ渡せるコールバックです。反映中の再入や状態の可変借用中は何も書かず `Ok(false)` を返します。panic はしません。
+  - `retain(value)` は配線が持つ値（`AnimationLoop` など）を `OwnedRuntime` と同じ寿命で保持します。`OwnedRuntime` を drop すると解放されます。
+  - 反映の書き込みは既定エスケープと `BoundValue` を経由し、新しい書き込み経路はありません。
 
 ### 15.2 SSR との契約
 
@@ -912,6 +919,6 @@ features = ["owned-dom"]
 ### 15.3 従来の `Runtime` 経路との違い
 
 - `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
-- keynav・headless scope・position などの配線は `Runtime` のものです。`OwnedRuntime` が配線するのは `events::wire_events` だけです。
+- keynav・headless scope・position などの配線は `Runtime` のものです。`OwnedRuntime` が既定で配線するのは `events::wire_events` だけです（配線の受け口は 15.1）。
 - 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
   （属性の読み出しを伴います）。それ以外の外部付与属性は残ります。
