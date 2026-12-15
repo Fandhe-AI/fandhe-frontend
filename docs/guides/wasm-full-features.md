@@ -913,7 +913,7 @@ features = ["owned-dom"]
   - `apply_with_view_transition()`（feature `view-transitions`）と `apply_with_view_transition_named(preset)`（feature `view-transition-preset`）は、`OwnedRuntime` と `Refresher` の両方にあります。状態を変えて借用を解放した後に呼びます。状態はコールバックの実行時に読み、差分反映なので既存ノードは作り直されません。非対応のブラウザでは同期で反映します。状態が可変借用中か反映中なら DOM は変えず、失敗は捨てます。
   - 反映の書き込みは既定エスケープと `BoundValue` を経由し、新しい書き込み経路はありません。
 - 自動配線（`wire()` が `default` 配列の順に、各 feature が有効なときだけ入れます。`mount`・`hydrate` 共通）:
-  - signature-pad: ポインタ入力を受けて `add-stroke` を反映します。ClearTrigger は `wire_headless` の担当で、線（svg）は `template!` が svg を持てないため `OwnedRuntime` では描画しません。
+  - signature-pad: ポインタ入力を受けて `add-stroke` を反映します。`OwnedRuntime` は #4417 まで `wire_headless` を配線しないため、ClearTrigger は働きません（制限）。線（svg）は `template!` が svg を持てないため `OwnedRuntime` では描画しません。
   - questionnaire・message-scroller・data-table: 部品の通知（`questionnaire:*`・`message-scroller:load-more`・`data-table:*`）を `dispatch` で反映します。message-scroller と data-table は、配線の時点で DOM に存在するインスタンスだけが対象です。
   - 配線が自分で書く属性（`data-state`・`data-step`・`hidden`・`aria-sort`・`data-sort`・`data-stuck` など）は雛形の束縛点にしないでください。束縛点は前回書いた値と比べるため、表示が古いまま残ります。
 

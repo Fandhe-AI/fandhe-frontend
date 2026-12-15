@@ -441,7 +441,8 @@ mod runtime {
         }
 
         /// SignaturePad のポインタ入力を配線し、`add-stroke` の反映を `Refresher` で行う。
-        /// ClearTrigger は `wire_headless` の担当。線（svg）は `template!` が svg を持てないため描画しない。
+        /// 制限: #4417 まで `wire_headless` を配線しないため ClearTrigger は働かない。
+        /// 線（svg）は `template!` が svg を持てないため描画しない。
         #[cfg(feature = "signature-pad")]
         fn wire_signature_pad(&self) -> Result<(), JsValue> {
             crate::headless_signature_pad::wire_signature_pad_component(
