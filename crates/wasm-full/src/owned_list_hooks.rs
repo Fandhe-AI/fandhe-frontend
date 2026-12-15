@@ -774,7 +774,7 @@ mod browser_tests {
             ul.set_id(id);
             if opt {
                 for a in attrs {
-                    ul.set_attribute(a, "").unwrap();
+                    ul.toggle_attribute_with_force(a, true).unwrap();
                 }
             }
             root.append_child(&ul).unwrap();
