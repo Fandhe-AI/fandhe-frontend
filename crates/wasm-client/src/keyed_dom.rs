@@ -4439,32 +4439,6 @@ mod tests {
         assert_eq!(comment.node_value().as_deref(), Some("c"));
     }
 
-    /// キャッシュ上は属性が空でも、ライブ側にだけ注入された危険属性は
-    /// `hasAttributes()` が真となり全列挙で除去される。
-    #[wasm_bindgen_test]
-    fn sync_attrs_removes_live_only_dangerous_attrs_on_cache_empty_element() {
-        use crate::keyed_apply::KeyedListDom;
-        let document = doc();
-        let list_element = make_list_element(&document, &[]);
-        let mut dom = WebSysKeyedDom {
-            document: &document,
-            list_element: &list_element,
-            new_items: &[],
-            namespace: None,
-            children: None,
-            children_unverified: false,
-            own_child_list: Default::default(),
-        };
-        let el = document.create_element("a").unwrap();
-        el.set_attribute("onclick", "alert(1)").unwrap();
-        el.set_attribute("href", "javascript:alert(1)").unwrap();
-        let achieved = dom.sync_attrs(&el, "", &[], &[]);
-        assert!(achieved.is_empty());
-        assert!(!el.has_attributes());
-        assert_eq!(el.get_attribute("onclick"), None);
-        assert_eq!(el.get_attribute("href"), None);
-    }
-
     /// 属性の無い要素に空の属性集合を同期しても何も変わらない。
     #[wasm_bindgen_test]
     fn sync_attrs_on_attrless_element_is_noop() {

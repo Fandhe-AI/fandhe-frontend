@@ -46,23 +46,32 @@
 //! # ハイドレーション経路の XSS 回帰（TASK-11.4c・#84、`docs/api/hydration-state-format.md`
 //! 第 6 節「XSS 回帰」）
 //!
-//! `render_for_hydration`（`interactive/src/lib.rs`）が付与する `data-hydrate-*`
+//! `write_owned_for_hydration`（`interactive/src/lib.rs`）が付与する `data-hydrate-*`
 //! 属性も `fandhe_frontend_core::render` の既定エスケープ経路を通るため、ハイドレーション
 //! フォーマット層の追加が既存のエスケープ保証を弱めていないことを回帰確認する。
-//! `Runtime::hydrate`（`wasm-full/src/lib.rs`）で状態を復元 → 再描画した実 DOM
+//! `OwnedRuntime::hydrate`（`wasm-full/src/owned_dom.rs`）で状態を復元 → 再描画した実 DOM
 //! に対し、上記の「テキストノード経由」「属性値経由」と同じ観点（生タグが
 //! 要素として生成されない・属性境界が破られない）を検証する。
 
 #![cfg(target_arch = "wasm32")]
 
-use fandhe_frontend_interactive::{dispatch, render_for_hydration, AppState, Component};
+use fandhe_frontend_interactive::{dispatch, AppState, Component};
 use fandhe_frontend_wasm_full::events::{wire_events, ActionRef};
+#[cfg(feature = "owned-dom")]
+use fandhe_frontend_wasm_full::hydration::{read_hydration_attrs, restore_state};
+#[cfg(feature = "owned-dom")]
+use fandhe_frontend_wasm_full::owned_app_state::mount_app_state;
+#[cfg(feature = "owned-dom")]
+use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
 use fandhe_frontend_wasm_full::render_component_html;
-use fandhe_frontend_wasm_full::Runtime;
 use std::cell::RefCell;
 use std::rc::Rc;
+#[cfg(feature = "owned-dom")]
+use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
 use web_sys::{Document, Element, Event, EventInit};
+#[cfg(feature = "owned-dom")]
+use web_sys::{HtmlElement, HtmlInputElement};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -366,143 +375,134 @@ fn ssr_equivalent_render_and_wasm_dom_path_agree_on_escape_guarantee() {
     );
 }
 
-/// REQ-1 回帰（ハイドレーション経路・実 DOM、TASK-11.4c・#84）: `render_for_hydration`
-/// が付与する `data-hydrate-*` 属性値に XSS ペイロードを含む状態を SSR 出力
-/// → 実 DOM 展開 → `Runtime::hydrate` で復元しても、
-///
-/// - 復元直後の既存 DOM（SSR 出力そのもの）に生の `<script>` 要素が存在しない
-/// - `draft-input` の `value` 属性の読み戻しがペイロード原文と一致する
-///   （ハイドレーション属性からの復元でも二重エスケープが起きない）
-///
-/// ことを確認する。ハイドレーション属性フォーマット層
-/// （`wasm-full/src/hydration.rs`）の追加が `render_for_hydration`
-/// （`fandhe_frontend_core::render` の既定エスケープ経路）を迂回していないことの回帰。
+/// REQ-1 回帰（ハイドレーション経路・実 DOM、TASK-11.4c・#84）: `data-hydrate-*` 属性値に
+/// XSS ペイロードを含む状態を SSR 出力（`write_owned_for_hydration`）→ 実 DOM 展開 →
+/// `OwnedRuntime::hydrate` で復元しても、生の `<script>`・`on*` 属性が生まれず、
+/// `draft-input` の `value` 読み戻しがペイロード原文と一致する（二重エスケープなし）。
+#[cfg(feature = "owned-dom")]
 #[wasm_bindgen_test]
 fn hydrate_restores_xss_payload_in_draft_without_escape_regression() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-
+    let document = web_sys::window().unwrap().document().unwrap();
     let payload = "\" onmouseover=\"alert(1)\" data-x=\"'&";
     let mut seed_state = AppState::new();
     assert!(dispatch(&mut seed_state, "set_draft", payload));
 
-    // `render_for_hydration` は fandhe_frontend_core::render の既定エスケープ経路のみを
-    // 通す唯一の生成経路（`.claude/rules/coding-rust.md`: HTML 文字列直接
-    // 組み立て・raw_html() 禁止）。ルート要素（id="interactive-root"）へ
-    // hydration_attrs を後付けした Node を fandhe_frontend_core::render でそのまま文字列化する。
-    let ssr_html = fandhe_frontend_core::render(&render_for_hydration(&seed_state));
-
     let container = create_container(&document, "xss-hydrate-draft-root");
     let _cleanup = RemoveOnDrop(container.clone());
-    container.set_inner_html(&ssr_html);
+    container.set_inner_html(&owned_ssr_html(&seed_state));
+    assert!(container.query_selector("script").unwrap().is_none());
 
-    assert!(
-        container
-            .query_selector("script")
-            .expect("query_selector must not fail")
-            .is_none(),
-        "SSR 出力の実 DOM 展開時点で生の <script> 要素が生成されてはならない"
-    );
-
-    let runtime = Runtime::hydrate("interactive-root", AppState::new())
+    let restored = restore_from_dom();
+    assert_eq!(restored.draft, payload);
+    let runtime = OwnedRuntime::hydrate("interactive-root", restored)
         .expect("hydrate must succeed for well-formed SSR output containing an XSS payload");
-    assert_eq!(
-        runtime.component().draft,
-        payload,
-        "hydrate がハイドレーション属性からペイロード原文を復元すること（二重エスケープなし）"
-    );
+    assert_eq!(runtime.component().draft, payload);
 
+    assert!(container.query_selector("script, img").unwrap().is_none());
     let input = container
-        .query_selector("#draft-input")
-        .expect("query_selector must not fail")
+        .query_selector("[data-testid='draft-input']")
+        .unwrap()
         .expect("draft-input must exist in the hydrated DOM");
-    assert!(
-        input.get_attribute("onmouseover").is_none(),
-        "ハイドレーション経由でも属性注入によって onmouseover 属性が実 DOM に生成されてはならない"
-    );
-    assert_eq!(
-        input.get_attribute("value").as_deref(),
-        Some(payload),
-        "value 属性の読み戻しがペイロード原文と一致すること（二重エスケープなし）"
-    );
+    assert!(input.get_attribute("onmouseover").is_none());
+    assert_eq!(input.get_attribute("value").as_deref(), Some(payload));
 }
 
-/// REQ-1 回帰（ハイドレーション経路・再描画後の実 DOM、TASK-11.4c・#84）:
-/// `Runtime::hydrate` で XSS ペイロードを含む `draft` を復元した後、
-/// `add_item` により `items` へ確定 → イベント配線経由で再描画された DOM でも
-/// エスケープ保証が保たれること（`docs/api/hydration-state-format.md` 第 6 節
-/// 「XSS 回帰」が要求する「再描画した DOM」での検証）。
+/// REQ-1 回帰（ハイドレーション後の再描画・実 DOM）: 復元した `draft` を配線済みの
+/// イベント（追加ボタンのクリック）で `items` へ確定させた再描画でも、本文は文字列のまま。
+#[cfg(feature = "owned-dom")]
 #[wasm_bindgen_test]
 fn hydrate_then_repaint_via_wired_event_preserves_escape_guarantee_for_xss_payload() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-
+    let document = web_sys::window().unwrap().document().unwrap();
     let payload = "<script>alert(1)</script>";
     let mut seed_state = AppState::new();
     assert!(dispatch(&mut seed_state, "set_draft", payload));
 
-    let ssr_html = fandhe_frontend_core::render(&render_for_hydration(&seed_state));
-
     let container = create_container(&document, "xss-hydrate-repaint-root");
     let _cleanup = RemoveOnDrop(container.clone());
-    container.set_inner_html(&ssr_html);
+    container.set_inner_html(&owned_ssr_html(&seed_state));
 
-    let runtime = Runtime::hydrate("interactive-root", AppState::new())
-        .expect("hydrate must succeed for well-formed SSR output containing an XSS payload");
+    let runtime = OwnedRuntime::hydrate("interactive-root", restore_from_dom()).unwrap();
     assert_eq!(runtime.component().draft, payload);
 
-    // `add-btn`（data-action="add_item"）をクリックし、draft を items へ確定
-    // させて再描画をトリガーする（events.rs: click は常に dispatch される）。
     let add_button = container
         .query_selector("[data-testid='add-btn']")
-        .expect("query_selector must not fail")
+        .unwrap()
         .expect("add-btn must exist in the hydrated DOM");
-    add_button
-        .dispatch_event(&bubbling_click_event())
-        .expect("dispatch_event must not fail");
+    add_button.dispatch_event(&bubbling_click_event()).unwrap();
 
-    assert!(
-        runtime.component().items.iter().any(|item| item == payload),
-        "add_item により draft のペイロードが items へ確定していること: {:?}",
-        runtime.component().items
-    );
-
-    assert!(
-        container
-            .query_selector("script")
-            .expect("query_selector must not fail")
-            .is_none(),
-        "再描画後も生の <script> 要素が実 DOM に生成されてはならない"
-    );
-
+    assert!(runtime.component().items.iter().any(|i| i == payload));
+    assert!(container.query_selector("script, img").unwrap().is_none());
     let items_root = container
         .query_selector("[data-testid='item-list']")
-        .expect("query_selector must not fail")
+        .unwrap()
         .expect("item-list container must exist after repaint");
-    assert!(
-        items_root
-            .text_content()
-            .unwrap_or_default()
-            .contains(payload),
-        "item-list 配下のテキストにペイロード原文が（エスケープ解除された形で）含まれること"
-    );
-
-    // `container.inner_html()` は `dom::paint` が上書きしないルート要素自身の
-    // `data-hydrate-draft` 属性（SSR 時点でエスケープ済みのペイロードを保持
-    // したまま残存する）を含むため、そこを見ると repaint が実際にエスケープ
-    // したかどうかに関わらず判定が真になってしまう（repaint
-    // パスの検証が空洞化する）。repaint で書き換えられる `item-list` 配下
-    // （`items_root`）の `inner_html()` のみを見ることで、再描画されたテキスト
-    // ノードのエスケープを実際に検証する。
+    assert!(items_root
+        .text_content()
+        .unwrap_or_default()
+        .contains(payload));
     let items_inner = items_root.inner_html();
-    assert!(
-        !items_inner.contains("<script>alert(1)</script>"),
-        "再描画後の item-list inner_html に生の <script> タグが含まれてはならない: {items_inner}"
-    );
-    assert!(
-        items_inner.contains("&lt;script&gt;"),
-        "再描画後の item-list inner_html にエスケープ済みペイロードが含まれること: {items_inner}"
-    );
+    assert!(!items_inner.contains("<script>alert(1)</script>"));
+    assert!(items_inner.contains("&lt;script&gt;"));
+}
+
+/// REQ-1 回帰（mount 後のイベント経路・実 DOM）: draft の `input` イベントと追加ボタンの
+/// クリックで入れたペイロードは、行の本文として文字列のまま描かれる。
+#[cfg(feature = "owned-dom")]
+#[wasm_bindgen_test]
+fn owned_add_item_via_wired_events_keeps_payload_as_text() {
+    let document = web_sys::window().unwrap().document().unwrap();
+    let payload = "<img src=x onerror=alert(1)>";
+    let container = create_container(&document, "app");
+    let _cleanup = RemoveOnDrop(container.clone());
+    let rt = mount_app_state("app", AppState::new()).unwrap();
+    let root = document.get_element_by_id("interactive-root").unwrap();
+
+    let input: HtmlInputElement = root
+        .query_selector("[data-testid='draft-input']")
+        .unwrap()
+        .unwrap()
+        .dyn_into()
+        .unwrap();
+    input.set_value(payload);
+    let init = EventInit::new();
+    init.set_bubbles(true);
+    input
+        .dispatch_event(&Event::new_with_event_init_dict("input", &init).unwrap())
+        .unwrap();
+    root.query_selector("[data-testid='add-btn']")
+        .unwrap()
+        .unwrap()
+        .dyn_into::<HtmlElement>()
+        .unwrap()
+        .click();
+
+    assert!(rt.component().items.iter().any(|i| i == payload));
+    let list = root
+        .query_selector("[data-testid='item-list']")
+        .unwrap()
+        .unwrap();
+    assert!(list.text_content().unwrap().contains(payload));
+    assert!(root.query_selector("script, img").unwrap().is_none());
+}
+
+/// SSR 出力（フレームワークの描画関数の出力だけ）を文字列で返す。
+#[cfg(feature = "owned-dom")]
+fn owned_ssr_html(state: &AppState) -> String {
+    let mut w = fandhe_frontend_core::HtmlWriter::new();
+    state.write_owned_for_hydration(&mut w).unwrap();
+    w.finish()
+}
+
+/// 展開済みの SSR DOM のハイドレーション属性から状態を戻す。
+#[cfg(feature = "owned-dom")]
+fn restore_from_dom() -> AppState {
+    let root = web_sys::window()
+        .unwrap()
+        .document()
+        .unwrap()
+        .get_element_by_id("interactive-root")
+        .unwrap();
+    restore_state(&read_hydration_attrs(&root)).unwrap()
 }
 
 /// REQ-1 拡張回帰（URL スキーム経路・実 DOM、イシュー #373）:

@@ -8,7 +8,8 @@
 //! - 領域: [`Region`] の定数列で宣言する。領域の入れ子・重複は事前検証で `Err`。行の中の子一覧は
 //!   [`Region::NestedList`] で 1 段だけ
 //! - ハイドレーション: 部分木全体の等価で 1 回だけ検証し、不一致なら作り直す（fail-closed）
-//! - 安全性: DOM へは検証済みの `BoundValue` だけを書き、HTML の解釈口は持たない
+//! - 安全性: DOM へは検証済みの `BoundValue` だけを書き、HTML の解釈口は持たない。外部が付けた属性には関与しない
+//!   （`docs/design/csr-dom-ownership-model.md` の追補 #4432）
 //! - 配線の受け口: `shared_component`（状態の共有）・`refresher`（反映）・`retain`（配線が持つ値の保持）
 //! - View Transition 付きの反映: `apply_with_view_transition*`（feature `view-transitions` / `view-transition-preset`）
 //! - layout-animation: 一覧の FLIP と shared-layout は `owned_list_hooks` の前段・後段で動く。実 VT では UA に任せる
@@ -118,7 +119,8 @@ pub fn write_op<'a>(kind: BindKind, value: Option<&'a str>) -> WriteOp<'a> {
     }
 }
 
-/// 外部から付けられても残してはならない属性なら `true`。
+/// フレームワークが DOM へ書いてはならない属性（`on*`・危険な URL・不正な `srcset`）なら `true`。
+/// 出力の検査用で、ランタイムはこれで外部が付けた属性を除去しない。
 pub fn is_dangerous_attr(name: &str, value: &str) -> bool {
     fandhe_frontend_core::is_event_handler_attr(name)
         || (fandhe_frontend_core::is_url_attr(name) && !fandhe_frontend_core::is_safe_url(value))
@@ -156,7 +158,7 @@ pub use runtime::{OwnedRuntime, Refresher};
 
 #[cfg(target_arch = "wasm32")]
 mod runtime {
-    use super::{is_dangerous_attr, write_op, OwnedView, Region, Retained, WriteOp};
+    use super::{write_op, OwnedView, Region, Retained, WriteOp};
     use crate::events::{wire_events, ActionRef};
     use crate::DispatchOutcome;
     use fandhe_frontend_core::{Binding, BoundValue};
@@ -430,26 +432,6 @@ mod runtime {
         Ok(found)
     }
 
-    fn strip_dangerous_attrs(el: &Element) -> Result<(), JsValue> {
-        // 属性が無ければ除去対象も無い。
-        if !el.has_attributes() {
-            return Ok(());
-        }
-        let attrs = el.attributes();
-        let mut bad: Vec<String> = Vec::new();
-        for i in 0..attrs.length() {
-            if let Some(a) = attrs.item(i) {
-                if is_dangerous_attr(&a.name(), &a.value()) {
-                    bad.push(a.name());
-                }
-            }
-        }
-        for name in bad {
-            el.remove_attribute(&name)?;
-        }
-        Ok(())
-    }
-
     /// 最初のエラーだけを残す。
     fn keep_first(first: &mut Option<JsValue>, r: Result<(), JsValue>) {
         if let (None, Err(e)) = (&*first, r) {
@@ -458,8 +440,8 @@ mod runtime {
     }
 
     impl<C: OwnedView> Inner<C> {
-        /// 全領域を前回値と比べて書き、各領域の危険属性を外す。
-        /// - 1 領域の失敗で止めず、後ろの領域の更新と全領域の危険属性の除去を必ず行う
+        /// 全領域を前回値と比べて書く。
+        /// - 1 領域の失敗で止めず、後ろの領域の更新を必ず行う
         /// - 戻り値: 領域が反映中（再入）なら何もせず `Ok(false)`
         /// - エラー: 最初に起きた失敗（一覧のキー検証に落ちた領域は DOM を変えない）
         fn apply(&self, comp: &C) -> Result<bool, JsValue> {
@@ -500,7 +482,6 @@ mod runtime {
                             region_ok &= r.is_ok();
                             keep_first(&mut first, r);
                         }
-                        keep_first(&mut first, strip_dangerous_attrs(inst.root()));
                         pass.record(None);
                     }
                     State::NestedList { list, child } => {
@@ -508,18 +489,6 @@ mod runtime {
                         region_ok = result.is_ok();
                         pass.record(Some(region_ok));
                         keep_first(&mut first, result);
-                        if let Some(c) = self.containers.get(i) {
-                            keep_first(&mut first, strip_dangerous_attrs(c));
-                        }
-                        for row in list.rows() {
-                            keep_first(&mut first, strip_dangerous_attrs(row.root()));
-                            if let Some(slot) = row.rows_slot() {
-                                keep_first(&mut first, strip_dangerous_attrs(slot));
-                            }
-                            for c in row.child_list().map(TemplateList::rows).unwrap_or_default() {
-                                keep_first(&mut first, strip_dangerous_attrs(c.root()));
-                            }
-                        }
                     }
                     State::List(list) => {
                         let n = comp.row_count(i);
@@ -535,12 +504,6 @@ mod runtime {
                         pass.record(Some(region_ok));
                         let updated = result.map_err(|_| err("owned-dom: list update failed"));
                         keep_first(&mut first, updated);
-                        if let Some(c) = self.containers.get(i) {
-                            keep_first(&mut first, strip_dangerous_attrs(c));
-                        }
-                        for row in list.rows() {
-                            keep_first(&mut first, strip_dangerous_attrs(row.root()));
-                        }
                     }
                 }
                 // 失敗した領域は DOM が入力と食い違い得るので、次の反映で同じ入力でも変化ありとみなす。
@@ -823,7 +786,6 @@ mod runtime {
         /// - `action-keydown` の汎用 keydown 配線は最後に足す（部品専用の keydown が
         ///   `preventDefault` したキーを譲るため）
         /// - 失敗は `?` で返す。DOM イベント経路の反映の失敗は返し先が無いので捨てる
-        ///   （危険属性の除去は反映が失敗時も行う）
         fn wire(&mut self) -> Result<(), JsValue> {
             let handler = self.refresher();
             let root = self.inner.root.clone();
@@ -1200,7 +1162,7 @@ mod runtime {
 
         /// DOM イベントを経由せず action を dispatch して更新を当てる。
         /// - 戻り値: 借用が取れなければ `Reentrant`、未知 action・不正 payload は `UnknownAction`（状態も DOM も不変）
-        /// - エラー: 状態は更新済みで、DOM 更新のどこかが失敗した（他の領域の更新と危険属性の除去は済んでいる）
+        /// - エラー: 状態は更新済みで、DOM 更新のどこかが失敗した（他の領域の更新は済んでいる）
         pub fn dispatch_action(
             &self,
             name: &str,

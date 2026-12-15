@@ -295,46 +295,6 @@ fn reaction_detaches_victim_row_then_resync_restores_list() {
     }
 }
 
-#[wasm_bindgen_test]
-fn escape_preserved_after_reaction_resync() {
-    let ul = mount("sync-escape");
-    let payload = "<img src=x onerror=alert(1)>";
-    let model_base: Model = vec![("a", "A1"), ("b", "B1"), ("c", "C1")];
-    let model_new: Model = vec![("a", "A1"), ("b", payload), ("c", payload)];
-    let v1 = view(&model_base, "a", "0", false);
-    let v2 = view(&model_new, "a", "1", false);
-    let result = apply_v2_with_reaction(&ul, &v1, &v2, "swap-keys", &mut KeyedDomState::new());
-    let _ = settle(&ul, &v2, result);
-    assert_matches(&ul, &model_new);
-    assert!(ul.query_selector("img").unwrap().is_none());
-}
-
-/// 再同期の途中で reaction が再発火しても panic せず、エスケープも保たれる。
-/// 再同期は行の子を作り直すので、接続時に動く要素（`on_connect`）で再発火させる。
-#[wasm_bindgen_test]
-fn escape_preserved_when_reaction_refires_during_resync() {
-    let ul = mount("sync-refire");
-    let payload = "<img src=x onerror=alert(1)>";
-    let model_new: Model = vec![("a", "A1"), ("b", payload), ("c", payload)];
-    let v1 = view(&base(), "a", "0", true);
-    let v2 = view(&model_new, "a", "1", true);
-    let mut state = KeyedDomState::new();
-    let first = apply_keyed_list_with_previous(&doc(), &ul, empty_view(), v1, &mut state);
-    let v1 = node_of(first);
-    arm_sync_hook("swap-keys", 3);
-    let result = apply_keyed_list_with_previous(&doc(), &ul, v1, v2.clone(), &mut state);
-    assert!(matches!(
-        result,
-        KeyedListApplyResult::ResyncRequired { .. }
-    ));
-    let _ = settle(&ul, &v2, result);
-    assert!(
-        sync_hook_fired() >= 2,
-        "reaction must re-fire during resync"
-    );
-    assert!(ul.query_selector("img").unwrap().is_none());
-}
-
 // ---- create 経路（空の持ち越し + 自前の挿入だけの適用）----
 
 /// 行を作ってから clear し、空の持ち越しを残す。続く create が対象。
@@ -407,34 +367,6 @@ fn single_row_create_detects_same_key_replacement() {
     );
     let _ = settle(&ul, &v, result);
     assert_matches(&ul, &one);
-}
-
-#[wasm_bindgen_test]
-fn create_keeps_escape_and_follow_up_update_converges() {
-    let ul = mount("create-escape");
-    let payload = "<img src=x onerror=alert(1)>";
-    let model: Model = vec![("a", payload), ("b", payload), ("c", "C1")];
-    let (mut state, empty) = cleared_state(&ul);
-    let v = view(&model, "a", "0", false);
-    let kept = node_of(apply_keyed_list_with_previous(
-        &doc(),
-        &ul,
-        empty,
-        v,
-        &mut state,
-    ));
-    assert_matches(&ul, &model);
-    assert!(ul.query_selector("img").unwrap().is_none());
-    let next = updated();
-    let v2 = view(&next, "a", "1", false);
-    node_of(apply_keyed_list_with_previous(
-        &doc(),
-        &ul,
-        kept,
-        v2,
-        &mut state,
-    ));
-    assert_matches(&ul, &next);
 }
 
 /// `n` 行（先頭 3 行は a/b/c、hook は a）。

@@ -130,23 +130,30 @@ fn data_payload_html_is_only_text() {
     );
 }
 
-/// 属性なしで作られた行・コンテナへ後から外部が危険属性を足しても、次の更新で除かれる。
+/// 同じキーの行の本文をペイロードへ更新しても、行は同じノードのまま本文は文字列で書かれる。
 #[wasm_bindgen_test]
-fn attrs_added_after_create_are_stripped_on_next_dispatch() {
-    let root = empty_page(&doc());
-    let rt = OwnedRuntime::mount("root", App::default()).unwrap();
-    rt.dispatch_action("push", "k|v").unwrap();
-    let list = doc().get_element_by_id("list").unwrap();
-    let li = list.first_element_child().unwrap();
-    li.set_attribute("onclick", "alert(1)").unwrap();
-    li.set_attribute("data-ok", "1").unwrap();
-    list.set_attribute("onmouseover", "alert(1)").unwrap();
-    list.set_attribute("href", "javascript:alert(1)").unwrap();
-    list.set_attribute("srcset", "javascript:alert(1) 1x")
-        .unwrap();
-    rt.dispatch_action("push", "k2|v2").unwrap();
-    assert!(!has_dangerous_attr(&root));
-    assert_eq!(li.get_attribute("data-ok").as_deref(), Some("1"));
+fn row_text_update_to_payload_stays_text_in_place() {
+    for p in PAYLOADS {
+        let root = empty_page(&doc());
+        let rt = OwnedRuntime::mount("root", App::default()).unwrap();
+        rt.dispatch_action("push", "k|v").unwrap();
+        let li = doc()
+            .get_element_by_id("list")
+            .unwrap()
+            .first_element_child()
+            .unwrap();
+        rt.shared_component().borrow_mut().rows[0].1 = p.into();
+        assert!(rt.refresher().refresh().is_ok());
+        let now = doc()
+            .get_element_by_id("list")
+            .unwrap()
+            .first_element_child()
+            .unwrap();
+        assert!(now.is_same_node(Some(&li)));
+        assert_eq!(li.text_content().as_deref(), Some(p));
+        assert!(root.query_selector("script, img, svg").unwrap().is_none());
+        assert!(!has_dangerous_attr(&root));
+    }
 }
 
 #[wasm_bindgen_test]
