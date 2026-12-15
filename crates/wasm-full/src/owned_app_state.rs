@@ -2,6 +2,7 @@
 //!
 //! - `impl OwnedView for AppState`: 雛形と値の対応は `fandhe-frontend-interactive` の `owned_*` を使う
 //! - [`mount_app_state`]（wasm32）: CSR の骨格（ルートと 2 つのコンテナ）を作ってから `mount` する
+//! - [`hydrate_app_state`]（wasm32）: `data-hydrate-*` から状態を復元し、骨格を確かめてから `OwnedRuntime::hydrate` で採用する
 //!
 //! SSR の出力は `AppState::write_owned_for_hydration`。骨格は定数名・定数値の `set_attribute` だけで
 //! 作り、HTML のパースは使わない。
