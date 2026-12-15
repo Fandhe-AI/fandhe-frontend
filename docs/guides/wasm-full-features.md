@@ -447,6 +447,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.50.1 | `OwnedRuntime` に配線の受け口（`shared_component`・`refresher`・`retain`）を追加（イシュー #4413）。公開 API の追加のみ |
 | 0.50.3 | `OwnedRuntime`・`Refresher` に `apply_with_view_transition`（`view-transitions`）と `apply_with_view_transition_named`（`view-transition-preset`）を追加（イシュー #4421）。公開 API の追加のみ |
 | 0.50.4 | `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（イシュー #4414）。公開 API・挙動の変更なし |
+| 0.51.0 | `OwnedRuntime` が timer・number-input・pin-input・command を自動配線し、`OwnedView::read_back`（既定 `None`）を追加（イシュー #4418）。`wire_*_component` を手で配線していた利用者は二重配線になるため外す |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -456,7 +457,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.50.3"
+version = "0.51.0"
 default-features = false
 features = [
   "wasm-bindgen-exports",
@@ -888,7 +889,7 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.50.3"
+version = "0.51.0"
 # default-features = false の場合のみ明示する
 features = ["owned-dom"]
 ```
@@ -911,6 +912,11 @@ features = ["owned-dom"]
   - `retain(value)` は配線が持つ値（`AnimationLoop` など）を `OwnedRuntime` と同じ寿命で保持します。`OwnedRuntime` を drop すると解放されます。
   - `apply_with_view_transition()`（feature `view-transitions`）と `apply_with_view_transition_named(preset)`（feature `view-transition-preset`）は、`OwnedRuntime` と `Refresher` の両方にあります。状態を変えて借用を解放した後に呼びます。状態はコールバックの実行時に読み、差分反映なので既存ノードは作り直されません。非対応のブラウザでは同期で反映します。状態が可変借用中か反映中なら DOM は変えず、失敗は捨てます。
   - 反映の書き込みは既定エスケープと `BoundValue` を経由し、新しい書き込み経路はありません。
+- 自動配線: 各 feature が有効なら `mount`・`hydrate` が timer・number-input・pin-input・command を `Cargo.toml` の `default` 配列の順に 1 回ずつ配線します。反映は `Refresher` が担います。
+  - 手で `wire_*_component` を配線している場合は外してください。残すと dispatch が 2 回走ります。
+  - timer は `OwnedRuntime` の root 要素自身を Timer Root（`data-scope="timer" data-part="root"`）にしたときだけ働きます。
+  - 各配線は `data-state`・`hidden`・`data-selected`・桁の `value` などを DOM へ直接書きます。これらを雛形の束縛点にしないでください（前回値との比較だけで書くため、表示が古いまま残ります）。
+  - pin-input の桁の値とフォーカスは、`OwnedView::read_back` が返す予約 field（`pin-input.<n>.focused`・`pin-input.<n>.digit.<i>`、`pin_input::parse_field`・`bound_value_for` へ委譲）から書き戻します。既定の `None` は DOM を書きません。値は OTP を含むため、表示用の束縛には使いません。
 
 ### 15.2 SSR との契約
 
@@ -924,6 +930,6 @@ features = ["owned-dom"]
 
 - `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
 - `Runtime::rerender` に当たる作り直しの API は持ちません（理由は `docs/design/csr-dom-ownership-model.md` の追補 #4421）。layout-animation との連携は #4426 で扱います。
-- `OwnedRuntime` は `events::wire_events`・readonly click guard・avatar・clipboard と、root だけで DOM を触る次の配線を既定で配線します: keynav・focus-visible・sidebar・chart・chart-range・in-view・gesture・scroll-driver・confetti・svg-path・hold-to-confirm・add-to-basket・magnetic・ticker・text-animation・cursor・count-up・position（position は配線時の再配置のみ。avatar・clipboard は dispatch 後に領域も反映。配線の受け口は 15.1）。ここに挙げていない配線（headless scope・timer・drag-gesture・carousel-motion 等）と position の dispatch 後の再配置は `Runtime` のものです。手で同じ配線を足している場合は二重になるので外してください。
+- `OwnedRuntime` は `events::wire_events`・readonly click guard・avatar・clipboard・timer・number-input・pin-input・command と、root だけで DOM を触る次の配線を既定で配線します: keynav・focus-visible・sidebar・chart・chart-range・in-view・gesture・scroll-driver・confetti・svg-path・hold-to-confirm・add-to-basket・magnetic・ticker・text-animation・cursor・count-up・position（position は配線時の再配置のみ。avatar・clipboard は dispatch 後に領域も反映。配線の受け口と自動配線は 15.1）。ここに挙げていない配線（headless scope・drag-gesture・carousel-motion 等）と position の dispatch 後の再配置は `Runtime` のものです。手で同じ配線を足している場合は二重になるので外してください。
 - 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
   （属性の読み出しを伴います）。それ以外の外部付与属性は残ります。

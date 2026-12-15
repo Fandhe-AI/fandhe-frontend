@@ -1154,3 +1154,205 @@ fn mount_wires_position() {
         .unwrap_or_default()
         .contains("--fandhe-x:"));
 }
+
+/// 既存配線（timer・number-input）が `OwnedRuntime` の mount・hydrate で働くこと。
+/// 反映は `Refresher` 経由で、配線自身が束縛点を書かないことも確かめる。
+#[cfg(any(feature = "timer", feature = "number-input"))]
+mod wired {
+    use super::*;
+    use fandhe_frontend_core::template;
+
+    fn page(root_id: &str, container: &str) -> (Element, Element) {
+        for id in [root_id, container] {
+            if let Some(old) = doc().get_element_by_id(id) {
+                old.remove();
+            }
+        }
+        let root = doc().create_element("div").unwrap();
+        root.set_id(root_id);
+        let c = doc().create_element("div").unwrap();
+        c.set_id(container);
+        root.append_child(&c).unwrap();
+        doc().body().unwrap().append_child(&root).unwrap();
+        (root, c)
+    }
+
+    #[cfg(feature = "number-input")]
+    mod number_input {
+        use super::*;
+        use fandhe_frontend_headless_ui::number_input::NumberInput;
+
+        const NUM: Template = template!("div"("data-scope" = "number-input", "data-part" = "root")[
+            ("input"("data-scope" = "number-input", "data-part" = "input", "aria-valuenow" = bind)[])
+            ("button"("data-scope" = "number-input", "data-part" = "increment-trigger")["+"])
+        ]);
+
+        struct Host(NumberInput);
+
+        impl Component for Host {
+            type Action = <NumberInput as Component>::Action;
+            fn update(&mut self, a: Self::Action) {
+                self.0.update(a);
+            }
+            fn view(&self) -> fandhe_frontend_core::Node {
+                fandhe_frontend_core::text("")
+            }
+            fn decode_action(name: &str, payload: &str) -> Option<Self::Action> {
+                NumberInput::decode_action(name, payload)
+            }
+        }
+
+        impl OwnedView for Host {
+            const REGIONS: &'static [Region] = &[Region::Single {
+                container: "ni-c",
+                template: NUM,
+            }];
+            fn value(&self, _region: usize, _binding: usize) -> Option<Cow<'_, str>> {
+                Some(Cow::Owned(self.0.formatted_value()))
+            }
+        }
+
+        fn keydown(key: &str) -> web_sys::KeyboardEvent {
+            let init = web_sys::KeyboardEventInit::new();
+            init.set_bubbles(true);
+            init.set_cancelable(true);
+            init.set_key(key);
+            web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap()
+        }
+
+        fn check(hydrate: bool, id: &str) {
+            let (_root, c) = page(id, "ni-c");
+            let host = Host(NumberInput::new(Some(5.0), 0.0, 10.0, 1.0));
+            let rt = if hydrate {
+                OwnedRuntime::hydrate(id, host).unwrap()
+            } else {
+                OwnedRuntime::mount(id, host).unwrap()
+            };
+            let input = c.query_selector(r#"[data-part="input"]"#).unwrap().unwrap();
+            assert_eq!(input.get_attribute("aria-valuenow").as_deref(), Some("5"));
+            input.dispatch_event(&keydown("ArrowUp")).unwrap();
+            assert_eq!(rt.component().0.value(), Some(6.0));
+            assert_eq!(input.get_attribute("aria-valuenow").as_deref(), Some("6"));
+            let plus: HtmlElement = c
+                .query_selector(r#"[data-part="increment-trigger"]"#)
+                .unwrap()
+                .unwrap()
+                .dyn_into()
+                .unwrap();
+            plus.click();
+            assert_eq!(rt.component().0.value(), Some(7.0));
+            assert_eq!(input.get_attribute("aria-valuenow").as_deref(), Some("7"));
+        }
+
+        #[wasm_bindgen_test]
+        fn mount_wires_number_input() {
+            check(false, "ni-mount");
+        }
+
+        #[wasm_bindgen_test]
+        fn hydrate_wires_number_input() {
+            check(true, "ni-hydrate");
+        }
+    }
+
+    #[cfg(feature = "timer")]
+    mod timer {
+        use super::*;
+
+        const BODY: Template = template!(
+            "div"[("button"(
+                "data-scope" = "timer",
+                "data-part" = "action-trigger",
+                "data-action" = "start"
+            )["Start"])(
+                "button"(
+                    "data-scope" = "timer",
+                    "data-part" = "action-trigger",
+                    "data-action" = "pause"
+                )["Pause"]
+            )("span"[text])]
+        );
+
+        #[derive(Default)]
+        struct Host {
+            seen: Vec<String>,
+        }
+
+        impl Component for Host {
+            type Action = String;
+            fn update(&mut self, a: String) {
+                self.seen.push(a);
+            }
+            fn view(&self) -> fandhe_frontend_core::Node {
+                fandhe_frontend_core::text("")
+            }
+            fn decode_action(name: &str, _payload: &str) -> Option<String> {
+                name.starts_with("timer:").then(|| name.to_owned())
+            }
+        }
+
+        impl OwnedView for Host {
+            const REGIONS: &'static [Region] = &[Region::Single {
+                container: "tm-c",
+                template: BODY,
+            }];
+            fn value(&self, _region: usize, _binding: usize) -> Option<Cow<'_, str>> {
+                Some(Cow::Owned(self.seen.join(",")))
+            }
+        }
+
+        fn check(hydrate: bool, id: &str) {
+            let (root, c) = page(id, "tm-c");
+            for (k, v) in [
+                ("data-scope", "timer"),
+                ("data-part", "root"),
+                ("data-state", "idle"),
+                ("data-elapsed", "0"),
+                ("data-start-ms", "0"),
+                ("data-target-ms", "0"),
+                ("data-interval", "1000"),
+            ] {
+                root.set_attribute(k, v).unwrap();
+            }
+            let host = Host::default();
+            let rt = if hydrate {
+                OwnedRuntime::hydrate(id, host).unwrap()
+            } else {
+                OwnedRuntime::mount(id, host).unwrap()
+            };
+            let click = |action: &str| {
+                let b: HtmlElement = c
+                    .query_selector(&format!(r#"[data-action="{action}"]"#))
+                    .unwrap()
+                    .unwrap()
+                    .dyn_into()
+                    .unwrap();
+                b.click();
+            };
+            click("start");
+            assert_eq!(root.get_attribute("data-state").as_deref(), Some("running"));
+            assert_eq!(rt.component().seen, ["timer:start"]);
+            assert_eq!(
+                c.query_selector("span")
+                    .unwrap()
+                    .unwrap()
+                    .text_content()
+                    .as_deref(),
+                Some("timer:start")
+            );
+            click("pause");
+            assert_eq!(root.get_attribute("data-state").as_deref(), Some("paused"));
+            assert_eq!(rt.component().seen, ["timer:start", "timer:pause"]);
+        }
+
+        #[wasm_bindgen_test]
+        fn mount_wires_timer() {
+            check(false, "tm-mount");
+        }
+
+        #[wasm_bindgen_test]
+        fn hydrate_wires_timer() {
+            check(true, "tm-hydrate");
+        }
+    }
+}
