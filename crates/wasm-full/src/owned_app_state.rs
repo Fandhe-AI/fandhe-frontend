@@ -53,12 +53,23 @@ mod wiring {
     use wasm_bindgen::JsValue;
     use web_sys::{Document, Element};
 
+    /// 属性は `fw gate` の `url_validation_check` が求める 4 種のガードを経由して書き、不合格なら `Err`。
     fn make(document: &Document, tag: &str, attrs: &[(&str, &str)]) -> Result<Element, JsValue> {
         let el = document.create_element(tag)?;
         for (k, v) in attrs {
+            if is_attr_rejected(k, v) {
+                return Err(JsValue::from_str("owned-app-state: attribute rejected"));
+            }
             el.set_attribute(k, v)?;
         }
         Ok(el)
+    }
+
+    fn is_attr_rejected(name: &str, value: &str) -> bool {
+        fandhe_frontend_core::is_event_handler_attr(name)
+            || (fandhe_frontend_core::is_url_attr(name)
+                && !fandhe_frontend_core::is_safe_url(value))
+            || (name.eq_ignore_ascii_case("srcset") && !fandhe_frontend_core::is_safe_srcset(value))
     }
 
     fn has_skeleton(root: &Element) -> bool {
