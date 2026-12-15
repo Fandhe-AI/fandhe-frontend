@@ -17,6 +17,9 @@
 //! 持たないリストは、keyed list 構造変化のたびに無条件で計測・アニメー
 //! ションされることがない。
 //!
+//! `OwnedRuntime` は `data-key` を使わず、キー列と行の根の対（`capture_before_rows`・`play_after_rows`）
+//! で同じ計測・再生を行う。領域は入れ子にならないため、次節の入れ子の契約は旧 `Runtime` だけに当てはまる。
+//!
 //! # 入れ子 FLIP リストの所有権契約
 //!
 //! [`FLIP_AUTO_ATTR`] リストが同属性の**祖先リストを持つ場合**、その
@@ -397,28 +400,44 @@ mod wiring {
         if !list_element.has_attribute(FLIP_AUTO_ATTR) {
             return None;
         }
-        let list_id = list_instance_id(list_element);
-        let mut result = HashMap::new();
+        let pairs = keyed_children(list_element);
+        let refs: Vec<(&str, &Element)> = pairs.iter().map(|(k, e)| (k.as_str(), e)).collect();
+        Some(capture_before_rows(list_element, &refs))
+    }
+
+    /// 直接の子のうち `data-key` を持つ要素を (キー, 要素) で返す（旧 `Runtime` 用）。
+    fn keyed_children(list_element: &Element) -> Vec<(String, Element)> {
+        let mut out = Vec::new();
         let mut current = list_element.first_element_child();
         while let Some(el) = current {
-            if let (Some(key), Some(html)) = (
-                el.get_attribute(fandhe_frontend_core::keyed::KEY_ATTR),
-                el.dyn_ref::<HtmlElement>(),
-            ) {
-                // 現在の視覚的な表示位置（進行中の FLIP 補正込み）を
-                // First として測る（旧アニメーションの停止より前に行う、
-                // 本関数 doc 参照）。
-                let visual = flip::measure(html);
-                // 停止は [`stop_flip`]（唯一の停止関数）に一元化する。
-                // 未収束なら drop 時点で `flip::FlipAnimation::drop` が
-                // 元のスタイルへ復元するが、この復元は上記で既に測定済み
-                // の `visual` に影響しない。
-                stop_flip(list_id, &key);
-                result.insert(key, visual);
+            if let Some(key) = el.get_attribute(fandhe_frontend_core::keyed::KEY_ATTR) {
+                out.push((key, el.clone()));
             }
             current = el.next_element_sibling();
         }
-        Some(result)
+        out
+    }
+
+    /// `pairs`（キー, 行の要素）の現在の視覚矩形を測り、進行中の FLIP を止める。
+    ///
+    /// opt-in の確認はしない（呼び出し側が決める）。測定は必ず停止より前に行う
+    /// （[`capture_before`] doc 参照）。`OwnedRuntime` の前段が使う。
+    #[must_use]
+    pub(crate) fn capture_before_rows(
+        list_element: &Element,
+        pairs: &[(&str, &Element)],
+    ) -> HashMap<String, flip::Rect> {
+        let list_id = list_instance_id(list_element);
+        let mut result = HashMap::new();
+        for (key, el) in pairs {
+            if let Some(html) = el.dyn_ref::<HtmlElement>() {
+                // 現在の視覚的な表示位置（進行中の FLIP 補正込み）を測ってから止める。
+                let visual = flip::measure(html);
+                stop_flip(list_id, key);
+                result.insert((*key).to_owned(), visual);
+            }
+        }
+        result
     }
 
     /// `before`（[`capture_before`] の結果）と `list_element` の構造変化反映後
@@ -449,41 +468,32 @@ mod wiring {
         if before.is_empty() {
             return Vec::new();
         }
+        let pairs = keyed_children(list_element);
+        let refs: Vec<(&str, &Element)> = pairs.iter().map(|(k, e)| (k.as_str(), e)).collect();
+        play_after_rows(list_element, before, &refs)
+    }
+
+    /// [`play_after_reporting`] の本体。`pairs` は更新後の (キー, 行の要素)。
+    /// `before` に無いキーの行は対象にしない。`OwnedRuntime` の後段が使う。
+    pub(crate) fn play_after_rows(
+        list_element: &Element,
+        before: HashMap<String, flip::Rect>,
+        pairs: &[(&str, &Element)],
+    ) -> Vec<HtmlElement> {
+        if before.is_empty() {
+            return Vec::new();
+        }
 
         let list_id = list_instance_id(list_element);
 
-        // パス 0（reflow なし）: 対象行の `(key, HtmlElement)` を順序付き
-        // で収集し、進行中の旧アニメーションがあれば無条件に停止する
-        // （モジュール doc「4 パス走査」「リーク対策」参照。新アニメー
-        // ションを起動するか否かに停止を依存させない）。
-        //
-        // `OriginalStyle::capture` は**ここでは行わない**（パス 2 へ
-        // 移動、モジュール doc「捕捉順の契約」節参照。パス 1
-        // `measure_layout_batch` が settle させた後に確定させる必要が
-        // あるため）。旧アニメーションの停止だけは他の計測より先に行う
-        // 必要がある: `capture_before` が構造変化コミット**前**の時点で
-        // 進行中の旧アニメーションを既に `FLIP_LOOPS` から除去済み
-        // （未収束なら `flip::FlipAnimation::drop` が真の元の値へ復元
-        // 済み）のため、ここでの `remove` は `capture_before` を経由し
-        // なかった経路（対象外だった呼び出し順序の変化等）に対する
-        // 防御的な二重停止であり、通常経路では既に空である（drop する
-        // だけで十分、`flip::FlipAnimation::drop` が復元判断を担う）。
+        // パス 0（reflow なし）: 対象行を集め、進行中の旧アニメーションを止める
+        // （モジュール doc「4 パス走査」「リーク対策」参照）。
+        // `OriginalStyle::capture` はパス 2 で行う（捕捉順の契約）。
         let mut targets: Vec<(String, HtmlElement)> = Vec::new();
-        {
-            let mut current = list_element.first_element_child();
-            while let Some(el) = current {
-                if let (Some(key), Some(html)) = (
-                    el.get_attribute(fandhe_frontend_core::keyed::KEY_ATTR),
-                    el.dyn_ref::<HtmlElement>(),
-                ) {
-                    if before.contains_key(&key) {
-                        // 停止は [`stop_flip`]（唯一の停止関数）に一元化
-                        // する（`capture_before` と同じ関数を経由する）。
-                        stop_flip(list_id, &key);
-                        targets.push((key, html.clone()));
-                    }
-                }
-                current = el.next_element_sibling();
+        for (key, el) in pairs {
+            if let (true, Some(html)) = (before.contains_key(*key), el.dyn_ref::<HtmlElement>()) {
+                stop_flip(list_id, key);
+                targets.push(((*key).to_owned(), html.clone()));
             }
         }
 
@@ -644,3 +654,5 @@ pub use wiring::{
     capture_before, elements_bound_to_field, flip_lists_containing, play_after,
     play_after_reporting,
 };
+#[cfg(all(target_arch = "wasm32", feature = "owned-dom"))]
+pub(crate) use wiring::{capture_before_rows, play_after_rows};

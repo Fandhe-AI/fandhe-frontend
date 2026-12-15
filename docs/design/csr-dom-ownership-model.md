@@ -429,6 +429,16 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 - 初回でない後段は、挿入行を attach し、`drag_restore` の領域では全行を復元する。`drag_restore` は雛形が `data-fandhe-drag` を持ち、かつ `style`・`data-fandhe-drag-axis`・`data-fandhe-drag` のいずれかを束縛するときだけ真にする。
 - 対象は List 領域だけで、Single 領域は後段フックを通らない。このため Single 領域の雛形が束縛を持つ場合、次の 3 つは働かない。`style` の値が変わっても復元しない。`data-fandhe-drag-axis` の値が変わっても既存コントローラの軸を更新しない（軸は attach のときにだけ読む）。`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けない（pointerdown のときに attach する）。
 
+### 追補: #4426 の決定（layout-animation の配線）
+
+- FLIP は opt-in した List 領域だけ。前段が各行の見た目の矩形（`flip::measure`）を測ってから進行中の FLIP を止め（束縛の書き込みより前）、後段が全領域の書き込みの後に Last を測って再生する。行の識別は `TemplateList` のキー列と行の根の対で、`data-key` は読まない。入れ子の FLIP の所有契約（祖先をたどる処理）と dirty field ごとの順序は引き継がない。
+- shared-layout は `layout_id` を持つ領域（List と Single）のコンテナの子孫だけを対象にし、root 全体は走査しない。コンテナ自身は利用者の HTML なので含めない。Single 領域を含めるのは、View Transition 用の `view-transition-name` の付け外しと、束縛した id の付け替えに追従するため。
+  - 突合は旧要素が DOM に接続中だと「曖昧」として対象外にする（`pair_by_id`）。JS の shared-layout が動くのは、旧い要素が DOM から外れ、新しい要素が同じ id を持つ構成（一覧の行の入れ替え・待避場所の一覧からの移動）である。Single 領域で id の付け替えだけをする構成は、JS の遷移は起きず、名前の付け替えだけが働く。
+- 前段の停止は範囲を絞る。`style` を束縛する `layout_id` の領域は、コンテナ配下の shared を止める（復元が束縛値を上書きしないため）。FLIP と `layout_id` が両方ある領域は、行の要素そのものの shared だけを止める（子孫は止めない）。それ以外では止めず、無関係な更新で進行中の遷移が目的地へ跳ばないようにする。
+- 後段の順序は stagger → presence → drag → FLIP → shared-layout。shared-layout は FLIP が再生した行（子孫を含む）を除き、失敗していない `layout_id` の領域に対して root 単位で 1 回再生する。
+- View Transition: UA に任せる反映（`is_real_vt` が真）では前段・後段の FLIP と shared-layout を動かさず、`view-transition-name` を旧要素側（`startViewTransition` の前）と新要素側（コールバック内）に付ける。同期のフォールバック（非対応・throw）では JS の FLIP と shared-layout が動く。一覧の FLIP も UA に任せる反映では止める（UA の morph との二重補正を避ける）。
+- 旧テストとの対応: 入れ子の FLIP を扱う 3 件（`nested_flip_lists_do_not_double_correct_*`・`inner_only_dirty_stops_and_recaptures_in_progress_outer_flip`）、行自身が FLIP の一覧である 1 件（`binding_only_write_survives_old_flip_stop_when_row_is_itself_a_flip_list`）、入れ子の一覧と dirty を前提にする interaction の 1 件は、領域が入れ子にならず dirty の概念が無いため対応する版を持たない。それ以外は `owned` モジュールの版（ブラウザテスト）で確かめる。
+
 ### 属性出力方針・既定エスケープとの関係
 
 - 既定案は行の目印を DOM に出さない。新しい属性の出力は生じず、[`attribute-output-policy.md`](../policy/attribute-output-policy.md) §3.1（URL の許可スキーム）と §3.2（`on*` の不出力）の適用範囲は変わらない。
@@ -460,7 +470,7 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 |---|---|
 | #4424 | `MotionPlan`・`ListView`・2 段のフックを wasm-full の `OwnedRuntime` に実装する。`TemplateList` は API を変えず、上の契約を rustdoc に書く。挿入・移動・削除でフックが呼ばれることを native とブラウザのテストで確かめ、feature を切るとコードが入らないことも確かめる |
 | #4425 | ゴースト行と更新の共存（末尾挿入・一括消去・除去タイマー）をブラウザテストで確かめる |
-| #4426 | FLIP と shared-layout を移す（View Transition は #4421 と調整する） |
+| #4426（実装済み） | FLIP と shared-layout を移す（View Transition は #4421 と調整する）。決定は上の「追補: #4426 の決定」 |
 | #4428 / #4429 / #4430 | stagger・presence（`snapshot_rows` の入力変更を含む）・drag を移す |
 
 ### 確信度・見直す条件
