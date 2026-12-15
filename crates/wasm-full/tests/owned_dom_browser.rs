@@ -533,12 +533,14 @@ fn refresher_works_on_a_hydrated_runtime() {
     );
 }
 
-/// avatar の load/error/reset だけを受理し、受理した action 名を領域へ出さない最小の状態。
+/// avatar・clipboard の action だけを受理して記録し、領域へは何も出さない最小の状態。
+#[cfg(any(feature = "avatar", feature = "clipboard"))]
 #[derive(Default)]
-struct AvatarHost {
+struct ActionHost {
     seen: Vec<String>,
 }
-impl Component for AvatarHost {
+#[cfg(any(feature = "avatar", feature = "clipboard"))]
+impl Component for ActionHost {
     type Action = String;
     fn update(&mut self, a: String) {
         self.seen.push(a);
@@ -547,10 +549,15 @@ impl Component for AvatarHost {
         fandhe_frontend_core::text("")
     }
     fn decode_action(name: &str, _: &str) -> Option<String> {
-        matches!(name, "loaded" | "error" | "reset").then(|| name.to_string())
+        matches!(
+            name,
+            "loaded" | "error" | "reset" | "clipboard:copy" | "clipboard:reset"
+        )
+        .then(|| name.to_string())
     }
 }
-impl OwnedView for AvatarHost {
+#[cfg(any(feature = "avatar", feature = "clipboard"))]
+impl OwnedView for ActionHost {
     const REGIONS: &'static [Region] = &[Region::Single {
         container: "hdr",
         template: HDR,
@@ -560,6 +567,7 @@ impl OwnedView for AvatarHost {
     }
 }
 
+#[cfg(feature = "avatar")]
 fn non_bubbling(kind: &str) -> Event {
     let init = EventInit::new();
     init.set_bubbles(false);
@@ -577,7 +585,7 @@ fn mount_wires_avatar_and_reflects_dispatched_state() {
          <span data-scope=\"avatar\" data-part=\"fallback\" data-state=\"visible\">NM</span></span>",
     );
     root.append_child(&host).unwrap();
-    let rt = OwnedRuntime::mount("root", AvatarHost::default()).unwrap();
+    let rt = OwnedRuntime::mount("root", ActionHost::default()).unwrap();
     let img = host.query_selector("[data-part='image']").unwrap().unwrap();
     img.dispatch_event(&non_bubbling("load")).unwrap();
     assert_eq!(img.get_attribute("data-state").as_deref(), Some("visible"));
@@ -585,4 +593,85 @@ fn mount_wires_avatar_and_reflects_dispatched_state() {
     img.dispatch_event(&non_bubbling("error")).unwrap();
     assert_eq!(img.get_attribute("data-state").as_deref(), Some("hidden"));
     assert_eq!(rt.component().seen, ["loaded", "error"]);
+}
+
+/// `navigator.clipboard` を resolve する `writeText` のスタブで覆い、`Drop` で外す。
+#[cfg(feature = "clipboard")]
+struct ClipboardStub {
+    _write_text:
+        wasm_bindgen::closure::Closure<dyn FnMut(wasm_bindgen::JsValue) -> wasm_bindgen::JsValue>,
+}
+#[cfg(feature = "clipboard")]
+impl ClipboardStub {
+    fn install() -> Self {
+        use js_sys::{Object, Promise, Reflect};
+        use wasm_bindgen::JsValue;
+        let write_text = wasm_bindgen::closure::Closure::wrap(Box::new(|_: JsValue| -> JsValue {
+            Promise::new(&mut |resolve, _| {
+                let _ = resolve.call0(&JsValue::UNDEFINED);
+            })
+            .into()
+        })
+            as Box<dyn FnMut(JsValue) -> JsValue>);
+        let clipboard = Object::new();
+        Reflect::set(&clipboard, &"writeText".into(), write_text.as_ref()).unwrap();
+        // getter だけの prototype のアクセサを避けるため、インスタンスへ直接定義する。
+        let descriptor = Object::new();
+        Reflect::set(&descriptor, &"value".into(), &clipboard).unwrap();
+        Reflect::set(&descriptor, &"configurable".into(), &JsValue::TRUE).unwrap();
+        Object::define_property(&Self::navigator(), &"clipboard".into(), &descriptor);
+        Self {
+            _write_text: write_text,
+        }
+    }
+    fn navigator() -> js_sys::Object {
+        web_sys::window().unwrap().navigator().unchecked_into()
+    }
+}
+#[cfg(feature = "clipboard")]
+impl Drop for ClipboardStub {
+    fn drop(&mut self) {
+        let _ = js_sys::Reflect::delete_property(&Self::navigator(), &"clipboard".into());
+    }
+}
+
+/// `condition` が真になるまで 10ms 間隔で最大 300 回待つ。
+#[cfg(feature = "clipboard")]
+async fn wait_for(mut condition: impl FnMut() -> bool) {
+    for _ in 0..300 {
+        if condition() {
+            return;
+        }
+        let promise = js_sys::Promise::new(&mut |resolve, _| {
+            web_sys::window()
+                .unwrap()
+                .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 10)
+                .unwrap();
+        });
+        wasm_bindgen_futures::JsFuture::from(promise).await.unwrap();
+    }
+}
+
+#[cfg(feature = "clipboard")]
+#[wasm_bindgen_test]
+async fn mount_wires_clipboard_and_reflects_dispatched_state() {
+    let root = empty_page(&doc());
+    let host = doc().create_element("div").unwrap();
+    host.set_inner_html(
+        "<div data-scope=\"clipboard\" data-part=\"root\" data-value=\"v\">\
+         <button data-scope=\"clipboard\" data-part=\"trigger\">Copy</button></div>",
+    );
+    root.append_child(&host).unwrap();
+    let _stub = ClipboardStub::install();
+    let rt = OwnedRuntime::mount("root", ActionHost::default()).unwrap();
+    let clip_root = host.query_selector("[data-part='root']").unwrap().unwrap();
+    let trigger: HtmlElement = host
+        .query_selector("[data-part='trigger']")
+        .unwrap()
+        .unwrap()
+        .unchecked_into();
+    trigger.click();
+    wait_for(|| clip_root.has_attribute("data-copied")).await;
+    assert!(clip_root.has_attribute("data-copied"));
+    assert_eq!(rt.component().seen, ["clipboard:copy"]);
 }
