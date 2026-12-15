@@ -20,7 +20,10 @@ use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
 use std::fmt::Debug;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
-use web_sys::{Document, Element, Event, EventInit, HtmlElement, KeyboardEvent, KeyboardEventInit};
+use web_sys::{
+    Document, Element, Event, EventInit, HtmlElement, HtmlInputElement, KeyboardEvent,
+    KeyboardEventInit,
+};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -33,6 +36,13 @@ fn click(el: &Element) {
     init.set_bubbles(true);
     el.dispatch_event(&Event::new_with_event_init_dict("click", &init).unwrap())
         .unwrap();
+}
+
+fn cancelable_click() -> Event {
+    let init = EventInit::new();
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    Event::new_with_event_init_dict("click", &init).unwrap()
 }
 
 fn keydown(el: &Element, key: &str) {
@@ -288,17 +298,51 @@ fn hydrate_wires_headless_clicks() {
     assert!(ssr_button.is_same_node(Some(&buttons()[0])));
 }
 
+/// 属性（`data-value`・`data-probe`）とテキストの束縛点を通るペイロードが、文字どおりの
+/// 値として入り、要素として解釈されないこと。
 #[wasm_bindgen_test]
-fn data_value_xss_payload_does_not_produce_script() {
-    let payload = "<script>window.__x=1</script>";
+fn xss_payload_stays_literal_in_attribute_and_text_bindings() {
+    let payload = "<script>window.__x=1</script><img src=x onerror=\"window.__x=1\">";
     let parts = [("item", Some(payload)), ("", None), ("", None)];
     empty_page(&doc());
     let rt =
         OwnedRuntime::mount("root", view(RadioGroup::default(), "radio-group", parts)).unwrap();
-    click(&buttons()[0]);
+    let item = buttons()[0].clone();
+    assert_eq!(item.get_attribute("data-value").as_deref(), Some(payload));
+    click(&item);
     assert!(rt.shared_component().borrow().inner.is_checked(payload));
+    let debug = format!("{:?}", rt.shared_component().borrow().inner);
+    assert!(probe().contains("<script>"), "attribute must keep payload");
+    assert_eq!(probe(), debug);
+    let text = doc()
+        .query_selector("#hv [data-part=text-probe]")
+        .unwrap()
+        .unwrap();
+    assert_eq!(text.text_content().as_deref(), Some(debug.as_str()));
+    assert_eq!(text.child_element_count(), 0);
     assert!(doc().query_selector("#root script").unwrap().is_none());
-    assert!(!probe().is_empty());
+    assert!(doc().query_selector("#root img").unwrap().is_none());
+}
+
+/// readonly RadioGroup のネイティブ radio への click は `OwnedRuntime` の配線
+/// （`wire_readonly_click_guard`、keynav feature に依存しない）で打ち消され、
+/// readonly でない項目への click は打ち消されないこと。
+#[wasm_bindgen_test]
+fn readonly_radio_click_is_prevented() {
+    empty_page(&doc());
+    let rt =
+        OwnedRuntime::mount("root", view(RadioGroup::default(), "radio-group", NONE3)).unwrap();
+    extra(
+        r#"<div data-scope="radio-group" data-part="root" role="radiogroup">
+        <label data-scope="radio-group" data-part="item" data-value="ro" data-readonly=""><input data-scope="radio-group" data-part="item-hidden-input" type="radio" name="rg" value="ro" id="rg-ro"></label>
+        <label data-scope="radio-group" data-part="item" data-value="rw"><input data-scope="radio-group" data-part="item-hidden-input" type="radio" name="rg" value="rw" id="rg-rw"></label>
+        </div>"#,
+    );
+    let ro = by("rg-ro");
+    assert!(!ro.dispatch_event(&cancelable_click()).unwrap());
+    assert!(!ro.dyn_into::<HtmlInputElement>().unwrap().checked());
+    assert!(!rt.shared_component().borrow().inner.is_checked("ro"));
+    assert!(by("rg-rw").dispatch_event(&cancelable_click()).unwrap());
 }
 
 fn extra(html: &str) -> Element {

@@ -9,8 +9,8 @@ use std::borrow::Cow;
 use std::fmt::Debug;
 use web_sys::{Document, Element};
 
-/// root 1 つとボタン 3 つ。`data-scope`・`data-part`・`data-value` は状態でなく構成から束縛し、
-/// `data-probe` へ状態の Debug 表現を束縛する。
+/// root 1 つとボタン 3 つと span 1 つ。`data-scope`・`data-part`・`data-value` は状態でなく
+/// 構成から束縛し、`data-probe`（属性）と span（テキスト）へ状態の Debug 表現を束縛する。
 pub const TPL: Template = template!(
     "div"(
         "data-scope" = bind,
@@ -18,7 +18,9 @@ pub const TPL: Template = template!(
         "data-probe" = bind
     )[("button"("data-scope" = bind, "data-part" = bind, "data-value" = bind)["x"])(
         "button"("data-scope" = bind, "data-part" = bind, "data-value" = bind)["x"]
-    )("button"("data-scope" = bind, "data-part" = bind, "data-value" = bind)["x"])]
+    )("button"("data-scope" = bind, "data-part" = bind, "data-value" = bind)["x"])(
+        "span"("data-part" = "text-probe")[text]
+    )]
 );
 
 /// ボタンごとの `(data-part, data-value)`。
@@ -52,7 +54,7 @@ impl<C: Component + Debug + 'static> OwnedView for HeadlessView<C> {
     fn value(&self, _region: usize, b: usize) -> Option<Cow<'_, str>> {
         match b {
             0 => Some(Cow::Borrowed(self.scope)),
-            1 => Some(Cow::Owned(format!("{:?}", self.inner))),
+            1 | 11 => Some(Cow::Owned(format!("{:?}", self.inner))),
             n => {
                 let (part, value) = self.parts[(n - 2) / 3];
                 match (n - 2) % 3 {
