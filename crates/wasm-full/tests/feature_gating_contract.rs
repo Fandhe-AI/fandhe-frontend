@@ -471,7 +471,6 @@ const OWNED_WIRE_CALLS: &[(&str, &str)] = &[
     ("self.wire_text_animation(root.clone())?;", "text-animation"),
     ("crate::cursor::wire_cursor(root.clone())?;", "cursor"),
     ("crate::count_up::wire_count_up(&root)?;", "count-up"),
-    ("Self::wire_position(&root);", "position"),
 ];
 
 /// cfg ゲート付きの private 配線メソッド定義と、直前に置く cfg 行の対応。
@@ -488,7 +487,6 @@ const OWNED_WIRE_METHODS: &[(&str, &str)] = &[
         "fn wire_text_animation(&mut self, root: Element) -> Result<(), JsValue> {",
         "text-animation",
     ),
-    ("fn wire_position(root: &Element) {", "position"),
 ];
 
 /// `OwnedRuntime::wire` の feature ゲート付き配線は直前行が対応する cfg、
