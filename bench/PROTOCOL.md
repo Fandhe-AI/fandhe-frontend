@@ -702,9 +702,10 @@ node bench/jfb/aggregate.mjs
   （`MAX_KEYED_LIST_ITEMS` = 4,096）を超えるキー列を拒み、DOM を変えない。非 keyed へ
   切り替える経路もないため、10,000 行は描画されない。fandhe と参照 framework の
   どちらも 07 を集計しない（同じ条件で比べるため。`run.sh` の `benchmarks` と
-  `aggregate.mjs` の `REPORTED`・`REQUIRED_PREFIXES` から外している）。アプリ側の
-  `runlots` は 10,000 行の状態を作る。上限が見直され `OwnedRuntime` で 10,000 行を
-  扱えるようになったら、この 3 箇所へ 07 を戻す
+  `aggregate.mjs` の `REPORTED`・`REQUIRED_PREFIXES` から外している）。fandhe 実装は
+  `runlots` の操作とボタンを持たず、状態が上限を超えて DOM と乖離することはない。
+  上限が見直され `OwnedRuntime` で 10,000 行を扱えるようになったら、`runlots` を
+  実装へ戻し、上記 3 箇所へ 07 を戻す。上限見直しの追跡 issue は未起票である
 - ラベルは自前の xorshift による擬似乱数で生成する（JFB の語彙表は同じ）。
   乱数クレートは使わない
 - ラベルと id は `template!` の束縛点へ `Binding::checked` を通した値だけを書く（REQ-1）

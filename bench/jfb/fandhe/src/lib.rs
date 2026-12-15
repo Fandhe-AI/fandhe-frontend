@@ -5,7 +5,8 @@
 //! 画面の骨格は `index.html` の静的 HTML で、ランタイムが所有するのは `tbody#tbody` の keyed 一覧だけ。
 //!
 //! 行数が [`MAX_KEYED_LIST_ITEMS`](fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS) を超えると一覧の更新は `Err` になり DOM は変わらない。
-//! JFB 07（10,000 行）はこのため計測しない（PROTOCOL §9.4）。行の値は束縛点にだけ書かれる。
+//! このため JFB 07（10,000 行）の `runlots` は持たず、状態が上限を超える操作を作らない（PROTOCOL §9.4）。
+//! 行の値は束縛点にだけ書かれる。
 
 #![deny(unsafe_code)]
 
@@ -82,8 +83,6 @@ pub struct Row {
 pub enum Action {
     /// 1,000 行で置き換える。
     Run,
-    /// 10,000 行で置き換える（一覧の上限超過のため DOM へは反映されない）。
-    RunLots,
     /// 1,000 行を末尾に追加する。
     Add,
     /// 10 行ごとに label 末尾へ ` !!!` を足す。
@@ -166,7 +165,6 @@ impl Component for JfbApp {
     fn update(&mut self, action: Action) {
         match action {
             Action::Run => self.rows = self.build_rows(1_000),
-            Action::RunLots => self.rows = self.build_rows(10_000),
             Action::Add => {
                 let more = self.build_rows(1_000);
                 self.rows.extend(more);
@@ -190,7 +188,10 @@ impl Component for JfbApp {
         }
     }
 
-    /// `OwnedRuntime` は `view()` を描画しない（骨格は `index.html`）。
+    /// 空のテキストを返すだけで、画面には使われない。
+    ///
+    /// `Component` の必須メソッドだが、`OwnedRuntime` は `view()` を呼ばず、
+    /// 骨格は `index.html` の静的 HTML、行は `OwnedView` の束縛点から書く。
     fn view(&self) -> Node {
         text("")
     }
@@ -198,7 +199,6 @@ impl Component for JfbApp {
     fn decode_action(name: &str, payload: &str) -> Option<Action> {
         match name {
             "run" => Some(Action::Run),
-            "runlots" => Some(Action::RunLots),
             "add" => Some(Action::Add),
             "update" => Some(Action::Update),
             "clear" => Some(Action::Clear),
@@ -387,12 +387,17 @@ mod tests {
         assert_eq!(app.row_value(0, 1, 0).as_deref(), Some("danger"));
     }
 
+    /// 一覧の上限を超える状態を作る操作を持たない（状態と DOM を乖離させない）。
     #[test]
-    fn runlots_exceeds_keyed_list_limit() {
+    fn runlots_is_not_decoded_and_rows_stay_within_keyed_limit() {
+        assert_eq!(JfbApp::decode_action("runlots", ""), None);
         let mut app = JfbApp::new();
-        run(&mut app, "runlots", "");
-        assert_eq!(app.row_count(0), 10_000);
-        assert!(app.row_count(0) > MAX_KEYED_LIST_ITEMS);
+        run(&mut app, "run", "");
+        run(&mut app, "add", "");
+        run(&mut app, "add", "");
+        run(&mut app, "add", "");
+        assert_eq!(app.row_count(0), 4_000);
+        assert!(app.row_count(0) <= MAX_KEYED_LIST_ITEMS);
     }
 
     #[test]
