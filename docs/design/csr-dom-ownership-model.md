@@ -307,7 +307,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - `OwnedRuntime::wire` が `wire_drag_gesture` を呼ぶ。委譲リスナーは root に 1 回だけ張る。
 - 初回の反映の後段では drag を処理しない。`start` は初回の反映の直後に `wire` を呼び、`wire_drag_gesture` が root 全体の `[data-fandhe-drag]` を新規として attach する。後段が先に attach すると、配線時の再同期が既存コントローラの再利用と判定して `resync_dom` を呼び、一度もドラッグしていない要素へ `--fandhe-drag-x/y: 0px` を書いてしまう。決定 2 の「初回は drag が全行を attach する」はこの配線時の再同期で満たす。
 - 初回でない後段は、挿入行を attach し、`drag_restore` の領域では全行を復元する。`drag_restore` は雛形が `data-fandhe-drag` を持ち、かつ `style`・`data-fandhe-drag-axis`・`data-fandhe-drag` のいずれかを束縛するときだけ真にする。
-- 対象は List 領域だけで、Single 領域の `style` 束縛の復元は行わない。
+- 対象は List 領域だけで、Single 領域は後段フックを通らない。このため Single 領域の雛形が束縛を持つ場合、次の 3 つは働かない。`style` の値が変わっても復元しない。`data-fandhe-drag-axis` の値が変わっても既存コントローラの軸を更新しない（軸は attach のときにだけ読む）。`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けない（pointerdown のときに attach する）。
 
 ### 属性出力方針・既定エスケープとの関係
 
