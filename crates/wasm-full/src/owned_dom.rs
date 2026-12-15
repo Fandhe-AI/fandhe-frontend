@@ -525,6 +525,7 @@ mod runtime {
         /// - 先頭は `events::wire_events`、続けて `keynav::wire_readonly_click_guard`・
         ///   `headless::wire_headless_component`（クリック dispatch、反映は `on_update`。
         ///   `position` feature 有効時は配線時の positioner 配置と dispatch 後の再配置もここが担う）を
+        ///   （position 処理は `headless::wire_headless_component` 内の `reposition_within`・`ensure_global_controller`）
         ///   常時配線（feature ゲートなし）で足す。`keynav::wire_keynav` は `keynav` feature 付き
         /// - feature ゲート付きの配線は `#[cfg(feature = "...")]` 付きの 1 文として `Cargo.toml` の
         ///   `default` 配列の順に足す
