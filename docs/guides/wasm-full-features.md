@@ -449,6 +449,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.50.4 | `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（イシュー #4414）。公開 API・挙動の変更なし |
 | 0.51.0 | `OwnedRuntime` が feature `drag-gesture` の配線（`wire_drag_gesture`）と一覧の更新後の付け直しを持つ（イシュー #4430）。既定 on の挙動の追加 |
 | 0.52.0 | `OwnedRuntime` が旧 `Runtime` の配線を自動で行う（イシュー #4415・#4417・#4418・#4419・#4420）。headless のクリック・readonly click guard・keynav（#4417）、avatar・clipboard と root だけで DOM を触る配線群（#4415）、timer・number-input・pin-input・command（#4418。`OwnedView::read_back`〔既定 `None`〕を追加）、signature-pad・questionnaire・message-scroller・data-table（#4419）、angle-slider・splitter・carousel-motion・action-keydown（#4420）。同じ配線（`wire_headless_component`・`wire_*_component`・`wire_*_events`）を自分で呼んでいた場合は外す（残すと同じルートへ二重登録され、dispatch が 2 回走って toggle が打ち消し合う） |
+| 0.54.0 | `OwnedRuntime` が feature `layout-animation` の一覧の FLIP と shared-layout を動かす（イシュー #4426）。既定 on の挙動の追加 |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -914,6 +915,8 @@ features = ["owned-dom"]
   - `retain(value)` は配線が持つ値（`AnimationLoop` など）を `OwnedRuntime` と同じ寿命で保持します。`OwnedRuntime` を drop すると解放されます。
   - `apply_with_view_transition()`（feature `view-transitions`）と `apply_with_view_transition_named(preset)`（feature `view-transition-preset`）は、`OwnedRuntime` と `Refresher` の両方にあります。状態を変えて借用を解放した後に呼びます。状態はコールバックの実行時に読み、差分反映なので既存ノードは作り直されません。非対応のブラウザでは同期で反映します。状態が可変借用中か反映中なら DOM は変えず、失敗は捨てます。
   - 反映の書き込みは既定エスケープと `BoundValue` を経由し、新しい書き込み経路はありません。
+  - layout-animation（feature `layout-animation`）: 一覧の FLIP は List 領域のコンテナに `data-fandhe-flip-auto` を付けると働きます（mount 時に 1 回だけ読みます）。shared-layout は領域の雛形が `data-fandhe-layout-id`（静的でも束縛でも）を持つと働き、領域のコンテナの子孫だけが対象です。
+    JS の遷移が動くのは、旧い要素が DOM から外れ、新しい要素が同じ id を持つ構成（行の入れ替えなど）です。`apply_with_view_transition*` が UA に実際に委ねられたときは JS の FLIP と shared-layout を動かさず、`view-transition-name` を付けます。同期のフォールバックでは JS の FLIP と shared-layout が動きます。
 - 自動配線: `mount`・`hydrate` は共通の `wire()` で、有効な feature の配線を `Cargo.toml` の `default` 配列の順に 1 回ずつ入れます（action-keydown だけは最後）。反映は `Refresher` が担います。配線の一覧は 15.3 にあります。
   - 同じ配線（`wire_headless_component`・`wire_*_component`・`wire_*_events`）を手で呼んでいる場合は外してください。残すと dispatch が 2 回走ります。
   - 配線が自分で DOM へ書く属性は雛形の束縛点にしないでください。束縛点は前回書いた値と比べるだけで DOM を読まないため、表示が古いまま残ります。該当するのは timer・number-input・pin-input・command の `data-state`・`hidden`・`data-selected`・桁の `value`、questionnaire・message-scroller・data-table の `data-step`・`aria-sort`・`data-sort`・`data-stuck`、carousel のインライン `style` と dragging 属性などです。headless のクリック配線は DOM を書かないため、逆に状態で変わる属性を束縛点にします（上記）。
@@ -942,7 +945,9 @@ features = ["owned-dom"]
 ### 15.3 従来の `Runtime` 経路との違い
 
 - `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
-- `Runtime::rerender` に当たる作り直しの API は持ちません（理由は `docs/design/csr-dom-ownership-model.md` の追補 #4421）。layout-animation との連携は #4426 で扱います。
+- `Runtime::rerender` に当たる作り直しの API は持ちません（理由は `docs/design/csr-dom-ownership-model.md` の追補 #4421）。
+- layout-animation は、入れ子の FLIP（外側のリストがサブツリーの動きを持つ方式）を持ちません（領域は入れ子にできません）。opt-in 属性の付け外しは mount 後に反映せず、shared-layout は root 全体ではなく領域の雛形が作る要素だけを対象にします。
+- `OwnedRuntime` の反映は毎回全領域を通るため、FLIP の領域と `style` を束縛する `layout_id` の領域は、反映のたびにキー列と全束縛点の値を読み、前回の成功した反映の値と比べます（値の複製を 1 組保持します）。同じなら行の計測と進行中の FLIP・shared の停止を省くので、別の領域だけが頻繁に変わる構成でも FLIP は再始動せず収束します。代わりに、別の領域の行の増減で押し下げられただけの一覧は FLIP しません（`Runtime` も dirty field に関係する一覧だけを対象にしていました）。
 - `OwnedRuntime` が既定で配線するのは次のとおりです（並びは `Runtime` と同じ。配線の受け口と自動配線の注意は 15.1）。常時: `events::wire_events`・readonly click guard・headless のクリック（`headless::wire_headless_component`）。各 feature が有効なとき: keynav・focus-visible・avatar・clipboard・timer・angle-slider・splitter・signature-pad・number-input・pin-input・command・sidebar・chart・chart-range・questionnaire・message-scroller・data-table・in-view・gesture・scroll-driver・drag-gesture・confetti・svg-path・hold-to-confirm・add-to-basket・magnetic・ticker・carousel-motion・text-animation・cursor・count-up・position・action-keydown（最後）。position の配線時と headless のクリック dispatch 後の再配置は、headless のクリック配線（`headless::wire_headless_component`）が担います（position は個別の配線を持ちません）。avatar・clipboard は dispatch 後に領域も反映します。手で同じ配線を足している場合は二重になるので外してください。
 - drag-gesture の付け直しは List 領域だけが対象です。行の挿入は先行して `touch-action: none` を付け、雛形が `style`・`data-fandhe-drag-axis`・`data-fandhe-drag` を束縛するときは更新後に全行のスタイル・軸・`data-fandhe-dragging` を復元します。Single 領域の雛形が束縛を持つ場合、`style` の値が変わっても復元せず、`data-fandhe-drag-axis` の値が変わっても既存の要素の軸を更新せず、`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けません（pointerdown のときに付けます）。
 - 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します

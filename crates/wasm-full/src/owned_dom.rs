@@ -10,6 +10,7 @@
 //! - 安全性: DOM へは検証済みの `BoundValue` だけを書き、HTML の解釈口は持たない
 //! - 配線の受け口: `shared_component`（状態の共有）・`refresher`（反映）・`retain`（配線が持つ値の保持）
 //! - View Transition 付きの反映: `apply_with_view_transition*`（feature `view-transitions` / `view-transition-preset`）
+//! - layout-animation: 一覧の FLIP と shared-layout は `owned_list_hooks` の前段・後段で動く。実 VT では UA に任せる
 //!
 //! 契約の詳細は `docs/guides/wasm-full-features.md` §15 を参照。
 
@@ -182,8 +183,11 @@ mod runtime {
             pub(super) fn begin<'a>(
                 &self,
                 _: impl Iterator<Item = Option<&'a TemplateList>>,
+                _: bool,
+                _: &Element,
                 _: &[Element],
                 _: bool,
+                _: &[bool],
             ) -> ApplyPass {
                 ApplyPass
             }
@@ -198,6 +202,7 @@ mod runtime {
                 self,
                 _: impl Iterator<Item = Option<&'a TemplateList>>,
                 _: &[Element],
+                _: &Element,
             ) {
             }
         }
@@ -228,6 +233,43 @@ mod runtime {
         containers: Vec<Element>,
         regions: RefCell<Vec<State>>,
         motion: MotionPlan,
+        /// 領域ごとの前回の成功した反映の入力（`RegionPlan::layout_before` の領域だけ）。
+        #[cfg(feature = "layout-animation")]
+        layout_seen: RefCell<Vec<Option<LayoutInputs>>>,
+    }
+
+    /// 領域の入力（キー列と全束縛点の値）。同じなら書き込みで DOM は変わらない。
+    #[cfg(feature = "layout-animation")]
+    #[derive(PartialEq, Eq)]
+    struct LayoutInputs {
+        keys: Vec<String>,
+        values: Vec<Option<String>>,
+    }
+
+    #[cfg(feature = "layout-animation")]
+    impl LayoutInputs {
+        fn read<C: OwnedView>(comp: &C, i: usize, region: &Region) -> Self {
+            let own = |v: Option<Cow<'_, str>>| v.map(Cow::into_owned);
+            match region {
+                Region::Single { template, .. } => Self {
+                    keys: Vec::new(),
+                    values: (0..template.bindings().len())
+                        .map(|b| own(comp.value(i, b)))
+                        .collect(),
+                },
+                Region::List { row, .. } => {
+                    let n = comp.row_count(i);
+                    let width = row.bindings().len();
+                    Self {
+                        keys: (0..n).map(|r| comp.row_key(i, r).into_owned()).collect(),
+                        values: (0..n)
+                            .flat_map(|r| (0..width).map(move |b| (r, b)))
+                            .map(|(r, b)| own(comp.row_value(i, r, b)))
+                            .collect(),
+                    }
+                }
+            }
+        }
     }
 
     /// 所有権モデルのランタイム。[`OwnedView::REGIONS`] の領域だけを所有する。
@@ -260,7 +302,7 @@ mod runtime {
 
         /// 共有している状態を借用して反映する。状態が可変借用中なら見送って `false`。
         pub fn refresh(&self) -> Result<bool, JsValue> {
-            self.inner.refresh_shared()
+            self.inner.refresh_shared(false)
         }
 
         /// action を dispatch して反映する。結果の意味は [`OwnedRuntime::dispatch_action`] と同じ。
@@ -274,7 +316,7 @@ mod runtime {
                 }
             }
             self.inner
-                .refresh_shared()
+                .refresh_shared(false)
                 .map(|_| DispatchOutcome::Dispatched)
         }
 
@@ -359,25 +401,42 @@ mod runtime {
         /// - 戻り値: 領域が反映中（再入）なら何もせず `Ok(false)`
         /// - エラー: 最初に起きた失敗（一覧のキー検証に落ちた領域は DOM を変えない）
         fn apply(&self, comp: &C) -> Result<bool, JsValue> {
-            self.apply_with(comp, false)
+            self.apply_with(comp, false, false)
         }
 
-        /// `initial` は初回の反映（更新前を空とみなして後段のフックへ伝える）。
+        /// `initial` は初回の反映（更新前を空とみなして後段のフックへ伝える）。`ua_vt` は UA に任せる
+        /// View Transition の反映で、layout-animation の JS 側の動きを止める。
         /// 前段・後段のフックは領域の書き込みの外（前と後）で呼び、書き込みの中身は変えない。
-        fn apply_with(&self, comp: &C, initial: bool) -> Result<bool, JsValue> {
+        fn apply_with(&self, comp: &C, initial: bool, ua_vt: bool) -> Result<bool, JsValue> {
             let Ok(mut states) = self.regions.try_borrow_mut() else {
                 return Ok(false);
             };
-            let mut pass =
-                self.motion
-                    .begin(states.iter().map(State::as_list), &self.containers, initial);
+            #[cfg(feature = "layout-animation")]
+            let (mut inputs, unchanged) = self.layout_inputs(comp);
+            #[cfg(not(feature = "layout-animation"))]
+            let unchanged: Vec<bool> = Vec::new();
+            let mut pass = self.motion.begin(
+                states.iter().map(State::as_list),
+                initial,
+                &self.root,
+                &self.containers,
+                ua_vt,
+                &unchanged,
+            );
             let mut first: Option<JsValue> = None;
+            #[cfg_attr(
+                not(feature = "layout-animation"),
+                allow(unused_variables, unused_assignments)
+            )]
             for (i, st) in states.iter_mut().enumerate() {
+                let mut region_ok = true;
                 match st {
                     State::Single(inst) => {
                         for (b, binding) in inst.bindings().iter().enumerate() {
                             let v = comp.value(i, b);
-                            keep_first(&mut first, write(inst, binding, v.as_deref()));
+                            let r = write(inst, binding, v.as_deref());
+                            region_ok &= r.is_ok();
+                            keep_first(&mut first, r);
                         }
                         keep_first(&mut first, strip_dangerous_attrs(inst.root()));
                         pass.record(None);
@@ -392,7 +451,8 @@ mod runtime {
                             }
                             Ok(())
                         });
-                        pass.record(Some(result.is_ok()));
+                        region_ok = result.is_ok();
+                        pass.record(Some(region_ok));
                         let updated = result.map_err(|_| err("owned-dom: list update failed"));
                         keep_first(&mut first, updated);
                         if let Some(c) = self.containers.get(i) {
@@ -403,18 +463,57 @@ mod runtime {
                         }
                     }
                 }
+                // 失敗した領域は DOM が入力と食い違い得るので、次の反映で同じ入力でも変化ありとみなす。
+                #[cfg(feature = "layout-animation")]
+                if let Some(slot) = inputs.get_mut(i) {
+                    if !region_ok {
+                        *slot = None;
+                    }
+                }
+            }
+            #[cfg(feature = "layout-animation")]
+            if let Ok(mut seen) = self.layout_seen.try_borrow_mut() {
+                *seen = inputs;
             }
             // 後段は装飾なので結果は反映の成否に含めず、`Refresher` は呼ばない（再入になる）。
-            pass.finish(states.iter().map(State::as_list), &self.containers);
+            pass.finish(
+                states.iter().map(State::as_list),
+                &self.containers,
+                &self.root,
+            );
             first.map_or(Ok(true), Err)
         }
 
-        /// 共有状態を借用して反映する。可変借用中なら `Ok(false)`。
-        fn refresh_shared(&self) -> Result<bool, JsValue> {
+        /// `layout_before` の領域の今回の入力と、前回の成功した反映と同じかどうか（領域の順）。
+        /// 同じ領域は前段の FLIP の計測と停止を省く（無関係な反映で進行中の FLIP を再始動しない）。
+        #[cfg(feature = "layout-animation")]
+        fn layout_inputs(&self, comp: &C) -> (Vec<Option<LayoutInputs>>, Vec<bool>) {
+            let inputs: Vec<Option<LayoutInputs>> = C::REGIONS
+                .iter()
+                .zip(&self.motion.regions)
+                .enumerate()
+                .map(|(i, (r, p))| p.layout_before().then(|| LayoutInputs::read(comp, i, r)))
+                .collect();
+            let seen = self.layout_seen.try_borrow();
+            let unchanged = inputs
+                .iter()
+                .enumerate()
+                .map(
+                    |(i, now)| match (now, seen.as_ref().ok().and_then(|s| s.get(i))) {
+                        (Some(now), Some(Some(prev))) => now == prev,
+                        _ => false,
+                    },
+                )
+                .collect();
+            (inputs, unchanged)
+        }
+
+        /// 共有状態を借用して反映する。可変借用中なら `Ok(false)`。`ua_vt` は [`Self::apply_with`] を参照。
+        fn refresh_shared(&self, ua_vt: bool) -> Result<bool, JsValue> {
             let Ok(comp) = self.component.try_borrow() else {
                 return Ok(false);
             };
-            self.apply(&comp)
+            self.apply_with(&comp, false, ua_vt)
         }
     }
 
@@ -505,11 +604,13 @@ mod runtime {
                 containers,
                 regions: RefCell::new(states),
                 motion,
+                #[cfg(feature = "layout-animation")]
+                layout_seen: RefCell::new(Vec::new()),
             });
             // 初回の反映は更新前を空とみなす（hydrate は採用済みの行を持つため）。
             {
                 let comp = inner.component.borrow();
-                inner.apply_with(&comp, true)?;
+                inner.apply_with(&comp, true, false)?;
             }
             let mut rt = Self {
                 inner,
@@ -922,14 +1023,22 @@ mod runtime {
             preset: Option<crate::view_transition_preset::ViewTransitionPreset>,
         ) {
             let inner = self.inner.clone();
-            // layout-animation との連携（`is_real_vt` による FLIP の切り替え）は #4426。
-            crate::view_transition::with_view_transition(
-                &self.inner.document,
-                preset,
-                move |_is_real_vt| {
-                    let _ = inner.refresh_shared();
-                },
-            );
+            // layout-animation: UA が使えるなら旧要素側の名前を呼び出し前に付け、実 VT の
+            // コールバックでは JS の FLIP を止めて新要素側にも付ける（同期フォールバックなら JS で動かす）。
+            #[cfg(feature = "layout-animation")]
+            let scopes = inner.motion.layout_scopes(&inner.containers, |_| true);
+            #[cfg(feature = "layout-animation")]
+            if !scopes.is_empty() && crate::view_transition::is_supported(&inner.document) {
+                crate::shared_layout::assign_transition_names_in(&inner.root, &scopes);
+            }
+            let document = self.inner.document.clone();
+            crate::view_transition::with_view_transition(&document, preset, move |is_real_vt| {
+                let _ = inner.refresh_shared(is_real_vt);
+                #[cfg(feature = "layout-animation")]
+                if is_real_vt && !scopes.is_empty() {
+                    crate::shared_layout::assign_transition_names_in(&inner.root, &scopes);
+                }
+            });
         }
     }
 

@@ -420,3 +420,302 @@ fn element_without_attr_is_untouched() {
          適用されないはず"
     );
 }
+
+/// `OwnedRuntime`（所有権モデル）版。id を持つ要素が別の要素へ移る構成は、一覧の行の入れ替え
+/// （旧い行が DOM から外れ、新しい行が同じ `data-fandhe-layout-id` を持つ）で表す。
+/// 旧要素が接続されたままの付け替えは、突合が曖昧として対象にしない。
+#[cfg(feature = "owned-dom")]
+mod owned {
+    use super::{
+        create_placeholder, wait_until, NonFunctionViewTransitionShadow, RemoveOnDrop,
+        ViewTransitionStub,
+    };
+    use fandhe_frontend_core::{template, Template};
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_test::*;
+    use web_sys::{Element, HtmlElement};
+
+    const MARK: Template =
+        template!("span"("data-fandhe-layout-id" = "indicator", "style" = bind)[]);
+    const TWO: Template = template!("div"[
+        ("span"(
+            "data-testid" = "s1",
+            "data-fandhe-layout-id" = bind,
+            "style" = "position:absolute;left:0px;top:0px;width:50px;height:50px"
+        )[])
+        ("span"(
+            "data-testid" = "s2",
+            "data-fandhe-layout-id" = bind,
+            "style" = "position:absolute;left:150px;top:80px;width:80px;height:80px"
+        )[])
+    ]);
+    const STACKED: Template = template!("div"(
+        "data-k" = bind,
+        "data-fandhe-layout-id" = bind,
+        "style" = "width:50px;height:50px"
+    )[]);
+    const PLAIN: Template =
+        template!("div"[("span"("data-testid" = "p", "style" = "position:absolute")[])]);
+
+    macro_rules! component {
+        ($t:ty) => {
+            impl Component for $t {
+                type Action = ();
+                fn update(&mut self, _: ()) {}
+                fn view(&self) -> fandhe_frontend_core::Node {
+                    fandhe_frontend_core::text("")
+                }
+                fn decode_action(_: &str, _: &str) -> Option<()> {
+                    None
+                }
+            }
+        };
+    }
+
+    /// 一覧の唯一の行 `key` が id `indicator` を持つ。キー `a` と `b` で位置が違う。
+    struct Marker {
+        key: &'static str,
+    }
+
+    /// `owner` が 1 なら `s1`、2 なら `s2` が id `indicator` を持つ（Single 領域）。
+    struct Indicator {
+        owner: u8,
+    }
+
+    struct Plain;
+
+    /// 行は静的な `style` で縦に積まれ、キー `a`・`b` の行だけが id `indicator` を持つ。
+    struct Stack {
+        keys: &'static [&'static str],
+    }
+
+    component!(Marker);
+    component!(Indicator);
+    component!(Plain);
+    component!(Stack);
+
+    impl OwnedView for Marker {
+        const REGIONS: &'static [Region] = &[Region::List {
+            container: "os-slot",
+            row: MARK,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            None
+        }
+        fn row_count(&self, _: usize) -> usize {
+            1
+        }
+        fn row_key(&self, _: usize, _: usize) -> Cow<'_, str> {
+            Cow::Borrowed(self.key)
+        }
+        fn row_value(&self, _: usize, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Borrowed(if self.key == "a" {
+                "position:absolute;left:0px;top:0px;width:50px;height:50px"
+            } else {
+                "position:absolute;left:150px;top:80px;width:80px;height:80px"
+            }))
+        }
+    }
+
+    impl OwnedView for Indicator {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "os-slot",
+            template: TWO,
+        }];
+        fn value(&self, _: usize, b: usize) -> Option<Cow<'_, str>> {
+            (usize::from(self.owner) == b + 1).then_some(Cow::Borrowed("indicator"))
+        }
+    }
+
+    impl OwnedView for Stack {
+        const REGIONS: &'static [Region] = &[Region::List {
+            container: "os-slot",
+            row: STACKED,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            None
+        }
+        fn row_count(&self, _: usize) -> usize {
+            self.keys.len()
+        }
+        fn row_key(&self, _: usize, row: usize) -> Cow<'_, str> {
+            Cow::Borrowed(self.keys[row])
+        }
+        fn row_value(&self, _: usize, row: usize, binding: usize) -> Option<Cow<'_, str>> {
+            let key = self.keys[row];
+            match binding {
+                0 => Some(Cow::Borrowed(key)),
+                _ => (key != "x").then_some(Cow::Borrowed("indicator")),
+            }
+        }
+    }
+
+    impl OwnedView for Plain {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "os-slot",
+            template: PLAIN,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            None
+        }
+    }
+
+    fn page(id: &str) -> (Element, RemoveOnDrop) {
+        let document = web_sys::window().unwrap().document().unwrap();
+        let root = create_placeholder(&document, id);
+        let slot = document.create_element("div").unwrap();
+        slot.set_id("os-slot");
+        root.append_child(&slot).unwrap();
+        (root.clone(), RemoveOnDrop(root))
+    }
+
+    fn marker(root: &Element) -> HtmlElement {
+        root.query_selector("[data-fandhe-layout-id]")
+            .unwrap()
+            .unwrap()
+            .unchecked_into()
+    }
+
+    fn span(root: &Element, testid: &str) -> HtmlElement {
+        root.query_selector(&format!("[data-testid='{testid}']"))
+            .unwrap()
+            .unwrap()
+            .unchecked_into()
+    }
+
+    fn transform(el: &HtmlElement) -> String {
+        el.style().get_property_value("transform").unwrap()
+    }
+
+    #[wasm_bindgen_test]
+    async fn owned_refresh_applies_shared_flip_between_differing_elements() {
+        let (root, _g) = page("os-root-1");
+        let rt = OwnedRuntime::mount("os-root-1", Marker { key: "a" }).unwrap();
+        assert!(transform(&marker(&root)).is_empty());
+        rt.shared_component().borrow_mut().key = "b";
+        assert!(rt.refresher().refresh().unwrap());
+        assert!(
+            !transform(&marker(&root)).is_empty(),
+            "新しい行に補正 transform が書かれる"
+        );
+        assert!(
+            wait_until(|| transform(&marker(&root)).is_empty(), 240).await,
+            "収束後は解除される"
+        );
+    }
+
+    #[wasm_bindgen_test]
+    async fn owned_view_transition_supported_delegates_and_writes_no_transform() {
+        let (root, _g) = page("os-root-2");
+        let document = web_sys::window().unwrap().document().unwrap();
+        let _stub = ViewTransitionStub::install(&document);
+        let rt = OwnedRuntime::mount("os-root-2", Marker { key: "a" }).unwrap();
+        rt.shared_component().borrow_mut().key = "b";
+        rt.apply_with_view_transition();
+        assert!(
+            wait_until(
+                || marker(&root)
+                    .get_attribute("style")
+                    .is_some_and(|s| s.contains("150px")),
+                60
+            )
+            .await,
+            "update コールバックで新しい行へ反映される"
+        );
+        let new_row = marker(&root);
+        assert!(
+            transform(&new_row).is_empty(),
+            "UA に任せる反映では JS の補正を書かない"
+        );
+        let name = new_row
+            .style()
+            .get_property_value("view-transition-name")
+            .unwrap();
+        assert!(
+            name.starts_with("fandhe-shared-") && name.ends_with("-indicator"),
+            "新要素側に名前が付く: {name}"
+        );
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_view_transition_unsupported_falls_back_to_shared_flip() {
+        let (root, _g) = page("os-root-3");
+        let document = web_sys::window().unwrap().document().unwrap();
+        let _shadow = NonFunctionViewTransitionShadow::install(&document);
+        let rt = OwnedRuntime::mount("os-root-3", Marker { key: "a" }).unwrap();
+        rt.shared_component().borrow_mut().key = "b";
+        rt.apply_with_view_transition();
+        assert!(
+            !transform(&marker(&root)).is_empty(),
+            "同期フォールバックでは JS の shared が動く"
+        );
+    }
+
+    /// Single 領域で束縛した id が別の要素へ移ると、`view-transition-name` も移る
+    /// （旧要素の名前は消える）。
+    #[wasm_bindgen_test]
+    async fn owned_single_region_moves_view_transition_name_with_the_id() {
+        let (root, _g) = page("os-root-5");
+        let document = web_sys::window().unwrap().document().unwrap();
+        let _stub = ViewTransitionStub::install(&document);
+        let rt = OwnedRuntime::mount("os-root-5", Indicator { owner: 1 }).unwrap();
+        rt.shared_component().borrow_mut().owner = 2;
+        rt.apply_with_view_transition();
+        assert!(
+            wait_until(
+                || span(&root, "s2").has_attribute("data-fandhe-layout-id"),
+                60
+            )
+            .await
+        );
+        let name = |t: &str| {
+            span(&root, t)
+                .style()
+                .get_property_value("view-transition-name")
+                .unwrap()
+        };
+        assert!(name("s2").starts_with("fandhe-shared-"));
+        assert_eq!(name("s1"), "");
+        assert!(transform(&span(&root, "s2")).is_empty());
+    }
+
+    /// UA に任せる反映の前に、静的な `style` の行で進行中の shared を止める
+    /// （束縛した `style` を持たない領域でも、補正途中の状態を UA に取り込ませない）。
+    #[wasm_bindgen_test]
+    async fn owned_view_transition_stops_in_progress_shared_with_static_style() {
+        let (root, _g) = page("os-root-6");
+        let rt = OwnedRuntime::mount("os-root-6", Stack { keys: &["a"] }).unwrap();
+        rt.shared_component().borrow_mut().keys = &["x", "b"];
+        assert!(rt.refresher().refresh().unwrap());
+        let b = marker(&root);
+        assert_eq!(b.get_attribute("data-k").as_deref(), Some("b"));
+        assert!(!transform(&b).is_empty(), "前提: 行 b で shared が進行中");
+        let document = web_sys::window().unwrap().document().unwrap();
+        let _stub = ViewTransitionStub::install(&document);
+        rt.shared_component().borrow_mut().keys = &["b"];
+        rt.apply_with_view_transition();
+        assert!(
+            wait_until(
+                || root.query_selector("[data-k='x']").unwrap().is_none(),
+                60
+            )
+            .await,
+            "update コールバックで反映される"
+        );
+        assert!(
+            transform(&b).is_empty(),
+            "UA に任せる反映では進行中の shared を止めて補正を外す"
+        );
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_element_without_attr_is_untouched() {
+        let (root, _g) = page("os-root-4");
+        let rt = OwnedRuntime::mount("os-root-4", Plain).unwrap();
+        assert!(rt.refresher().refresh().unwrap());
+        assert!(transform(&span(&root, "p")).is_empty());
+    }
+}
