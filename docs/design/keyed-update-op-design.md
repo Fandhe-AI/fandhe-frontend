@@ -92,7 +92,7 @@ c 案の詳細:
   / `data-bind-list`（更新設計書 §5.1 の予約属性）は比較・書き換えの対象外
   とする（§5 不変条件 3 参照）。属性値の検証規則（URL スキーム・
   `srcset` 候補分割・イベントハンドラ属性のブロック）は既存の
-  `build_dom_node`（`crates/wasm-client/src/keyed_dom.rs`）が新規ノード
+  `build_dom_node`（`crates/wasm-client/src/dom_build.rs`）が新規ノード
   構築時に適用する規則と同一のものを、Update 経路の属性適用にもそのまま
   適用する（検証規則を複製せず共有する）。属性名・属性値は Rust 側で
   この検証規則を通過した文字列のみが `setAttribute`/`removeAttribute` へ
