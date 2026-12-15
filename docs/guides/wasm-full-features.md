@@ -445,7 +445,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.49.26 | opt-in feature `owned-dom`（既定 off、イシュー #4377）。`default` 配列・配線群別 feature・dist-server の最小構成は変えない |
 | 0.50.0 | `owned-dom` を `default` に追加（イシュー #4400）。`default-features = false` で使う場合は `features = ["owned-dom"]` を明示する。dist-server の最小構成は変えない |
 | 0.50.1 | `OwnedRuntime` に配線の受け口（`shared_component`・`refresher`・`retain`）を追加（イシュー #4413）。公開 API の追加のみ |
-| 0.50.2 | `OwnedRuntime`・`Refresher` に `apply_with_view_transition`（`view-transitions`）と `apply_with_view_transition_named`（`view-transition-preset`）を追加（イシュー #4421）。公開 API の追加のみ |
+| 0.50.3 | `OwnedRuntime`・`Refresher` に `apply_with_view_transition`（`view-transitions`）と `apply_with_view_transition_named`（`view-transition-preset`）を追加（イシュー #4421）。公開 API の追加のみ |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -455,7 +455,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.50.2"
+version = "0.50.3"
 default-features = false
 features = [
   "wasm-bindgen-exports",
@@ -887,7 +887,7 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.50.2"
+version = "0.50.3"
 # default-features = false の場合のみ明示する
 features = ["owned-dom"]
 ```
