@@ -904,7 +904,8 @@ features = ["owned-dom"]
 - 配線の受け口:
   - `shared_component()` は状態を `Rc<RefCell<C>>` で返します。既存の `wire_*_component` へそのまま渡せます。
   - `refresher()` は clone できる反映の入口です。`apply(&C)` は配線が状態の借用を握ったまま呼び、`refresh()` は借用を解放した後に呼び、`dispatch(name, payload)` は action を dispatch して反映します。
-    `on_update()` は既存配線の `on_update` 引数へ渡せるコールバックです。反映中の再入や状態の可変借用中は何も書かず `Ok(false)` を返します。panic はしません。
+    何も書かず `Ok(false)` を返すのは、`apply` では反映中の再入のとき、`refresh` では反映中の再入か状態が可変借用中のときです。`apply` は状態の借用を取らないので、状態が可変借用中でも反映します。いずれも panic はしません。
+    `on_update()` は既存配線の `on_update` 引数へ渡せるコールバックです。値を返さず、反映の失敗は捨てます。
   - `retain(value)` は配線が持つ値（`AnimationLoop` など）を `OwnedRuntime` と同じ寿命で保持します。`OwnedRuntime` を drop すると解放されます。
   - 反映の書き込みは既定エスケープと `BoundValue` を経由し、新しい書き込み経路はありません。
 

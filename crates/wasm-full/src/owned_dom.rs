@@ -491,6 +491,10 @@ mod runtime {
         }
 
         /// 状態への共有借用。
+        ///
+        /// # Panics
+        ///
+        /// `shared_component()` の状態が可変借用中（配線や利用者が `borrow_mut` を握ったまま）だと panic する。
         pub fn component(&self) -> Ref<'_, C> {
             self.inner.component.borrow()
         }
