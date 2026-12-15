@@ -1791,4 +1791,26 @@ mod signature_pad_wiring {
         draw_and_check(&root, &rt);
         root.remove();
     }
+
+    /// ClearTrigger のクリックは headless のクリック配線が `clear` を dispatch し、領域へ反映する。
+    #[wasm_bindgen_test]
+    fn clear_trigger_clears_strokes_via_headless_wiring() {
+        let root = page("osp-clear");
+        let rt = OwnedRuntime::mount(
+            "osp-clear",
+            Pad(SignaturePad::new(Vec::new(), false, false)),
+        )
+        .unwrap();
+        draw_and_check(&root, &rt);
+        let init = web_sys::EventInit::new();
+        init.set_bubbles(true);
+        root.query_selector(r#"[data-scope="signature-pad"][data-part="clear-trigger"]"#)
+            .unwrap()
+            .unwrap()
+            .dispatch_event(&web_sys::Event::new_with_event_init_dict("click", &init).unwrap())
+            .unwrap();
+        assert!(rt.component().0.strokes().is_empty());
+        assert_eq!(by_id("osp-status").text_content().unwrap(), "0");
+        root.remove();
+    }
 }
