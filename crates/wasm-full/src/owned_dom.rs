@@ -523,7 +523,9 @@ mod runtime {
         /// [`OwnedRuntime::retain`] へ渡す。
         ///
         /// - 先頭は `events::wire_events`、続けて `keynav::wire_readonly_click_guard`・
-        ///   `headless::wire_headless_component`（クリック dispatch、反映は `on_update`）を
+        ///   `headless::wire_headless_component`（クリック dispatch、反映は `on_update`。
+        ///   `position` feature 有効時は配線時の positioner 配置と dispatch 後の再配置もここが担う）を
+        ///   （position 処理は `headless::wire_headless_component` 内の `reposition_within`・`ensure_global_controller`）
         ///   常時配線（feature ゲートなし）で足す。`keynav::wire_keynav` は `keynav` feature 付き
         /// - feature ゲート付きの配線は `#[cfg(feature = "...")]` 付きの 1 文として `Cargo.toml` の
         ///   `default` 配列の順に足す
@@ -606,8 +608,6 @@ mod runtime {
             crate::cursor::wire_cursor(root.clone())?;
             #[cfg(feature = "count-up")]
             crate::count_up::wire_count_up(&root)?;
-            #[cfg(feature = "position")]
-            Self::wire_position(&root);
             #[cfg(feature = "action-keydown")]
             self.wire_keydown()?;
             Ok(())
@@ -656,15 +656,6 @@ mod runtime {
             let loops = crate::text_animation::wire_text_animation(root)?;
             self.retain(loops);
             Ok(())
-        }
-
-        /// 配線時点で開いている positioner を配置する。dispatch 後の再配置は含まない。
-        #[cfg(feature = "position")]
-        fn wire_position(root: &Element) {
-            if let Some(window) = web_sys::window() {
-                crate::position::ensure_global_controller(&window);
-            }
-            crate::position::reposition_within(root);
         }
 
         /// Timer の配線。`ActionRef` を dispatch でき次第、状態を領域へ反映する。
