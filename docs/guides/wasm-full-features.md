@@ -320,7 +320,7 @@ feature は上記の同一要素向け layout FLIP に加え、`crate::shared_la
 変化コミットの前後で、`fandhe_frontend_animation::presence`（削除行の
 座標スナップショット撮影・退場ゴースト配置・実測 CSS アニメーション時間
 経過後の除去）を起動する呼び出し（`list_presence::capture_before`/
-`play_exit_after`）をゲートします。`list_presence` モジュール自体・
+`play_exit_after`）をゲートします。`OwnedRuntime` は一覧の後段のフックから同じ feature で呼びます。`list_presence` モジュール自体・
 座標計測やタイマー処理のロジックは `fandhe-frontend-animation` 側の
 責務であり、本クレートはいつ呼ぶかのみを担います。対象リストは親要素に
 `data-fandhe-flip-auto` と同型の `data-fandhe-presence-auto` 属性を持つ
@@ -449,7 +449,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.50.4 | `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（イシュー #4414）。公開 API・挙動の変更なし |
 | 0.51.0 | `OwnedRuntime` が feature `drag-gesture` の配線（`wire_drag_gesture`）と一覧の更新後の付け直しを持つ（イシュー #4430）。既定 on の挙動の追加 |
 | 0.52.0 | `OwnedRuntime` が旧 `Runtime` の配線を自動で行う（イシュー #4415・#4417・#4418・#4419・#4420）。headless のクリック・readonly click guard・keynav（#4417）、avatar・clipboard と root だけで DOM を触る配線群（#4415）、timer・number-input・pin-input・command（#4418。`OwnedView::read_back`〔既定 `None`〕を追加）、signature-pad・questionnaire・message-scroller・data-table（#4419）、angle-slider・splitter・carousel-motion・action-keydown（#4420）。同じ配線（`wire_headless_component`・`wire_*_component`・`wire_*_events`）を自分で呼んでいた場合は外す（残すと同じルートへ二重登録され、dispatch が 2 回走って toggle が打ち消し合う） |
-| 0.53.0 | `OwnedRuntime` が feature `layout-animation` の一覧の FLIP と shared-layout を動かす（イシュー #4426）。既定 on の挙動の追加 |
+| 0.54.0 | `OwnedRuntime` が feature `layout-animation` の一覧の FLIP と shared-layout を動かす（イシュー #4426）。既定 on の挙動の追加 |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。

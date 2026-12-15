@@ -429,6 +429,13 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 - 初回でない後段は、挿入行を attach し、`drag_restore` の領域では全行を復元する。`drag_restore` は雛形が `data-fandhe-drag` を持ち、かつ `style`・`data-fandhe-drag-axis`・`data-fandhe-drag` のいずれかを束縛するときだけ真にする。
 - 対象は List 領域だけで、Single 領域は後段フックを通らない。このため Single 領域の雛形が束縛を持つ場合、次の 3 つは働かない。`style` の値が変わっても復元しない。`data-fandhe-drag-axis` の値が変わっても既存コントローラの軸を更新しない（軸は attach のときにだけ読む）。`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けない（pointerdown のときに attach する）。
 
+### 追補: #4429 の決定（presence の退場アニメーション）
+
+- 前段は presence を opt-in した List 領域だけ、コンテナへ `ensure_positioned` を呼び、ハンドル表の行の座標を撮る。後段は更新前の添字 `removed` に当たる控えの行を、コンテナ末尾へゴーストとして戻し、退場後に除く。同じキーの行は同じ要素が保たれるので、置換の判定（`key_still_present`）は常に偽とする。
+- 決定 1 の `snapshot_rows` の入力変更は行わず、行の列（キーと行の根）を受ける `snapshot_keyed_rows` を frontend-animation へ追加した（追加のみなので patch）。旧 `Runtime` が使う旧関数は #4438 まで残す。
+- ゴーストから剥がす属性は、決定 3 の 3 つに `data-action-keydown` を加えた 4 つとする。ゴーストは `inert` だが、プログラムからの dispatch に備える。
+- 既知の制限: presence を opt-in した一覧では、値だけの更新でも前段で全行の座標を読む（強制レイアウトが 1 回起きる）。
+
 ### 追補: #4426 の決定（layout-animation の配線）
 
 - FLIP は opt-in した List 領域だけ。前段が各行の見た目の矩形（`flip::measure`）を測ってから進行中の FLIP を止め（束縛の書き込みより前）、後段が全領域の書き込みの後に Last を測って再生する。行の識別は `TemplateList` のキー列と行の根の対で、`data-key` は読まない。入れ子の FLIP の所有契約（祖先をたどる処理）と dirty field ごとの順序は引き継がない。
