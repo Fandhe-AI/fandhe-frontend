@@ -1454,7 +1454,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4414: `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（内部実装のみ、main の 0.50.3 から 0.50.4）。
 # イシュー #4424: `OwnedRuntime` に一覧の更新前後のフックを追加（内部実装のみ、main の 0.50.4 から 0.50.5）。
 # イシュー #4430: `OwnedRuntime` が drag-gesture を配線する（既定の挙動の追加、main の 0.50.5 から 0.51.0）。
-version = "0.51.0"
+# イシュー #4429: `OwnedRuntime` が presence の退場アニメーションを配線する（既定の挙動の追加、main の 0.51.0 から 0.51.1）。
+version = "0.51.1"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
@@ -1811,7 +1812,7 @@ js-sys = "0.3"
 # 依存 `version` 要求を統合到達値 0.17.0 へ追随する。PR #2582 の再取り込み（origin/main
 # #2580 統合）で 0.17.1 へ追随する（`xtask
 # check-dep-versions --fix` 相当）。
-fandhe-frontend-animation = { path = "../frontend-animation", version = "0.18.3", optional = true }
+fandhe-frontend-animation = { path = "../frontend-animation", version = "0.18.4", optional = true }
 
 # イシュー #2130（charts のポインタ追従・キーボード移動・タッチ操作配線）:
 # `chart::wiring` が hit-area の `SvgElement::focus()`（キーボード移動時の
@@ -2327,6 +2328,7 @@ layout-animation = ["dep:fandhe-frontend-animation"]
 # 呼ぶか」の薄い配線のみを担う。対象リストは `list_presence::
 # PRESENCE_AUTO_ATTR`（`data-fandhe-presence-auto`）を持つ keyed list へ
 # オプトインで限定する。
+# `OwnedRuntime` の一覧の後段のフック（`owned_list_hooks`）からも同じ feature で呼ぶ。
 presence = ["dep:fandhe-frontend-animation"]
 
 # イシュー #2327: scope feature（`headless::MAPPING_TABLE` 行・

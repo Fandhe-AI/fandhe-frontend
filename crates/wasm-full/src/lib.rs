@@ -283,6 +283,7 @@
 //! `list_presence` モジュール自体はゲート対象外のまま維持する。本呼び
 //! 出しも `Runtime::mount`/`hydrate` の配線群呼び出しではない（`dirty`
 //! 更新経路から呼ばれる）ため上記対応表には含めない。
+//! `OwnedRuntime` は一覧の後段のフックから同じ feature で presence を呼ぶ。
 //!
 //! feature `"animate"`（既定 on）は上記いずれとも異なる
 //! 特殊枠である: optional 依存 `fandhe-frontend-animation`

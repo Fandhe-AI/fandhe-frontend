@@ -7,7 +7,8 @@
 //! CSS アニメーション（`animation-duration`/`animation-delay`）の実測時間
 //! 経過後に除去する——という「計測・DOM 操作」のみを担う。**いつ呼ぶか**
 //! （keyed list の構造変化コミットの前後という統合ポイント）は
-//! `fandhe-frontend-wasm-full` の `list_presence` モジュールの責務であり、
+//! `fandhe-frontend-wasm-full` の `list_presence`（旧 `Runtime`）と
+//! `OwnedRuntime` の一覧フックの責務であり、
 //! 本モジュールはそれを一切持たない（`layout_flip`/`flip` と同じ層分離、
 //! `docs/design/animation-core-architecture.md` 参照）。
 //!
@@ -111,19 +112,37 @@ mod wiring {
         while let Some(el) = current {
             if let Some(html) = el.dyn_ref::<HtmlElement>() {
                 if let Some(key) = html.get_attribute(key_attr) {
-                    out.push(RowSnapshot {
-                        key,
-                        element: html.clone(),
-                        top: f64::from(html.offset_top()),
-                        left: f64::from(html.offset_left()),
-                        width: f64::from(html.offset_width()),
-                        height: f64::from(html.offset_height()),
-                    });
+                    out.push(measure_row(key, html));
                 }
             }
             current = el.next_element_sibling();
         }
         out
+    }
+
+    /// 呼び出し側が持つ `(キー, 行の根)` の列から座標を撮る。DOM を走査せず、
+    /// `HtmlElement` でない行は飛ばす。読み取りのみで DOM を変更しない。
+    #[must_use]
+    pub fn snapshot_keyed_rows<'a>(
+        rows: impl IntoIterator<Item = (&'a str, &'a Element)>,
+    ) -> Vec<RowSnapshot> {
+        rows.into_iter()
+            .filter_map(|(key, el)| {
+                el.dyn_ref::<HtmlElement>()
+                    .map(|html| measure_row(key.to_owned(), html))
+            })
+            .collect()
+    }
+
+    fn measure_row(key: String, html: &HtmlElement) -> RowSnapshot {
+        RowSnapshot {
+            key,
+            element: html.clone(),
+            top: f64::from(html.offset_top()),
+            left: f64::from(html.offset_left()),
+            width: f64::from(html.offset_width()),
+            height: f64::from(html.offset_height()),
+        }
     }
 
     /// `list` の computed `position` が `static`（既定値）の場合のみ、
@@ -324,7 +343,8 @@ pub(crate) use wiring::{disable_form_controls, isolate_radio_groups};
 
 #[cfg(target_arch = "wasm32")]
 pub use wiring::{
-    ensure_positioned, insert_exit_ghost, remove_when_settled, snapshot_rows, RowSnapshot,
+    ensure_positioned, insert_exit_ghost, remove_when_settled, snapshot_keyed_rows, snapshot_rows,
+    RowSnapshot,
 };
 
 #[cfg(test)]

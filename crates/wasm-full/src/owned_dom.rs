@@ -173,6 +173,7 @@ mod runtime {
             pub(super) fn begin<'a>(
                 &self,
                 _: impl Iterator<Item = Option<&'a TemplateList>>,
+                _: &[Element],
                 _: bool,
             ) -> ApplyPass {
                 ApplyPass
@@ -358,9 +359,9 @@ mod runtime {
             let Ok(mut states) = self.regions.try_borrow_mut() else {
                 return Ok(false);
             };
-            let mut pass = self
-                .motion
-                .begin(states.iter().map(State::as_list), initial);
+            let mut pass =
+                self.motion
+                    .begin(states.iter().map(State::as_list), &self.containers, initial);
             let mut first: Option<JsValue> = None;
             for (i, st) in states.iter_mut().enumerate() {
                 match st {

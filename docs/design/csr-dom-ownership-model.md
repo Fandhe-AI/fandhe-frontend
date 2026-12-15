@@ -309,6 +309,13 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - 初回でない後段は、挿入行を attach し、`drag_restore` の領域では全行を復元する。`drag_restore` は雛形が `data-fandhe-drag` を持ち、かつ `style`・`data-fandhe-drag-axis`・`data-fandhe-drag` のいずれかを束縛するときだけ真にする。
 - 対象は List 領域だけで、Single 領域は後段フックを通らない。このため Single 領域の雛形が束縛を持つ場合、次の 3 つは働かない。`style` の値が変わっても復元しない。`data-fandhe-drag-axis` の値が変わっても既存コントローラの軸を更新しない（軸は attach のときにだけ読む）。`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けない（pointerdown のときに attach する）。
 
+### 追補: #4429 の決定（presence の退場アニメーション）
+
+- 前段は presence を opt-in した List 領域だけ、コンテナへ `ensure_positioned` を呼び、ハンドル表の行の座標を撮る。後段は更新前の添字 `removed` に当たる控えの行を、コンテナ末尾へゴーストとして戻し、退場後に除く。同じキーの行は同じ要素が保たれるので、置換の判定（`key_still_present`）は常に偽とする。
+- 決定 1 の `snapshot_rows` の入力変更は行わず、行の列（キーと行の根）を受ける `snapshot_keyed_rows` を frontend-animation へ追加した（追加のみなので patch）。旧 `Runtime` が使う旧関数は #4438 まで残す。
+- ゴーストから剥がす属性は、決定 3 の 3 つに `data-action-keydown` を加えた 4 つとする。ゴーストは `inert` だが、プログラムからの dispatch に備える。
+- 既知の制限: presence を opt-in した一覧では、値だけの更新でも前段で全行の座標を読む（強制レイアウトが 1 回起きる）。
+
 ### 属性出力方針・既定エスケープとの関係
 
 - 既定案は行の目印を DOM に出さない。新しい属性の出力は生じず、[`attribute-output-policy.md`](../policy/attribute-output-policy.md) §3.1（URL の許可スキーム）と §3.2（`on*` の不出力）の適用範囲は変わらない。

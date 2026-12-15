@@ -321,6 +321,9 @@ mod dom {
     pub(crate) struct ListSnapshot {
         pub(crate) keys: Vec<String>,
         pub(crate) rows: Vec<Element>,
+        /// presence の領域だけ埋める、削除前の行の座標（`HtmlElement` の行だけ）。
+        #[cfg(feature = "presence")]
+        pub(crate) presence: Vec<fandhe_frontend_animation::presence::RowSnapshot>,
     }
 
     impl ListSnapshot {
@@ -330,6 +333,8 @@ mod dom {
                 keys: keys.to_vec(),
                 rows: rows
                     .map_or_else(Vec::new, |rs| rs.iter().map(|r| r.root().clone()).collect()),
+                #[cfg(feature = "presence")]
+                presence: Vec::new(),
             }
         }
     }
@@ -386,20 +391,29 @@ mod dom {
     impl MotionPlan {
         /// 前段。`lists` は全領域を順に（一覧でない領域は `None`）。`initial` は初回の反映で、
         /// 更新前を空とみなすので控えない。後段を持つ領域はキー列を、前段が要る領域は行の根も控える。
+        #[cfg_attr(not(feature = "presence"), allow(unused_variables))]
         pub(crate) fn begin<'a>(
             &self,
             lists: impl Iterator<Item = Option<&'a TemplateList>>,
+            containers: &[Element],
             initial: bool,
         ) -> ApplyPass<'_> {
             let track = !self.is_empty();
             let snapshots = if track && !initial {
                 lists
                     .zip(self.regions.iter())
-                    .map(|(l, r)| match l {
-                        Some(l) if r.needs_after() => Some(ListSnapshot::capture(
-                            l.keys(),
-                            r.needs_before().then(|| l.rows()),
-                        )),
+                    .enumerate()
+                    .map(|(i, (l, r))| match l {
+                        Some(l) if r.needs_after() => {
+                            #[allow(unused_mut)]
+                            let mut snap =
+                                ListSnapshot::capture(l.keys(), r.needs_before().then(|| l.rows()));
+                            #[cfg(feature = "presence")]
+                            if r.presence {
+                                snap.presence = capture_presence(containers.get(i), l);
+                            }
+                            Some(snap)
+                        }
                         _ => None,
                     })
                     .collect()
@@ -414,6 +428,24 @@ mod dom {
                 outcomes: Vec::new(),
             }
         }
+    }
+
+    /// presence の前段。コンテナを座標の基準にしてから、削除前の行の座標を撮る。
+    #[cfg(feature = "presence")]
+    fn capture_presence(
+        container: Option<&Element>,
+        list: &TemplateList,
+    ) -> Vec<fandhe_frontend_animation::presence::RowSnapshot> {
+        use wasm_bindgen::JsCast;
+        if let Some(c) = container.and_then(|c| c.dyn_ref::<web_sys::HtmlElement>()) {
+            fandhe_frontend_animation::presence::ensure_positioned(c);
+        }
+        fandhe_frontend_animation::presence::snapshot_keyed_rows(
+            list.keys()
+                .iter()
+                .map(String::as_str)
+                .zip(list.rows().iter().map(TemplateInstance::root)),
+        )
     }
 
     impl ApplyPass<'_> {
@@ -463,7 +495,10 @@ mod dom {
     /// 後段の入口。差分を計算して配線へ渡す（配線は後続イシューで足す）。
     /// 初回（`initial`）だけ更新前を空とみなす。初回でないのに控えが無ければ、既存の行を
     /// 挿入と取り違えないよう差分を作らず何もしない。
-    #[cfg_attr(not(feature = "drag-gesture"), allow(unused_variables))]
+    #[cfg_attr(
+        not(any(feature = "drag-gesture", feature = "presence")),
+        allow(unused_variables)
+    )]
     pub(crate) fn run_after(
         view: &ListView<'_>,
         region: &RegionPlan,
@@ -488,6 +523,8 @@ mod dom {
             .unwrap_or_default();
         // 後段の順序は stagger → presence → drag → FLIP → shared-layout。
         // 初回は配線時の root 全体の再同期が全行を attach するので、ここでは何もしない。
+        #[cfg(feature = "presence")]
+        presence_after(view, region, initial, snapshot, &change);
         #[cfg(feature = "drag-gesture")]
         drag_after(view, region, initial, &change);
         let _ = (view.region, view.container, view.rows, initial);
@@ -495,6 +532,69 @@ mod dom {
         record::push(view, initial, before, &change, removed);
         #[cfg(not(test))]
         let _ = (change, removed);
+    }
+
+    /// 退場アニメーション。削除された行を元の座標のままコンテナ末尾へ戻し、終了後に除く。
+    /// 同じキーの行は同じ要素が保たれるので、置換の判定（`key_still_present`）は要らない。
+    #[cfg(feature = "presence")]
+    fn presence_after(
+        view: &ListView<'_>,
+        region: &RegionPlan,
+        initial: bool,
+        snapshot: Option<&ListSnapshot>,
+        change: &ListChange,
+    ) {
+        use fandhe_frontend_animation::presence::{
+            insert_exit_ghost, remove_when_settled, RowSnapshot,
+        };
+        let Some(s) = snapshot else { return };
+        if initial || !region.presence || change.removed.is_empty() {
+            return;
+        }
+        let by_key: std::collections::HashMap<&str, &RowSnapshot> =
+            s.presence.iter().map(|r| (r.key.as_str(), r)).collect();
+        for &i in &change.removed {
+            let Some(row) = s.keys.get(i).and_then(|k| by_key.get(k.as_str())) else {
+                continue;
+            };
+            if let Some(ghost) = insert_exit_ghost(view.container, row, false) {
+                strip_event_attrs(&ghost);
+                remove_when_settled(ghost);
+            }
+        }
+    }
+
+    /// イベント委譲が見る属性。退場中の行から action が発火しないよう剥がす。
+    #[cfg(feature = "presence")]
+    const GHOST_STRIPPED_ATTRS: [&str; 4] = [
+        "data-action",
+        crate::events::ACTION_INPUT_ATTR,
+        crate::events::ACTION_CHANGE_ATTR,
+        crate::events::ACTION_KEYDOWN_ATTR,
+    ];
+
+    /// `ghost` 自身と子孫から [`GHOST_STRIPPED_ATTRS`] を剥がす。セレクタは固定リテラルだけから作る。
+    #[cfg(feature = "presence")]
+    fn strip_event_attrs(ghost: &web_sys::HtmlElement) {
+        use wasm_bindgen::JsCast;
+        for attr in GHOST_STRIPPED_ATTRS {
+            let _ = ghost.remove_attribute(attr);
+        }
+        let selector = GHOST_STRIPPED_ATTRS
+            .iter()
+            .map(|a| format!("[{a}]"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let Ok(nodes) = ghost.query_selector_all(&selector) else {
+            return;
+        };
+        for i in 0..nodes.length() {
+            if let Some(el) = nodes.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
+                for attr in GHOST_STRIPPED_ATTRS {
+                    let _ = el.remove_attribute(attr);
+                }
+            }
+        }
     }
 
     /// drag の付け直し。挿入行は先行 attach、`drag_restore` の領域は全行の復元も行う。
