@@ -220,3 +220,123 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - 公開位置は `Refresher` と `OwnedRuntime`（委譲）。feature ゲートは旧 API と同じ（`view-transitions` / `view-transition-preset`）。
 - `rerender` は作らない。領域とテンプレートはコンパイル時定数で、出力はすべて束縛点と一覧から導かれ、`refresh()` が毎回すべてを前回値と比べるため、構造フォールバックが要らない。DOM の作り直しが要るのは外部が DOM を書き換えた後の修復だけで、これは自己修復を持たない方針（外部の DOM 操作に関与しない）に反する。構造が変わる画面は `Region::List` か領域ごとの値で表す。
 - layout-animation・shared-layout との連携（`assign_transition_names`、`is_real_vt` による FLIP の切り替え）は #4426 で扱う。
+
+## 追補: #4423 の決定（新しいランタイムの一覧の行の目印と更新前後のフック）
+
+- 位置付け: Phase 12 #4411。旧 `Runtime` と旧 keyed 照合経路を完全に削除し、配線を `OwnedRuntime` へ移す。旧経路との互換は目的にしない（破壊的変更は許可済み）。本追補は設計だけを決め、コードは変えない。
+- 前提: 本設計は外部 DOM の走査・除去・修復を足さない。外部が付けた危険属性の除去（`strip_dangerous_attrs`）の有無にも依存せず、その処理があってもなくても本設計の決定は変わらない。
+- 前半との関係: 本追補は §3.1 の例外（危険属性の書き戻し・除去を既定で維持する）、§4 の脅威差分表の行 1・行 2、§5 の REQ-1 の保証範囲を変えない。危険属性の除去を変える場合は、§3.1・§4・§5 の安全性契約の改訂とコードの変更を同じ変更で行う（#4437）。
+- 新しい一覧（`TemplateList`、wasm-client）の行は `data-key` も `data-bind-list` も持たず、dirty の概念も無い。コンテナの子はすべて自分の行として扱う【コード読解】。行の識別に要る情報は `TemplateList::keys()` と `rows()`（各 `TemplateInstance::root()`）で公開済みで、同じキーの行は同じ `TemplateInstance` が保つ【コード読解】。
+
+### 旧経路での使い方
+
+| 配線（feature） | 行の識別 | 更新前 | 更新後 | 再同期・その他 | 対象の宣言 |
+|---|---|---|---|---|---|
+| layout-animation（`layout_flip`） | 直下の子の `data-key` | `capture_before`。見た目の矩形の計測と進行中 FLIP の停止。祖先方向の FLIP リストの連鎖も捕捉する | 全 dirty field のコミット後に、最も外側のリストだけ `play_after_reporting`。再生した行を返す | キー空間は (`list_instance_id`, `data-key`) | 一覧要素の `data-fandhe-flip-auto` |
+| shared-layout（`shared_layout`、feature `layout-animation`） | 要素の `data-fandhe-layout-id`。root 全体を `querySelectorAll` で探す | `capture_before(root)` のあと `stop_within` | `play_after_excluding`（FLIP で再生した行を除く） | `rerender`・`view_transition_swap` からも呼ばれる。UA に任せる View Transition では `assign_transition_names` を使う | 要素の属性による opt-in |
+| stagger（`stagger_index`） | `data-key` を持つ子の DOM 順。ゴーストは飛ばす | なし | `sync_stagger_index` で `--fandhe-motion-stagger-index` を書く | presence と併用すると、値が増える方向の上書きを止める | 一覧要素の `data-fandhe-stagger-auto-first` |
+| presence（`list_presence`） | `snapshot_rows(list, data-key)`（キーと座標） | `ensure_positioned` のあと全行を撮る | 現在の `data-key` 集合と比べ、消えた行をゴーストとして末尾に挿入する。フレームワーク属性（`data-key`・`data-bind-*`・`data-action` 系）を剥がし、`remove_when_settled` で消す | 同じキーのまま要素が置き換わったときの区別（`key_still_present`） | 一覧要素の `data-fandhe-presence-auto` |
+| drag-gesture（`drag_gesture`） | 要素の登録表（`is_same_node`）と `[data-fandhe-drag]` | なし | 構造の反映後・全置換後・`rerender_subtree` の後に `resync_drag_gesture_attachments`（新規要素の attach、既存コントローラのスタイル・軸・`data-fandhe-dragging` の復元） | 復元が要るのは旧 `sync_attrs` が属性を消していたため。新しいランタイムは束縛した属性しか書かないので、雛形が `style` か `data-fandhe-drag-axis` を束縛する場合だけ残る | 要素の `data-fandhe-drag` |
+
+すべて【コード読解】。旧経路で `data-key` を読むのは `layout_flip`（`capture_before`・`play_after_reporting`）、`list_presence`（`presence::snapshot_rows`、ゴーストからの剥がし）、`stagger_index::sync_stagger_index` の 3 か所である。
+
+### 検討した案
+
+行の目印
+
+| 案 | 内容 | 採否と理由 |
+|---|---|---|
+| A | フレームワークが行の根に `data-key` を書く | 不採用。`BoundValue` を経ない `&str` の書き込み口が要り、#4371・#4374・#4375 の追補の「書き込みは `TemplateInstance::set(BoundValue)` だけ」に反する。行ごとに `setAttribute` が 1 回増える。ハイドレーションの部分木の等価のため SSR も同じ属性を出す必要がある。フックが目印を読み戻すことになり、#4375 の「一覧更新の経路で読み出さない」に反する。外部が書き換えた目印を直すには自己修復が要り、§3.1 の既定（自己修復を行わない）と衝突する |
+| B | 利用者が雛形で好きな属性にキーを束縛し、それを識別に使う | 不採用。利用者の雛形の書き方に配線の正しさが依存する。利用者が自分の目的で束縛するのは従来どおり可 |
+| C（既定） | ハンドル表で識別する。フックへ (キー, 行の根) の列を `keys()` / `rows()` から渡す | 採用。§3.1「行の同一性はハンドル表で決める」と一致する。DOM への書き込みも読み出しも増えない。ゴーストは表に無いので目印なしで自然に除外される |
+
+フック
+
+| 案 | 内容 | 採否と理由 |
+|---|---|---|
+| a | `OwnedView` に更新前後のメソッドを足す | 不採用。アニメーション配線は wasm-full 内部の関心で、利用者の状態型へ持ち込む理由が無い |
+| b | 実行時に領域ごとの `dyn` クロージャを登録する公開 API | 不採用。shared-layout は root 単位で捕捉し、FLIP の Last 計測は全領域のコミット後に要り、FLIP で再生した行を shared-layout から除き、presence の有無で stagger の上書きを止める。配線同士で値を受け渡し順序も固定なので、独立した観測者の登録では表せない。feature で切ったときにコードを消すのも難しい |
+| c（既定） | `Inner::apply` の領域ループの前後に、crate 内専用の 2 段（全領域のコミット前・後）を固定の順で置き、feature で切り替える | 採用。順序が決まっていて機械的に検証しやすく、feature を切るとコードが入らない |
+
+ゴースト行
+
+| 案 | 内容 | 採否と理由 |
+|---|---|---|
+| i（既定） | コンテナ内の末尾に置く。`TemplateList` は変えない | 採用。フレームワークが書くのは宣言された領域のコンテナの中に限られる。`li` は `ul`、`tr` は `tbody` の中という CSS 上の文脈が保たれる。presence を使わないときの更新経路の費用が増えない |
+| ii | コンテナの外（兄弟のオーバーレイや body）に置く | 不採用。領域の外へ書くことになり、`tr`・`li` が不正な文脈に置かれ、`.list > li` のような CSS が当たらず、配置の基準（offsetParent）が変わる |
+| iii | `TemplateList` がゴーストを知り、末尾の anchor を調整し、一括消去でもゴーストを残す | 当面不採用。wasm-client が presence の関心を持ち、更新経路に分岐と費用が増える。案 i の制限が問題になったら見直す |
+
+### 決定
+
+1. 行の目印は DOM に出さない（案 C）。
+   - フックは `ListView`（仮称・crate 内専用。領域の添字・コンテナ要素・`keys()`・各行の根）を受け取り、更新の前後のキーを Rust 側で突き合わせる。
+   - 旧経路で `data-key` を読んでいた公開関数（`layout_flip::capture_before`・`play_after*`、frontend-animation の `presence::snapshot_rows`、`stagger_index::sync_stagger_index`）は、入力を「DOM の `data-key`」から「(キー, 要素) の列」へ変える。破壊的変更なので wasm-full と frontend-animation の版を minor で上げる。
+   - FLIP のハンドル表のキー空間は (領域の識別, キー) とする。
+2. フックは `Inner::apply` の 2 段構成（案 c）にする。
+   - mount・hydrate の時点で、領域ごとの要否表（仮称 `MotionPlan`）を 1 回だけ作って保持する。更新のたびに DOM を読んで判定しない。判定の入力は、List 領域のコンテナの `data-fandhe-flip-auto`・`data-fandhe-presence-auto`・`data-fandhe-stagger-auto-first`、雛形が `data-fandhe-drag`（静的属性と束縛の属性名の両方）を含むか、雛形が `style`・`data-fandhe-drag-axis` を束縛するか、雛形が `data-fandhe-layout-id` を含むか、である。コンテナは利用者の HTML なので mount 後の付け外しは反映しない。雛形の調べ方（`Template` の静的情報と `Binding` の属性名を使うか、未接続の雛形を 1 回だけ調べるか）は実装時に決める。
+   - 前段（全領域のコミット前）: shared-layout の捕捉、対象の一覧の FLIP の計測と停止、presence の撮影（`ensure_positioned` のあと、ハンドル表の行の座標と要素を控える）、shared-layout の対象領域の停止。
+   - 領域ループは今のまま変えず、各領域の成否と失敗の種類を記録する。
+   - 後段（全領域のコミット後）: stagger（`rows()` の順に添字を書く）、presence のゴースト、drag（新しい行の attach と、要る場合だけ既存コントローラの復元）、FLIP の Last 計測と再生、shared-layout の再生（FLIP で再生した行を除く）の順。
+   - 再入（`Ok(false)`）ではフックを呼ばない。
+   - 一覧の更新に失敗した領域は、失敗の種類によらず次のとおり扱う。成功した領域の後段は通常どおり行う。
+     - 失敗した領域の後段（stagger・presence・drag・FLIP・shared-layout の再生）をすべて飛ばし、前段で控えた値を捨てる。shared-layout の再生からもその領域の要素を除く。
+     - 前段で止めた FLIP と shared-layout の動きは再生せず、止めたままにする。停止は進行中の動きのスタイルを戻すので、要素は現在のレイアウトの位置に表示される【コード読解】。
+     - 削除した行をゴーストとして入れ直さない。
+   - 失敗の種類ごとの DOM の状態は次のとおりで、上の扱いはどちらでも同じである。
+     - キー検証に落ちた（`TemplateListError::Key`）: `TemplateList::update` は DOM も状態も変えずに `Err` を返す【コード読解】。行は消えていないので、ゴーストの対象もない。
+     - fail-closed（検証後の失敗。`TemplateListError::Dom`）: コンテナを空にして一覧を空へ戻す【コード読解】。ゴーストは退場の演出なので、失敗の後に元の行を表示へ戻さない。次の更新は空からの作り直しで、前段で控える行が無いため FLIP と presence は何もしない。
+   - `start` 直後の初回反映は、mount でも hydrate でも更新前を空とみなして呼ぶ。FLIP と presence は何もせず、stagger は全行へ添字を書き、drag は全行を attach する。
+   - 後段の失敗は反映の結果にしない（装飾なので無視する）。後段から `Refresher` を呼んではならない（再入になる）。
+   - 4 つの feature（`layout-animation`・`presence`・`stagger`・`drag-gesture`）をすべて切ると、フックのコードは入らない。feature が有効でも要否表が空の領域では、更新ごとの DOM 呼び出しは無い【推測】。計測は #4424 で行う。
+   - UA に任せる View Transition 経路では shared-layout の JS 側 FLIP を止め、`assign_transition_names` を使う。切り替えは `Inner::apply` へ渡す内部の指定で行い、細部は #4421・#4426 で決める。
+   - 利用者向けの公開フックは作らない。
+3. ゴースト行はコンテナ内の末尾に置く（案 i）。
+   - 削除された行は、前段で控えたキーのうち更新後の `keys()` に無いものとして Rust 側で決める。DOM の読み戻しはしない。同じキーの行は同じ要素が保たれるため、`key_still_present` の区別は要らない。
+   - ゴーストは控えた要素そのもの（すでに切り離された、フレームワークの元の行）で、コンテナの末尾へ再挿入し、退場アニメーションの後に除く。ハンドル表に無いので、`TemplateList`・stagger・FLIP・drag の後段からは見えず、目印も要らない。
+   - ゴーストから剥がすのは、イベント委譲が見る属性（`data-action`・`data-action-input`・`data-action-change` など）だけである。これはフレームワーク自身が作り、すでに一覧から外した行への処理で、外部が付けた属性の除去（`strip_dangerous_attrs`）とは別物である。新しい行は `data-key`・`data-bind-*` を持たないので剥がす必要が無い。フォームの無効化と radio の分離は残す。
+   - `TemplateList` の契約として次を rustdoc に書き、#4425 のブラウザテストで固定する。
+     - コンテナの末尾にゴーストがあっても、行どうしの順序と内容は正しい。
+     - anchor が `None` の挿入・移動は、ゴーストより後ろに入る【コード読解】。
+     - 一括消去（N 件から 0 件、前回のキーが 1 つも残らない全置換、`clear`）は、それ以前のゴーストも消すため、その退場は途中で切れる。その更新で削除した行は後段でゴーストとして入れ直され、すでに外れたゴーストの除去タイマーは何もしない。
+     - fail-closed もコンテナを空にするので、それ以前のゴーストを消す（退場は途中で切れる）。ただし決定 2 のとおり後段を飛ばすので、その更新で削除した行はゴーストとして入れ直さない。すでに外れたゴーストの除去タイマーは何もしない。
+     - `from_adopted` は hydrate 時だけ使われ、そのときゴーストは無い。
+   - 既知の制限: ゴーストが残っている間は `:last-child`・`:nth-child` の当たり方が変わることがある。ゴーストは絶対配置なので、レイアウトには影響しない。
+
+### 属性出力方針・既定エスケープとの関係
+
+- 既定案は行の目印を DOM に出さない。新しい属性の出力は生じず、[`attribute-output-policy.md`](../policy/attribute-output-policy.md) §3.1（URL の許可スキーム）と §3.2（`on*` の不出力）の適用範囲は変わらない。
+- フックが DOM に書く値は、stagger の添字（`usize` の 10 進表記）、FLIP の transform、drag のカスタムプロパティと `touch-action`、presence の前段がコンテナへ付ける inline の `position: relative`（computed の `position` が `static` のときだけ）、ゴーストの配置用スタイルと固定値の属性（`inert`・`aria-hidden="true"`・`data-state="exiting"`）、ゴースト内のフォーム部品の `disabled` の付与と radio の `name` の除去などである。どれも固定の値か数値から作る値で、利用者や攻撃者が制御する文字列を含まない。
+- 将来、行の目印を opt-in で DOM に出す場合は、次をすべて満たすことを条件とする。
+  - 属性名は固定のリテラル（`data-*`）で、`on*` で始まらず、`URL_ATTRS`・`srcset` に当たらない。
+  - 書き込み口は `BoundValue` 系に限り、キーを `Binding` として扱う。`&str` を直接書く口は作らない。
+  - CSR は値を `setAttribute` の値として書く（HTML として解釈されない）。
+  - SSR は既定の属性値エスケープ（`escape_html` Strict と同じ規則、二重引用符）を通す。
+  - ハイドレーションの部分木の等価のため、SSR と CSR の両方で同じ値を出す。
+  - 外部が書き換えた目印を直す処理は持たない。
+
+### 外部の DOM 操作との関係
+
+- フックが読むのは、mount 時に 1 回だけ読むコンテナの opt-in 属性と雛形、opt-in した一覧の行と `data-fandhe-layout-id` を持つ要素の幾何（`getBoundingClientRect`・`offset*`）、presence の前段が読むコンテナの computed の `position`（`getComputedStyle`）、presence と stagger を併用するときの値の上書きを止める判定のための添字の現在値などである。
+- フレームワーク以外が付けた属性やノードを、走査・除去・修復する処理は足さない。
+- 一覧のコンテナに外部が置いた子は、従来どおり支援しない（`TemplateList::new` がコンテナを空にする既存の契約）。フックが掃除することもしない。
+
+### 旧経路から変わる点
+
+- 入れ子の FLIP で外側のリストが動きを持つ方式は無くなる（領域は入れ子にできない【コード読解】）。FLIP の対象は opt-in した List 領域のコンテナだけである。
+- opt-in 属性の付け外しは mount 後に反映されない（旧経路は再生の直前にもう一度確かめていた）。
+- shared-layout の対象は領域の雛形が含む要素に限る。領域の外の静的な HTML はフレームワークが更新しないので対象にしない。
+- presence の `key_still_present` の区別は無くなる。
+
+### 後続イシューへの割り当て
+
+| イシュー | 担当 |
+|---|---|
+| #4424 | `MotionPlan`・`ListView`・2 段のフックを wasm-full の `OwnedRuntime` に実装する。`TemplateList` は API を変えず、上の契約を rustdoc に書く。挿入・移動・削除でフックが呼ばれることを native とブラウザのテストで確かめ、feature を切るとコードが入らないことも確かめる |
+| #4425 | ゴースト行と更新の共存（末尾挿入・一括消去・除去タイマー）をブラウザテストで確かめる |
+| #4426 | FLIP と shared-layout を移す（View Transition は #4421 と調整する） |
+| #4428 / #4429 / #4430 | stagger・presence（`snapshot_rows` の入力変更を含む）・drag を移す |
+
+### 確信度・見直す条件
+
+- 確信度は中。フックの費用と、ゴーストの末尾挿入による見た目への影響は未計測である【推測】。
+- 見直す条件: #4424 の計測で feature 有効・opt-in なしの更新に差が出た場合は要否表の作り方を見直す。#4425 でゴーストの後ろへの挿入や一括消去で退場が切れることが利用上の問題になった場合は案 iii を再検討する。利用者が自分で定義したアニメーションのためにフックを求めた場合は公開 API（案 b）を再検討する。
