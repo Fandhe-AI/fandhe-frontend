@@ -1876,8 +1876,7 @@ impl<'a, K: AsRef<str>, N: Borrow<Node>> ItemIndex<'a, K, N> {
     }
 }
 
-/// `old_items`/`new_items`（`(キー, Node)` 列）から
-/// 旧 keyed 経路で差分照合する項目数の上限。超えたら照合せず `resync_required` で全体の再構築へ回す。
+/// 旧 keyed 経路で差分照合する項目数の上限。超えたら照合せず、一覧全体を作り直す。
 ///
 /// 旧経路の探索は線形走査へ落ち得るため、core の上限より低い値に留める（削除は #4439）。
 const LEGACY_MAX_ITEMS: usize = 4_096;
@@ -1885,16 +1884,31 @@ const LEGACY_MAX_ITEMS: usize = 4_096;
 /// 旧 keyed 経路で差分照合するキー合計バイト数の上限（[`LEGACY_MAX_ITEMS`] × 64）。
 const LEGACY_MAX_KEY_BYTES: usize = LEGACY_MAX_ITEMS * 64;
 
-/// 旧 keyed 経路の上限内かを返す。合計は飽和加算で求める。
-fn within_legacy_limits<K: AsRef<str>, N>(items: &[(K, N)]) -> bool {
-    items.len() <= LEGACY_MAX_ITEMS
+/// 項目数とキー合計バイト数が上限内かを返す。合計は飽和加算で求める。
+fn within_limits<K: AsRef<str>, N>(items: &[(K, N)], max_items: usize, max_bytes: usize) -> bool {
+    items.len() <= max_items
         && items
             .iter()
             .map(|(k, _)| k.as_ref().len())
             .fold(0usize, usize::saturating_add)
-            <= LEGACY_MAX_KEY_BYTES
+            <= max_bytes
 }
 
+/// 旧 keyed 経路の上限内かを返す。
+fn within_legacy_limits<K: AsRef<str>, N>(items: &[(K, N)]) -> bool {
+    within_limits(items, LEGACY_MAX_ITEMS, LEGACY_MAX_KEY_BYTES)
+}
+
+/// core の上限（`fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS` ほか）内かを返す。
+fn within_core_limits<K: AsRef<str>, N>(items: &[(K, N)]) -> bool {
+    within_limits(
+        items,
+        fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS,
+        fandhe_frontend_core::keyed::MAX_KEYED_LIST_KEY_BYTES,
+    )
+}
+
+/// `old_items`/`new_items`（`(キー, Node)` 列）から
 /// [`fandhe_frontend_core::keyed::diff_keyed_items`] で内容比較付き op 列
 /// （`Update` を含む）を計画し、`dom` へ適用する。
 ///
@@ -1923,9 +1937,9 @@ pub(crate) fn apply_ops_with_items<'a, D: ChildNodeDom, K: AsRef<str>, N: Borrow
     // 何もせず `ApplyOutcome::default()` 相当を返す（境界呼び出しゼロを
     // 維持）。
     if !old_items.is_empty() && new_items.is_empty() {
-        // 通常経路と同じ上限を先に適用し、上限超過リストを入力形状によらず
-        // 構造フォールバックへ送る（`new_items` は空のため old 側だけ見る）。
-        if !within_legacy_limits(old_items) {
+        // core の上限超過リストは入力形状によらず構造フォールバックへ送る。旧経路の上限は
+        // 見ない（作り直しで 4,096 件を超えた一覧も全削除できるようにする）。
+        if !within_core_limits(old_items) {
             return ApplyOutcome {
                 resync_required: true,
                 ..ApplyOutcome::default()
@@ -1942,20 +1956,37 @@ pub(crate) fn apply_ops_with_items<'a, D: ChildNodeDom, K: AsRef<str>, N: Borrow
         };
     }
 
-    // 旧経路の上限（[`LEGACY_MAX_ITEMS`]）か core の上限を超えたら diff も DOM 操作も行わず、
-    // `resync_required` で呼び出し元の全体再構築へ委ねる（DOM 不変なので無効化 field も空）。
-    if !within_legacy_limits(old_items) || !within_legacy_limits(new_items) {
+    // core の上限超過は diff も DOM 操作も行わず `resync_required` を返す（DOM 不変）。
+    if !within_core_limits(old_items) || !within_core_limits(new_items) {
         return ApplyOutcome {
             resync_required: true,
             ..ApplyOutcome::default()
         };
     }
-    let Ok(ops) = diff_keyed_items(old_items, new_items) else {
+    // 旧経路の上限を超えたら照合せず、全削除してから空の一覧への全挿入として作り直す。
+    // 再同期（`apply_keyed_list`）も同じ関数を通るため、ここで収束させる必要がある。
+    let rebuild = !within_legacy_limits(old_items) || !within_legacy_limits(new_items);
+    let diff_old: &'a [(K, N)] = if rebuild { &[] } else { old_items };
+    let Ok(ops) = diff_keyed_items(diff_old, new_items) else {
         return ApplyOutcome {
             resync_required: true,
             ..ApplyOutcome::default()
         };
     };
+    // [`ApplyOutcome::dom_mutated`] doc 参照。
+    let mut dom_mutated = false;
+    let mut resync_required = false;
+    let old_items = diff_old;
+    if rebuild {
+        dom_mutated = true;
+        if !dom.clear_children() {
+            return ApplyOutcome {
+                resync_required: true,
+                dom_mutated,
+                ..ApplyOutcome::default()
+            };
+        }
+    }
     let mut new_index = ItemIndex::new(new_items);
     let mut old_index = ItemIndex::new(old_items);
     // 直前に解決した `Update` 対象の次の位置（`find_by_key_from` の手がかり）。
@@ -1970,11 +2001,8 @@ pub(crate) fn apply_ops_with_items<'a, D: ChildNodeDom, K: AsRef<str>, N: Borrow
     // 累計ズレ（[`apply_ops`] doc「未達成スロットの index 補正」と同じ目的・
     // 同じ補正規則）。
     let mut index_offset: usize = 0;
-    // 1 件でも op が計画どおりに適用できなかった場合に `true`
+    // `resync_required` は 1 件でも op が計画どおりに適用できなかった場合に `true`
     // （[`ApplyOutcome::resync_required`] doc 参照）。
-    let mut resync_required = false;
-    // [`ApplyOutcome::dom_mutated`] doc 参照。
-    let mut dom_mutated = false;
     // [`ApplyOutcome::invalidated_nested_fields`] doc 参照。
     let mut invalidated_nested_fields: NestedFieldSet = KeyedHashSet::default();
 
@@ -6383,21 +6411,86 @@ mod tests {
         );
     }
 
-    /// core の上限内でも旧経路の上限（4,096 件）を超えたら、照合せず再同期を要求する。
+    /// core の上限内で旧経路の上限（4,096 件）を超えたら、照合せず全削除と全挿入で作り直す。
     #[test]
-    fn apply_ops_with_items_signals_resync_required_above_legacy_limit() {
-        let old_items: Vec<(String, Node)> = vec![item("k0", "v")];
+    fn apply_ops_with_items_rebuilds_above_legacy_limit() {
+        let old_items: Vec<(String, Node)> = vec![item("k0", "v"), item("old", "v")];
         let new_items: Vec<(String, Node)> = (0..=LEGACY_MAX_ITEMS)
             .map(|i| item(&format!("k{i}"), "v"))
             .collect();
         assert!(new_items.len() <= fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS);
-        let mut dom = CountingDom::default();
+        let mut dom = CountingDom {
+            items: vec!["k0".to_string(), "old".to_string()],
+            ..Default::default()
+        };
+
+        let outcome = apply_ops_with_items(&mut dom, &old_items, &new_items);
+
+        assert!(!outcome.resync_required);
+        assert!(outcome.dom_mutated);
+        assert_eq!(dom.calls.clear_children, 1);
+        let expected: Vec<String> = new_items.iter().map(|(k, _)| k.clone()).collect();
+        assert_eq!(dom.items, expected);
+    }
+
+    /// 再同期（旧側も上限超過）でも作り直しで収束し、再び再同期を要求しない。
+    #[test]
+    fn apply_ops_with_items_resync_above_legacy_limit_converges() {
+        let keys: Vec<String> = (0..LEGACY_MAX_ITEMS + 10)
+            .map(|i| format!("k{i}"))
+            .collect();
+        let old_items: Vec<(String, Node)> = keys
+            .iter()
+            .map(|k| (k.clone(), Node::Text(String::new())))
+            .collect();
+        let new_items: Vec<(String, Node)> = keys.iter().rev().map(|k| item(k, "v")).collect();
+        let mut dom = CountingDom {
+            items: keys.clone(),
+            ..Default::default()
+        };
+
+        let outcome = apply_ops_with_items(&mut dom, &old_items, &new_items);
+
+        assert!(!outcome.resync_required);
+        let expected: Vec<String> = keys.iter().rev().cloned().collect();
+        assert_eq!(dom.items, expected);
+    }
+
+    /// 旧経路の上限を超えた一覧も全削除できる。
+    #[test]
+    fn apply_ops_with_items_clears_list_above_legacy_limit() {
+        let keys: Vec<String> = (0..=LEGACY_MAX_ITEMS).map(|i| format!("k{i}")).collect();
+        let old_items: Vec<(String, Node)> = keys.iter().map(|k| item(k, "v")).collect();
+        let new_items: Vec<(String, Node)> = vec![];
+        let mut dom = CountingDom {
+            items: keys.clone(),
+            ..Default::default()
+        };
+
+        let outcome = apply_ops_with_items(&mut dom, &old_items, &new_items);
+
+        assert!(!outcome.resync_required);
+        assert!(dom.items.is_empty());
+    }
+
+    /// core の上限を超えたら DOM に触れず再同期を要求する。
+    #[test]
+    fn apply_ops_with_items_signals_resync_required_above_core_limit() {
+        let old_items: Vec<(String, Node)> = vec![item("k0", "v")];
+        let new_items: Vec<(String, Node)> = (0
+            ..=fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS)
+            .map(|i| (format!("k{i}"), Node::Text(String::new())))
+            .collect();
+        let mut dom = CountingDom {
+            items: vec!["k0".to_string()],
+            ..Default::default()
+        };
 
         let outcome = apply_ops_with_items(&mut dom, &old_items, &new_items);
 
         assert!(outcome.resync_required);
-        assert!(dom.items.is_empty());
         assert!(!outcome.dom_mutated);
+        assert_eq!(dom.items, vec!["k0".to_string()]);
     }
 
     /// 旧経路の上限ちょうどの件数は従来どおり照合する。
