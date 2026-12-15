@@ -1360,7 +1360,7 @@ mod wired {
 /// angle-slider・splitter の配線を `OwnedRuntime` の mount・hydrate の両経路で確かめる
 /// 共通の部品（イシュー #4420）。
 #[cfg(any(feature = "angle-slider", feature = "splitter"))]
-mod wired {
+mod slider_wiring {
     use super::doc;
     use fandhe_frontend_core::{render_template, Template};
     use wasm_bindgen::JsCast;
@@ -1429,7 +1429,7 @@ mod wired {
 
 #[cfg(feature = "angle-slider")]
 mod angle_slider_owned {
-    use super::wired::{focus, is_focused, keydown, page, part, ssr};
+    use super::slider_wiring::{focus, is_focused, keydown, page, part, ssr};
     use fandhe_frontend_core::{template, Template};
     use fandhe_frontend_interactive::Component;
     use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
@@ -1579,7 +1579,7 @@ mod angle_slider_owned {
 
 #[cfg(feature = "splitter")]
 mod splitter_owned {
-    use super::wired::{focus, is_focused, keydown, page, part, ssr};
+    use super::slider_wiring::{focus, is_focused, keydown, page, part, ssr};
     use fandhe_frontend_core::{template, Template};
     use fandhe_frontend_interactive::Component;
     use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
