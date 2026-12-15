@@ -968,3 +968,107 @@ async fn external_index_write_during_settle_stops_stale_spring() {
         "打ち切られた spring が外部書き込みを上書きし続けてはならない: {value}"
     );
 }
+
+// ---- OwnedRuntime（イシュー #4420）----
+
+#[cfg(feature = "owned-dom")]
+#[path = "support/owned_dom_app.rs"]
+mod owned_app;
+
+#[cfg(feature = "owned-dom")]
+mod owned {
+    use super::owned_app::{empty_page, ssr_page, App};
+    use super::{
+        dispatch_pointer_event, CAROUSEL_DRAGGING_STATE_ATTR, CAROUSEL_DRAG_ATTR,
+        CAROUSEL_GOTO_ACTION_ATTR,
+    };
+    use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_test::*;
+    use web_sys::{Element, HtmlElement};
+
+    /// `#root` の末尾へ carousel（item 3 つ）を足す。goto は `inc` に別名で向ける。
+    fn add_carousel(root: &Element) -> (Element, Element) {
+        let document = web_sys::window().unwrap().document().unwrap();
+        let carousel = document.create_element("div").unwrap();
+        carousel.set_attribute("data-scope", "carousel").unwrap();
+        carousel.set_attribute("data-part", "root").unwrap();
+        carousel.set_attribute(CAROUSEL_DRAG_ATTR, "").unwrap();
+        carousel
+            .set_attribute(CAROUSEL_GOTO_ACTION_ATTR, "inc")
+            .unwrap();
+        let group = document.create_element("div").unwrap();
+        group.set_attribute("data-scope", "carousel").unwrap();
+        group.set_attribute("data-part", "item-group").unwrap();
+        for _ in 0..3 {
+            let item = document.create_element("div").unwrap();
+            item.set_attribute("data-scope", "carousel").unwrap();
+            item.set_attribute("data-part", "item").unwrap();
+            let style = item.clone().dyn_into::<HtmlElement>().unwrap().style();
+            style.set_property("display", "inline-block").unwrap();
+            style.set_property("width", "100px").unwrap();
+            style.set_property("height", "40px").unwrap();
+            group.append_child(&item).unwrap();
+        }
+        carousel.append_child(&group).unwrap();
+        root.append_child(&carousel).unwrap();
+        (carousel, group)
+    }
+
+    fn drag(group: &Element, dx: i32) {
+        dispatch_pointer_event(group, "pointerdown", 0, 1);
+        dispatch_pointer_event(group, "pointermove", dx, 1);
+        dispatch_pointer_event(group, "pointerup", dx, 1);
+    }
+
+    fn span(root: &Element) -> Element {
+        root.query_selector("#hdr span").unwrap().unwrap()
+    }
+
+    fn check(root: &Element, rt: &OwnedRuntime<App>) {
+        let (carousel, group) = add_carousel(root);
+        let first_item = group.first_element_child().unwrap();
+        let counter = span(root);
+
+        drag(&group, -150);
+        assert_eq!(rt.component().n, 1, "goto is dispatched synchronously");
+        assert_eq!(counter.text_content().unwrap(), "1");
+        assert!(counter.is_same_node(Some(&span(root))));
+        assert!(group.is_same_node(carousel.first_element_child().as_ref().map(|e| e as &_)));
+        assert!(first_item.is_same_node(group.first_element_child().as_ref().map(|e| e as &_)));
+        assert!(carousel.has_attribute(CAROUSEL_DRAGGING_STATE_ATTR));
+
+        // 無移動のタップは goto にならない。
+        drag(&group, 0);
+        assert_eq!(rt.component().n, 1);
+    }
+
+    #[wasm_bindgen_test]
+    fn mount_wires_carousel_drag() {
+        let root = empty_page(&web_sys::window().unwrap().document().unwrap());
+        let rt = OwnedRuntime::mount("root", App::default()).unwrap();
+        check(&root, &rt);
+    }
+
+    #[wasm_bindgen_test]
+    fn hydrate_wires_carousel_drag() {
+        let root = ssr_page(
+            &web_sys::window().unwrap().document().unwrap(),
+            &App::default(),
+        );
+        let rt = OwnedRuntime::hydrate("root", App::default()).unwrap();
+        check(&root, &rt);
+    }
+
+    #[wasm_bindgen_test]
+    fn unknown_default_goto_action_is_a_noop() {
+        let root = empty_page(&web_sys::window().unwrap().document().unwrap());
+        let rt = OwnedRuntime::mount("root", App::default()).unwrap();
+        let (carousel, group) = add_carousel(&root);
+        carousel
+            .remove_attribute(CAROUSEL_GOTO_ACTION_ATTR)
+            .unwrap();
+        drag(&group, -150);
+        assert_eq!(rt.component().n, 0);
+    }
+}

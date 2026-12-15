@@ -68,7 +68,7 @@ const DRAG_CFG: &str = r#"#[cfg(feature="drag-gesture")]"#;
 fn drag_gesture_wiring_is_gated_by_the_drag_gesture_feature() {
     assert_gated(
         &read("src/owned_dom.rs"),
-        "crate::drag_gesture::wire_drag_gesture(self.inner.root.clone())?;",
+        "crate::drag_gesture::wire_drag_gesture(root.clone())?;",
         1,
         DRAG_CFG,
     );
