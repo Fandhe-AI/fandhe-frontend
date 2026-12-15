@@ -532,3 +532,116 @@ fn refresher_works_on_a_hydrated_runtime() {
         "n3"
     );
 }
+
+/// signature-pad の配線（`OwnedRuntime::wire`、mount / hydrate 共通）。
+#[cfg(feature = "signature-pad")]
+mod signature_pad_wiring {
+    use super::{by_id, doc};
+    use fandhe_frontend_core::{render, template, Template};
+    use fandhe_frontend_headless_ui::signature_pad::{SignaturePad, SignaturePadAction};
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+    use wasm_bindgen_test::*;
+    use web_sys::Element;
+
+    const COUNT: Template = template!("p"[text]);
+
+    struct Pad(SignaturePad);
+
+    impl Component for Pad {
+        type Action = SignaturePadAction;
+        fn update(&mut self, a: Self::Action) {
+            self.0.update(a);
+        }
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(name: &str, payload: &str) -> Option<Self::Action> {
+            SignaturePad::decode_action(name, payload)
+        }
+    }
+
+    impl OwnedView for Pad {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "osp-status",
+            template: COUNT,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Owned(self.0.strokes().len().to_string()))
+        }
+    }
+
+    fn pointer(kind: &str, x: f64, y: f64, buttons: u16) -> web_sys::PointerEvent {
+        let init = web_sys::PointerEventInit::new();
+        init.set_bubbles(true);
+        init.set_pointer_id(1);
+        init.set_client_x(x as i32);
+        init.set_client_y(y as i32);
+        init.set_buttons(buttons);
+        web_sys::PointerEvent::new_with_event_init_dict(kind, &init).unwrap()
+    }
+
+    fn page(id: &str) -> Element {
+        let root = doc().create_element("div").unwrap();
+        root.set_id(id);
+        root.set_inner_html(&format!(
+            "<div id=\"osp-status\"></div>{}",
+            render(&SignaturePad::new(Vec::new(), false, false).view())
+        ));
+        doc().body().unwrap().append_child(&root).unwrap();
+        root
+    }
+
+    fn draw_and_check(root: &Element, rt: &OwnedRuntime<Pad>) {
+        let q = |part: &str| {
+            root.query_selector(&format!(
+                r#"[data-scope="signature-pad"][data-part="{part}"]"#
+            ))
+            .unwrap()
+            .unwrap()
+        };
+        let rect = q("segment").get_bounding_client_rect();
+        let (l, t) = (rect.left(), rect.top());
+        let control = q("control");
+        control
+            .dispatch_event(&pointer("pointerdown", l + 10.0, t + 10.0, 1))
+            .unwrap();
+        control
+            .dispatch_event(&pointer("pointermove", l + 20.0, t + 20.0, 1))
+            .unwrap();
+        control
+            .dispatch_event(&pointer("pointermove", l + 30.0, t + 30.0, 1))
+            .unwrap();
+        control
+            .dispatch_event(&pointer("pointerup", l + 30.0, t + 30.0, 0))
+            .unwrap();
+        // 1 回の操作で 1 ストローク（二重配線なら 2）。
+        assert_eq!(rt.component().0.strokes().len(), 1);
+        assert_eq!(by_id("osp-status").text_content().unwrap(), "1");
+    }
+
+    #[wasm_bindgen_test]
+    fn mount_wires_signature_pad() {
+        let root = page("osp-mount");
+        let rt = OwnedRuntime::mount(
+            "osp-mount",
+            Pad(SignaturePad::new(Vec::new(), false, false)),
+        )
+        .unwrap();
+        draw_and_check(&root, &rt);
+        root.remove();
+    }
+
+    #[wasm_bindgen_test]
+    fn hydrate_wires_signature_pad() {
+        let root = page("osp-hydrate");
+        let rt = OwnedRuntime::hydrate(
+            "osp-hydrate",
+            Pad(SignaturePad::new(Vec::new(), false, false)),
+        )
+        .unwrap();
+        draw_and_check(&root, &rt);
+        root.remove();
+    }
+}

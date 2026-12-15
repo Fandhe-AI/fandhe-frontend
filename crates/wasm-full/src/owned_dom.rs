@@ -429,7 +429,62 @@ mod runtime {
             wire_events(self.inner.root.clone(), move |a: ActionRef| {
                 let _ = handler.dispatch(&a.action, &a.payload);
             })?;
+            #[cfg(feature = "signature-pad")]
+            self.wire_signature_pad()?;
+            #[cfg(feature = "questionnaire")]
+            self.wire_questionnaire()?;
+            #[cfg(feature = "message-scroller")]
+            self.wire_message_scroller()?;
+            #[cfg(feature = "data-table")]
+            self.wire_data_table()?;
             Ok(())
+        }
+
+        /// SignaturePad のポインタ入力を配線し、`add-stroke` の反映を `Refresher` で行う。
+        /// ClearTrigger は `wire_headless` の担当。線（svg）は `template!` が svg を持てないため描画しない。
+        #[cfg(feature = "signature-pad")]
+        fn wire_signature_pad(&self) -> Result<(), JsValue> {
+            crate::headless_signature_pad::wire_signature_pad_component(
+                self.inner.root.clone(),
+                self.shared_component(),
+                self.refresher().on_update(),
+            )
+        }
+
+        /// Questionnaire の back / next / skip を配線し、通知を `dispatch` で反映する。
+        #[cfg(feature = "questionnaire")]
+        fn wire_questionnaire(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::questionnaire::wire_questionnaire_events(
+                self.inner.root.clone(),
+                move |a: ActionRef| {
+                    let _ = r.dispatch(&a.action, &a.payload);
+                },
+            )
+        }
+
+        /// MessageScroller を配線し、`load-more` の通知を `dispatch` で反映する（配線時に無いインスタンスは対象外）。
+        #[cfg(feature = "message-scroller")]
+        fn wire_message_scroller(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::message_scroller::wire_message_scroller_events(
+                self.inner.root.clone(),
+                move |a: ActionRef| {
+                    let _ = r.dispatch(&a.action, &a.payload);
+                },
+            )
+        }
+
+        /// DataTable のソート・列表示・ページングを配線し、通知を `dispatch` で反映する（配線時に無いインスタンスは対象外）。
+        #[cfg(feature = "data-table")]
+        fn wire_data_table(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::data_table::wire_data_table_events(
+                self.inner.root.clone(),
+                move |a: ActionRef| {
+                    let _ = r.dispatch(&a.action, &a.payload);
+                },
+            )
         }
 
         fn adopt_single(

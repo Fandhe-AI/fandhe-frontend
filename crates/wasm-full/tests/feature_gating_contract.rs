@@ -427,3 +427,36 @@ fn pin_input_module_and_wiring_calls_are_cfg_gated() {
         "Self::wire_pin_input( は mount/hydrate の 2 箇所のはず"
     );
 }
+
+/// `OwnedRuntime` の部品配線（呼び出しと定義）が各 feature でゲートされていること。
+#[test]
+fn owned_runtime_component_wiring_is_cfg_gated() {
+    let src =
+        fs::read_to_string(crate_root().join("src/owned_dom.rs")).expect("owned_dom.rs readable");
+    let lines = meaningful_lines(&src);
+    let expected = [
+        ("signature-pad", "signature_pad"),
+        ("questionnaire", "questionnaire"),
+        ("message-scroller", "message_scroller"),
+        ("data-table", "data_table"),
+    ];
+    for (feature, name) in expected {
+        let call = format!("self.wire_{name}()?;");
+        let def = format!("fn wire_{name}(&self) -> Result<(), JsValue> {{");
+        let gate = format!("#[cfg(feature = \"{feature}\")]");
+        for target in [&call, &def] {
+            let hits: Vec<usize> = lines
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, l))| l.trim() == target.as_str())
+                .map(|(i, _)| i)
+                .collect();
+            assert_eq!(hits.len(), 1, "{target} は 1 箇所のはず");
+            assert_eq!(
+                lines[hits[0] - 1].1.trim(),
+                gate,
+                "feature_gating_contract: {target} が {feature} でゲートされていない"
+            );
+        }
+    }
+}

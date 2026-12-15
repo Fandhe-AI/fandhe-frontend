@@ -1347,3 +1347,88 @@ mod runtime_dirty_rerender {
         .await;
     }
 }
+
+/// `OwnedRuntime` 経由の配線（mount / hydrate）。
+#[cfg(feature = "owned-dom")]
+mod owned {
+    use super::{build_fixture, part, synthetic_click, wait_for, RemoveOnDrop};
+    use fandhe_frontend_core::{render, template, Template};
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+    use wasm_bindgen_test::*;
+    use web_sys::Element;
+
+    const COUNT: Template = template!("p"[text]);
+
+    #[derive(Default)]
+    struct Host(u32);
+
+    impl Component for Host {
+        type Action = ();
+        fn update(&mut self, _: ()) {
+            self.0 += 1;
+        }
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(name: &str, _: &str) -> Option<()> {
+            (name == "data-table:sort").then_some(())
+        }
+    }
+
+    impl OwnedView for Host {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "odt-status",
+            template: COUNT,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Owned(self.0.to_string()))
+        }
+    }
+
+    fn page(id: &str) -> (Element, RemoveOnDrop) {
+        let doc = web_sys::window().unwrap().document().unwrap();
+        let root = doc.create_element("div").unwrap();
+        root.set_id(id);
+        root.set_inner_html(&format!(
+            "<div id=\"odt-status\"></div>{}",
+            render(&build_fixture(&format!("{id}-t")))
+        ));
+        doc.body().unwrap().append_child(&root).unwrap();
+        (root.clone(), RemoveOnDrop(root))
+    }
+
+    async fn check(root: &Element, rt: &OwnedRuntime<Host>) {
+        let header = part(root, "data-table", "column-header");
+        part(root, "data-table", "sort-trigger")
+            .dispatch_event(&synthetic_click())
+            .unwrap();
+        wait_for("aria-sort ascending", || {
+            header.get_attribute("aria-sort").as_deref() == Some("ascending")
+        })
+        .await;
+        wait_for("bound count is 1", || {
+            root.query_selector("#odt-status p")
+                .unwrap()
+                .map(|p| p.text_content().unwrap_or_default())
+                == Some("1".into())
+        })
+        .await;
+        assert_eq!(rt.component().0, 1);
+    }
+
+    #[wasm_bindgen_test]
+    async fn mount_wires_data_table() {
+        let (root, _g) = page("odt-mount");
+        let rt = OwnedRuntime::mount("odt-mount", Host::default()).unwrap();
+        check(&root, &rt).await;
+    }
+
+    #[wasm_bindgen_test]
+    async fn hydrate_wires_data_table() {
+        let (root, _g) = page("odt-hydrate");
+        let rt = OwnedRuntime::hydrate("odt-hydrate", Host::default()).unwrap();
+        check(&root, &rt).await;
+    }
+}
