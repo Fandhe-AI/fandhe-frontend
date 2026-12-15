@@ -1356,3 +1356,326 @@ mod wired {
         }
     }
 }
+
+/// angle-slider・splitter の配線を `OwnedRuntime` の mount・hydrate の両経路で確かめる
+/// 共通の部品（イシュー #4420）。
+#[cfg(any(feature = "angle-slider", feature = "splitter"))]
+mod wired {
+    use super::doc;
+    use fandhe_frontend_core::{render_template, Template};
+    use wasm_bindgen::JsCast;
+    use web_sys::{Element, Event, HtmlElement, KeyboardEvent, KeyboardEventInit};
+
+    /// `#wroot > #wslot` の骨格を作る。`ssr` があれば `#wslot` へ流し込む（hydrate 用）。
+    pub fn page(ssr: Option<&str>) -> Element {
+        let document = doc();
+        if let Some(old) = document.get_element_by_id("wroot") {
+            old.remove();
+        }
+        let root = document.create_element("div").unwrap();
+        root.set_id("wroot");
+        let slot = document.create_element("div").unwrap();
+        slot.set_id("wslot");
+        if let Some(html) = ssr {
+            slot.set_inner_html(html);
+        }
+        root.append_child(&slot).unwrap();
+        document.body().unwrap().append_child(&root).unwrap();
+        root
+    }
+
+    /// `render_template` の出力（束縛点の値は `Binding::checked` を通す）。
+    pub fn ssr(t: &Template, vals: &[&str]) -> String {
+        let bv: Vec<_> = t
+            .bindings()
+            .iter()
+            .zip(vals)
+            .map(|(b, v)| b.checked(v))
+            .collect();
+        render_template(t, &bv).unwrap()
+    }
+
+    pub fn keydown(key: &str) -> Event {
+        let init = KeyboardEventInit::new();
+        init.set_bubbles(true);
+        init.set_cancelable(true);
+        init.set_key(key);
+        KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init)
+            .unwrap()
+            .dyn_into::<Event>()
+            .unwrap()
+    }
+
+    pub fn part(root: &Element, scope: &str, part: &str) -> Element {
+        root.query_selector(&format!("[data-scope='{scope}'][data-part='{part}']"))
+            .unwrap()
+            .unwrap()
+    }
+
+    pub fn is_focused(el: &Element) -> bool {
+        doc()
+            .active_element()
+            .is_some_and(|a| a.is_same_node(Some(el)))
+    }
+
+    pub fn focus(el: &Element) {
+        el.clone()
+            .dyn_into::<HtmlElement>()
+            .unwrap()
+            .focus()
+            .unwrap();
+    }
+}
+
+#[cfg(feature = "angle-slider")]
+mod angle_slider_owned {
+    use super::wired::{focus, is_focused, keydown, page, part, ssr};
+    use fandhe_frontend_core::{template, Template};
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+    use wasm_bindgen_test::*;
+    use web_sys::{Element, PointerEvent, PointerEventInit};
+
+    const SLIDER: Template = template!("div"("data-scope" = "angle-slider", "data-part" = "root")[
+        ("div"("data-scope" = "angle-slider", "data-part" = "control")[
+            ("div"("data-scope" = "angle-slider", "data-part" = "thumb", "tabindex" = "0", "aria-valuenow" = bind)[])
+        ])
+        ("span"[text])
+    ]);
+
+    struct Host(u16);
+
+    enum Act {
+        Set(u16),
+        Step(i32),
+    }
+
+    impl Component for Host {
+        type Action = Act;
+        fn update(&mut self, a: Act) {
+            match a {
+                Act::Set(v) => self.0 = v,
+                Act::Step(d) => self.0 = (i32::from(self.0) + d).clamp(0, 360) as u16,
+            }
+        }
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(name: &str, payload: &str) -> Option<Act> {
+            match name {
+                "set" => payload
+                    .parse::<u16>()
+                    .ok()
+                    .filter(|v| *v <= 360)
+                    .map(Act::Set),
+                "increment" => Some(Act::Step(1)),
+                "decrement" => Some(Act::Step(-1)),
+                _ => None,
+            }
+        }
+    }
+
+    impl OwnedView for Host {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "wslot",
+            template: SLIDER,
+        }];
+        fn value(&self, _region: usize, _binding: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Owned(self.0.to_string()))
+        }
+    }
+
+    fn pointerdown(target: &Element, x: f64, y: f64) {
+        let init = PointerEventInit::new();
+        init.set_bubbles(true);
+        init.set_cancelable(true);
+        init.set_pointer_id(1);
+        init.set_client_x(x.round() as i32);
+        init.set_client_y(y.round() as i32);
+        init.set_buttons(1);
+        let ev = PointerEvent::new_with_event_init_dict("pointerdown", &init).unwrap();
+        target.dispatch_event(&ev).unwrap();
+    }
+
+    fn mounted() -> (Element, OwnedRuntime<Host>) {
+        let root = page(None);
+        let rt = OwnedRuntime::mount("wroot", Host(10)).unwrap();
+        (root, rt)
+    }
+
+    fn hydrated() -> (Element, OwnedRuntime<Host>) {
+        let root = page(Some(&ssr(&SLIDER, &["10", "10"])));
+        let rt = OwnedRuntime::hydrate("wroot", Host(10)).unwrap();
+        (root, rt)
+    }
+
+    fn check_keydown(root: &Element, rt: &OwnedRuntime<Host>) {
+        let thumb = part(root, "angle-slider", "thumb");
+        focus(&thumb);
+        let ev = keydown("ArrowRight");
+        thumb.dispatch_event(&ev).unwrap();
+        assert!(ev.default_prevented());
+        assert_eq!(rt.component().0, 11);
+        assert_eq!(thumb.get_attribute("aria-valuenow").unwrap(), "11");
+        assert!(thumb.is_same_node(Some(&part(root, "angle-slider", "thumb"))));
+        assert!(is_focused(&thumb));
+    }
+
+    #[wasm_bindgen_test]
+    fn mount_wires_arrow_keydown_and_keeps_node_and_focus() {
+        let (root, rt) = mounted();
+        check_keydown(&root, &rt);
+    }
+
+    #[wasm_bindgen_test]
+    fn hydrate_wires_arrow_keydown_and_keeps_node_and_focus() {
+        let (root, rt) = hydrated();
+        check_keydown(&root, &rt);
+    }
+
+    #[wasm_bindgen_test]
+    fn control_pointerdown_dispatches_set() {
+        let (root, rt) = mounted();
+        let control = part(&root, "angle-slider", "control");
+        control
+            .set_attribute("style", "display:block;width:100px;height:100px")
+            .unwrap();
+        let rect = control.get_bounding_client_rect();
+        // 中心の真右は 90 度。
+        pointerdown(
+            &control,
+            rect.left() + rect.width() / 2.0 + 30.0,
+            rect.top() + rect.height() / 2.0,
+        );
+        assert_eq!(rt.component().0, 90);
+        assert_eq!(
+            part(&root, "angle-slider", "thumb")
+                .get_attribute("aria-valuenow")
+                .unwrap(),
+            "90"
+        );
+    }
+
+    #[wasm_bindgen_test]
+    fn disabled_slider_is_a_noop() {
+        let (root, rt) = mounted();
+        part(&root, "angle-slider", "root")
+            .set_attribute("data-disabled", "")
+            .unwrap();
+        let thumb = part(&root, "angle-slider", "thumb");
+        thumb.dispatch_event(&keydown("ArrowRight")).unwrap();
+        assert_eq!(rt.component().0, 10);
+        assert_eq!(thumb.get_attribute("aria-valuenow").unwrap(), "10");
+    }
+
+    #[wasm_bindgen_test]
+    fn out_of_range_set_is_rejected_by_decode_action() {
+        let (_root, rt) = mounted();
+        assert!(rt.dispatch_action("set", "361").is_ok());
+        assert_eq!(rt.component().0, 10);
+    }
+}
+
+#[cfg(feature = "splitter")]
+mod splitter_owned {
+    use super::wired::{focus, is_focused, keydown, page, part, ssr};
+    use fandhe_frontend_core::{template, Template};
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+    use wasm_bindgen_test::*;
+    use web_sys::Element;
+
+    const SPLIT: Template = template!("div"("data-scope" = "splitter", "data-part" = "root")[
+        ("div"("data-scope" = "splitter", "data-part" = "panel")[])
+        ("div"("data-scope" = "splitter", "data-part" = "resize-trigger", "tabindex" = "0", "aria-valuenow" = bind)[])
+        ("div"("data-scope" = "splitter", "data-part" = "panel")[])
+        ("span"[text])
+    ]);
+
+    struct Host(u16);
+
+    enum Act {
+        Step(i32),
+    }
+
+    impl Component for Host {
+        type Action = Act;
+        fn update(&mut self, a: Act) {
+            let Act::Step(d) = a;
+            self.0 = (i32::from(self.0) + d).clamp(0, 100) as u16;
+        }
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(name: &str, payload: &str) -> Option<Act> {
+            // trigger index は配線が組み立てた 10 進数。0 以外は存在しない。
+            if payload != "0" {
+                return None;
+            }
+            match name {
+                "increment" => Some(Act::Step(1)),
+                "decrement" => Some(Act::Step(-1)),
+                _ => None,
+            }
+        }
+    }
+
+    impl OwnedView for Host {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "wslot",
+            template: SPLIT,
+        }];
+        fn value(&self, _region: usize, _binding: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Owned(self.0.to_string()))
+        }
+    }
+
+    fn check_keydown(root: &Element, rt: &OwnedRuntime<Host>) {
+        let trigger = part(root, "splitter", "resize-trigger");
+        focus(&trigger);
+        let ev = keydown("ArrowRight");
+        trigger.dispatch_event(&ev).unwrap();
+        assert!(ev.default_prevented());
+        assert_eq!(rt.component().0, 51);
+        assert_eq!(trigger.get_attribute("aria-valuenow").unwrap(), "51");
+        assert_eq!(
+            root.query_selector("span")
+                .unwrap()
+                .unwrap()
+                .text_content()
+                .unwrap(),
+            "51"
+        );
+        assert!(trigger.is_same_node(Some(&part(root, "splitter", "resize-trigger"))));
+        assert!(is_focused(&trigger));
+    }
+
+    #[wasm_bindgen_test]
+    fn mount_wires_arrow_keydown_and_keeps_node_and_focus() {
+        let root = page(None);
+        let rt = OwnedRuntime::mount("wroot", Host(50)).unwrap();
+        check_keydown(&root, &rt);
+    }
+
+    #[wasm_bindgen_test]
+    fn hydrate_wires_arrow_keydown_and_keeps_node_and_focus() {
+        let root = page(Some(&ssr(&SPLIT, &["50", "50"])));
+        let rt = OwnedRuntime::hydrate("wroot", Host(50)).unwrap();
+        check_keydown(&root, &rt);
+    }
+
+    #[wasm_bindgen_test]
+    fn disabled_splitter_is_a_noop() {
+        let root = page(None);
+        let rt = OwnedRuntime::mount("wroot", Host(50)).unwrap();
+        part(&root, "splitter", "root")
+            .set_attribute("data-disabled", "")
+            .unwrap();
+        let trigger = part(&root, "splitter", "resize-trigger");
+        trigger.dispatch_event(&keydown("ArrowRight")).unwrap();
+        assert_eq!(rt.component().0, 50);
+        assert_eq!(trigger.get_attribute("aria-valuenow").unwrap(), "50");
+    }
+}

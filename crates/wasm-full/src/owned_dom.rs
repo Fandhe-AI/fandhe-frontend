@@ -546,6 +546,10 @@ mod runtime {
             self.wire_clipboard(root.clone())?;
             #[cfg(feature = "timer")]
             self.wire_timer()?;
+            #[cfg(feature = "angle-slider")]
+            self.wire_angle_slider()?;
+            #[cfg(feature = "splitter")]
+            self.wire_splitter()?;
             #[cfg(feature = "number-input")]
             self.wire_number_input()?;
             #[cfg(feature = "pin-input")]
@@ -576,6 +580,8 @@ mod runtime {
             crate::magnetic::wire_magnetic(root.clone())?;
             #[cfg(feature = "ticker")]
             crate::ticker::wire_ticker(root.clone())?;
+            #[cfg(feature = "carousel-motion")]
+            self.wire_carousel_motion()?;
             #[cfg(feature = "text-animation")]
             self.wire_text_animation(root.clone())?;
             #[cfg(feature = "cursor")]
@@ -584,6 +590,8 @@ mod runtime {
             crate::count_up::wire_count_up(&root)?;
             #[cfg(feature = "position")]
             Self::wire_position(&root);
+            #[cfg(feature = "action-keydown")]
+            self.wire_keydown()?;
             Ok(())
         }
 
@@ -690,6 +698,49 @@ mod runtime {
                 self.shared_component(),
                 self.refresher().on_update(),
             )
+        }
+
+        /// angle-slider の pointer・keydown 配線。操作は `Refresher::dispatch` へ渡す。
+        #[cfg(feature = "angle-slider")]
+        fn wire_angle_slider(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::angle_slider::wire_angle_slider_events(
+                self.inner.root.clone(),
+                move |a: ActionRef| {
+                    let _ = r.dispatch(&a.action, &a.payload);
+                },
+            )
+        }
+
+        /// splitter の pointer・keydown 配線。操作は `Refresher::dispatch` へ渡す。
+        #[cfg(feature = "splitter")]
+        fn wire_splitter(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::splitter::wire_splitter_events(self.inner.root.clone(), move |a: ActionRef| {
+                let _ = r.dispatch(&a.action, &a.payload);
+            })
+        }
+
+        /// carousel のドラッグ配線。閾値超えの release で `goto` を dispatch する。
+        #[cfg(feature = "carousel-motion")]
+        fn wire_carousel_motion(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::carousel_motion::wire_carousel_motion_events(
+                self.inner.root.clone(),
+                move |a: ActionRef| {
+                    let _ = r.dispatch(&a.action, &a.payload);
+                },
+            )
+        }
+
+        /// 汎用 keydown 配線。部品専用の keydown が `preventDefault` したキーを譲るため最後に登録する。
+        /// overlay・sidebar・command との排他は `keydown_claim` の登録簿が担う。
+        #[cfg(feature = "action-keydown")]
+        fn wire_keydown(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::events::wire_keydown(self.inner.root.clone(), move |a: ActionRef| {
+                let _ = r.dispatch(&a.action, &a.payload);
+            })
         }
 
         fn adopt_single(

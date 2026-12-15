@@ -571,3 +571,63 @@ fn owned_runtime_wiring_calls_are_cfg_gated() {
         );
     }
 }
+
+/// `OwnedRuntime` の 4 配線（呼び出し 1 行 + メソッド定義 1 行）は、それぞれ直前の意味のある行が
+/// 対応する feature の `#[cfg]` でなければならない。
+#[test]
+fn owned_runtime_wiring_for_four_features_is_cfg_gated() {
+    let src =
+        fs::read_to_string(crate_root().join("src/owned_dom.rs")).expect("owned_dom.rs readable");
+    let lines = meaningful_lines(&src);
+    let expected: [(&str, &str); 8] = [
+        ("self.wire_angle_slider()?;", "angle-slider"),
+        (
+            "fn wire_angle_slider(&self) -> Result<(), JsValue> {",
+            "angle-slider",
+        ),
+        ("self.wire_splitter()?;", "splitter"),
+        (
+            "fn wire_splitter(&self) -> Result<(), JsValue> {",
+            "splitter",
+        ),
+        ("self.wire_carousel_motion()?;", "carousel-motion"),
+        (
+            "fn wire_carousel_motion(&self) -> Result<(), JsValue> {",
+            "carousel-motion",
+        ),
+        ("self.wire_keydown()?;", "action-keydown"),
+        (
+            "fn wire_keydown(&self) -> Result<(), JsValue> {",
+            "action-keydown",
+        ),
+    ];
+    for (needle, feature) in expected {
+        let hits: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, l))| l.trim() == needle)
+            .map(|(p, _)| p)
+            .collect();
+        assert_eq!(hits.len(), 1, "`{needle}` は 1 箇所のはず");
+        let prev = lines[hits[0] - 1].1.trim();
+        assert_eq!(
+            prev,
+            format!("#[cfg(feature = \"{feature}\")]"),
+            "feature_gating_contract: `{needle}` が feature `{feature}` でゲートされていない"
+        );
+    }
+}
+
+/// 汎用 keydown 配線は `OwnedRuntime::wire` の最後の配線でなければならない
+/// （部品専用の keydown が `preventDefault` したキーを譲るため）。
+#[test]
+fn owned_runtime_keydown_wiring_is_last() {
+    let src =
+        fs::read_to_string(crate_root().join("src/owned_dom.rs")).expect("owned_dom.rs readable");
+    let lines = meaningful_lines(&src);
+    let pos = lines
+        .iter()
+        .position(|(_, l)| l.trim() == "self.wire_keydown()?;")
+        .expect("wire_keydown call exists");
+    assert_eq!(lines[pos + 1].1.trim(), "Ok(())");
+}

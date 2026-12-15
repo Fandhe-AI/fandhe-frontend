@@ -448,6 +448,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.50.3 | `OwnedRuntime`・`Refresher` に `apply_with_view_transition`（`view-transitions`）と `apply_with_view_transition_named`（`view-transition-preset`）を追加（イシュー #4421）。公開 API の追加のみ |
 | 0.50.4 | `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（イシュー #4414）。公開 API・挙動の変更なし |
 | 0.51.0 | `OwnedRuntime` が timer・number-input・pin-input・command を自動配線し、`OwnedView::read_back`（既定 `None`）を追加（イシュー #4418）。`wire_*_component` を手で配線していた利用者は二重配線になるため外す |
+| 0.51.0 | `OwnedRuntime` が angle-slider・splitter・carousel-motion・action-keydown の配線を自動で行う（イシュー #4420）。`wire_*_events` を手で配線していた場合は dispatch が二重になるので外す |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -917,6 +918,9 @@ features = ["owned-dom"]
   - timer は `OwnedRuntime` の root 要素自身を Timer Root（`data-scope="timer" data-part="root"`）にしたときだけ働きます。
   - 各配線は `data-state`・`hidden`・`data-selected`・桁の `value` などを DOM へ直接書きます。これらを雛形の束縛点にしないでください（前回値との比較だけで書くため、表示が古いまま残ります）。
   - pin-input の桁の値とフォーカスは、`OwnedView::read_back` が返す予約 field（`pin-input.<n>.focused`・`pin-input.<n>.digit.<i>`、`pin_input::parse_field`・`bound_value_for` へ委譲）から書き戻します。既定の `None` は DOM を書きません。値は OTP を含むため、表示用の束縛には使いません。
+- 自動配線（#4420）: `mount`・`hydrate` は、有効な feature の angle-slider・splitter・carousel-motion・action-keydown を `default` の順に配線します。action-keydown は最後で、部品専用の keydown が `preventDefault` したキーを譲ります。
+  overlay・sidebar・command が消費する keydown では汎用の action を出さず、この排他は `Runtime` と同じです。
+  carousel のインライン `style` と dragging 属性は配線が直接書くので、束縛点にしないでください。angle-slider と splitter の値を DOM に出すには、`OwnedView` の束縛点に `aria-valuenow` などを持たせます。
 
 ### 15.2 SSR との契約
 

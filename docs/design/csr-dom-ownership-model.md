@@ -341,6 +341,8 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - 確信度は中。フックの費用と、ゴーストの末尾挿入による見た目への影響は未計測である【推測】。
 - 見直す条件: #4424 の計測で feature 有効・opt-in なしの更新に差が出た場合は要否表の作り方を見直す。#4425 でゴーストの後ろへの挿入や一括消去で退場が切れることが利用上の問題になった場合は案 iii を再検討する。利用者が自分で定義したアニメーションのためにフックを求めた場合は公開 API（案 b）を再検討する。
 
+- #4420 完了: `OwnedRuntime::wire` に angle-slider・splitter・carousel-motion・action-keydown を足した（wasm-full 0.51.0）。いずれも `Refresher::dispatch` へ渡し、action-keydown は最後に登録する（契約テストが固定）。overlay・sidebar・command との排他は `keydown_claim` の登録簿のまま引き継ぐ。
+
 ## 追補: #4418 の決定（timer・number-input・pin-input・command の配線）
 
 - 4 件は `OwnedRuntime::wire` から、`Refresher`（dispatch 後の反映）を使って配線する。
