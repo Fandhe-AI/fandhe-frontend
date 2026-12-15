@@ -2,7 +2,8 @@
 //!
 //! コンパイル時テンプレート（`fandhe_frontend_core::template!`）から DOM を実体化し、束縛点へ
 //! 直接書く。更新は前回値との比較（一覧は前回のキー列との差分）で、依存追跡は持たない。
-//! 配線は `mount`・`hydrate` 共通の `OwnedRuntime::wire` 1 か所で行う（イベントは `events::wire_events` のルート委譲）。
+//! 配線は `mount`・`hydrate` 共通の `OwnedRuntime::wire` 1 か所で行う（イベントのルート委譲、
+//! readonly click guard、root だけで DOM を触る配線群、avatar・clipboard）。
 //!
 //! - 領域: [`Region`] の定数列で宣言する。入れ子・重複は事前検証で `Err`
 //! - ハイドレーション: 部分木全体の等価で 1 回だけ検証し、不一致なら作り直す（fail-closed）
@@ -513,7 +514,7 @@ mod runtime {
         /// 配線の追加はここへ足せば両経路に効く。値を保持する配線は `&mut self` 経由で
         /// [`OwnedRuntime::retain`] へ渡す。
         ///
-        /// - 先頭は `events::wire_events`（常時配線・feature ゲートなし）
+        /// - 先頭は `events::wire_events` と keynav の readonly click guard（常時配線・feature ゲートなし）
         /// - feature ゲート付きの配線は `#[cfg(feature = "...")]` 付きの 1 文として `Cargo.toml` の
         ///   `default` 配列の順に足す
         /// - `action-keydown` の汎用 keydown 配線は最後に足す（部品専用の keydown が
@@ -522,10 +523,106 @@ mod runtime {
         ///   （危険属性の除去は反映が失敗時も行う）
         fn wire(&mut self) -> Result<(), JsValue> {
             let handler = self.refresher();
-            wire_events(self.inner.root.clone(), move |a: ActionRef| {
+            let root = self.inner.root.clone();
+            wire_events(root.clone(), move |a: ActionRef| {
                 let _ = handler.dispatch(&a.action, &a.payload);
             })?;
+            crate::keynav::wire_readonly_click_guard(root.clone())?;
+            #[cfg(feature = "keynav")]
+            crate::keynav::wire_keynav(root.clone())?;
+            #[cfg(feature = "focus-visible")]
+            crate::focus_visible::wire_focus_visible(root.clone())?;
+            #[cfg(feature = "avatar")]
+            self.wire_avatar(root.clone())?;
+            #[cfg(feature = "clipboard")]
+            self.wire_clipboard(root.clone())?;
+            #[cfg(feature = "sidebar")]
+            crate::sidebar::wire_sidebar_events(root.clone())?;
+            #[cfg(feature = "chart")]
+            crate::chart::wire_chart_events(root.clone())?;
+            #[cfg(feature = "chart-range")]
+            crate::chart_range::wire_chart_range_events(root.clone())?;
+            #[cfg(feature = "in-view")]
+            crate::in_view::wire_in_view(&root)?;
+            #[cfg(feature = "gesture")]
+            crate::gesture::wire_gesture(root.clone())?;
+            #[cfg(feature = "scroll-driver")]
+            crate::scroll_driver::wire_scroll_driver(&root)?;
+            #[cfg(feature = "confetti")]
+            crate::confetti::wire_confetti(root.clone())?;
+            #[cfg(feature = "svg-path")]
+            crate::svg_path::wire_svg_path(&root)?;
+            #[cfg(feature = "hold-to-confirm")]
+            crate::hold_to_confirm::wire_hold_to_confirm(root.clone())?;
+            #[cfg(feature = "add-to-basket")]
+            crate::add_to_basket::wire_add_to_basket(root.clone())?;
+            #[cfg(feature = "magnetic")]
+            crate::magnetic::wire_magnetic(root.clone())?;
+            #[cfg(feature = "ticker")]
+            crate::ticker::wire_ticker(root.clone())?;
+            #[cfg(feature = "text-animation")]
+            self.wire_text_animation(root.clone())?;
+            #[cfg(feature = "cursor")]
+            crate::cursor::wire_cursor(root.clone())?;
+            #[cfg(feature = "count-up")]
+            crate::count_up::wire_count_up(&root)?;
+            #[cfg(feature = "position")]
+            Self::wire_position(&root);
             Ok(())
+        }
+
+        /// avatar 画像の load/error を dispatch し、状態を反映したうえで可視性を DOM へ書く。
+        /// 可視性の書き込み失敗は返し先が無いので捨てる。
+        #[cfg(feature = "avatar")]
+        fn wire_avatar(&self, root: Element) -> Result<(), JsValue> {
+            let handler = self.refresher();
+            let avatar_root = root.clone();
+            crate::headless_avatar::wire_avatar_events(root, move |a: ActionRef| {
+                if !matches!(
+                    handler.dispatch(&a.action, &a.payload),
+                    Ok(DispatchOutcome::Dispatched) | Err(_)
+                ) {
+                    return;
+                }
+                if let Some(visible) = crate::headless_avatar::image_visible_after_action(&a.action)
+                {
+                    let _ = crate::headless_avatar::apply_avatar_visibility(&avatar_root, visible);
+                }
+            })
+        }
+
+        /// clipboard の copy/reset を dispatch し、状態を反映したうえで `data-copied` を DOM へ書く。
+        #[cfg(feature = "clipboard")]
+        fn wire_clipboard(&self, root: Element) -> Result<(), JsValue> {
+            let handler = self.refresher();
+            let clipboard_root = root.clone();
+            crate::headless_clipboard::wire_clipboard_events(root, move |a: ActionRef| {
+                if !matches!(
+                    handler.dispatch(&a.action, &a.payload),
+                    Ok(DispatchOutcome::Dispatched) | Err(_)
+                ) {
+                    return;
+                }
+                let copied = a.action == crate::headless_clipboard::ACTION_COPY;
+                let _ = crate::headless_clipboard::apply_clipboard_copied(&clipboard_root, copied);
+            })
+        }
+
+        /// 文字アニメーションを張り、ループを runtime の寿命で保持する。
+        #[cfg(feature = "text-animation")]
+        fn wire_text_animation(&mut self, root: Element) -> Result<(), JsValue> {
+            let loops = crate::text_animation::wire_text_animation(root)?;
+            self.retain(loops);
+            Ok(())
+        }
+
+        /// 配線時点で開いている positioner を配置する。dispatch 後の再配置は含まない。
+        #[cfg(feature = "position")]
+        fn wire_position(root: &Element) {
+            if let Some(window) = web_sys::window() {
+                crate::position::ensure_global_controller(&window);
+            }
+            crate::position::reposition_within(root);
         }
 
         fn adopt_single(
