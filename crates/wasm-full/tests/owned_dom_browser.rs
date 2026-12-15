@@ -533,14 +533,14 @@ fn refresher_works_on_a_hydrated_runtime() {
     );
 }
 
-/// avatar・clipboard の action だけを受理して記録し、領域へは何も出さない最小の状態。
-#[cfg(any(feature = "avatar", feature = "clipboard"))]
+// --- OwnedRuntime の配線（イシュー #4415）: 各配線を mount で張ったときの代表的な挙動と、hydrate 経由 ---
+
+/// どの action も受理して記録し、領域へは何も出さない最小の状態。
 #[derive(Default)]
-struct ActionHost {
+struct WiringHost {
     seen: Vec<String>,
 }
-#[cfg(any(feature = "avatar", feature = "clipboard"))]
-impl Component for ActionHost {
+impl Component for WiringHost {
     type Action = String;
     fn update(&mut self, a: String) {
         self.seen.push(a);
@@ -549,15 +549,10 @@ impl Component for ActionHost {
         fandhe_frontend_core::text("")
     }
     fn decode_action(name: &str, _: &str) -> Option<String> {
-        matches!(
-            name,
-            "loaded" | "error" | "reset" | "clipboard:copy" | "clipboard:reset"
-        )
-        .then(|| name.to_string())
+        Some(name.to_string())
     }
 }
-#[cfg(any(feature = "avatar", feature = "clipboard"))]
-impl OwnedView for ActionHost {
+impl OwnedView for WiringHost {
     const REGIONS: &'static [Region] = &[Region::Single {
         container: "hdr",
         template: HDR,
@@ -565,6 +560,183 @@ impl OwnedView for ActionHost {
     fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
         None
     }
+}
+
+/// 空のページの `#root` へ `html` の部品を足し、`WiringHost` を mount する。部品の入れ物も返す。
+fn mount_with(html: &str) -> (OwnedRuntime<WiringHost>, Element) {
+    let root = empty_page(&doc());
+    let host = doc().create_element("div").unwrap();
+    host.set_inner_html(html);
+    root.append_child(&host).unwrap();
+    let rt = OwnedRuntime::mount("root", WiringHost::default()).unwrap();
+    (rt, host)
+}
+
+/// `WiringHost` の SSR 相当の出力と `html` の部品を置いたページを hydrate する。
+/// 領域を作り直さず採用したことも確かめる。
+#[cfg(any(feature = "avatar", feature = "gesture"))]
+fn hydrate_with(html: &str) -> (OwnedRuntime<WiringHost>, Element) {
+    let ssr =
+        fandhe_frontend_core::render_template(&HDR, &vec![None; HDR.bindings().len()]).unwrap();
+    let root = empty_page(&doc());
+    by_id("hdr").set_inner_html(&ssr);
+    let ssr_root = by_id("hdr").first_element_child().unwrap();
+    let host = doc().create_element("div").unwrap();
+    host.set_inner_html(html);
+    root.append_child(&host).unwrap();
+    let rt = OwnedRuntime::hydrate("root", WiringHost::default()).unwrap();
+    assert!(by_id("hdr")
+        .first_element_child()
+        .unwrap()
+        .is_same_node(Some(&ssr_root)));
+    (rt, host)
+}
+
+fn find(host: &Element, selector: &str) -> Element {
+    host.query_selector(selector).unwrap().unwrap()
+}
+
+#[cfg(any(
+    feature = "focus-visible",
+    feature = "clipboard",
+    feature = "chart-range",
+    feature = "scroll-driver",
+    feature = "confetti",
+    feature = "add-to-basket",
+    feature = "magnetic"
+))]
+fn html_el(el: &Element) -> HtmlElement {
+    el.clone().unchecked_into()
+}
+
+/// `condition` が真になるまで、次の描画（rAF）か 50ms の早い方を最大 200 回待つ。
+#[cfg(any(
+    feature = "clipboard",
+    feature = "in-view",
+    feature = "scroll-driver",
+    feature = "hold-to-confirm",
+    feature = "text-animation",
+    feature = "count-up"
+))]
+#[must_use]
+async fn wait_for(mut condition: impl FnMut() -> bool) -> bool {
+    use wasm_bindgen::closure::Closure;
+    for _ in 0..200 {
+        if condition() {
+            return true;
+        }
+        let promise = js_sys::Promise::new(&mut |resolve, _| {
+            let window = web_sys::window().unwrap();
+            let on_frame = resolve.clone();
+            let raf = Closure::once(move |_: f64| {
+                let _ = on_frame.call0(&wasm_bindgen::JsValue::NULL);
+            });
+            window
+                .request_animation_frame(raf.as_ref().unchecked_ref())
+                .unwrap();
+            raf.forget();
+            let timeout = Closure::once(move || {
+                let _ = resolve.call0(&wasm_bindgen::JsValue::NULL);
+            });
+            window
+                .set_timeout_with_callback_and_timeout_and_arguments_0(
+                    timeout.as_ref().unchecked_ref(),
+                    50,
+                )
+                .unwrap();
+            timeout.forget();
+        });
+        wasm_bindgen_futures::JsFuture::from(promise).await.unwrap();
+    }
+    condition()
+}
+
+#[cfg(any(feature = "gesture", feature = "magnetic", feature = "cursor"))]
+fn dispatch_pointer(target: &Element, kind: &str, x: i32, y: i32) {
+    let init = web_sys::PointerEventInit::new();
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    init.set_pointer_type("mouse");
+    init.set_client_x(x);
+    init.set_client_y(y);
+    let event = web_sys::PointerEvent::new_with_event_init_dict(kind, &init).unwrap();
+    target.dispatch_event(&event).unwrap();
+}
+
+/// 要素への合成 `click` を `cancelable` で送り、既定動作が打ち消されたかを返す。
+fn cancelable_click(target: &Element) -> bool {
+    let init = EventInit::new();
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    !target
+        .dispatch_event(&Event::new_with_event_init_dict("click", &init).unwrap())
+        .unwrap()
+}
+
+#[wasm_bindgen_test]
+fn mount_wires_readonly_click_guard() {
+    let (rt, host) = mount_with(
+        "<div data-scope=\"radio-group\" data-part=\"root\">\
+         <label data-scope=\"radio-group\" data-part=\"item\" data-readonly \
+         data-action=\"select\" data-payload=\"b\">\
+         <span data-scope=\"radio-group\" data-part=\"item-control\"></span>\
+         <input type=\"radio\" data-scope=\"radio-group\" data-part=\"item-hidden-input\">\
+         </label></div>",
+    );
+    let control = find(&host, "[data-part='item-control']");
+    assert!(cancelable_click(&control));
+    let input: HtmlInputElement = find(&host, "input").unchecked_into();
+    assert!(!input.checked());
+    assert!(rt.component().seen.is_empty());
+}
+
+#[cfg(all(feature = "keynav", feature = "tabs"))]
+#[wasm_bindgen_test]
+fn mount_wires_keynav() {
+    let (_rt, host) = mount_with(
+        "<div data-scope=\"tabs\" data-part=\"root\">\
+         <div data-scope=\"tabs\" data-part=\"list\" role=\"tablist\" data-orientation=\"horizontal\" \
+         data-activation-mode=\"manual\" data-loop-focus=\"true\">\
+         <button type=\"button\" id=\"ow-tab-a\" data-scope=\"tabs\" data-part=\"trigger\" role=\"tab\" \
+         aria-selected=\"true\" data-state=\"active\" tabindex=\"0\">A</button>\
+         <button type=\"button\" id=\"ow-tab-b\" data-scope=\"tabs\" data-part=\"trigger\" role=\"tab\" \
+         aria-selected=\"false\" data-state=\"inactive\" tabindex=\"-1\">B</button>\
+         </div></div>",
+    );
+    let a = find(&host, "#ow-tab-a");
+    let init = web_sys::KeyboardEventInit::new();
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    init.set_key("ArrowRight");
+    let key = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
+    a.dispatch_event(&key).unwrap();
+    assert_eq!(a.get_attribute("tabindex").as_deref(), Some("-1"));
+    assert_eq!(
+        find(&host, "#ow-tab-b")
+            .get_attribute("tabindex")
+            .as_deref(),
+        Some("0")
+    );
+    assert_eq!(
+        doc().active_element().map(|e| e.id()).as_deref(),
+        Some("ow-tab-b")
+    );
+}
+
+#[cfg(feature = "focus-visible")]
+#[wasm_bindgen_test]
+fn mount_wires_focus_visible() {
+    let (_rt, host) = mount_with(
+        "<label data-scope=\"switch\" data-part=\"root\">\
+         <span data-scope=\"switch\" data-part=\"control\"></span>\
+         <input type=\"checkbox\" data-scope=\"switch\" data-part=\"hidden-input\"></label>",
+    );
+    let switch_root = find(&host, "[data-part='root']");
+    let input = html_el(&find(&host, "input"));
+    input.focus().unwrap();
+    assert!(switch_root.has_attribute("data-focus-visible"));
+    input.blur().unwrap();
+    assert!(!switch_root.has_attribute("data-focus-visible"));
 }
 
 #[cfg(feature = "avatar")]
@@ -575,24 +747,35 @@ fn non_bubbling(kind: &str) -> Event {
 }
 
 #[cfg(feature = "avatar")]
-#[wasm_bindgen_test]
-fn mount_wires_avatar_and_reflects_dispatched_state() {
-    let root = empty_page(&doc());
-    let host = doc().create_element("div").unwrap();
-    host.set_inner_html(
-        "<span data-scope=\"avatar\" data-part=\"root\">\
-         <img data-scope=\"avatar\" data-part=\"image\" data-state=\"hidden\" hidden>\
-         <span data-scope=\"avatar\" data-part=\"fallback\" data-state=\"visible\">NM</span></span>",
-    );
-    root.append_child(&host).unwrap();
-    let rt = OwnedRuntime::mount("root", ActionHost::default()).unwrap();
-    let img = host.query_selector("[data-part='image']").unwrap().unwrap();
+const AVATAR: &str = "<span data-scope=\"avatar\" data-part=\"root\">\
+     <img data-scope=\"avatar\" data-part=\"image\" data-state=\"hidden\" hidden>\
+     <span data-scope=\"avatar\" data-part=\"fallback\" data-state=\"visible\">NM</span></span>";
+
+/// avatar の load/error が dispatch され、反映後の可視性が DOM へ書かれることを確かめる。
+/// `src` の無い画像は配線時点で決着済み（`complete` かつ幅 0）なので、先頭に `error` が入る。
+#[cfg(feature = "avatar")]
+fn assert_avatar_reflects(rt: &OwnedRuntime<WiringHost>, host: &Element) {
+    let img = find(host, "[data-part='image']");
     img.dispatch_event(&non_bubbling("load")).unwrap();
     assert_eq!(img.get_attribute("data-state").as_deref(), Some("visible"));
     assert!(!img.has_attribute("hidden"));
     img.dispatch_event(&non_bubbling("error")).unwrap();
     assert_eq!(img.get_attribute("data-state").as_deref(), Some("hidden"));
-    assert_eq!(rt.component().seen, ["loaded", "error"]);
+    assert_eq!(rt.component().seen, ["error", "loaded", "error"]);
+}
+
+#[cfg(feature = "avatar")]
+#[wasm_bindgen_test]
+fn mount_wires_avatar_and_reflects_dispatched_state() {
+    let (rt, host) = mount_with(AVATAR);
+    assert_avatar_reflects(&rt, &host);
+}
+
+#[cfg(feature = "avatar")]
+#[wasm_bindgen_test]
+fn hydrate_wires_avatar_and_reflects_dispatched_state() {
+    let (rt, host) = hydrate_with(AVATAR);
+    assert_avatar_reflects(&rt, &host);
 }
 
 /// `navigator.clipboard` を resolve する `writeText` のスタブで覆い、`Drop` で外す。
@@ -635,43 +818,335 @@ impl Drop for ClipboardStub {
     }
 }
 
-/// `condition` が真になるまで 10ms 間隔で最大 300 回待つ。
-#[cfg(feature = "clipboard")]
-async fn wait_for(mut condition: impl FnMut() -> bool) {
-    for _ in 0..300 {
-        if condition() {
-            return;
-        }
-        let promise = js_sys::Promise::new(&mut |resolve, _| {
-            web_sys::window()
-                .unwrap()
-                .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 10)
-                .unwrap();
-        });
-        wasm_bindgen_futures::JsFuture::from(promise).await.unwrap();
-    }
-}
-
 #[cfg(feature = "clipboard")]
 #[wasm_bindgen_test]
 async fn mount_wires_clipboard_and_reflects_dispatched_state() {
-    let root = empty_page(&doc());
-    let host = doc().create_element("div").unwrap();
-    host.set_inner_html(
+    let _stub = ClipboardStub::install();
+    let (rt, host) = mount_with(
         "<div data-scope=\"clipboard\" data-part=\"root\" data-value=\"v\">\
          <button data-scope=\"clipboard\" data-part=\"trigger\">Copy</button></div>",
     );
-    root.append_child(&host).unwrap();
-    let _stub = ClipboardStub::install();
-    let rt = OwnedRuntime::mount("root", ActionHost::default()).unwrap();
-    let clip_root = host.query_selector("[data-part='root']").unwrap().unwrap();
-    let trigger: HtmlElement = host
-        .query_selector("[data-part='trigger']")
-        .unwrap()
-        .unwrap()
-        .unchecked_into();
-    trigger.click();
-    wait_for(|| clip_root.has_attribute("data-copied")).await;
-    assert!(clip_root.has_attribute("data-copied"));
+    let clip_root = find(&host, "[data-part='root']");
+    html_el(&find(&host, "[data-part='trigger']")).click();
+    assert!(wait_for(|| clip_root.has_attribute("data-copied")).await);
     assert_eq!(rt.component().seen, ["clipboard:copy"]);
+}
+
+#[cfg(feature = "sidebar")]
+#[wasm_bindgen_test]
+fn mount_wires_sidebar() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+    let (_rt, host) = mount_with(
+        "<div data-scope=\"sidebar\" data-part=\"provider\" data-state=\"expanded\">\
+         <button type=\"button\" data-scope=\"sidebar\" data-part=\"trigger\">T</button>\
+         <div data-scope=\"sidebar\" data-part=\"root\" data-state=\"expanded\"></div></div>",
+    );
+    let clicks = Rc::new(Cell::new(0));
+    let counter = clicks.clone();
+    let on_click = wasm_bindgen::closure::Closure::<dyn FnMut(Event)>::new(move |_: Event| {
+        counter.set(counter.get() + 1);
+    });
+    find(&host, "[data-part='trigger']")
+        .add_event_listener_with_callback("click", on_click.as_ref().unchecked_ref())
+        .unwrap();
+    on_click.forget();
+    let init = web_sys::KeyboardEventInit::new();
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    init.set_key("b");
+    init.set_ctrl_key(true);
+    let key = web_sys::KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
+    let not_prevented = doc().dispatch_event(&key).unwrap();
+    assert!(!not_prevented);
+    assert_eq!(clicks.get(), 1);
+    // 後続のテストの keydown が、取り外した後のこの trigger を見つけないようにする。
+    host.set_inner_html("");
+}
+
+#[cfg(feature = "chart")]
+#[wasm_bindgen_test]
+fn mount_wires_chart() {
+    let (_rt, host) = mount_with(
+        "<div data-scope=\"chart\" data-part=\"frame\"><svg role=\"img\">\
+         <rect data-scope=\"bar-chart\" data-part=\"bar\" data-index=\"0\" data-series=\"v\" data-active=\"\"></rect>\
+         <rect data-scope=\"chart\" data-part=\"hit-area\" data-index=\"0\" fill=\"none\" pointer-events=\"none\" tabindex=\"-1\"></rect>\
+         <rect data-scope=\"chart\" data-part=\"hit-area\" data-index=\"1\" fill=\"none\" pointer-events=\"none\" tabindex=\"-1\"></rect>\
+         </svg><div data-scope=\"chart\" data-part=\"tooltip-layer\" aria-hidden=\"true\">\
+         <div data-scope=\"chart\" data-part=\"tooltip\" data-index=\"0\" hidden></div>\
+         <div data-scope=\"chart\" data-part=\"tooltip\" data-index=\"1\" hidden></div></div></div>",
+    );
+    let hit0 = find(&host, "[data-part='hit-area'][data-index='0']");
+    let hit1 = find(&host, "[data-part='hit-area'][data-index='1']");
+    assert_eq!(hit0.get_attribute("pointer-events").as_deref(), Some("all"));
+    assert_eq!(hit1.get_attribute("pointer-events").as_deref(), Some("all"));
+    assert_eq!(hit0.get_attribute("tabindex").as_deref(), Some("0"));
+    assert_eq!(hit1.get_attribute("tabindex").as_deref(), Some("-1"));
+}
+
+#[cfg(feature = "chart-range")]
+#[wasm_bindgen_test]
+fn mount_wires_chart_range() {
+    let (_rt, host) = mount_with(
+        "<div><svg data-part=\"root\" id=\"ow-chart-range-root\">\
+         <path data-scope=\"line-chart\" data-part=\"series-line\" data-series=\"a\" d=\"M0,0L1,1\"></path></svg>\
+         <button data-scope=\"chart-legend\" data-part=\"trigger\" data-series=\"a\" aria-pressed=\"true\" \
+         aria-controls=\"ow-chart-range-root\"></button></div>",
+    );
+    let line = find(&host, "[data-part='series-line']");
+    assert!(!line.has_attribute("data-hidden"));
+    html_el(&find(&host, "[data-scope='chart-legend']")).click();
+    assert!(line.has_attribute("data-hidden"));
+}
+
+#[cfg(feature = "in-view")]
+#[wasm_bindgen_test]
+async fn mount_wires_in_view() {
+    let (_rt, host) = mount_with(
+        "<div id=\"ow-in-view-scroll\" style=\"height:100px;overflow-y:auto\">\
+         <div style=\"height:300px\"></div>\
+         <div id=\"ow-in-view-target\" data-in-view style=\"height:20px\"></div>\
+         <div style=\"height:300px\"></div></div>",
+    );
+    let target = find(&host, "#ow-in-view-target");
+    assert!(wait_for(|| !target.has_attribute("data-in-view")).await);
+    find(&host, "#ow-in-view-scroll").set_scroll_top(300);
+    assert!(wait_for(|| target.has_attribute("data-in-view")).await);
+}
+
+#[cfg(feature = "gesture")]
+const GESTURE: &str =
+    "<button data-fandhe-gesture-hover data-fandhe-gesture-press id=\"ow-gesture\">G</button>";
+
+#[cfg(feature = "gesture")]
+fn assert_gesture_hover(host: &Element) {
+    let button = find(host, "#ow-gesture");
+    dispatch_pointer(&button, "pointerover", 0, 0);
+    assert!(button.has_attribute("data-fandhe-hover"));
+    dispatch_pointer(&button, "pointerout", 0, 0);
+    assert!(!button.has_attribute("data-fandhe-hover"));
+}
+
+#[cfg(feature = "gesture")]
+#[wasm_bindgen_test]
+fn mount_wires_gesture() {
+    let (_rt, host) = mount_with(GESTURE);
+    assert_gesture_hover(&host);
+}
+
+#[cfg(feature = "gesture")]
+#[wasm_bindgen_test]
+fn hydrate_wires_gesture() {
+    let (_rt, host) = hydrate_with(GESTURE);
+    assert_gesture_hover(&host);
+}
+
+/// ネイティブの scroll-driven animation に対応するブラウザでは何も書かず、
+/// 非対応なら JS のフォールバックが進捗を書く（reduced-motion なら静止値 `1`）。
+#[cfg(feature = "scroll-driver")]
+#[wasm_bindgen_test]
+async fn mount_wires_scroll_driver() {
+    use fandhe_frontend_animation::scroll_driver::{Env, SCROLL_PROGRESS_PROPERTY};
+    let (_rt, host) = mount_with(
+        "<div style=\"height:3000px\"></div>\
+         <div id=\"ow-scroll-target\" data-fandhe-scroll-progress style=\"height:200px\"></div>",
+    );
+    let target = html_el(&find(&host, "#ow-scroll-target"));
+    let progress = || {
+        target
+            .style()
+            .get_property_value(SCROLL_PROGRESS_PROPERTY)
+            .unwrap()
+    };
+    let env = Env::detect();
+    if env.reduced_motion {
+        assert!(wait_for(|| progress() == "1").await);
+    } else if env.scroll_timeline_supported {
+        // 数フレーム待っても書かれないことを確かめる。
+        let mut frames = 0;
+        let _ = wait_for(|| {
+            frames += 1;
+            frames > 15 || !progress().is_empty()
+        })
+        .await;
+        assert!(progress().is_empty());
+    } else {
+        assert!(wait_for(|| !progress().is_empty()).await);
+    }
+}
+
+#[cfg(feature = "confetti")]
+#[wasm_bindgen_test]
+fn mount_wires_confetti() {
+    let (_rt, host) = mount_with(
+        "<button data-fandhe-confetti-trigger=\"ow-confetti-canvas\">C</button>\
+         <canvas id=\"ow-confetti-canvas\" data-fandhe-confetti-canvas style=\"width:80px;height:60px\"></canvas>",
+    );
+    let canvas = find(&host, "canvas");
+    assert_eq!(canvas.get_attribute("width"), None);
+    html_el(&find(&host, "button")).click();
+    assert_eq!(canvas.get_attribute("width").as_deref(), Some("80"));
+    assert_eq!(canvas.get_attribute("height").as_deref(), Some("60"));
+}
+
+#[cfg(feature = "svg-path")]
+#[wasm_bindgen_test]
+fn mount_wires_svg_path() {
+    let (_rt, host) =
+        mount_with("<svg><path d=\"M0,0 L100,0\" data-fandhe-svg-path-draw></path></svg>");
+    let path = find(&host, "path");
+    let offset = web_sys::window()
+        .unwrap()
+        .get_computed_style(&path)
+        .unwrap()
+        .unwrap()
+        .get_property_value("stroke-dashoffset")
+        .unwrap();
+    assert!(offset.ends_with("px") && offset != "0px", "{offset}");
+}
+
+/// 保持の確定で合成される click が `data-action` の委譲まで届くことも確かめる。
+#[cfg(feature = "hold-to-confirm")]
+#[wasm_bindgen_test]
+async fn mount_wires_hold_to_confirm() {
+    let (rt, host) = mount_with(
+        "<button type=\"button\" data-fandhe-hold-to-confirm data-fandhe-hold-duration-ms=\"80\" \
+         data-action=\"hold:confirm\">H</button>",
+    );
+    let button = find(&host, "button");
+    let init = web_sys::PointerEventInit::new();
+    init.set_bubbles(true);
+    init.set_cancelable(true);
+    let down = web_sys::PointerEvent::new_with_event_init_dict("pointerdown", &init).unwrap();
+    button.dispatch_event(&down).unwrap();
+    assert!(wait_for(|| button.get_attribute("data-state").as_deref() == Some("confirmed")).await);
+    assert_eq!(rt.component().seen, ["hold:confirm"]);
+}
+
+#[cfg(feature = "add-to-basket")]
+#[wasm_bindgen_test]
+fn mount_wires_add_to_basket() {
+    let (_rt, host) = mount_with("<button type=\"button\" data-fandhe-add-to-basket>B</button>");
+    let button = find(&host, "button");
+    assert_eq!(button.get_attribute("data-state"), None);
+    html_el(&button).click();
+    assert_eq!(
+        button.get_attribute("data-state").as_deref(),
+        Some("adding")
+    );
+}
+
+#[cfg(feature = "magnetic")]
+#[wasm_bindgen_test]
+fn mount_wires_magnetic() {
+    let (_rt, host) = mount_with(
+        "<button data-fandhe-magnetic \
+         style=\"position:absolute;left:0px;top:0px;width:40px;height:40px\">M</button>",
+    );
+    let button = find(&host, "button");
+    let reduced_motion = fandhe_frontend_animation::magnetic::detect_reduced_motion();
+    dispatch_pointer(&button, "pointermove", 30, 20);
+    let x = html_el(&button)
+        .style()
+        .get_property_value("--fandhe-motion-magnetic-x")
+        .unwrap();
+    if reduced_motion {
+        assert!(x.is_empty() || x == "0px", "{x}");
+    } else {
+        assert!(!x.is_empty() && x != "0px", "{x}");
+    }
+}
+
+#[cfg(feature = "ticker")]
+#[wasm_bindgen_test]
+fn mount_wires_ticker() {
+    let (_rt, host) = mount_with(
+        "<div data-fandhe-ticker style=\"display:block;width:200px;height:40px\">\
+         <div data-part=\"content\" style=\"display:block;width:400px;height:40px\">T</div></div>",
+    );
+    let ticker = find(&host, "[data-fandhe-ticker]");
+    let reduced_motion = fandhe_frontend_animation::magnetic::detect_reduced_motion();
+    assert_eq!(
+        ticker.has_attribute("data-fandhe-ticker-active"),
+        !reduced_motion
+    );
+}
+
+/// ループを runtime が保持していれば、全文が一度消えてから全文へ戻る。
+#[cfg(feature = "text-animation")]
+#[wasm_bindgen_test]
+async fn mount_wires_text_animation_and_keeps_the_loop() {
+    let (_rt, host) = mount_with(
+        "<span data-fandhe-typewriter=\"600\"><span class=\"fd-text-reveal__display\">hello</span></span>",
+    );
+    if fandhe_frontend_animation::reduced_motion::prefers_reduced_motion() {
+        return;
+    }
+    let display = find(&host, ".fd-text-reveal__display");
+    let text = || display.text_content().unwrap_or_default();
+    assert!(wait_for(|| text() != "hello").await);
+    assert!(wait_for(|| text() == "hello").await);
+}
+
+#[cfg(feature = "cursor")]
+#[wasm_bindgen_test]
+fn mount_wires_cursor() {
+    let (_rt, host) = mount_with(
+        "<div data-fandhe-cursor></div>\
+         <button data-fandhe-cursor-target=\"ring\" data-fandhe-cursor-target-label=\"View\" \
+         style=\"position:absolute;left:0px;top:0px;width:40px;height:40px\">X</button>",
+    );
+    let cursor = find(&host, "[data-fandhe-cursor]");
+    let disabled = fandhe_frontend_animation::reduced_motion::prefers_reduced_motion()
+        || web_sys::window()
+            .unwrap()
+            .match_media("(pointer: coarse)")
+            .ok()
+            .flatten()
+            .is_none_or(|list| list.matches());
+    dispatch_pointer(&find(&host, "button"), "pointermove", 30, 20);
+    if disabled {
+        assert_eq!(cursor.get_attribute("data-fandhe-cursor-state"), None);
+    } else {
+        assert_eq!(
+            cursor.get_attribute("data-fandhe-cursor-state").as_deref(),
+            Some("hover")
+        );
+        assert_eq!(
+            cursor
+                .get_attribute("data-fandhe-cursor-variant")
+                .as_deref(),
+            Some("ring")
+        );
+    }
+}
+
+/// 配線時に開始値を同期で書き、最終値（元の文字列）へ収束する。
+#[cfg(feature = "count-up")]
+#[wasm_bindgen_test]
+async fn mount_wires_count_up() {
+    let (_rt, host) =
+        mount_with("<dd data-fandhe-count-up data-fandhe-count-up-duration-ms=\"80\">1,000</dd>");
+    let dd = find(&host, "dd");
+    assert_ne!(dd.text_content().as_deref(), Some("1,000"));
+    assert!(wait_for(|| dd.text_content().as_deref() == Some("1,000")).await);
+}
+
+/// 配線時点で開いている positioner を配置する。
+#[cfg(feature = "position")]
+#[wasm_bindgen_test]
+fn mount_wires_position() {
+    let (_rt, host) = mount_with(
+        "<div data-scope=\"popover\" data-part=\"root\" data-state=\"open\">\
+         <button type=\"button\" data-scope=\"popover\" data-part=\"trigger\">T</button>\
+         <div data-scope=\"popover\" data-part=\"positioner\" data-state=\"open\" \
+         data-side=\"bottom\" data-align=\"center\">\
+         <div data-scope=\"popover\" data-part=\"content\" data-state=\"open\">C</div></div></div>",
+    );
+    let positioner = find(&host, "[data-part='positioner']");
+    assert!(positioner.has_attribute("data-positioned"));
+    assert!(positioner
+        .get_attribute("style")
+        .unwrap_or_default()
+        .contains("--fandhe-x:"));
 }
