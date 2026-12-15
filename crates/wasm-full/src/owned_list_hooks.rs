@@ -559,7 +559,7 @@ mod dom {
             };
             if let Some(ghost) = insert_exit_ghost(view.container, row, false) {
                 strip_event_attrs(&ghost);
-                let _ = ghost.set_attribute(crate::events::EXIT_GHOST_ATTR, "");
+                crate::dom::set_dom_attribute(&ghost, crate::events::EXIT_GHOST_ATTR, "");
                 remove_when_settled(ghost);
             }
         }
