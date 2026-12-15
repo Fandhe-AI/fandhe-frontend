@@ -19,17 +19,11 @@
 //! `WebSysKeyedDom::move_before` が個別に `insert_before` するのみで
 //! fragment を一切使わない（フォーカス保持の不変条件、設計書 §5.3）。
 //!
-//! `fandhe_frontend_core::Node::RawHtml` を含む部分木は（debug ビルドのみ
-//! `web_sys::console` へ英語固定文言の警告を出したうえで）、その `RawHtml` ノードを含む部分木
-//! **全体**を構築失敗（`None`）として呼び出し元へ伝播する（本経路に
-//! エスケープ迂回を組み込まない、設計書 §9 不変条件 4）。祖先ノードの
-//! `build_dom_node_with_namespace` は子 1 件の `None` を無言で読み飛ばさず、
-//! `?` で自身も `None` を返す（`crate::subtree::replace_subtree` が要求する
-//! 「`RawHtml` が部分木のどこに現れても DOM を一切変更せず `Err` を返す」
-//! fail-closed 契約、 `lib.rs` クレート冒頭不変条件 7）。`apply_keyed_list`
-//! から見ると `KeyedOp::Insert` の対象アイテムが丸ごと未適用のまま残る
-//! （個別ノード単位ではなくアイテム単位の skip、イシュー #1121）。
+//! 新規ノードの構築（`RawHtml` の fail-closed 拒否・属性検証・SVG 名前空間）は
+//! [`crate::dom_build`] が担う。`apply_keyed_list` から見ると `KeyedOp::Insert` の
+//! 対象アイテムが構築失敗のときは、そのアイテムが丸ごと未適用のまま残る。
 
+use crate::dom_build::build_dom_node_with_namespace;
 use crate::keyed_apply::{CheckedChild, ChildNodeKind};
 use crate::keyed_apply_result::KeyedListApplyResult;
 use crate::keyed_hash::NestedFieldSet;
@@ -262,134 +256,6 @@ pub fn take_keyed_list_node(node: &mut Node, field: &str) -> Option<Node> {
 ///
 /// [`apply_keyed_list`]（本モジュール内、keyed list 挿入）に加え、
 /// `fandhe-frontend-wasm-full` の遷移描画（`nav.rs`、イシュー #374）からも
-/// `fandhe_frontend_wasm_client::build_dom_node` として呼ばれる公開 API（`lib.rs` の
-/// `pub use keyed_dom::build_dom_node` 経由）。挿入先で `RawHtml` を `None`
-/// として fail-closed に拒否する契約は呼び出し元を問わず不変（不変条件 4
-/// を遷移経路にも継承）。
-///
-/// 祖先の名前空間を持たない単独呼び出し（HTML 名前空間が既定）向けの薄い
-/// ラッパー。`svg`/`path` 等 SVG 要素を含む挿入は [`build_dom_node_with_namespace`]
-/// （本モジュール内部の [`apply_keyed_list`] が使う）が名前空間を明示的に
-/// 引き継ぐ。
-pub fn build_dom_node(document: &Document, node: &Node) -> Option<web_sys::Node> {
-    build_dom_node_with_namespace(document, node, None)
-}
-
-/// SVG 要素の名前空間 URI
-/// （[MDN: Element.namespaceURI](https://developer.mozilla.org/en-US/docs/Web/API/Element/namespaceURI)）。
-const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
-
-/// [`build_dom_node`] の名前空間対応版（内部実装）。
-///
-/// `Document::create_element` は常に HTML 名前空間の要素を生成する。HTML
-/// パーサは `<svg>` 配下を自動的に SVG 名前空間へ切り替えるが、
-/// `create_element` によるプログラム的構築にはその挙動がないため、素朴に
-/// `create_element("path")` すると HTML 名前空間の（ブラウザが SVG として
-/// 描画しない）要素になってしまう。`crates/headless-ui/src/signature_pad.rs`
-/// の SignaturePad が keyed list（`data-bind-list="strokes"`、親は
-/// `<svg>`）でストロークを追加する経路が該当し、
-/// [`apply_keyed_list`] の `KeyedOp::Insert` は挿入先 `list_element` の
-/// 実際の名前空間（`Element::namespace_uri()`）を `namespace` 引数へ渡す。
-///
-/// `tag` 自体が `"svg"` の場合は、渡された `namespace`（祖先から引き継いだ
-/// 値）に関わらず SVG 名前空間へ切り替える。これにより `<svg>` 要素それ
-/// 自体を含むノード木をまるごと新規構築するケース（`fandhe-frontend-wasm-full`
-/// の遷移描画 `nav.rs` 等、`namespace` が `None` から始まる呼び出し）でも
-/// HTML パーサと同じ挙動を再現する。決定した名前空間は子孫へそのまま
-/// 引き継ぐ（`foreignObject` 等での名前空間の再切り替えは本経路のスコープ
-/// 外、SignaturePad の SVG 構造には現れない）。
-fn build_dom_node_with_namespace(
-    document: &Document,
-    node: &Node,
-    namespace: Option<&str>,
-) -> Option<web_sys::Node> {
-    match node {
-        Node::Text(text) => Some(document.create_text_node(text).into()),
-        Node::Element {
-            tag,
-            attrs,
-            children,
-        } => {
-            let element_namespace = if *tag == "svg" {
-                Some(SVG_NAMESPACE)
-            } else {
-                namespace
-            };
-            // `.ok()?`: `create_element`/`create_element_ns` の失敗（不正な
-            // タグ名等）は関数冒頭であり、まだ何も構築していないため
-            // ロールバック対象は存在しない。失敗を `?` で即座に呼び出し元へ
-            // 伝播する（本関数「fail-closed」契約と同型）。
-            let element = match element_namespace {
-                Some(ns) => document.create_element_ns(Some(ns), tag).ok()?,
-                None => document.create_element(tag).ok()?,
-            };
-            for (name, value) in attrs {
-                if fandhe_frontend_core::is_event_handler_attr(name) {
-                    // イベントハンドラ属性は一律出力しない（不変条件 9 と同一）。
-                    continue;
-                }
-                if fandhe_frontend_core::is_url_attr(name)
-                    && !fandhe_frontend_core::is_safe_url(value)
-                {
-                    // 危険スキームの URL 属性は書き込まない（fail-closed）。
-                    continue;
-                }
-                // `srcset` はカンマ区切りの URL 候補を持つ特殊構文のため
-                // `is_url_attr` の対象外。`render_into`/`binding_dom.rs` と
-                // 同一の `is_safe_srcset` で候補分割検証する。
-                if name.eq_ignore_ascii_case("srcset")
-                    && !fandhe_frontend_core::is_safe_srcset(value)
-                {
-                    continue;
-                }
-                // 属性書き込み失敗（不正な属性名等の `InvalidCharacterError`
-                // 相当）を無視すると、当該属性が欠落した不完全な要素が
-                // あたかも完全に構築できたかのように呼び出し元へ返り、
-                // `insert_before_batch`/`replace_root`/`replace_item_children`
-                // 等の後続コミット処理がそれを「達成」として確定してしまう。
-                // `element` は本関数外にまだ一切共有されていない detached
-                // ノードのため、ここで `None` を返すだけで実 DOM への
-                // 副作用は残らない（fail-closed、本関数の「部分木全体を
-                // 構築失敗として伝播する」契約と同型）。
-                element.set_attribute(name, value).ok()?;
-            }
-            // 子孫のいずれかが `RawHtml`（あるいは要素生成失敗）で `None` を
-            // 返した場合、その子だけを無言で読み飛ばさず部分木全体を
-            // 構築失敗として呼び出し元へ伝播する（fail-closed）。
-            // `crate::subtree::replace_subtree` はこの関数を「`RawHtml` が
-            // 部分木のどこに現れても DOM を一切変更せず `Err` を返す」契約
-            // （不変条件 7）で呼ぶため、ここで子 1 件だけをスキップして
-            // `Some` を返すと、`div` の子が `raw_html()` のケースのように
-            // 危険なノードだけを除いた「一部だけ反映された」DOM が挿入され
-            // てしまい契約違反になる。
-            let mut built_children = Vec::with_capacity(children.len());
-            for child in children {
-                let child_node = build_dom_node_with_namespace(document, child, element_namespace)?;
-                built_children.push(child_node);
-            }
-            for child_node in &built_children {
-                // `element`（親）はここでもまだ detached のため、
-                // `append_child` 失敗時も `None` を返すだけで実 DOM への
-                // 副作用は残らない（上記 `set_attribute` と同じ理由）。
-                element.append_child(child_node).ok()?;
-            }
-            Some(element.into())
-        }
-        Node::RawHtml(_) => {
-            // keyed list 経由の挿入ノードに raw_html を混入させる経路を
-            // 構造的に持たない（設計書 §9 不変条件 4）。内容は含めない
-            // 固定英語文言でログのみ残す（不変条件 6。文言は rodata 削減の
-            // ため短縮している、イシュー #1388）。
-            // 診断は debug ビルドのみ。release では `None` の戻り値だけで伝える。
-            #[cfg(debug_assertions)]
-            web_sys::console::warn_1(
-                &"fandhe-frontend-wasm-client: skipped an unsupported RawHtml node".into(),
-            );
-            None
-        }
-    }
-}
-
 /// 行プロトタイプの束縛点ハンドル列へ、`item` の各束縛点の値を
 /// [`web_sys::CharacterData::set_data`] で直接書き込む（`innerHTML` は使わない）。
 /// 値を解決できない束縛点があれば `false`（呼び出し元が個別生成へフォールバックする。
@@ -454,7 +320,7 @@ struct WebSysKeyedDom<'a> {
     /// `(key, Node)` 列。`create_item`/`KeyedOp::Update` 適用の双方が
     /// キー引きでノードを探す（`keyed_children` の結果を借用したビュー）。
     new_items: &'a [(&'a str, &'a Node)],
-    /// 挿入先 `list_element` の実際の名前空間（[`build_dom_node_with_namespace`]
+    /// 挿入先 `list_element` の実際の名前空間（[`crate::dom_build::build_dom_node_with_namespace`]
     /// rustdoc 参照。SVG keyed list への挿入で HTML 名前空間の要素が生成
     /// されないようにする）。
     namespace: Option<&'a str>,
@@ -772,7 +638,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///
     /// # 手順
     ///
-    /// 1. `items[0]` を [`build_dom_node_with_namespace`] で detached
+    /// 1. `items[0]` を [`crate::dom_build::build_dom_node_with_namespace`] で detached
     ///    構築してプロトタイプとする（[`Self::create_item`] と同じ構築手段の
     ///    ため、URL スキーム・イベントハンドラ・`srcset` の検証・除去は
     ///    不変条件のまま継承される）。プロトタイプ自身を `items[0]` の
@@ -800,7 +666,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// # 名前空間の継承
     ///
     /// `clone_node` は DOM 標準仕様上ノードの名前空間を保持するため、
-    /// プロトタイプを `self.namespace`（[`build_dom_node_with_namespace`]
+    /// プロトタイプを `self.namespace`（[`crate::dom_build::build_dom_node_with_namespace`]
     /// 経由）で構築しておけば、SVG keyed list（例: SignaturePad の
     /// `strokes`）への挿入でも clone 先はすべて SVG 名前空間のまま複製
     /// される（追加の名前空間指定は不要）。
@@ -857,7 +723,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     /// が渡す、直前に反映済みの `reserved_attr` 除外済み属性集合）から
     /// `new_attrs`（同じく `reserved_attr` 除外済みの新しい属性集合）へ
     /// 同期する（イシュー #1324）。属性の追加・更新は
-    /// [`build_dom_node_with_namespace`] と同一の URL スキーム・
+    /// [`crate::dom_build::build_dom_node_with_namespace`] と同一の URL スキーム・
     /// イベントハンドラ・`srcset` 検証を経由する（不変条件 1〜4 の Update
     /// 経路への継承）。
     ///
@@ -1053,7 +919,7 @@ impl crate::keyed_apply::KeyedListDom for WebSysKeyedDom<'_> {
     ///
     /// 新しい子ノードを**先に構築**（`document.create*` のみで detached、
     /// まだ `child` へ append しない）し、1 件でも構築に失敗（`RawHtml`
-    /// 混入等、[`build_dom_node_with_namespace`] が `None` を返すケース）
+    /// 混入等、[`crate::dom_build::build_dom_node_with_namespace`] が `None` を返すケース）
     /// した場合は構築済みの detached ノードを（DOM へ一切未挿入のまま）
     /// 破棄し、ライブ DOM を変更せず `false` を返す（fail-closed）。
     ///
@@ -1401,7 +1267,7 @@ impl crate::keyed_apply::RootReplaceDom for ParentNodeRootReplace<'_> {
 ///   `None`）場合は置換できないため、DOM に一切触れず `ResyncRequired` を
 ///   返す（fail-closed）。
 /// - `new_list_node`（親要素・全子アイテムを含む部分木全体）の構築に
-///   失敗した場合（`RawHtml` 混入等、[`build_dom_node_with_namespace`] が
+///   失敗した場合（`RawHtml` 混入等、[`crate::dom_build::build_dom_node_with_namespace`] が
 ///   `None` を返すケース）も、旧 `list_element` には一切触れず
 ///   `ResyncRequired` を返す（`create_item`/`replace_root` と同じ既存
 ///   契約）。
@@ -1882,7 +1748,7 @@ pub fn apply_keyed_list(
 /// 同じ「新要素を detached で構築 → insert → 旧削除、部分失敗は
 /// ロールバック」流儀）。置換後の新コンテナは `new_list_node` から丸ごと
 /// 構築されるため `data-bind-list` 予約属性も新しい子アイテムもすべて
-/// 引き継がれる（[`build_dom_node_with_namespace`] はイベントハンドラ・
+/// 引き継がれる（[`crate::dom_build::build_dom_node_with_namespace`] はイベントハンドラ・
 /// 危険 URL・不正 `srcset` 以外の属性を無条件で書き込む、予約属性のみを
 /// 狙って除外する処理はしていない）。`fandhe-frontend-wasm-full` の
 /// `Runtime` は `list_element` のハンドルをキャッシュせず
@@ -1967,6 +1833,7 @@ pub fn clear_keyed_list_container(list_element: &Element) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dom_build::SVG_NAMESPACE;
     use crate::KeyedDomState;
     use fandhe_frontend_core::{el, keyed::keyed_list, li, text};
     use wasm_bindgen_test::*;
@@ -2191,26 +2058,6 @@ mod tests {
             "SVG keyed list へ挿入された <path> は SVG 名前空間で生成される \
              こと（HTML 名前空間だとブラウザが SVG として描画しない）"
         );
-    }
-
-    /// [`build_dom_node`]（公開 API）が `<svg>` 自体をルートとするノード木を
-    /// 新規構築する場合も、`<svg>`・その子孫（`<path>`）の双方が SVG 名前
-    /// 空間で生成されること（`fandhe-frontend-wasm-full` の遷移描画
-    /// `nav.rs` のようにノード木をまるごと構築する呼び出し経路の回帰固定）。
-    #[wasm_bindgen_test]
-    fn build_dom_node_creates_svg_subtree_in_svg_namespace() {
-        let document = doc();
-        let svg_node = el(
-            "svg",
-            vec![("viewBox", "0 0 300 150")],
-            vec![el("path", vec![("d", "M0.00,0.00 L1.00,1.00")], vec![])],
-        );
-        let built = build_dom_node(&document, &svg_node).unwrap();
-        let svg_element: Element = built.unchecked_into();
-        assert_eq!(svg_element.namespace_uri().as_deref(), Some(SVG_NAMESPACE));
-
-        let path = svg_element.query_selector("path").unwrap().unwrap();
-        assert_eq!(path.namespace_uri().as_deref(), Some(SVG_NAMESPACE));
     }
 
     /// `Runtime::mount`/`Runtime::hydrate` の `keyed_list_cache` 種付け専用

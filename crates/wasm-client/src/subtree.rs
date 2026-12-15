@@ -16,7 +16,7 @@
 //! `None` を返す（fail-closed）ため、本関数も DOM を一切変更せず `Err` で
 //! 返す。
 
-use crate::build_dom_node;
+use crate::dom_build::build_dom_node;
 use fandhe_frontend_core::Node;
 use wasm_bindgen::JsValue;
 use web_sys::Element;
