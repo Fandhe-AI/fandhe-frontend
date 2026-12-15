@@ -436,7 +436,7 @@ mod dom {
         /// 1. shared の捕捉 2. FLIP の計測と停止（束縛の書き込みより前に止める）
         /// 3. 束縛した `style` を上書きし得る shared と、行自身の shared を止める
         /// - `unchanged[i]` が真の領域（入力が前回の成功した反映と同じ）は 2・3 を省く
-        /// - `ua_vt` のときは計測せず、全領域で 2・3 の停止だけを行う（同じ要素を使い回すため）
+        /// - `ua_vt` のときは計測せず、全領域で 2・3 の停止と、`layout_id` の領域の配下の shared の停止だけを行う
         #[cfg_attr(not(feature = "layout-animation"), allow(unused_variables, unused_mut))]
         pub(crate) fn begin<'a>(
             &self,
@@ -467,6 +467,10 @@ mod dom {
                 (true, false) => self.capture_layout(&mut snapshots, root, containers, unchanged),
                 (true, true) => {
                     self.stop_layout(&snapshots, root, containers, &[]);
+                    // UA が書き込み後の状態を取り込むので、静的な style の子孫の shared も止める。
+                    for scope in self.layout_scopes(containers, |_| true) {
+                        crate::shared_layout::stop_within(root, &scope);
+                    }
                     None
                 }
                 (false, _) => None,

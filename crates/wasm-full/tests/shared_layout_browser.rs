@@ -452,6 +452,11 @@ mod owned {
             "style" = "position:absolute;left:150px;top:80px;width:80px;height:80px"
         )[])
     ]);
+    const STACKED: Template = template!("div"(
+        "data-k" = bind,
+        "data-fandhe-layout-id" = bind,
+        "style" = "width:50px;height:50px"
+    )[]);
     const PLAIN: Template =
         template!("div"[("span"("data-testid" = "p", "style" = "position:absolute")[])]);
 
@@ -482,9 +487,15 @@ mod owned {
 
     struct Plain;
 
+    /// 行は静的な `style` で縦に積まれ、キー `a`・`b` の行だけが id `indicator` を持つ。
+    struct Stack {
+        keys: &'static [&'static str],
+    }
+
     component!(Marker);
     component!(Indicator);
     component!(Plain);
+    component!(Stack);
 
     impl OwnedView for Marker {
         const REGIONS: &'static [Region] = &[Region::List {
@@ -516,6 +527,29 @@ mod owned {
         }];
         fn value(&self, _: usize, b: usize) -> Option<Cow<'_, str>> {
             (usize::from(self.owner) == b + 1).then_some(Cow::Borrowed("indicator"))
+        }
+    }
+
+    impl OwnedView for Stack {
+        const REGIONS: &'static [Region] = &[Region::List {
+            container: "os-slot",
+            row: STACKED,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            None
+        }
+        fn row_count(&self, _: usize) -> usize {
+            self.keys.len()
+        }
+        fn row_key(&self, _: usize, row: usize) -> Cow<'_, str> {
+            Cow::Borrowed(self.keys[row])
+        }
+        fn row_value(&self, _: usize, row: usize, binding: usize) -> Option<Cow<'_, str>> {
+            let key = self.keys[row];
+            match binding {
+                0 => Some(Cow::Borrowed(key)),
+                _ => (key != "x").then_some(Cow::Borrowed("indicator")),
+            }
         }
     }
 
@@ -646,6 +680,35 @@ mod owned {
         assert!(name("s2").starts_with("fandhe-shared-"));
         assert_eq!(name("s1"), "");
         assert!(transform(&span(&root, "s2")).is_empty());
+    }
+
+    /// UA に任せる反映の前に、静的な `style` の行で進行中の shared を止める
+    /// （束縛した `style` を持たない領域でも、補正途中の状態を UA に取り込ませない）。
+    #[wasm_bindgen_test]
+    async fn owned_view_transition_stops_in_progress_shared_with_static_style() {
+        let (root, _g) = page("os-root-6");
+        let rt = OwnedRuntime::mount("os-root-6", Stack { keys: &["a"] }).unwrap();
+        rt.shared_component().borrow_mut().keys = &["x", "b"];
+        assert!(rt.refresher().refresh().unwrap());
+        let b = marker(&root);
+        assert_eq!(b.get_attribute("data-k").as_deref(), Some("b"));
+        assert!(!transform(&b).is_empty(), "前提: 行 b で shared が進行中");
+        let document = web_sys::window().unwrap().document().unwrap();
+        let _stub = ViewTransitionStub::install(&document);
+        rt.shared_component().borrow_mut().keys = &["b"];
+        rt.apply_with_view_transition();
+        assert!(
+            wait_until(
+                || root.query_selector("[data-k='x']").unwrap().is_none(),
+                60
+            )
+            .await,
+            "update コールバックで反映される"
+        );
+        assert!(
+            transform(&b).is_empty(),
+            "UA に任せる反映では進行中の shared を止めて補正を外す"
+        );
     }
 
     #[wasm_bindgen_test]

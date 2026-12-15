@@ -437,7 +437,7 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 - 前段の停止は範囲を絞る。`style` を束縛する `layout_id` の領域は、コンテナ配下の shared を止める（復元が束縛値を上書きしないため）。FLIP と `layout_id` が両方ある領域は、行の要素そのものの shared だけを止める（子孫は止めない）。それ以外では止めず、無関係な更新で進行中の遷移が目的地へ跳ばないようにする。
 - 入力が前回と同じ領域は、前段の FLIP の計測と停止、shared の停止を省く。入力はキー列と全束縛点の値で、FLIP の領域と `style` を束縛する `layout_id` の領域だけが反映のたびに読み、前回の成功した反映の分を複製して持つ（失敗した領域は捨てて、次は変化ありとみなす）。同じ入力なら書き込みで DOM は変わらないので、止めなくても束縛値は上書きされない。費用は、反映のたびにその領域の値を読み直して比べることと、値の複製を保持すること。このため別の領域の行の増減で押し下げられただけの一覧は FLIP しない。旧 `Runtime` が dirty field に関係する一覧だけを捕捉していたのと同じ範囲である。
 - 後段の順序は stagger → presence → drag → FLIP → shared-layout。shared-layout は FLIP が再生した行（子孫を含む）を除き、失敗していない `layout_id` の領域に対して root 単位で 1 回再生する。
-- View Transition: UA に任せる反映（`is_real_vt` が真）では計測と再生をせず、進行中の FLIP と shared の停止だけを書き込みの前に全領域で行う（差分反映で同じ要素を使い回すため、止めないと収束時の復元が束縛値を上書きする）。`view-transition-name` を旧要素側（`startViewTransition` の前）と新要素側（コールバック内）に付ける。同期のフォールバック（非対応・throw）では JS の FLIP と shared-layout が動く。一覧の FLIP も UA に任せる反映では止める（UA の morph との二重補正を避ける）。
+- View Transition: UA に任せる反映（`is_real_vt` が真）では計測と再生をせず、進行中の FLIP と shared の停止だけを書き込みの前に全領域で行う（差分反映で同じ要素を使い回すため、止めないと収束時の復元が束縛値を上書きする）。shared は `style` の束縛の有無によらず、`layout_id` を持つ全領域のコンテナ配下で止める（UA が補正途中の状態を取り込まないようにする）。`view-transition-name` を旧要素側（`startViewTransition` の前）と新要素側（コールバック内）に付ける。同期のフォールバック（非対応・throw）では JS の FLIP と shared-layout が動く。一覧の FLIP も UA に任せる反映では止める（UA の morph との二重補正を避ける）。
 - 旧テストとの対応: 入れ子の FLIP を扱う 3 件（`nested_flip_lists_do_not_double_correct_*`・`inner_only_dirty_stops_and_recaptures_in_progress_outer_flip`）、行自身が FLIP の一覧である 1 件（`binding_only_write_survives_old_flip_stop_when_row_is_itself_a_flip_list`）、入れ子の一覧と dirty を前提にする interaction の 1 件は、領域が入れ子にならず dirty の概念が無いため対応する版を持たない。それ以外は `owned` モジュールの版（ブラウザテスト）で確かめる。
 
 ### 属性出力方針・既定エスケープとの関係
