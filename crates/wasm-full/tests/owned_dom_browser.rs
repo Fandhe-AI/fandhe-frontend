@@ -8,6 +8,9 @@ mod app;
 #[path = "support/owned_app_state_cases.rs"]
 mod app_state_cases;
 
+#[path = "support/owned_nested_list_app.rs"]
+mod nested;
+
 use app::{empty_page, ssr_page, Act, App, HDR, ROW};
 use fandhe_frontend_core::Template;
 use fandhe_frontend_interactive::Component;
@@ -1816,4 +1819,208 @@ mod signature_pad_wiring {
         assert_eq!(by_id("osp-status").text_content().unwrap(), "0");
         root.remove();
     }
+}
+
+// ---- 入れ子の一覧（Region::NestedList、イシュー #4434） ----
+
+fn nested_state() -> nested::Groups {
+    use nested::{group, item, Groups};
+    Groups {
+        title: "T".into(),
+        groups: vec![
+            group("g1", "G1", vec![item("a", "A", "/a"), item("b", "B", "/b")]),
+            group("g2", "G2", vec![item("c", "C", "/c")]),
+        ],
+    }
+}
+
+fn group_li(i: u32) -> Element {
+    by_id("ngroups").children().item(i).unwrap()
+}
+
+fn group_label(i: u32) -> String {
+    group_li(i)
+        .query_selector("span")
+        .unwrap()
+        .unwrap()
+        .text_content()
+        .unwrap()
+}
+
+fn child_texts(i: u32) -> Vec<String> {
+    let ul = group_li(i).query_selector("ul").unwrap().unwrap();
+    texts(&ul)
+}
+
+#[wasm_bindgen_test]
+fn nested_mount_renders_and_simultaneous_changes_converge() {
+    nested::empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", nested_state()).unwrap();
+    assert_eq!(by_id("ntitle").text_content().unwrap(), "T");
+    assert_eq!(group_label(0), "G1");
+    assert_eq!(child_texts(0), ["A", "B"]);
+    assert_eq!(child_texts(1), ["C"]);
+    // ラベル変更と子の追加を同じ dispatch で行っても、子は重複せず状態どおりに収束する。
+    assert_eq!(
+        rt.dispatch_action("both", "g1|G1x|d|D|/d"),
+        Ok(DispatchOutcome::Dispatched)
+    );
+    assert_eq!(group_label(0), "G1x");
+    assert_eq!(child_texts(0), ["A", "B", "D"]);
+    rt.dispatch_action("rm", "g1|a").unwrap();
+    assert_eq!(child_texts(0), ["B", "D"]);
+    assert_eq!(child_texts(1), ["C"]);
+}
+
+#[wasm_bindgen_test]
+fn nested_group_reorder_keeps_child_nodes() {
+    nested::empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", nested_state()).unwrap();
+    let g1 = group_li(0);
+    let first_child = g1.query_selector("ul > li").unwrap().unwrap();
+    rt.dispatch_action("reverse", "").unwrap();
+    assert!(group_li(1).is_same_node(Some(&g1)));
+    assert!(group_li(1)
+        .query_selector("ul > li")
+        .unwrap()
+        .unwrap()
+        .is_same_node(Some(&first_child)));
+    assert_eq!(child_texts(0), ["C"]);
+    assert_eq!(child_texts(1), ["A", "B"]);
+    rt.dispatch_action("add", "g1|z|Z|/z").unwrap();
+    assert_eq!(child_texts(1), ["A", "B", "Z"]);
+}
+
+#[wasm_bindgen_test]
+fn nested_hydrate_adopts_and_rebuilds_when_tampered() {
+    let s = nested_state();
+    nested::ssr_page(&doc(), &s, |h| h);
+    let g1 = group_li(0);
+    let child = g1.query_selector("ul > li").unwrap().unwrap();
+    let rt = OwnedRuntime::hydrate("root", s).unwrap();
+    assert!(group_li(0).is_same_node(Some(&g1)));
+    assert!(group_li(0)
+        .query_selector("ul > li")
+        .unwrap()
+        .unwrap()
+        .is_same_node(Some(&child)));
+    rt.dispatch_action("add", "g2|d|D|/d").unwrap();
+    assert_eq!(child_texts(1), ["C", "D"]);
+    assert!(group_li(0)
+        .query_selector("ul > li")
+        .unwrap()
+        .unwrap()
+        .is_same_node(Some(&child)));
+    drop(rt);
+
+    // 子の行の改ざん（追加属性・内容）は一覧全体を作り直し、状態どおりの DOM になる。
+    for tamper in [
+        |h: String| h.replacen("<li><a", "<li onclick=\"x()\"><a", 1),
+        |h: String| h.replacen(">A<", ">EVIL<", 1),
+        |h: String| {
+            // 置き場ごと子一覧が消えた SSR（置き場を辿れない）。
+            let start = h.find("<ul>").unwrap();
+            let end = h.find("</ul>").unwrap() + "</ul>".len();
+            format!("{}{}", &h[..start], &h[end..])
+        },
+        |h: String| h.replacen("<li><a href=\"/c\">C</a></li>", "", 1),
+    ] {
+        let s = nested_state();
+        nested::ssr_page(&doc(), &s, tamper);
+        let before = group_li(0);
+        let _rt = OwnedRuntime::hydrate("root", s).unwrap();
+        assert!(!group_li(0).is_same_node(Some(&before)));
+        assert_eq!(child_texts(0), ["A", "B"]);
+        assert_eq!(child_texts(1), ["C"]);
+        assert!(by_id("ngroups")
+            .query_selector("[onclick]")
+            .unwrap()
+            .is_none());
+    }
+}
+
+#[wasm_bindgen_test]
+fn nested_invalid_keys_and_limits_leave_the_dom_unchanged() {
+    use fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS;
+    use nested::{group, item};
+    nested::empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", nested_state()).unwrap();
+    // 子のキー重複は DOM に触れる前に弾かれ、DOM は変わらない。
+    assert!(rt.dispatch_action("add", "g1|a|dup|/x").is_err());
+    assert_eq!(child_texts(0), ["A", "B"]);
+    drop(rt);
+    // 上の dispatch は状態を変えたので作り直し、総行数の上限超過で確かめる。
+    nested::empty_page(&doc());
+    let half = MAX_KEYED_LIST_ITEMS / 2 + 1;
+    let many = |g: &str| {
+        group(
+            g,
+            g,
+            (0..half)
+                .map(|i| item(&format!("k{i}"), "t", "/x"))
+                .collect(),
+        )
+    };
+    let big = nested::Groups {
+        title: "T".into(),
+        groups: vec![many("g1"), many("g2")],
+    };
+    assert!(OwnedRuntime::mount("root", big).is_err());
+    assert_eq!(by_id("ngroups").children().length(), 0);
+}
+
+#[wasm_bindgen_test]
+fn nested_invalid_template_pair_fails_before_touching_the_dom() {
+    use fandhe_frontend_core::template;
+    struct Bad;
+    impl Component for Bad {
+        type Action = ();
+        fn update(&mut self, _: ()) {}
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(_: &str, _: &str) -> Option<()> {
+            None
+        }
+    }
+    impl OwnedView for Bad {
+        const REGIONS: &'static [Region] = &[Region::NestedList {
+            container: "ngroups",
+            row: template!("li"[("ul"[rows])]),
+            child: template!("li"[("ul"[rows])]),
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            None
+        }
+    }
+    nested::empty_page(&doc());
+    by_id("ngroups").set_inner_html("<li>keep</li>");
+    assert!(OwnedRuntime::mount("root", Bad).is_err());
+    assert_eq!(by_id("ngroups").inner_html(), "<li>keep</li>");
+}
+
+#[wasm_bindgen_test]
+fn nested_xss_child_text_url_and_external_attrs() {
+    nested::empty_page(&doc());
+    let mut s = nested_state();
+    s.groups[0].items.push(nested::item(
+        "x",
+        "<img src=x onerror=alert(1)>",
+        "javascript:alert(1)",
+    ));
+    let rt = OwnedRuntime::mount("root", s).unwrap();
+    let ngroups = by_id("ngroups");
+    assert!(ngroups.query_selector("img").unwrap().is_none());
+    let links = ngroups.query_selector_all("a").unwrap();
+    let last = links.item(2).unwrap().dyn_into::<Element>().unwrap();
+    assert!(!last.has_attribute("href"));
+    assert!(!app::has_dangerous_attr(&ngroups));
+    // 外部が子一覧のコンテナと子の行の根に付けた危険属性は次の反映で外れる。
+    let ul = group_li(0).query_selector("ul").unwrap().unwrap();
+    ul.set_attribute("onclick", "x()").unwrap();
+    let li = ul.first_element_child().unwrap();
+    li.set_attribute("onmouseover", "x()").unwrap();
+    rt.dispatch_action("label", "g1|again").unwrap();
+    assert!(!ul.has_attribute("onclick"));
+    assert!(!li.has_attribute("onmouseover"));
 }

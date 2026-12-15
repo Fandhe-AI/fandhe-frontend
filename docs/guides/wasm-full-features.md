@@ -928,7 +928,12 @@ features = ["owned-dom"]
 
 - SSR は `fandhe_frontend_core::render_template` の出力そのものとし、領域のコンテナ直下に空白を挟まず置きます。
 - 領域の入れ子・コンテナ id の重複・ルート外のコンテナは `Err`（DOM に触れる前に拒否）です。
-  core の SSR がテンプレートの中へ行を差し込む描画を持たないための制限です。
+- 行の中の子一覧は `Region::NestedList { container, row, child }` で 1 段だけ持てます。`row` は `rows` の置き場を
+  1 つ持ち、`child` は置き場を持ちません（`Template::nest_check` が不合格なら `mount`/`hydrate` は `Err`）。
+  子の値は `OwnedView::child_row_count` / `child_row_key` / `child_row_value` で返します。SSR は
+  `HtmlWriter::template_nested` で書きます。
+- 子一覧は親のキー列・各子のキー列・総行数（`MAX_KEYED_LIST_ITEMS`）・総キーバイト数を DOM に触れる前に検証し、
+  落ちたら領域は DOM を変えず `Err` です。子一覧へのアニメーションのフックは対象外です。
 - hydrate は部分木全体の等価（`isEqualNode`）を 1 回だけ検証して採用します。SSR の後に属性・子要素・テキストが
   差し込まれていた、値が違う、件数が違う、値に CR が含まれる、のいずれでも領域を作り直します（fail-closed）。
 

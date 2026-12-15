@@ -111,6 +111,16 @@ impl TemplateList {
         })
     }
 
+    /// この一覧が `parsed` と同じ雛形の行を持つなら `true`。
+    pub(crate) fn uses_template(&self, parsed: &ParsedTemplate) -> bool {
+        self.template.same_as(parsed)
+    }
+
+    /// キー列の検証だけを行う（DOM には触れない。件数・キー総バイト数・空キー・重複）。
+    pub fn check_keys<K: AsRef<str>>(keys: &[K]) -> Result<(), KeyedListError> {
+        validate_keys(keys)
+    }
+
     /// 現在のキー列。
     pub fn keys(&self) -> &[String] {
         &self.keys
