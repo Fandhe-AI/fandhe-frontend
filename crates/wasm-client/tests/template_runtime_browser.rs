@@ -211,3 +211,21 @@ fn input_value_binding_keeps_caret_when_value_is_unchanged() {
     assert_eq!(input.selection_start().unwrap(), Some(2));
     i.root().remove();
 }
+
+const FILE_FIELD: Template = template!("div"[("input"("type" = "file", "value" = bind)[])]);
+
+#[wasm_bindgen_test]
+fn file_input_value_binding_does_not_touch_live_value() {
+    let mut i = inst(FILE_FIELD);
+    let input = input_of(&i);
+    // file 入力へ非空の値を代入すると例外になるため、属性だけを書いて live value には触れない。
+    assert!(set(&mut i, 0, "c:/fake/path.txt"));
+    assert_eq!(
+        input.get_attribute("value").as_deref(),
+        Some("c:/fake/path.txt")
+    );
+    assert_eq!(input.value(), "");
+    let b = i.bindings()[0];
+    i.clear(&b).unwrap();
+    assert!(input.get_attribute("value").is_none());
+}

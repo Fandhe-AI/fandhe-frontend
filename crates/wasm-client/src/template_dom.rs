@@ -327,11 +327,16 @@ impl TemplateInstance {
 
 /// `input` の `value` 属性束縛を live value にも反映する（属性だけでは入力後の表示が変わらないため）。
 /// 検証済みの値を `value` プロパティへ書くだけで、読み戻さない。
+///
+/// `type="file"` は対象外: 非空の値の代入は `InvalidStateError` を投げ、`set_value` は例外を `Result` で返せない。
 fn sync_input_value(el: &web_sys::Element, name: &str, value: Option<&str>) {
     if !name.eq_ignore_ascii_case("value") {
         return;
     }
     if let Some(input) = el.dyn_ref::<InputField>() {
+        if input.type_().eq_ignore_ascii_case("file") {
+            return;
+        }
         input.set_value(value.unwrap_or(""));
     }
 }
