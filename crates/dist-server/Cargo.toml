@@ -58,7 +58,8 @@ name = "fandhe-frontend-dist-server"
 # イシュー #4371: 依存する core の patch バンプへの追随、patch バンプ（main の 0.10.2 から 0.10.3）。
 # イシュー #4372: 依存する core の patch バンプへの追随、patch バンプ（main の 0.10.3 から 0.10.4）。
 # イシュー #4434: 依存する core / wasm-client / wasm-full の版上げへの追随、patch バンプ（main の 0.10.4 から 0.10.5）。
-version = "0.10.5"
+# イシュー #4435: 配布 wasm の入口が `OwnedRuntime` になり feature 集合に `owned-dom` を追加（公開 API は不変、配布物の中身のみ、main の 0.10.5 から 0.10.6）。
+version = "0.10.6"
 edition = "2021"
 description = "fandhe-frontend-dist-server: TASK-9.1b。fandhe-frontend-core / fandhe-frontend-app / fandhe-frontend-server を単一実行ファイルへ統合し、コンパイル時埋め込みの静的アセットと fandhe-frontend-app の SSR ページを配信する配布用サーバー。"
 license = "MIT OR Apache-2.0"

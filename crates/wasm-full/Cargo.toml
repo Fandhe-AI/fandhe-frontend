@@ -1460,7 +1460,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4429: `OwnedRuntime` が presence の退場アニメーションを配線する（既定の挙動の追加、main の 0.52.2 から 0.53.0）。
 # イシュー #4426: `OwnedRuntime` が layout-animation（一覧の FLIP と shared-layout）を配線する（既定 on の挙動の追加、main の 0.53.0 から 0.54.0）。
 # イシュー #4434: Region::NestedList の追加（網羅的 match を壊す）に伴う minor バンプ（main の 0.54.0 から 0.55.0）。
-version = "0.55.0"
+# イシュー #4435: `entry` の mount/hydrate を `OwnedRuntime` へ切り替え、`hydrate_app_state` を追加し、`wasm-bindgen-exports` が `owned-dom` を含意する（挙動変更、main の 0.55.0 から 0.56.0）。
+version = "0.56.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
@@ -2090,9 +2091,10 @@ default = [
   "tooltip",
   "tree-view",
 ]
-wasm-bindgen-exports = []
+# `entry` の入口が `OwnedRuntime` を使うため `owned-dom` を含意する。
+wasm-bindgen-exports = ["owned-dom"]
 # 所有権モデルの CSR ランタイム（`owned_dom` モジュール）。既定 on。
-# `default-features = false` のときは明示で有効にする。`WASM_DIST_FEATURES` には含めない。
+# `default-features = false` のときは明示で有効にする。`WASM_DIST_FEATURES` にも含める。
 # 外部依存・web-sys feature の追加は無い。
 owned-dom = []
 perf-assert = []

@@ -1,6 +1,6 @@
 //! 既定実装化のエントリポイント。
 //!
-//! `Runtime<C: fandhe_frontend_interactive::Component>`（`crate::Runtime`）はジェネリックな
+//! `OwnedRuntime<C: OwnedView>`（`crate::owned_dom::OwnedRuntime`）はジェネリックな
 //! Rust API であり、`#[wasm_bindgen]` はジェネリクスをエクスポートできない
 //! 制約があるため直接 JS から呼べない（`docs/design/wasm-full-architecture.md`
 //! 第 3.3 節）。本モジュールはその制約を埋める**アプリ側の薄いラッパー**の
@@ -13,12 +13,12 @@
 //! 自身のクレートに実装する前提（`wasm-thin::demo` と同じ「境界層は参照実装」
 //! という位置付け）。
 //!
-//! # `Runtime` の生存期間（同書第 3.3 節・第 4 節・判断 2）
+//! # `OwnedRuntime` の生存期間（同書第 3.3 節・第 4 節・判断 2）
 //!
-//! `Runtime<AppState>::mount`/`hydrate` の戻り値（`Closure` を内部で `forget`
-//! 済みとはいえ `component`/`root` を保持する `Runtime` 自身）を関数ローカル
+//! `OwnedRuntime<AppState>::mount`/`hydrate` の戻り値（`Closure` を内部で `forget`
+//! 済みとはいえ `component`/`root` を保持する自身）を関数ローカル
 //! 変数として破棄すると、次回呼び出しまで状態を保持する主体が失われる。
-//! そのため `thread_local! { static RUNTIME: RefCell<Option<Runtime<AppState>>> }`
+//! そのため `thread_local! { static RUNTIME: RefCell<Option<OwnedRuntime<AppState>>> }`
 //! にモジュールスタティックとして保持し、ラッパー関数を抜けたあとも
 //! 状態・イベント配線が意図した生存期間として維持されるようにする
 //! （この保持責務はアプリ側クレートが負い、`fandhe-frontend-wasm-full` 自体は具象型を
@@ -46,7 +46,7 @@
 //!
 //! # keydown 配線（`action-keydown` feature）
 //!
-//! `mount`/`hydrate` は内部で `Runtime::mount`/`hydrate` を呼ぶため、click・input・
+//! `mount`/`hydrate` は内部で `OwnedRuntime::wire` を通るため、click・input・
 //! change と同様に汎用 keydown 配線も最後の配線として自動登録される
 //! （`action-keydown` feature が有効な場合。既定 on）。このラッパー側にも JS グルー
 //! にも追加コードは不要で、DOM 側に属性を置くだけで有効になる。
@@ -70,6 +70,7 @@
 //! id として解釈できず no-op になる）。未知の action 名は no-op になる。詳細は
 //! `docs/design/wasm-full-architecture.md` 第 40・41 節を参照。
 
+use crate::owned_dom::OwnedRuntime;
 use fandhe_frontend_interactive::AppState;
 use std::cell::RefCell;
 use wasm_bindgen::prelude::wasm_bindgen;
@@ -77,16 +78,16 @@ use wasm_bindgen::JsValue;
 
 thread_local! {
     // WASM は基本的にシングルスレッド実行のため `thread_local!` + `RefCell`
-    // で `Runtime` を保持する（`wasm-thin::demo::RUNTIME`・PoC-5 実証方式と
+    // で `OwnedRuntime` を保持する（`wasm-thin::demo::RUNTIME`・PoC-5 実証方式と
     // 同じ設計）。`None` はマウント前の初期状態を表す。
-    static RUNTIME: RefCell<Option<crate::Runtime<AppState>>> = const { RefCell::new(None) };
+    static RUNTIME: RefCell<Option<OwnedRuntime<AppState>>> = const { RefCell::new(None) };
 }
 
 /// CSR エントリポイント。`root_id` 要素へ [`AppState::new`]（既定状態）を
 /// マウントする。
 ///
-/// 2 回以上呼ばれた場合、直前の `Runtime`（および `wire_events` が登録した
-/// リスナー）は新しい `Runtime` に置き換わる。`Closure::forget` により登録
+/// 2 回以上呼ばれた場合、直前の `OwnedRuntime`（および `wire_events` が登録した
+/// リスナー）は新しい `OwnedRuntime` に置き換わる。`Closure::forget` により登録
 /// 済みのリスナーは DOM 側に残存するが、`unmount`（明示的解放）は
 /// `docs/design/wasm-full-architecture.md` が将来課題として明記するスコープ外
 /// （第 4 節・判断 2、第 5 節）であり、本参照実装は「アプリ生存期間に 1 度」
@@ -98,14 +99,14 @@ thread_local! {
 /// （`add_event_listener_with_callback`）が失敗した場合に `Err` を返す。
 #[wasm_bindgen]
 pub fn mount(root_id: &str) -> Result<(), JsValue> {
-    let runtime = crate::Runtime::mount(root_id, AppState::new())?;
+    let runtime = crate::owned_app_state::mount_app_state(root_id, AppState::new())?;
     RUNTIME.with(|cell| *cell.borrow_mut() = Some(runtime));
     Ok(())
 }
 
 /// ハイドレーションエントリポイント。`root_id` 要素の `data-hydrate-*` 属性
 /// から `AppState` を復元し、失敗時は初期状態での CSR 再描画へフォールバック
-/// する（`crate::Runtime::hydrate` の契約をそのまま引き継ぐ）。
+/// する（`crate::owned_app_state::hydrate_app_state` の契約に従う）。
 ///
 /// # Errors
 ///
@@ -114,7 +115,7 @@ pub fn mount(root_id: &str) -> Result<(), JsValue> {
 /// CSR フォールバックへ収束する。
 #[wasm_bindgen]
 pub fn hydrate(root_id: &str) -> Result<(), JsValue> {
-    let runtime = crate::Runtime::hydrate(root_id, AppState::new())?;
+    let runtime = crate::owned_app_state::hydrate_app_state(root_id, AppState::new())?;
     RUNTIME.with(|cell| *cell.borrow_mut() = Some(runtime));
     Ok(())
 }
