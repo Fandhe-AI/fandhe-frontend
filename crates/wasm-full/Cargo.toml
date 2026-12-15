@@ -1455,7 +1455,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4424: `OwnedRuntime` に一覧の更新前後のフックを追加（内部実装のみ、main の 0.50.4 から 0.50.5）。
 # イシュー #4430: `OwnedRuntime` が drag-gesture を配線する（既定の挙動の追加、main の 0.50.5 から 0.51.0）。
 # イシュー #4415・#4417・#4418・#4419・#4420: `OwnedRuntime::wire` が DOM 直接配線・avatar・clipboard（#4415）、headless のクリック・keynav（#4417）、timer・number-input・pin-input・command と `OwnedView::read_back`（#4418）、signature-pad・questionnaire・message-scroller・data-table（#4419）、angle-slider・splitter・action-keydown・carousel-motion（#4420）を自動配線（自前の同じ配線は二重になる挙動変更、main の 0.51.0 から 0.52.0）。
-# イシュー #4426: `OwnedRuntime` が layout-animation（一覧の FLIP と shared-layout）を配線する（既定 on の挙動の追加、main の 0.52.0 から 0.53.0）。
+# PR #4462 の指摘: `OwnedRuntime::wire` の重複した position 配線を外す（内部実装のみ、main の 0.52.0 から 0.52.1）。
+# イシュー #4426: `OwnedRuntime` が layout-animation（一覧の FLIP と shared-layout）を配線する（既定 on の挙動の追加、main の 0.52.1 から 0.53.0）。
 version = "0.53.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
