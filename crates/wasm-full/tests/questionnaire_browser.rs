@@ -973,3 +973,107 @@ mod runtime_dirty_rerender {
         .await;
     }
 }
+
+/// `OwnedRuntime` 経由の配線（mount / hydrate）。
+#[cfg(feature = "owned-dom")]
+mod owned {
+    use super::{questionnaire_markup, synthetic_click, wait_for, RemoveOnDrop};
+    use fandhe_frontend_core::{template, Node, Template};
+    use fandhe_frontend_headless_ui::data_attrs::Orientation;
+    use fandhe_frontend_headless_ui::questionnaire::{Questionnaire, QuestionnaireAction};
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+    use wasm_bindgen_test::*;
+    use web_sys::Element;
+
+    const STEP: Template = template!("p"[text]);
+
+    struct Host(Questionnaire);
+
+    impl Component for Host {
+        type Action = QuestionnaireAction;
+        fn update(&mut self, a: Self::Action) {
+            self.0.update(a);
+        }
+        fn view(&self) -> Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(name: &str, payload: &str) -> Option<Self::Action> {
+            Questionnaire::decode_action(
+                name.strip_prefix("questionnaire:").unwrap_or(name),
+                payload,
+            )
+        }
+    }
+
+    impl OwnedView for Host {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "oq-status",
+            template: STEP,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Owned(self.0.step().to_string()))
+        }
+    }
+
+    fn page(id: &str) -> (Element, RemoveOnDrop) {
+        let doc = web_sys::window().unwrap().document().unwrap();
+        let root = doc.create_element("div").unwrap();
+        root.set_id(id);
+        let q = Questionnaire::new(3, 0, Orientation::Horizontal);
+        root.set_inner_html(&format!(
+            "<div id=\"oq-status\"></div><div>{}</div>",
+            questionnaire_markup(&q, &format!("{id}-q"))
+        ));
+        doc.body().unwrap().append_child(&root).unwrap();
+        (root.clone(), RemoveOnDrop(root))
+    }
+
+    async fn click_next_and_check(root: &Element, rt: &OwnedRuntime<Host>) {
+        let next = root
+            .query_selector(r#"[data-scope="questionnaire"][data-part="next"]"#)
+            .unwrap()
+            .unwrap();
+        next.dispatch_event(&synthetic_click()).unwrap();
+        let q_root = root
+            .query_selector(r#"[data-scope="questionnaire"][data-part="root"]"#)
+            .unwrap()
+            .unwrap();
+        wait_for("data-step is 1", || {
+            q_root.get_attribute("data-step").as_deref() == Some("1")
+        })
+        .await;
+        wait_for("bound step text is 1", || {
+            root.query_selector("#oq-status p")
+                .unwrap()
+                .map(|p| p.text_content().unwrap_or_default())
+                == Some("1".into())
+        })
+        .await;
+        // 1 クリックで 1 回だけ進む（二重配線なら 2 になる）。
+        assert_eq!(rt.component().0.step(), 1);
+    }
+
+    #[wasm_bindgen_test]
+    async fn mount_wires_questionnaire() {
+        let (root, _g) = page("oq-mount");
+        let rt = OwnedRuntime::mount(
+            "oq-mount",
+            Host(Questionnaire::new(3, 0, Orientation::Horizontal)),
+        )
+        .unwrap();
+        click_next_and_check(&root, &rt).await;
+    }
+
+    #[wasm_bindgen_test]
+    async fn hydrate_wires_questionnaire() {
+        let (root, _g) = page("oq-hydrate");
+        let rt = OwnedRuntime::hydrate(
+            "oq-hydrate",
+            Host(Questionnaire::new(3, 0, Orientation::Horizontal)),
+        )
+        .unwrap();
+        click_next_and_check(&root, &rt).await;
+    }
+}

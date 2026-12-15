@@ -449,6 +449,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.50.4 | `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（イシュー #4414）。公開 API・挙動の変更なし |
 | 0.51.0 | `OwnedRuntime` が timer・number-input・pin-input・command を自動配線し、`OwnedView::read_back`（既定 `None`）を追加（イシュー #4418）。`wire_*_component` を手で配線していた利用者は二重配線になるため外す |
 | 0.51.0 | `OwnedRuntime` が angle-slider・splitter・carousel-motion・action-keydown の配線を自動で行う（イシュー #4420）。`wire_*_events` を手で配線していた場合は dispatch が二重になるので外す |
+| 0.51.0 | `OwnedRuntime` が signature-pad・questionnaire・message-scroller・data-table を自動配線する（イシュー #4419）。手で `wire_*` を呼んでいた利用者は外す（二重配線になる） |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -921,6 +922,10 @@ features = ["owned-dom"]
 - 自動配線（#4420）: `mount`・`hydrate` は、有効な feature の angle-slider・splitter・carousel-motion・action-keydown を `default` の順に配線します。action-keydown は最後で、部品専用の keydown が `preventDefault` したキーを譲ります。
   overlay・sidebar・command が消費する keydown では汎用の action を出さず、この排他は `Runtime` と同じです。
   carousel のインライン `style` と dragging 属性は配線が直接書くので、束縛点にしないでください。angle-slider と splitter の値を DOM に出すには、`OwnedView` の束縛点に `aria-valuenow` などを持たせます。
+- 自動配線（`wire()` が `default` 配列の順に、各 feature が有効なときだけ入れます。`mount`・`hydrate` 共通）:
+  - signature-pad: ポインタ入力を受けて `add-stroke` を反映します。`OwnedRuntime` は #4417 まで `wire_headless` を配線しないため、ClearTrigger は働きません（制限）。線（svg）は `template!` が svg を持てないため `OwnedRuntime` では描画しません。
+  - questionnaire・message-scroller・data-table: 部品の通知（`questionnaire:*`・`message-scroller:load-more`・`data-table:*`）を `dispatch` で反映します。message-scroller と data-table は、配線の時点で DOM に存在するインスタンスだけが対象です。
+  - 配線が自分で書く属性（`data-state`・`data-step`・`hidden`・`aria-sort`・`data-sort`・`data-stuck` など）は雛形の束縛点にしないでください。束縛点は前回書いた値と比べるため、表示が古いまま残ります。
 
 ### 15.2 SSR との契約
 
