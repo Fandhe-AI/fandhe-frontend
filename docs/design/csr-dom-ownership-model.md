@@ -355,5 +355,5 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - signature-pad・questionnaire・message-scroller・data-table は、`OwnedRuntime::wire` が `Refresher` で配線する。部品の通知は `dispatch`、signature-pad は `on_update()` で反映する。呼び出しは `Cargo.toml` の `default` 配列の順に、各 feature で囲む。
 - 配線が DOM へ直接書く属性は雛形の束縛点にしない。束縛点は前回書いた値と比べるため、直接書いた値と食い違うと表示が古いまま残る。
 - 制限: `template!` は svg を禁止タグにしているため、`OwnedRuntime` は SignaturePad の線（svg の `path`）を描画できない。配線とストロークの状態は動く。
-- 制限: `OwnedRuntime` は #4417 まで `wire_headless` を配線しないため、SignaturePad の ClearTrigger は働かない。
+- SignaturePad の ClearTrigger は、#4417 で `OwnedRuntime::wire` に入った headless のクリック配線（`wire_headless_component`）が dispatch する。
 - 見直す条件: 旧 `Runtime` を削除する前に、svg の名前空間への対応か代替の描画手段が決まっていること。

@@ -118,7 +118,7 @@ wasm-client の `wasm-bindgen-exports` と wasm-full の既定のエクスポー
 詳細は [wasm-full feature 選択ガイド](./wasm-full-features.md) の「feature `owned-dom`」を参照してください。
 
 - `Runtime` の keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
-- `OwnedRuntime` は `events::wire_events`・keynav の readonly click guard・avatar・clipboard と、root だけで DOM を触る次の配線を既定で配線します: keynav・focus-visible・sidebar・chart・chart-range・in-view・gesture・scroll-driver・confetti・svg-path・hold-to-confirm・add-to-basket・magnetic・ticker・text-animation・cursor・count-up・position（position は配線時の再配置のみ）。avatar・clipboard は dispatch 後に領域も反映します。ここに挙げていない配線（headless scope・timer・drag-gesture・carousel-motion 等）と position の dispatch 後の再配置は `Runtime` のものです。手で同じ配線を足している場合は二重になるので外してください。
+- `OwnedRuntime` は `events::wire_events`・readonly click guard・headless のクリックを常時、keynav・avatar・clipboard・timer・number-input・pin-input・command・signature-pad・questionnaire・message-scroller・data-table・angle-slider・splitter・carousel-motion・action-keydown と、root だけで DOM を触る配線群（focus-visible・sidebar・chart・count-up・position など）を各 feature が有効なときに既定で配線します（一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md) 15.3）。position は配線時の再配置のみで、avatar・clipboard は dispatch 後に領域も反映します。drag-gesture と position の dispatch 後の再配置は `Runtime` のものです。`wire_headless_component` など同じ配線を自分で呼んでいたコードは削除してください（二重配線になります）。
 - 領域の入れ子・コンテナ id の重複・ルート外のコンテナは拒否されます。
 - hydrate は SSR 出力と状態が等価でなければ領域を作り直します（fail-closed）。
 - 危険属性（`on*`・危険な URL・不正な `srcset`）の除去は、両経路とも既定で行います。
