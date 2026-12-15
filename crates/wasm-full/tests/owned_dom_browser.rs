@@ -5,6 +5,9 @@
 #[path = "support/owned_dom_app.rs"]
 mod app;
 
+#[path = "support/owned_app_state_cases.rs"]
+mod app_state_cases;
+
 use app::{empty_page, ssr_page, Act, App, HDR, ROW};
 use fandhe_frontend_core::Template;
 use fandhe_frontend_interactive::Component;

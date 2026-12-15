@@ -921,6 +921,13 @@ features = ["owned-dom"]
 - hydrate は部分木全体の等価（`isEqualNode`）を 1 回だけ検証して採用します。SSR の後に属性・子要素・テキストが
   差し込まれていた、値が違う、件数が違う、値に CR が含まれる、のいずれでも領域を作り直します（fail-closed）。
 
+### 15.2a 参照コンポーネント `AppState`
+
+- `fandhe_frontend_wasm_full::owned_app_state` が `impl OwnedView for AppState` を持ちます。雛形・値の対応・SSR は `fandhe-frontend-interactive` の `owned_*` と `AppState::write_owned_for_hydration` です。
+- CSR は `mount_app_state(root_id, state)`（wasm32）が骨格（`#interactive-root` と 2 つのコンテナ）を作ってから `OwnedRuntime::mount` します。骨格は定数名の `set_attribute` だけで作り、HTML は解釈しません。
+- SSR の出力は `write_owned_for_hydration` の形（ルートに `data-hydrate-*`、配下に `#interactive-controls` と `#interactive-items`）を前提に hydrate します。旧い形からのフォールバックは `entry.rs` の切り替え（#4435）で扱います。
+- `input` の `value` 束縛は属性に加えて live value にも反映します（`TemplateInstance::set` / `clear`）。
+
 ### 15.3 従来の `Runtime` 経路との違い
 
 - `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。

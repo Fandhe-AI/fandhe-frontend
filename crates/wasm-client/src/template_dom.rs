@@ -12,7 +12,7 @@ use crate::template_slot::{
 };
 use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{Document, Element, HtmlTemplateElement, Node};
+use web_sys::{Document, Element, HtmlInputElement as InputField, HtmlTemplateElement, Node};
 
 fn err(msg: &str) -> JsValue {
     JsValue::from_str(msg)
@@ -285,7 +285,8 @@ impl TemplateInstance {
                     slot.prev = None;
                     return Err(err("template: attribute value rejected"));
                 }
-                e.set_attribute(name, next)?
+                e.set_attribute(name, next)?;
+                sync_input_value(e, name, Some(next));
             }
             _ => return Err(err("template: binding kind mismatch")),
         }
@@ -315,11 +316,23 @@ impl TemplateInstance {
             }
             (SlotTarget::Element(e), BindKind::Attr(name) | BindKind::UrlAttr(name)) => {
                 e.remove_attribute(name)?;
+                sync_input_value(e, name, None);
                 slot.prev = None;
             }
             _ => return Err(err("template: binding kind mismatch")),
         }
         Ok(())
+    }
+}
+
+/// `input` の `value` 属性束縛を live value にも反映する（属性だけでは入力後の表示が変わらないため）。
+/// 検証済みの値を `value` プロパティへ書くだけで、読み戻さない。
+fn sync_input_value(el: &web_sys::Element, name: &str, value: Option<&str>) {
+    if !name.eq_ignore_ascii_case("value") {
+        return;
+    }
+    if let Some(input) = el.dyn_ref::<InputField>() {
+        input.set_value(value.unwrap_or(""));
     }
 }
 

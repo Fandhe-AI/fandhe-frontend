@@ -1454,7 +1454,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4414: `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（内部実装のみ、main の 0.50.3 から 0.50.4）。
 # イシュー #4424: `OwnedRuntime` に一覧の更新前後のフックを追加（内部実装のみ、main の 0.50.4 から 0.50.5）。
 # イシュー #4430: `OwnedRuntime` が drag-gesture を配線する（既定の挙動の追加、main の 0.50.5 から 0.51.0）。
-version = "0.51.0"
+# イシュー #4433: `owned_app_state`（`AppState` の `OwnedView` 実装と CSR 骨格 glue）を追加（公開 API の追加のみ、main の 0.51.0 から 0.51.1）。
+version = "0.51.1"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
@@ -1669,8 +1670,8 @@ categories = ["wasm", "web-programming"]
 [dependencies]
 fandhe-frontend-app = { path = "../app", version = "0.4.3" }
 fandhe-frontend-core = { path = "../core", version = "0.6.3" }
-fandhe-frontend-headless-ui = { path = "../headless-ui", version = "0.74.3" }
-fandhe-frontend-interactive = { path = "../interactive", version = "0.3.3" }
+fandhe-frontend-headless-ui = { path = "../headless-ui", version = "0.74.4" }
+fandhe-frontend-interactive = { path = "../interactive", version = "0.3.4" }
 # `default-features = false`: 本クレート独自の `wasm_bindgen` エクスポート
 # （`entry.rs` の `hydrate`/`mount`）と `fandhe-frontend-wasm-client` の REQ-6 デモ用
 # エクスポート（`hydrate`/`mount_csr`）とのシンボル重複（wasm-bindgen の
@@ -1692,7 +1693,7 @@ fandhe-frontend-interactive = { path = "../interactive", version = "0.3.3" }
 # へ再シードされる不具合を修正した。`Runtime` の公開シグネチャは不変・
 # 内部実装のみの変更のため、引き続き 0.7.4（本 PR で未公開のまま）へ
 # 吸収させ、追加のバンプは行わない。
-fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.11.12", default-features = false }
+fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.11.13", default-features = false }
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 

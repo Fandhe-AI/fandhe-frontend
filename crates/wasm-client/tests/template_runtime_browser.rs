@@ -164,3 +164,49 @@ fn foreign_binding_is_rejected_without_dom_change() {
     assert!(i.set(foreign.checked("zzz").unwrap()).is_err());
     assert_eq!(i.root().outer_html(), before);
 }
+
+const FIELD: Template = template!("div"[("input"("value" = bind)[])]);
+
+fn input_of(i: &TemplateInstance) -> web_sys::HtmlInputElement {
+    i.root()
+        .first_element_child()
+        .unwrap()
+        .dyn_into::<web_sys::HtmlInputElement>()
+        .unwrap()
+}
+
+#[wasm_bindgen_test]
+fn input_value_binding_resets_live_value_and_clear_empties_it() {
+    let mut i = inst(FIELD);
+    let input = input_of(&i);
+    set(&mut i, 0, "a");
+    input.set_value("abc");
+    assert!(set(&mut i, 0, ""));
+    assert_eq!(input.value(), "");
+    input.set_value("typed");
+    let b = i.bindings()[0];
+    set(&mut i, 0, "z");
+    input.set_value("typed");
+    i.clear(&b).unwrap();
+    assert_eq!(input.value(), "");
+    assert!(input.get_attribute("value").is_none());
+}
+
+#[wasm_bindgen_test]
+fn input_value_binding_keeps_caret_when_value_is_unchanged() {
+    let mut i = inst(FIELD);
+    let input = input_of(&i);
+    doc().body().unwrap().append_child(i.root()).unwrap();
+    set(&mut i, 0, "abcd");
+    input.set_value("abcd");
+    input.set_selection_range(2, 2).unwrap();
+    set(&mut i, 0, "abcd");
+    assert_eq!(input.selection_start().unwrap(), Some(2));
+    // 前回値と異なるが DOM の値と同じ値を書いても、キャレットは動かない。
+    set(&mut i, 0, "abc");
+    input.set_value("abc");
+    input.set_selection_range(1, 1).unwrap();
+    set(&mut i, 0, "abc");
+    assert_eq!(input.selection_start().unwrap(), Some(1));
+    i.root().remove();
+}
