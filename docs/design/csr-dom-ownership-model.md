@@ -298,7 +298,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 ### 属性出力方針・既定エスケープとの関係
 
 - 既定案は行の目印を DOM に出さない。新しい属性の出力は生じず、[`attribute-output-policy.md`](../policy/attribute-output-policy.md) §3.1（URL の許可スキーム）と §3.2（`on*` の不出力）の適用範囲は変わらない。
-- フックが DOM に書く値は、stagger の添字（`usize` の 10 進表記）、FLIP の transform、drag のカスタムプロパティと `touch-action`、ゴーストの配置用スタイルだけで、利用者や攻撃者が制御する文字列を含まない。
+- フックが DOM に書く値は、stagger の添字（`usize` の 10 進表記）、FLIP の transform、drag のカスタムプロパティと `touch-action`、presence の前段がコンテナへ付ける inline の `position: relative`（computed の `position` が `static` のときだけ）、ゴーストの配置用スタイルと固定値の属性（`inert`・`aria-hidden="true"`・`data-state="exiting"`）、ゴースト内のフォーム部品の `disabled` の付与と radio の `name` の除去などである。どれも固定の値か数値から作る値で、利用者や攻撃者が制御する文字列を含まない。
 - 将来、行の目印を opt-in で DOM に出す場合は、次をすべて満たすことを条件とする。
   - 属性名は固定のリテラル（`data-*`）で、`on*` で始まらず、`URL_ATTRS`・`srcset` に当たらない。
   - 書き込み口は `BoundValue` 系に限り、キーを `Binding` として扱う。`&str` を直接書く口は作らない。
@@ -309,7 +309,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 
 ### 外部の DOM 操作との関係
 
-- フックが読むのは、mount 時に 1 回だけ読むコンテナの opt-in 属性と雛形、opt-in した一覧の行と `data-fandhe-layout-id` を持つ要素の幾何（`getBoundingClientRect`・`offset*`）、presence と stagger を併用するときの値の上書きを止める判定のための添字の現在値、に限る。
+- フックが読むのは、mount 時に 1 回だけ読むコンテナの opt-in 属性と雛形、opt-in した一覧の行と `data-fandhe-layout-id` を持つ要素の幾何（`getBoundingClientRect`・`offset*`）、presence の前段が読むコンテナの computed の `position`（`getComputedStyle`）、presence と stagger を併用するときの値の上書きを止める判定のための添字の現在値などである。
 - フレームワーク以外が付けた属性やノードを、走査・除去・修復する処理は足さない。
 - 一覧のコンテナに外部が置いた子は、従来どおり支援しない（`TemplateList::new` がコンテナを空にする既存の契約）。フックが掃除することもしない。
 
