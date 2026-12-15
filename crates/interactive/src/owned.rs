@@ -22,7 +22,10 @@ pub const REGION_CONTROLS: usize = 0;
 pub const REGION_ITEMS: usize = 1;
 
 /// [`Hydrate::hydration_attrs`] の属性名（同じ順序）。
-pub const HYDRATE_ATTR_NAMES: [&str; 4] = [
+///
+/// `HtmlWriter::element` は属性名に `&'static str` を求め、`hydration_attrs` の名前は
+/// `String` のため、SSR ではこの定数の名前を使う。順序の一致はテストで固定する。
+const HYDRATE_ATTR_NAMES: [&str; 4] = [
     "data-hydrate-counter",
     "data-hydrate-draft",
     "data-hydrate-items",
