@@ -924,6 +924,6 @@ features = ["owned-dom"]
 
 - `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
 - `Runtime::rerender` に当たる作り直しの API は持ちません（理由は `docs/design/csr-dom-ownership-model.md` の追補 #4421）。layout-animation との連携は #4426 で扱います。
-- keynav・headless scope・position などの配線は `Runtime` のものです。`OwnedRuntime` が既定で配線するのは `events::wire_events` だけです（配線の受け口は 15.1）。
+- headless scope・timer 等・position の dispatch 後の再配置は `Runtime` のものです。`OwnedRuntime` は `events::wire_events`・readonly click guard・root だけで DOM を触る配線群・avatar・clipboard を既定で配線します（avatar・clipboard は dispatch 後に領域も反映。配線の受け口は 15.1）。手で同じ配線を足している場合は二重になるので外してください。
 - 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
   （属性の読み出しを伴います）。それ以外の外部付与属性は残ります。

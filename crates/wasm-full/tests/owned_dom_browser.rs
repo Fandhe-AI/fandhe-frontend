@@ -532,3 +532,57 @@ fn refresher_works_on_a_hydrated_runtime() {
         "n3"
     );
 }
+
+/// avatar の load/error/reset だけを受理し、受理した action 名を領域へ出さない最小の状態。
+#[derive(Default)]
+struct AvatarHost {
+    seen: Vec<String>,
+}
+impl Component for AvatarHost {
+    type Action = String;
+    fn update(&mut self, a: String) {
+        self.seen.push(a);
+    }
+    fn view(&self) -> fandhe_frontend_core::Node {
+        fandhe_frontend_core::text("")
+    }
+    fn decode_action(name: &str, _: &str) -> Option<String> {
+        matches!(name, "loaded" | "error" | "reset").then(|| name.to_string())
+    }
+}
+impl OwnedView for AvatarHost {
+    const REGIONS: &'static [Region] = &[Region::Single {
+        container: "hdr",
+        template: HDR,
+    }];
+    fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+        None
+    }
+}
+
+fn non_bubbling(kind: &str) -> Event {
+    let init = EventInit::new();
+    init.set_bubbles(false);
+    Event::new_with_event_init_dict(kind, &init).unwrap()
+}
+
+#[cfg(feature = "avatar")]
+#[wasm_bindgen_test]
+fn mount_wires_avatar_and_reflects_dispatched_state() {
+    let root = empty_page(&doc());
+    let host = doc().create_element("div").unwrap();
+    host.set_inner_html(
+        "<span data-scope=\"avatar\" data-part=\"root\">\
+         <img data-scope=\"avatar\" data-part=\"image\" data-state=\"hidden\" hidden>\
+         <span data-scope=\"avatar\" data-part=\"fallback\" data-state=\"visible\">NM</span></span>",
+    );
+    root.append_child(&host).unwrap();
+    let rt = OwnedRuntime::mount("root", AvatarHost::default()).unwrap();
+    let img = host.query_selector("[data-part='image']").unwrap().unwrap();
+    img.dispatch_event(&non_bubbling("load")).unwrap();
+    assert_eq!(img.get_attribute("data-state").as_deref(), Some("visible"));
+    assert!(!img.has_attribute("hidden"));
+    img.dispatch_event(&non_bubbling("error")).unwrap();
+    assert_eq!(img.get_attribute("data-state").as_deref(), Some("hidden"));
+    assert_eq!(rt.component().seen, ["loaded", "error"]);
+}

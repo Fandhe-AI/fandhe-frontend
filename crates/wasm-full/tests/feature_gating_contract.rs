@@ -427,3 +427,107 @@ fn pin_input_module_and_wiring_calls_are_cfg_gated() {
         "Self::wire_pin_input( は mount/hydrate の 2 箇所のはず"
     );
 }
+
+/// `OwnedRuntime::wire` の配線呼び出し（行の完全一致）と、直前に置く cfg 行の対応。
+const OWNED_WIRE_CALLS: &[(&str, &str)] = &[
+    ("crate::keynav::wire_keynav(root.clone())?;", "keynav"),
+    (
+        "crate::focus_visible::wire_focus_visible(root.clone())?;",
+        "focus-visible",
+    ),
+    ("self.wire_avatar(root.clone())?;", "avatar"),
+    ("self.wire_clipboard(root.clone())?;", "clipboard"),
+    (
+        "crate::sidebar::wire_sidebar_events(root.clone())?;",
+        "sidebar",
+    ),
+    ("crate::chart::wire_chart_events(root.clone())?;", "chart"),
+    (
+        "crate::chart_range::wire_chart_range_events(root.clone())?;",
+        "chart-range",
+    ),
+    ("crate::in_view::wire_in_view(&root)?;", "in-view"),
+    ("crate::gesture::wire_gesture(root.clone())?;", "gesture"),
+    (
+        "crate::scroll_driver::wire_scroll_driver(&root)?;",
+        "scroll-driver",
+    ),
+    ("crate::confetti::wire_confetti(root.clone())?;", "confetti"),
+    ("crate::svg_path::wire_svg_path(&root)?;", "svg-path"),
+    (
+        "crate::hold_to_confirm::wire_hold_to_confirm(root.clone())?;",
+        "hold-to-confirm",
+    ),
+    (
+        "crate::add_to_basket::wire_add_to_basket(root.clone())?;",
+        "add-to-basket",
+    ),
+    ("crate::magnetic::wire_magnetic(root.clone())?;", "magnetic"),
+    ("crate::ticker::wire_ticker(root.clone())?;", "ticker"),
+    ("self.wire_text_animation(root.clone())?;", "text-animation"),
+    ("crate::cursor::wire_cursor(root.clone())?;", "cursor"),
+    ("crate::count_up::wire_count_up(&root)?;", "count-up"),
+    ("Self::wire_position(&root);", "position"),
+];
+
+/// cfg ゲート付きの private 配線メソッド定義と、直前に置く cfg 行の対応。
+const OWNED_WIRE_METHODS: &[(&str, &str)] = &[
+    (
+        "fn wire_avatar(&self, root: Element) -> Result<(), JsValue> {",
+        "avatar",
+    ),
+    (
+        "fn wire_clipboard(&self, root: Element) -> Result<(), JsValue> {",
+        "clipboard",
+    ),
+    (
+        "fn wire_text_animation(&mut self, root: Element) -> Result<(), JsValue> {",
+        "text-animation",
+    ),
+    ("fn wire_position(root: &Element) {", "position"),
+];
+
+/// `OwnedRuntime::wire` の feature ゲート付き配線は直前行が対応する cfg、
+/// readonly click guard は常時配線（cfg なし）であること。
+#[test]
+fn owned_runtime_wire_calls_are_cfg_gated() {
+    let src = fs::read_to_string(crate_root().join("src/owned_dom.rs")).expect("owned_dom.rs");
+    let lines = meaningful_lines(&src);
+    let trimmed: Vec<&str> = lines.iter().map(|(_, l)| l.trim()).collect();
+    let cargo = fs::read_to_string(crate_root().join("Cargo.toml")).expect("Cargo.toml");
+
+    let expect_once = |needle: &str| -> usize {
+        let hits: Vec<usize> = trimmed
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| **l == needle)
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(
+            hits.len(),
+            1,
+            "owned_dom.rs に `{needle}` がちょうど 1 回現れること"
+        );
+        hits[0]
+    };
+
+    for (call, feature) in OWNED_WIRE_CALLS.iter().chain(OWNED_WIRE_METHODS) {
+        let at = expect_once(call);
+        assert_eq!(
+            trimmed[at - 1],
+            format!("#[cfg(feature = \"{feature}\")]"),
+            "`{call}` の直前行は feature `{feature}` の cfg であること"
+        );
+        assert!(
+            cargo.contains(&format!("\n{feature} = "))
+                && cargo.contains(&format!("  \"{feature}\",")),
+            "feature `{feature}` が Cargo.toml の [features] と default に存在すること"
+        );
+    }
+
+    let guard = expect_once("crate::keynav::wire_readonly_click_guard(root.clone())?;");
+    assert!(
+        !trimmed[guard - 1].starts_with("#[cfg("),
+        "readonly click guard は feature に依存させない常時配線であること"
+    );
+}
