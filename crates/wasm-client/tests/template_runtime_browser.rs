@@ -204,9 +204,10 @@ fn input_value_binding_keeps_caret_when_value_is_unchanged() {
     assert_eq!(input.selection_start().unwrap(), Some(2));
     // 前回値と異なるが DOM の値と同じ値を書いても、キャレットは動かない。
     set(&mut i, 0, "abc");
-    input.set_value("abc");
-    input.set_selection_range(1, 1).unwrap();
-    set(&mut i, 0, "abc");
-    assert_eq!(input.selection_start().unwrap(), Some(1));
+    input.set_value("aXbc");
+    input.set_selection_range(2, 2).unwrap();
+    set(&mut i, 0, "aXbc");
+    assert_eq!(input.value(), "aXbc");
+    assert_eq!(input.selection_start().unwrap(), Some(2));
     i.root().remove();
 }
