@@ -74,7 +74,7 @@ pub const STAGGER_AUTO_FIRST_ATTR: &str = "data-fandhe-stagger-auto-first";
 /// リテラル複製している契約と同型、ドリフト検知は
 /// `presence_auto_attr_sync_matches_list_presence_literal`）。
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-const PRESENCE_AUTO_ATTR: &str = "data-fandhe-presence-auto";
+pub(crate) const PRESENCE_AUTO_ATTR: &str = "data-fandhe-presence-auto";
 
 /// `index` から CSS へ書き込む値文字列（10 進数のみ）を組み立てる純粋関数。
 #[must_use]
@@ -82,13 +82,56 @@ pub fn stagger_index_value(index: usize) -> String {
     index.to_string()
 }
 
+/// 位置 `index` を書くか。`freeze_on_increase` のときは既存値が数値で `index` がそれより
+/// 大きい場合だけ書かない（値が増える方向の上書きを止める）。
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) fn should_write_index(existing: &str, index: usize, freeze_on_increase: bool) -> bool {
+    if !freeze_on_increase {
+        return true;
+    }
+    existing
+        .trim()
+        .parse::<usize>()
+        .ok()
+        .is_none_or(|value| index <= value)
+}
+
 #[cfg(target_arch = "wasm32")]
 mod wiring {
     use super::{
-        stagger_index_value, PRESENCE_AUTO_ATTR, STAGGER_AUTO_FIRST_ATTR, STAGGER_INDEX_VAR,
+        should_write_index, stagger_index_value, PRESENCE_AUTO_ATTR, STAGGER_AUTO_FIRST_ATTR,
+        STAGGER_INDEX_VAR,
     };
     use wasm_bindgen::JsCast;
     use web_sys::{Element, HtmlElement};
+
+    fn write_index(html: &HtmlElement, index: usize, freeze_on_increase: bool) {
+        let style = html.style();
+        let existing = if freeze_on_increase {
+            style
+                .get_property_value(STAGGER_INDEX_VAR)
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        if should_write_index(&existing, index, freeze_on_increase) {
+            let _ = style.set_property(STAGGER_INDEX_VAR, &stagger_index_value(index));
+        }
+    }
+
+    /// 行の根を並び順に受け、位置（0 始まり）を [`STAGGER_INDEX_VAR`] へ書く。
+    /// `OwnedRuntime` の一覧の後段から呼ぶ。`HtmlElement` でない行は書かず、位置だけ進める。
+    /// 凍結の規則は [`sync_stagger_index`] と同じ。
+    pub fn sync_stagger_index_rows<'a>(
+        rows: impl IntoIterator<Item = &'a Element>,
+        freeze_on_increase: bool,
+    ) {
+        for (index, el) in rows.into_iter().enumerate() {
+            if let Some(html) = el.dyn_ref::<HtmlElement>() {
+                write_index(html, index, freeze_on_increase);
+            }
+        }
+    }
 
     /// [`STAGGER_AUTO_FIRST_ATTR`] を持つ `list_element` に限り、直接の
     /// 要素子（keyed list の各行）を DOM 順に 1 パス走査し、0 始まりの
@@ -147,19 +190,7 @@ mod wiring {
         while let Some(el) = current {
             if let Some(html) = el.dyn_ref::<HtmlElement>() {
                 if html.has_attribute(fandhe_frontend_core::keyed::KEY_ATTR) {
-                    let style = html.style();
-                    let should_write = if freeze_on_increase {
-                        let existing = style
-                            .get_property_value(STAGGER_INDEX_VAR)
-                            .unwrap_or_default();
-                        let existing_index = existing.trim().parse::<usize>().ok();
-                        existing_index.is_none_or(|value| index <= value)
-                    } else {
-                        true
-                    };
-                    if should_write {
-                        let _ = style.set_property(STAGGER_INDEX_VAR, &stagger_index_value(index));
-                    }
+                    write_index(html, index, freeze_on_increase);
                     index += 1;
                 }
             }
@@ -169,13 +200,13 @@ mod wiring {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use wiring::sync_stagger_index;
+pub use wiring::{sync_stagger_index, sync_stagger_index_rows};
 
 #[cfg(test)]
 mod tests {
-    use super::stagger_index_value;
     #[cfg(feature = "presence")]
     use super::PRESENCE_AUTO_ATTR;
+    use super::{should_write_index, stagger_index_value};
 
     /// `feature = "presence"` が有効な構成でのみ、`list_presence` 側の
     /// 定義とのドリフトを直接比較できる（無効構成では
@@ -192,5 +223,15 @@ mod tests {
         assert_eq!(stagger_index_value(0), "0");
         assert_eq!(stagger_index_value(1), "1");
         assert_eq!(stagger_index_value(41), "41");
+    }
+
+    #[test]
+    fn should_write_index_freeze_rules() {
+        assert!(should_write_index("5", 9, false));
+        assert!(should_write_index("", 3, true));
+        assert!(should_write_index("x", 3, true));
+        assert!(should_write_index(" 3 ", 3, true));
+        assert!(should_write_index("3", 2, true));
+        assert!(!should_write_index("3", 4, true));
     }
 }

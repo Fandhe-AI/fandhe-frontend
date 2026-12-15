@@ -1462,8 +1462,9 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4434: Region::NestedList の追加（網羅的 match を壊す）に伴う minor バンプ（main の 0.54.0 から 0.55.0）。
 # イシュー #4437: OwnedRuntime が外部の付けた危険属性を除去しなくなった（既定の挙動の変更、main の 0.55.0 から 0.56.0）。
 # イシュー #4435: `entry` の mount/hydrate を `OwnedRuntime` へ切り替え、`hydrate_app_state` を追加し、`wasm-bindgen-exports` が `owned-dom` を含意する（挙動変更、main の 0.56.0 から 0.57.0）。
-# イシュー #4456: core 0.7.0 への追随と、旧 `Runtime` が旧 keyed 経路の上限（4,096 件）を超える一覧を全体の再描画へ回す（main の 0.57.0 から 0.57.1）。
-version = "0.57.1"
+# イシュー #4428: `OwnedRuntime` の一覧の後段で stagger の添字を同期し、公開関数 `stagger_index::sync_stagger_index_rows` を追加（公開 API の追加のみ、main の 0.57.0 から 0.57.1）。
+# イシュー #4456: core 0.7.0 への追随と、旧 `Runtime` が旧 keyed 経路の上限（4,096 件）を超える一覧を全体の再描画へ回す（main の 0.57.1 から 0.57.2）。
+version = "0.57.2"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"

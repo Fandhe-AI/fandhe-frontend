@@ -391,6 +391,7 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 1. 行の目印は DOM に出さない（案 C）。
    - フックは `ListView`（仮称・crate 内専用。領域の添字・コンテナ要素・`keys()`・各行の根）を受け取り、更新の前後のキーを Rust 側で突き合わせる。
    - 旧経路で `data-key` を読んでいた公開関数（`layout_flip::capture_before`・`play_after*`、frontend-animation の `presence::snapshot_rows`、`stagger_index::sync_stagger_index`）は、入力を「DOM の `data-key`」から「(キー, 要素) の列」へ変える。破壊的変更なので wasm-full と frontend-animation の版を minor で上げる。
+   - stagger は #4428 で、旧 `sync_stagger_index` を変えずに行の列を受ける `sync_stagger_index_rows` を追加した（公開 API の追加のみなので patch）。旧関数は旧 `Runtime` の削除（#4438）まで残す。
    - FLIP のハンドル表のキー空間は (領域の識別, キー) とする。
 2. フックは `Inner::apply` の 2 段構成（案 c）にする。
    - mount・hydrate の時点で、領域ごとの要否表（仮称 `MotionPlan`）を 1 回だけ作って保持する。更新のたびに DOM を読んで判定しない。判定の入力は、List 領域のコンテナの `data-fandhe-flip-auto`・`data-fandhe-presence-auto`・`data-fandhe-stagger-auto-first`、雛形が `data-fandhe-drag`（静的属性と束縛の属性名の両方）を含むか、雛形が `style`・`data-fandhe-drag-axis` を束縛するか、雛形が `data-fandhe-layout-id` を含むか、である。コンテナは利用者の HTML なので mount 後の付け外しは反映しない。雛形の調べ方（`Template` の静的情報と `Binding` の属性名を使うか、未接続の雛形を 1 回だけ調べるか）は実装時に決める。

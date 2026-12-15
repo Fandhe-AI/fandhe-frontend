@@ -246,7 +246,9 @@
 //! `"stagger"`（既定 on）でゲートし、`stagger_index` モジュール自体・
 //! `stagger_index_value` 公開関数はゲート対象外のまま維持する。本呼び出し
 //! も `Runtime::mount`/`hydrate` の配線群呼び出しではない（`dirty` 更新
-//! 経路から呼ばれる）ため上記対応表には含めない。
+//! 経路から呼ばれる）ため上記対応表には含めない。`OwnedRuntime` は一覧の
+//! 後段のフックから `stagger_index::sync_stagger_index_rows` を呼び、同じ
+//! feature でゲートする。
 //!
 //! [`animation_driver`] モジュールも `position`/
 //! `stagger` と同型の別枠 feature を持つ。`"animation-driver"`（既定 on）は
