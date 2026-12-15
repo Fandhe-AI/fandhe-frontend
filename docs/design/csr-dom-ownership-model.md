@@ -503,4 +503,4 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 - ハイドレーション: `ParsedTemplate::adopt_nested` が親の期待木に子の行を入れ、部分木全体の等価を 1 回だけ確かめる。不一致（行数・要素の並び・内容）は一覧全体を作り直す。上限を超える状態は採用せず、作り直したあとの初回の反映で `Err` になる。
 - `strip_dangerous_attrs` は #4437 まで現状維持で、外側のコンテナと各行の根に加えて、各行の子一覧の置き場と子の行の根にも当てる。#4437 で外側の分と一緒に消える。
 - 範囲外: 子一覧へのアニメーションのフック（`owned_list_hooks` は外側の一覧だけを扱う）。`AppState` に入れ子の field は足さない。受け入れ条件の「入れ子の field を持つ `AppState`」は、`OwnedView` を実装したテスト用の状態型（`owned_dom_browser.rs` の入れ子のテスト）で確かめた。
-- 公開 API の変化: core 0.6.4（加算のみ）、wasm-client 0.11.14（加算のみ）、wasm-full 0.53.0（`Region::NestedList` の追加。網羅的 `match` を壊すため minor）。
+- 公開 API の変化: core 0.6.4（加算のみ）、wasm-client 0.11.14（加算のみ）、wasm-full 0.54.0（`Region::NestedList` の追加。網羅的 `match` を壊すため minor）。
