@@ -11,7 +11,8 @@ use super::template::__private::{TChild, TNode, TVal};
 use super::template::is_void;
 use super::{
     classify_tag, is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr,
-    is_valid_attr_name, BoundValue, Node, TagClass, Template, TemplateValueError,
+    is_valid_attr_name, BoundValue, Node, TagClass, Template, TemplateNestError,
+    TemplateValueError,
 };
 
 /// エスケープ済みの HTML を組み立てるライター。
@@ -177,19 +178,40 @@ impl HtmlWriter {
         t: &Template,
         values: &[Option<BoundValue<'_, '_>>],
     ) -> Result<(), TemplateValueError> {
-        let binds = t.bindings();
-        if values.len() != binds.len() {
-            return Err(TemplateValueError::CountMismatch {
-                expected: binds.len(),
-                got: values.len(),
-            });
+        check_values(t, values)?;
+        write_template_node(&mut self.buf, t.tree(), values, &mut 0, None);
+        Ok(())
+    }
+
+    /// 子一覧（`rows` の置き場）つきのテンプレートを、子の行ごとの値と一緒に書く。
+    ///
+    /// - 前提: `t` は置き場を持ち、`child` は [`Template::nest_check`] を通る
+    /// - エラー: 検証は書く前にすべて行い、不合格なら何も書かない。子の行数は
+    ///   [`MAX_KEYED_LIST_ITEMS`](crate::keyed::MAX_KEYED_LIST_ITEMS) 以下。
+    ///   親の行をまたぐ総数の上限は呼び出し側が持つ
+    pub fn template_nested<'b, 'v, R: AsRef<[Option<BoundValue<'b, 'v>>]>>(
+        &mut self,
+        t: &Template,
+        values: &[Option<BoundValue<'_, '_>>],
+        child: &Template,
+        rows: &[R],
+    ) -> Result<(), TemplateNestError> {
+        t.nest_check(child)?;
+        if rows.len() > crate::keyed::MAX_KEYED_LIST_ITEMS {
+            return Err(TemplateNestError::TooManyRows { count: rows.len() });
         }
-        for (index, (b, v)) in binds.iter().zip(values).enumerate() {
-            if v.is_some_and(|v| v.binding() != b) {
-                return Err(TemplateValueError::BindingMismatch { index });
-            }
+        check_values(t, values).map_err(TemplateNestError::Parent)?;
+        let rows: Vec<&[Option<BoundValue<'b, 'v>>]> = rows.iter().map(AsRef::as_ref).collect();
+        for (row, r) in rows.iter().enumerate() {
+            check_values(child, r).map_err(|error| TemplateNestError::Row { row, error })?;
         }
-        write_template_node(&mut self.buf, t.tree(), values, &mut 0);
+        write_template_node(
+            &mut self.buf,
+            t.tree(),
+            values,
+            &mut 0,
+            Some((child.tree(), &rows)),
+        );
         Ok(())
     }
 
@@ -301,12 +323,37 @@ fn drops_leading_lf(tag: &str) -> bool {
     matches!(tag, "pre" | "textarea" | "listing")
 }
 
+/// 値列の個数と、各値がその位置の束縛点のものかを検査する。
+fn check_values(
+    t: &Template,
+    values: &[Option<BoundValue<'_, '_>>],
+) -> Result<(), TemplateValueError> {
+    let binds = t.bindings();
+    if values.len() != binds.len() {
+        return Err(TemplateValueError::CountMismatch {
+            expected: binds.len(),
+            got: values.len(),
+        });
+    }
+    for (index, (b, v)) in binds.iter().zip(values).enumerate() {
+        if v.is_some_and(|v| v.binding() != b) {
+            return Err(TemplateValueError::BindingMismatch { index });
+        }
+    }
+    Ok(())
+}
+
+/// 子の行の雛形の記述木と、行ごとの値列。
+type NestedRows<'a, 'b, 'v> = (&'a TNode, &'a [&'a [Option<BoundValue<'b, 'v>>]]);
+
 /// 記述木を値つきで書く。`next` は次に使う値の添字（束縛点は文書順で属性が先、子が後）。
+/// `nested` が `None` のとき、置き場は空の要素として書く。
 fn write_template_node(
     buf: &mut String,
     node: &TNode,
     values: &[Option<BoundValue<'_, '_>>],
     next: &mut usize,
+    nested: Option<NestedRows<'_, '_, '_>>,
 ) {
     open_tag(buf, node.tag);
     for a in node.attrs {
@@ -328,7 +375,14 @@ fn write_template_node(
     for (i, c) in node.children.iter().enumerate() {
         match c {
             TChild::Text(s) => push_text_escaped::<StrictCtx>(buf, s),
-            TChild::El(e) => write_template_node(buf, e, values, next),
+            TChild::El(e) => write_template_node(buf, e, values, next, nested),
+            TChild::Rows => {
+                if let Some((tree, rows)) = nested {
+                    for r in rows {
+                        write_template_node(buf, tree, r, &mut 0, None);
+                    }
+                }
+            }
             TChild::BindText => {
                 let s = values
                     .get(*next)

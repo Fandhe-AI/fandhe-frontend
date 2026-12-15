@@ -5,7 +5,8 @@
 //! 配線は `mount`・`hydrate` 共通の `OwnedRuntime::wire` 1 か所で行う（イベントのルート委譲、
 //! readonly click guard、headless のクリック、各 feature の部品配線。並びは旧 `Runtime` と同じ）。
 //!
-//! - 領域: [`Region`] の定数列で宣言する。入れ子・重複は事前検証で `Err`
+//! - 領域: [`Region`] の定数列で宣言する。領域の入れ子・重複は事前検証で `Err`。行の中の子一覧は
+//!   [`Region::NestedList`] で 1 段だけ
 //! - ハイドレーション: 部分木全体の等価で 1 回だけ検証し、不一致なら作り直す（fail-closed）
 //! - 安全性: DOM へは検証済みの `BoundValue` だけを書き、HTML の解釈口は持たない
 //! - 配線の受け口: `shared_component`（状態の共有）・`refresher`（反映）・`retain`（配線が持つ値の保持）
@@ -34,6 +35,16 @@ pub enum Region {
         /// 1 行のテンプレート。
         row: Template,
     },
+    /// `List` と同じ keyed 一覧で、各行の中に子の keyed 一覧を 1 段だけ持つ。
+    /// `row` は子一覧の置き場（`rows`）を 1 つ持ち、`child` は置き場を持たない。
+    NestedList {
+        /// コンテナ要素の id。
+        container: &'static str,
+        /// 親の行のテンプレート（`rows` の置き場を持つ）。
+        row: Template,
+        /// 子の行のテンプレート。
+        child: Template,
+    },
 }
 
 /// 領域の値を供給する状態。添字は `REGIONS`・`Template::bindings()` の添字。
@@ -56,6 +67,27 @@ pub trait OwnedView: fandhe_frontend_interactive::Component + 'static {
 
     /// List 領域の行の束縛点の値。
     fn row_value(&self, _region: usize, _row: usize, _binding: usize) -> Option<Cow<'_, str>> {
+        None
+    }
+
+    /// NestedList 領域の `row` 行目の子の行数。
+    fn child_row_count(&self, _region: usize, _row: usize) -> usize {
+        0
+    }
+
+    /// NestedList 領域の `row` 行目の子の行のキー（その行の子一覧内で一意）。
+    fn child_row_key(&self, _region: usize, _row: usize, _child: usize) -> Cow<'_, str> {
+        Cow::Borrowed("")
+    }
+
+    /// NestedList 領域の子の行の束縛点の値。
+    fn child_row_value(
+        &self,
+        _region: usize,
+        _row: usize,
+        _child: usize,
+        _binding: usize,
+    ) -> Option<Cow<'_, str>> {
         None
     }
 
@@ -215,12 +247,16 @@ mod runtime {
     enum State {
         Single(TemplateInstance),
         List(TemplateList),
+        NestedList {
+            list: TemplateList,
+            child: ParsedTemplate,
+        },
     }
 
     impl State {
         fn as_list(&self) -> Option<&TemplateList> {
             match self {
-                State::List(l) => Some(l),
+                State::List(l) | State::NestedList { list: l, .. } => Some(l),
                 State::Single(_) => None,
             }
         }
@@ -248,9 +284,12 @@ mod runtime {
 
     #[cfg(feature = "layout-animation")]
     impl LayoutInputs {
-        fn read<C: OwnedView>(comp: &C, i: usize, region: &Region) -> Self {
+        /// 領域の入力を所有化して控える。
+        /// - 戻り値: NestedList 領域が `collect_nested_keys` の上限・キー検証に落ちたら `None`
+        ///   （上限超過の入力を所有化しない。`apply_nested` と同じ検証を共有する）
+        fn read<C: OwnedView>(comp: &C, i: usize, region: &Region) -> Option<Self> {
             let own = |v: Option<Cow<'_, str>>| v.map(Cow::into_owned);
-            match region {
+            Some(match region {
                 Region::Single { template, .. } => Self {
                     keys: Vec::new(),
                     values: (0..template.bindings().len())
@@ -268,7 +307,28 @@ mod runtime {
                             .collect(),
                     }
                 }
-            }
+                // 子の行のキーと値も入力に含める（子だけが変わった反映を「変化なし」と見なさない）。
+                Region::NestedList { row, child, .. } => {
+                    let (parents, children) = collect_nested_keys(comp, i)?;
+                    let mut keys = Vec::new();
+                    let mut values = Vec::new();
+                    for (r, (key, ck)) in parents.iter().zip(&children).enumerate() {
+                        keys.push(key.to_string());
+                        values.extend(
+                            (0..row.bindings().len()).map(|b| own(comp.row_value(i, r, b))),
+                        );
+                        keys.push(ck.len().to_string());
+                        for (cpos, ckey) in ck.iter().enumerate() {
+                            keys.push(ckey.to_string());
+                            values.extend(
+                                (0..child.bindings().len())
+                                    .map(|b| own(comp.child_row_value(i, r, cpos, b))),
+                            );
+                        }
+                    }
+                    Self { keys, values }
+                }
+            })
         }
     }
 
@@ -350,7 +410,9 @@ mod runtime {
         let mut found: Vec<Element> = Vec::with_capacity(regions.len());
         for r in regions {
             let id = match r {
-                Region::Single { container, .. } | Region::List { container, .. } => container,
+                Region::Single { container, .. }
+                | Region::List { container, .. }
+                | Region::NestedList { container, .. } => container,
             };
             let el = document
                 .get_element_by_id(id)
@@ -441,6 +503,24 @@ mod runtime {
                         keep_first(&mut first, strip_dangerous_attrs(inst.root()));
                         pass.record(None);
                     }
+                    State::NestedList { list, child } => {
+                        let result = self.apply_nested(comp, i, list, child);
+                        region_ok = result.is_ok();
+                        pass.record(Some(region_ok));
+                        keep_first(&mut first, result);
+                        if let Some(c) = self.containers.get(i) {
+                            keep_first(&mut first, strip_dangerous_attrs(c));
+                        }
+                        for row in list.rows() {
+                            keep_first(&mut first, strip_dangerous_attrs(row.root()));
+                            if let Some(slot) = row.rows_slot() {
+                                keep_first(&mut first, strip_dangerous_attrs(slot));
+                            }
+                            for c in row.child_list().map(TemplateList::rows).unwrap_or_default() {
+                                keep_first(&mut first, strip_dangerous_attrs(c.root()));
+                            }
+                        }
+                    }
                     State::List(list) => {
                         let n = comp.row_count(i);
                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
@@ -484,6 +564,40 @@ mod runtime {
             first.map_or(Ok(true), Err)
         }
 
+        /// NestedList 領域を書く。DOM に触れる前に、親・子のキー列と総行数を検証する
+        /// （落ちたら DOM を変えない）。検証後の失敗は外側の一覧が fail-closed で空に戻す。
+        fn apply_nested(
+            &self,
+            comp: &C,
+            i: usize,
+            list: &mut TemplateList,
+            child: &ParsedTemplate,
+        ) -> Result<(), JsValue> {
+            let Some((keys, child_keys)) = collect_nested_keys(comp, i) else {
+                return Err(err("owned-dom: nested list rejected"));
+            };
+            list.update(&self.document, &keys, |pos, row| {
+                for (b, binding) in row.bindings().iter().enumerate() {
+                    write(row, binding, comp.row_value(i, pos, b).as_deref())?;
+                }
+                let ck = child_keys
+                    .get(pos)
+                    .ok_or_else(|| err("owned-dom: child keys out of range"))?;
+                row.update_children(&self.document, child, ck, |cpos, crow| {
+                    for (b, binding) in crow.bindings().iter().enumerate() {
+                        write(
+                            crow,
+                            binding,
+                            comp.child_row_value(i, pos, cpos, b).as_deref(),
+                        )?;
+                    }
+                    Ok(())
+                })
+                .map_err(|_| err("owned-dom: child list update failed"))
+            })
+            .map_err(|_| err("owned-dom: list update failed"))
+        }
+
         /// `layout_before` の領域の今回の入力と、前回の成功した反映と同じかどうか（領域の順）。
         /// 同じ領域は前段の FLIP の計測と停止を省く（無関係な反映で進行中の FLIP を再始動しない）。
         #[cfg(feature = "layout-animation")]
@@ -492,7 +606,11 @@ mod runtime {
                 .iter()
                 .zip(&self.motion.regions)
                 .enumerate()
-                .map(|(i, (r, p))| p.layout_before().then(|| LayoutInputs::read(comp, i, r)))
+                .map(|(i, (r, p))| {
+                    p.layout_before()
+                        .then(|| LayoutInputs::read(comp, i, r))
+                        .flatten()
+                })
                 .collect();
             let seen = self.layout_seen.try_borrow();
             let unchanged = inputs
@@ -515,6 +633,45 @@ mod runtime {
             };
             self.apply_with(&comp, false, ua_vt)
         }
+    }
+
+    /// 親と子のキー列を集め、検証する（DOM を見ない）。
+    /// - 戻り値: 親・各親の行の子のキー列が `check_keys` を通り、子の総行数と総キーバイト数が上限内なら `Some`
+    /// - 上限は収集の途中で確かめ、超えた時点で確保をやめて `None` を返す（上限をアロケーションの制限として効かせる）
+    #[allow(clippy::type_complexity)]
+    fn collect_nested_keys<C: OwnedView>(
+        comp: &C,
+        i: usize,
+    ) -> Option<(Vec<Cow<'_, str>>, Vec<Vec<Cow<'_, str>>>)> {
+        use fandhe_frontend_core::keyed::{MAX_KEYED_LIST_ITEMS, MAX_KEYED_LIST_KEY_BYTES};
+        let n = comp.row_count(i);
+        if n > MAX_KEYED_LIST_ITEMS {
+            return None;
+        }
+        let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
+        TemplateList::check_keys(&keys).ok()?;
+        let mut total = 0usize;
+        let mut bytes = 0usize;
+        let mut child_keys = Vec::with_capacity(n);
+        for r in 0..n {
+            let c = comp.child_row_count(i, r);
+            total = total.saturating_add(c);
+            if total > MAX_KEYED_LIST_ITEMS {
+                return None;
+            }
+            let mut ck = Vec::with_capacity(c);
+            for cpos in 0..c {
+                let k = comp.child_row_key(i, r, cpos);
+                bytes = bytes.saturating_add(k.len());
+                if bytes > MAX_KEYED_LIST_KEY_BYTES {
+                    return None;
+                }
+                ck.push(k);
+            }
+            TemplateList::check_keys(&ck).ok()?;
+            child_keys.push(ck);
+        }
+        Some((keys, child_keys))
     }
 
     fn all_elements(container: &Element) -> Option<Vec<Element>> {
@@ -549,6 +706,18 @@ mod runtime {
         )))
     }
 
+    fn build_nested(
+        document: &Document,
+        container: &Element,
+        row: fandhe_frontend_core::Template,
+        child: fandhe_frontend_core::Template,
+    ) -> Result<State, JsValue> {
+        Ok(State::NestedList {
+            list: TemplateList::new(container.clone(), ParsedTemplate::new(document, row)?),
+            child: ParsedTemplate::new(document, child)?,
+        })
+    }
+
     impl<C: OwnedView> OwnedRuntime<C> {
         /// `root_id` の配下へ全領域を新規に描画する（CSR）。
         pub fn mount(root_id: &str, component: C) -> Result<Self, JsValue> {
@@ -567,6 +736,12 @@ mod runtime {
             let root = document
                 .get_element_by_id(root_id)
                 .ok_or_else(|| err("owned-dom: root not found"))?;
+            for r in C::REGIONS {
+                if let Region::NestedList { row, child, .. } = r {
+                    row.nest_check(child)
+                        .map_err(|_| err("owned-dom: invalid nested list"))?;
+                }
+            }
             let containers = resolve_containers(&document, &root, C::REGIONS)?;
             let mut states = Vec::with_capacity(containers.len());
             for (i, (region, container)) in C::REGIONS.iter().zip(containers.iter()).enumerate() {
@@ -591,6 +766,20 @@ mod runtime {
                         {
                             Some(list) => State::List(list),
                             None => build_list(&document, container, *row)?,
+                        }
+                    }
+                    Region::NestedList { row, child, .. } => {
+                        match adopt
+                            .then(|| {
+                                Self::adopt_nested_list(
+                                    &document, container, row, child, &component, i,
+                                )
+                            })
+                            .transpose()?
+                            .flatten()
+                        {
+                            Some(st) => st,
+                            None => build_nested(&document, container, *row, *child)?,
                         }
                     }
                 };
@@ -950,6 +1139,63 @@ mod runtime {
             }
             let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(region, r)).collect();
             Ok(TemplateList::from_adopted(container.clone(), parsed, &keys, rows).ok())
+        }
+
+        /// 入れ子の一覧を採用する。親の行数・要素の並びが合わない、キー・総行数が上限を超える、
+        /// 1 行でも等価でない場合は `None`（一覧全体を作り直す）。
+        fn adopt_nested_list(
+            document: &Document,
+            container: &Element,
+            row: &fandhe_frontend_core::Template,
+            child: &fandhe_frontend_core::Template,
+            comp: &C,
+            region: usize,
+        ) -> Result<Option<State>, JsValue> {
+            let n = comp.row_count(region);
+            let Some(els) = all_elements(container) else {
+                return Ok(None);
+            };
+            if els.len() != n {
+                return Ok(None);
+            }
+            let Some((keys, child_keys)) = collect_nested_keys(comp, region) else {
+                return Ok(None);
+            };
+            let parsed = ParsedTemplate::new(document, *row)?;
+            let cparsed = ParsedTemplate::new(document, *child)?;
+            let mut rows = Vec::with_capacity(n);
+            for (pos, el) in els.iter().enumerate() {
+                let owned: Vec<Option<Cow<'_, str>>> = (0..row.bindings().len())
+                    .map(|b| comp.row_value(region, pos, b))
+                    .collect();
+                let child_owned: Vec<Vec<Option<Cow<'_, str>>>> = (0..child_keys[pos].len())
+                    .map(|c| {
+                        (0..child.bindings().len())
+                            .map(|b| comp.child_row_value(region, pos, c, b))
+                            .collect()
+                    })
+                    .collect();
+                let child_values: Vec<Vec<Option<BoundValue<'_, '_>>>> =
+                    child_owned.iter().map(|o| bound_values(child, o)).collect();
+                match parsed.adopt_nested(
+                    el,
+                    &bound_values(row, &owned),
+                    &cparsed,
+                    &child_keys[pos],
+                    &child_values,
+                )? {
+                    Some(inst) => rows.push(inst),
+                    None => return Ok(None),
+                }
+            }
+            Ok(
+                TemplateList::from_adopted(container.clone(), parsed, &keys, rows)
+                    .ok()
+                    .map(|list| State::NestedList {
+                        list,
+                        child: cparsed,
+                    }),
+            )
         }
 
         /// DOM イベントを経由せず action を dispatch して更新を当てる。

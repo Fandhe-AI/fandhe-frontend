@@ -22,6 +22,7 @@
 //! 9. [`is_event_handler_attr`]（`on` で始まる属性）は値によらず出力しない。インタラクションは `data-bind-*` の束縛点方式。
 //! 10. [`Template`] の静的部分はリテラル由来で、検証とエスケープを必ず経由する（`template` モジュール）。
 //!     SSR 描画（[`render_template`]）の動的な値は [`BoundValue`] だけを受け、テキスト・属性とも既定エスケープを通る。
+//!     子一覧（`rows` の置き場）へ書く子の行の値も同じ入口（[`HtmlWriter::template_nested`]）を通り、行の雛形は静的な `Template` だけ。
 //!
 //! void 要素（HTML Standard 13.1.2 の 13 要素）は start tag のみ出力し、渡された children は出力しない
 //! （`docs/design/void-element-serialization.md`）。タグ・束縛・keyed・JSON-LD・ハイドレーション支援の契約は各モジュールの doc を参照。
@@ -50,7 +51,9 @@ pub use escape::{escape_html, escape_html_into, EscapeProfile};
 pub use json_ld::json_ld;
 pub use seo::{SeoError, SeoHead, TwitterCard};
 pub use tags::*;
-pub use template::{BindKind, Binding, BoundValue, Template, TemplateValueError};
+pub use template::{
+    BindKind, Binding, BoundValue, Template, TemplateNestError, TemplateValueError,
+};
 pub use url::{is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr, URL_ATTRS};
 pub use writer::HtmlWriter;
 

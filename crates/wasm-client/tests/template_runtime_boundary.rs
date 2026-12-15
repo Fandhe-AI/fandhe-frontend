@@ -75,9 +75,14 @@ fn public_surface_is_exactly_the_reviewed_set() {
             "pub fn template(&self) -> Template {",
             "pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {",
             "pub fn adopt( &self, root: &Element, values: &[Option<BoundValue<'_, '_>>], ) -> Result<Option<TemplateInstance>, JsValue> {",
+            "pub fn adopt_nested<'b, 'v, K, R>( &self, root: &Element, values: &[Option<BoundValue<'_, '_>>], child: &ParsedTemplate, keys: &[K], rows: &[R], ) -> Result<Option<TemplateInstance>, JsValue> where K: AsRef<str>, R: AsRef<[Option<BoundValue<'b, 'v>>]>, {",
+            "pub(crate) fn same_as(&self, other: &ParsedTemplate) -> bool {",
             "pub struct TemplateInstance {",
             "impl TemplateInstance {",
             "pub fn root(&self) -> &Element {",
+            "pub fn rows_slot(&self) -> Option<&Element> {",
+            "pub fn child_list(&self) -> Option<&TemplateList> {",
+            "pub fn update_children<K, F>( &mut self, document: &Document, child: &ParsedTemplate, keys: &[K], fill: F, ) -> Result<(), TemplateListError> where K: AsRef<str>, F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>, {",
             "pub fn bindings(&self) -> &'static [Binding] {",
             "pub(crate) fn is_from(&self, parsed: &ParsedTemplate) -> bool {",
             "pub fn set(&mut self, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
@@ -106,6 +111,7 @@ fn the_only_html_parse_entry_is_the_template_html_line() {
             "let tpl: HtmlTemplateElement = el",
             "tpl.set_inner_html(template.html());",
             // 行のテンプレート一致の判定（読み取りの比較のみ）。
+            "self.template.html() == other.template.html()",
             "self.template.html() == parsed.template.html()",
         ],
         "html sink set changed (set_outer_html / insert_adjacent_html / create_contextual_fragment / document.write / parse_from_string / raw_html must not appear)"

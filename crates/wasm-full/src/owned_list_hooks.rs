@@ -395,23 +395,26 @@ mod dom {
                 .zip(containers)
                 .map(|(r, c)| match r {
                     Region::Single { template, .. } => RegionPlan::derive_single(template),
-                    Region::List { row, .. } => RegionPlan::derive(
-                        ContainerOptIn {
-                            #[cfg(feature = "layout-animation")]
-                            flip_auto: c.has_attribute("data-fandhe-flip-auto"),
-                            #[cfg(not(feature = "layout-animation"))]
-                            flip_auto: false,
-                            #[cfg(feature = "presence")]
-                            presence_auto: c.has_attribute("data-fandhe-presence-auto"),
-                            #[cfg(not(feature = "presence"))]
-                            presence_auto: false,
-                            #[cfg(feature = "stagger")]
-                            stagger_auto_first: c.has_attribute("data-fandhe-stagger-auto-first"),
-                            #[cfg(not(feature = "stagger"))]
-                            stagger_auto_first: false,
-                        },
-                        row,
-                    ),
+                    Region::List { row, .. } | Region::NestedList { row, .. } => {
+                        RegionPlan::derive(
+                            ContainerOptIn {
+                                #[cfg(feature = "layout-animation")]
+                                flip_auto: c.has_attribute("data-fandhe-flip-auto"),
+                                #[cfg(not(feature = "layout-animation"))]
+                                flip_auto: false,
+                                #[cfg(feature = "presence")]
+                                presence_auto: c.has_attribute("data-fandhe-presence-auto"),
+                                #[cfg(not(feature = "presence"))]
+                                presence_auto: false,
+                                #[cfg(feature = "stagger")]
+                                stagger_auto_first: c
+                                    .has_attribute("data-fandhe-stagger-auto-first"),
+                                #[cfg(not(feature = "stagger"))]
+                                stagger_auto_first: false,
+                            },
+                            row,
+                        )
+                    }
                 })
                 .collect();
             Self { regions }

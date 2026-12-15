@@ -219,3 +219,117 @@ fn binding_is_compared_by_value_not_address() {
     let v = T.bindings()[0].checked("ok");
     assert_eq!(render_template(&T, &[v]).unwrap(), "<p>ok</p>");
 }
+
+mod nested {
+    use super::*;
+    use fandhe_frontend_core::TemplateNestError;
+
+    static PARENT: Template = template!("li"[text("ul"("class" = "c")[rows])]);
+    static CHILD: Template = template!("li"("data-k" = bind)[("a"("href" = bind)[text])]);
+
+    fn child_vals<'b, 'v>(k: &'v str, href: &'v str, label: &'v str) -> Vals<'b, 'v> {
+        let b = CHILD.bindings();
+        vec![b[0].checked(k), b[1].checked(href), b[2].checked(label)]
+    }
+
+    #[test]
+    fn rows_slot_is_empty_element_and_path_is_stable() {
+        assert_eq!(PARENT.html(), "<li> <ul class=\"c\"></ul></li>");
+        assert_eq!(PARENT.rows_path(), Some(&[1u16][..]));
+        assert_eq!(PARENT.bindings().len(), 1);
+        assert!(!CHILD.has_rows());
+        let h = render_template(&PARENT, &[PARENT.bindings()[0].checked("g")]).unwrap();
+        assert_eq!(h, "<li>g<ul class=\"c\"></ul></li>");
+    }
+
+    #[test]
+    fn nested_output_equals_concatenated_template_output() {
+        let rows = vec![child_vals("1", "/a", "x"), child_vals("2", "/b", "")];
+        let mut w = HtmlWriter::new();
+        w.template_nested(&PARENT, &[PARENT.bindings()[0].checked("g")], &CHILD, &rows)
+            .unwrap();
+        let mut inner = String::new();
+        for r in &rows {
+            inner.push_str(&render_template(&CHILD, r).unwrap());
+        }
+        assert_eq!(
+            w.finish(),
+            format!("<li>g<ul class=\"c\">{inner}</ul></li>")
+        );
+        assert!(inner.contains("<!---->"));
+    }
+
+    #[test]
+    fn invalid_input_writes_nothing() {
+        let good = child_vals("1", "/a", "x");
+        let mut bad = child_vals("1", "/a", "x");
+        bad.pop();
+        let parent = [PARENT.bindings()[0].checked("g")];
+        for (rows, want) in [
+            (
+                vec![good.clone(), bad],
+                TemplateNestError::Row {
+                    row: 1,
+                    error: TemplateValueError::CountMismatch {
+                        expected: 3,
+                        got: 2,
+                    },
+                },
+            ),
+            (
+                vec![vec![PARENT.bindings()[0].checked("x"), None, None]],
+                TemplateNestError::Row {
+                    row: 0,
+                    error: TemplateValueError::BindingMismatch { index: 0 },
+                },
+            ),
+        ] {
+            let mut w = HtmlWriter::new();
+            assert_eq!(
+                w.template_nested(&PARENT, &parent, &CHILD, &rows),
+                Err(want)
+            );
+            assert_eq!(w.finish(), "");
+        }
+        let many = vec![good; fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS + 1];
+        let mut w = HtmlWriter::new();
+        assert!(matches!(
+            w.template_nested(&PARENT, &parent, &CHILD, &many),
+            Err(TemplateNestError::TooManyRows { .. })
+        ));
+        assert_eq!(w.finish(), "");
+    }
+
+    #[test]
+    fn nest_check_rules() {
+        static NOSLOT: Template = template!("li"[text]);
+        static A_SLOT: Template = template!("a"[rows]);
+        static A_ROW: Template = template!("div"[("a"["x"])]);
+        static P_SLOT: Template = template!("p"[rows]);
+        static DIV_ROW: Template = template!("div"["x"]);
+        assert_eq!(
+            NOSLOT.nest_check(&CHILD),
+            Err(TemplateNestError::NoRowsSlot)
+        );
+        assert_eq!(
+            PARENT.nest_check(&PARENT),
+            Err(TemplateNestError::ChildHasRowsSlot)
+        );
+        assert_eq!(
+            A_SLOT.nest_check(&A_ROW),
+            Err(TemplateNestError::ChildNotAllowed)
+        );
+        assert_eq!(
+            P_SLOT.nest_check(&DIV_ROW),
+            Err(TemplateNestError::ChildNotAllowed)
+        );
+        assert_eq!(PARENT.nest_check(&CHILD), Ok(()));
+        let mut w = HtmlWriter::new();
+        let rows: Vec<Vals> = vec![vec![]];
+        assert_eq!(
+            w.template_nested(&NOSLOT, &[NOSLOT.bindings()[0].checked("x")], &CHILD, &rows),
+            Err(TemplateNestError::NoRowsSlot)
+        );
+        assert_eq!(w.finish(), "");
+    }
+}

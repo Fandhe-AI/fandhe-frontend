@@ -197,7 +197,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - ハイドレーションは `ParsedTemplate::adopt` で行う。期待する木を未接続で作って値を書き、SSR の根と `isEqualNode` で比べる（束縛点だけでなく部分木全体の等価）。比べる前に、core のハイドレーション契約が定める 2 種の補正（テキスト束縛の空コメントを空の Text へ置換、`textarea`/`title` の空の Text 追加）だけ SSR 側へ当てる。不一致なら `Ok(None)` で、領域を作り直す。一覧は `TemplateList::from_adopted` が件数と子の並びを 1 回だけ読み出して確かめ、1 行でも不一致なら一覧全体を作り直す。
 - `TemplateInstance::clear` は冪等にした。属性は前回値が無ければ DOM を呼ばず、テキストは前回値が空なら書かない。URL 属性は §3.1 の自己修復のため毎回外す。
 - §3.1 の例外（外部が付けた危険属性の除去）は wasm-full が担う。更新の最後に、一覧のコンテナ・各行のルート・Single のルートの `on*`・危険な URL・不正な `srcset` を外す。それ以外の外部付与属性の照合・`MutationObserver` は持たない（既定経路側の範囲は #4379・#4381 で決める）。読み出しの費用は #4378 の計測に含める。
-- 制限: 領域の入れ子は不可（core の SSR がテンプレート内へ行を差し込めない）。値中の CR・NUL は作り直しになる。
+- 制限: 領域の入れ子は不可（行の中の子一覧は #4434 の `Region::NestedList` で 1 段だけ持てる）。値中の CR・NUL は作り直しになる。
 
 ## 追補: #4400 の決定
 
@@ -261,7 +261,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
   4. 領域の数と形: `Region::Single` のコンテナは子を 1 つだけ持てる（`adopt_single`）。カウンターとフォームは 1 つの雛形の根の下へまとめ、一覧は `Region::List` の別コンテナにする。領域の入れ子は拒否される。
   5. 状態の復元: `OwnedRuntime::hydrate` は状態を受け取るだけで `data-hydrate-*` を読まない。旧 `Runtime::hydrate` は `read_hydration_attrs` → `restore_state` を内部で行い、`Err` なら初期状態で再描画した。
   6. `input` の live value: `TemplateInstance::set`（`crates/wasm-client/src/template_dom.rs`）は属性束縛を `set_attribute` でしか書かない。旧 `binding_dom.rs` は `set_value` も呼んでいた。新経路では、入力後に `draft` を空にしても表示が消えない。
-  7. 入れ子: `AppState` に入れ子の field は無い。旧経路の入れ子 keyed list はテスト用の `NestedListState`（`crates/wasm-full/tests/keyed_nested_cache_invalidation_browser.rs`）でだけ確かめられ、製品コードに入れ子の keyed list は無い。`OwnedRuntime` は領域の入れ子を拒否し、core の SSR は雛形の中へ行を差し込めない（#4377 の制限）。
+  7. 入れ子: `AppState` に入れ子の field は無い。旧経路の入れ子 keyed list はテスト用の `NestedListState`（`crates/wasm-full/tests/keyed_nested_cache_invalidation_browser.rs`）でだけ確かめられ、製品コードに入れ子の keyed list は無い。`OwnedRuntime` は領域の入れ子を拒否する。行の中の子一覧は #4434 で `Region::NestedList` として足した。
   8. orphan rule: `OwnedView` / `Region` は wasm-full、`AppState` は interactive にあり、interactive は wasm-full に依存できない。`impl OwnedView for AppState` は wasm-full に置くしかない（wasm-client の `impl BindingSource for AppState` と同じ形）。
 
 ### 検討した案と決定
@@ -467,7 +467,7 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 
 ### 旧経路から変わる点
 
-- 入れ子の FLIP で外側のリストが動きを持つ方式は無くなる（領域は入れ子にできない【コード読解】）。FLIP の対象は opt-in した List 領域のコンテナだけである。
+- 入れ子の FLIP で外側のリストが動きを持つ方式は無くなる（領域は入れ子にできない【コード読解】。`NestedList` の子一覧にはフックをかけない）。FLIP の対象は opt-in した List 領域のコンテナだけである。
 - opt-in 属性の付け外しは mount 後に反映されない（旧経路は再生の直前にもう一度確かめていた）。
 - shared-layout の対象は領域の雛形が含む要素に限る。領域の外の静的な HTML はフレームワークが更新しないので対象にしない。
 - presence の `key_still_present` の区別は無くなる。
@@ -502,3 +502,16 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 - 制限: `template!` は svg を禁止タグにしているため、`OwnedRuntime` は SignaturePad の線（svg の `path`）を描画できない。配線とストロークの状態は動く。
 - SignaturePad の ClearTrigger は、#4417 で `OwnedRuntime::wire` に入った headless のクリック配線（`wire_headless_component`）が dispatch する。
 - 見直す条件: 旧 `Runtime` を削除する前に、svg の名前空間への対応か代替の描画手段が決まっていること。
+
+## 追補: #4434 の決定（入れ子の一覧、案 B の実装）
+
+- 記法: `template!` の子に `rows` を足す（例: `"li" [ text ("ul" [ rows ]) ]`）。`rows` を子に持つ要素が子一覧の置き場で、印は SSR にも DOM にも出さず、`Template::html()` では空の要素になる。置き場は束縛点に数えず、束縛点のパスと `values[i]` の対応は変わらない。
+- 置き場の制約（const 検証、違反は E0080）: 雛形全体で 0 個か 1 個、置き場の要素の子は `rows` だけ、親は void・RCDATA（`textarea`・`title`）・`option` 以外。
+- 入れ子の可否（`Template::nest_check`）: 親が置き場を持つこと、子が置き場を持たないこと（深さ 1）、子のルートが置き場の要素の中に置けて、置き場の祖先と衝突しないこと（`a` の中の `a` など、パーサが付け替える並び）。深さ 1 の拒否は `HtmlWriter::template_nested`（SSR）と `OwnedRuntime::mount`/`hydrate` の冒頭（CSR、DOM に触れる前）の 2 か所で強制する。2 つの `Template` は別の定数なのでコンパイル時には縛れない。
+- SSR: `HtmlWriter::template_nested(parent, values, child, rows)` は書く前に `nest_check`・行数の上限・親と各子の行の値の対応を検証し、不合格なら何も書かない。行数の上限は `keyed::MAX_KEYED_LIST_ITEMS`。親の行をまたぐ総数は writer が一覧全体を知らないため強制せず、CSR 側で強制する。`template()` に置き場付きの雛形を渡すと置き場は空の要素になる。
+- CSR: 子一覧は親の行の実体（`TemplateInstance`）が `TemplateList` として所有する。親の行を並べ替えても子の DOM は付いて動く。更新は `update_children`、キー列の事前検証は `TemplateList::check_keys`。
+- 上限と事前検証: 親のキー列・各親の行の子のキー列・子の行数の合計（`MAX_KEYED_LIST_ITEMS`）・子のキーの総バイト数（`MAX_KEYED_LIST_KEY_BYTES`、`saturating_add`）を DOM に触れる前に検証し、落ちたらその領域は DOM を変えず `Err`（他の領域は続ける）。検証後の DOM 失敗は外側の一覧が fail-closed で空に戻す。
+- ハイドレーション: `ParsedTemplate::adopt_nested` が親の期待木に子の行を入れ、部分木全体の等価を 1 回だけ確かめる。不一致（行数・要素の並び・内容）は一覧全体を作り直す。上限を超える状態は採用せず、作り直したあとの初回の反映で `Err` になる。
+- `strip_dangerous_attrs` は #4437 まで現状維持で、外側のコンテナと各行の根に加えて、各行の子一覧の置き場と子の行の根にも当てる。#4437 で外側の分と一緒に消える。
+- 範囲外: 子一覧へのアニメーションのフック（`owned_list_hooks` は外側の一覧だけを扱う）。`AppState` に入れ子の field は足さない。受け入れ条件の「入れ子の field を持つ `AppState`」は、`OwnedView` を実装したテスト用の状態型（`owned_dom_browser.rs` の入れ子のテスト）で確かめた。
+- 公開 API の変化: core 0.6.4（加算のみ）、wasm-client 0.11.14（加算のみ）、wasm-full 0.55.0（`Region::NestedList` の追加。網羅的 `match` を壊すため minor）。
