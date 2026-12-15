@@ -1128,6 +1128,10 @@ async fn mount_wires_count_up() {
     let (_rt, host) =
         mount_with("<dd data-fandhe-count-up data-fandhe-count-up-duration-ms=\"80\">1,000</dd>");
     let dd = find(&host, "dd");
+    if fandhe_frontend_animation::reduced_motion::prefers_reduced_motion() {
+        assert_eq!(dd.text_content().as_deref(), Some("1,000"));
+        return;
+    }
     assert_ne!(dd.text_content().as_deref(), Some("1,000"));
     assert!(wait_for(|| dd.text_content().as_deref() == Some("1,000")).await);
 }
