@@ -1538,6 +1538,21 @@ where
                             if let Some(list_node) =
                                 fandhe_frontend_wasm_client::take_keyed_list_node(&mut view, field)
                             {
+                                // 新しい一覧・直前の一覧（キャッシュが無ければライブ DOM の
+                                // 子要素数）のどちらかが旧経路の上限を超えたら差分適用せず、
+                                // 全体の再描画へ回す（`LEGACY_KEYED_LIST_MAX_ITEMS` doc 参照）。
+                                // 再描画が失敗しても DOM は不変のため、キャッシュは残す。
+                                let within_legacy = keyed_list_within_legacy_limits(&list_node)
+                                    && match keyed_list_cache.borrow().get(*field) {
+                                        Some(entry) => keyed_list_within_legacy_limits(&entry.node),
+                                        None => usize::try_from(list_element.child_element_count())
+                                            .is_ok_and(|n| n <= LEGACY_KEYED_LIST_MAX_ITEMS),
+                                    };
+                                if !within_legacy {
+                                    unresolved_field = true;
+                                    continue;
+                                }
+
                                 // 保持キャッシュが有る field は内容比較付き
                                 // Update 経路（イシュー #1324）、無い field
                                 // （初回・構造フォールバック後）は従来どおり
@@ -1553,21 +1568,6 @@ where
                                 // 冒頭の走査コメント・下記フラッシュ処理参照）。
                                 // 所有で取り出して渡す（適用後は Achieved で上書き、
                                 // ResyncRequired で削除されるため複製しない）。
-                                //
-                                // 新しい一覧・直前の一覧（キャッシュが無ければライブ DOM の
-                                // 子要素数）のどちらかが旧経路の上限を超えたら差分適用せず、
-                                // 全体の再描画へ回す（`LEGACY_KEYED_LIST_MAX_ITEMS` doc 参照）。
-                                // 再描画が失敗しても DOM は不変のため、キャッシュは残す。
-                                let within_legacy = keyed_list_within_legacy_limits(&list_node)
-                                    && match keyed_list_cache.borrow().get(*field) {
-                                        Some(entry) => keyed_list_within_legacy_limits(&entry.node),
-                                        None => usize::try_from(list_element.child_element_count())
-                                            .is_ok_and(|n| n <= LEGACY_KEYED_LIST_MAX_ITEMS),
-                                    };
-                                if !within_legacy {
-                                    unresolved_field = true;
-                                    continue;
-                                }
                                 let previous = keyed_list_cache.borrow_mut().remove(*field);
                                 match previous {
                                     Some(KeyedListCacheEntry {

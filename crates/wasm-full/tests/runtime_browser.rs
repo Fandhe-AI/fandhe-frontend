@@ -833,4 +833,15 @@ fn keyed_list_over_legacy_limit_rerenders_and_returns_to_keyed_updates() {
         .text_content()
         .unwrap_or_default()
         .contains("over-limit"));
+
+    // 再描画の直後はキャッシュが無く、ライブ DOM（4,097 件）が上限を超えるため、
+    // 4,096 件へ縮める更新も全体の再描画になる。
+    let kept = rows().item(1).unwrap();
+    let first_key = key_of(0).unwrap();
+    assert_eq!(
+        runtime.dispatch_action("remove_item", &first_key),
+        DispatchOutcome::Dispatched
+    );
+    assert_eq!(rows().length(), LEGACY_LIMIT as u32);
+    assert!(!same(&kept, rows().item(0)));
 }
