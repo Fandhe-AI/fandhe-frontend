@@ -20,7 +20,6 @@ version = "0.1.0"
 dependencies = [
  "fandhe-frontend-core",
  "fandhe-frontend-interactive",
- "fandhe-frontend-wasm-client",
  "fandhe-frontend-wasm-full",
  "wasm-bindgen",
 ]

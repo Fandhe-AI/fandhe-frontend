@@ -1,21 +1,34 @@
 //! js-framework-benchmark（keyed）向けの fandhe-frontend 実装（`bench/PROTOCOL.md` §9）。
 //!
-//! 通常運用と同じ公開 API だけを使う。`Component` + `DirtyTracked` + `BindingSource` を実装し、
-//! `Runtime::mount` に渡す。操作は JFB の実クリックが `data-action` 委譲リスナーを通って起きる。
+//! 新しい CSR ランタイム `OwnedRuntime` だけを使う。`Component` + `OwnedView` を実装して
+//! `OwnedRuntime::mount` に渡し、操作は JFB の実クリックが `data-action` 委譲リスナーを通って起きる。
+//! 画面の骨格は `index.html` の静的 HTML で、ランタイムが所有するのは `tbody#tbody` の keyed 一覧だけ。
 //!
-//! 行数が [`MAX_KEYED_LIST_ITEMS`] を超えると `keyed_list()` は `Err` になる（JFB 07 の 10,000 行）。
-//! その場合は `data-bind-list` を持たない通常の `tbody` へフォールバックし、更新時に root 配下を
-//! 作り直す（`docs/guides/wasm-full-features.md` §12.2）。ラベルは必ず `text()` を通す。
+//! 行数が [`MAX_KEYED_LIST_ITEMS`] を超えると一覧の更新は `Err` になり DOM は変わらない。
+//! JFB 07（10,000 行）はこのため計測しない（PROTOCOL §9.4）。行の値は束縛点にだけ書かれる。
 
 #![deny(unsafe_code)]
 
-use fandhe_frontend_core::{
-    a, button, div, h1,
-    keyed::{keyed_list, MAX_KEYED_LIST_ITEMS},
-    span, table, tbody, td, text, tr, Node,
-};
-use fandhe_frontend_interactive::{Component, DirtyTracked};
-use fandhe_frontend_wasm_client::{BindingSource, BoundValue};
+use fandhe_frontend_core::{template, text, Node, Template};
+use fandhe_frontend_interactive::Component;
+use fandhe_frontend_wasm_full::owned_dom::{OwnedView, Region};
+use std::borrow::Cow;
+
+/// 行テンプレート。束縛の並びは `tests::row_template_shape` が固定する。
+const ROW: Template = template!(
+    "tr" ("class" = bind) [
+        ("td" ("class" = "col-md-1") [ text ])
+        ("td" ("class" = "col-md-4") [
+            ("a" ("data-action" = "select", "data-payload" = bind) [ text ])
+        ])
+        ("td" ("class" = "col-md-1") [
+            ("a" ("data-action" = "remove", "data-payload" = bind) [
+                ("span" ("class" = "remove glyphicon glyphicon-remove", "aria-hidden" = "true") [])
+            ])
+        ])
+        ("td" ("class" = "col-md-6") [])
+    ]
+);
 
 const ADJECTIVES: [&str; 25] = [
     "pretty",
@@ -58,6 +71,8 @@ const NOUNS: [&str; 13] = [
 pub struct Row {
     /// JFB 規約の行 id（1 始まり・ラン間で単調増加）。
     pub id: u32,
+    /// `id` の 10 進文字列。行キー・id 列・`data-payload` に共用する。
+    key: String,
     /// 表示ラベル。
     pub label: String,
 }
@@ -67,7 +82,7 @@ pub struct Row {
 pub enum Action {
     /// 1,000 行で置き換える。
     Run,
-    /// 10,000 行で置き換える。
+    /// 10,000 行で置き換える（一覧の上限超過のため DOM へは反映されない）。
     RunLots,
     /// 1,000 行を末尾に追加する。
     Add,
@@ -89,7 +104,6 @@ pub struct JfbApp {
     next_id: u32,
     selected: Option<u32>,
     rng: u64,
-    dirty: &'static [&'static str],
 }
 
 impl Default for JfbApp {
@@ -106,7 +120,6 @@ impl JfbApp {
             next_id: 1,
             selected: None,
             rng: 0x9E37_79B9_7F4A_7C15,
-            dirty: &[],
         }
     }
 
@@ -138,6 +151,7 @@ impl JfbApp {
             let n = NOUNS[self.rand(NOUNS.len())];
             out.push(Row {
                 id: self.next_id,
+                key: self.next_id.to_string(),
                 label: format!("{a} {c} {n}"),
             });
             self.next_id += 1;
@@ -150,7 +164,6 @@ impl Component for JfbApp {
     type Action = Action;
 
     fn update(&mut self, action: Action) {
-        self.dirty = &["rows"];
         match action {
             Action::Run => self.rows = self.build_rows(1_000),
             Action::RunLots => self.rows = self.build_rows(10_000),
@@ -177,64 +190,9 @@ impl Component for JfbApp {
         }
     }
 
+    /// `OwnedRuntime` は `view()` を描画しない（骨格は `index.html`）。
     fn view(&self) -> Node {
-        let tbody_node = self.tbody_node();
-        let buttons: Vec<Node> = [
-            ("run", "Create 1,000 rows"),
-            ("runlots", "Create 10,000 rows"),
-            ("add", "Append 1,000 rows"),
-            ("update", "Update every 10th row"),
-            ("clear", "Clear"),
-            ("swaprows", "Swap Rows"),
-        ]
-        .into_iter()
-        .map(|(id, label)| {
-            div(
-                vec![("class", "col-sm-6 smallpad")],
-                vec![button(
-                    vec![
-                        ("type", "button"),
-                        ("class", "btn btn-primary btn-block"),
-                        ("id", id),
-                        ("data-action", id),
-                    ],
-                    vec![text(label)],
-                )],
-            )
-        })
-        .collect();
-        div(
-            vec![("class", "container")],
-            vec![
-                div(
-                    vec![("class", "jumbotron")],
-                    vec![div(
-                        vec![("class", "row")],
-                        vec![
-                            div(
-                                vec![("class", "col-md-6")],
-                                vec![h1(vec![], vec![text("fandhe-keyed")])],
-                            ),
-                            div(
-                                vec![("class", "col-md-6")],
-                                vec![div(vec![("class", "row")], buttons)],
-                            ),
-                        ],
-                    )],
-                ),
-                table(
-                    vec![("class", "table table-hover table-striped test-data")],
-                    vec![tbody_node],
-                ),
-                span(
-                    vec![
-                        ("class", "preloadicon glyphicon glyphicon-remove"),
-                        ("aria-hidden", "true"),
-                    ],
-                    vec![],
-                ),
-            ],
-        )
+        text("")
     }
 
     fn decode_action(name: &str, payload: &str) -> Option<Action> {
@@ -252,99 +210,58 @@ impl Component for JfbApp {
     }
 }
 
-impl JfbApp {
-    fn row_node(&self, row: &Row) -> Node {
-        let id = row.id.to_string();
-        let class = if self.selected == Some(row.id) {
-            "danger"
-        } else {
-            ""
-        };
-        let attrs = if class.is_empty() {
-            vec![]
-        } else {
-            vec![("class", class)]
-        };
-        tr(
-            attrs,
-            vec![
-                td(vec![("class", "col-md-1")], vec![text(id.clone())]),
-                td(
-                    vec![("class", "col-md-4")],
-                    vec![a(
-                        vec![("data-action", "select"), ("data-payload", &id)],
-                        vec![text(row.label.clone())],
-                    )],
-                ),
-                td(
-                    vec![("class", "col-md-1")],
-                    vec![a(
-                        vec![("data-action", "remove"), ("data-payload", &id)],
-                        vec![span(
-                            vec![
-                                ("class", "remove glyphicon glyphicon-remove"),
-                                ("aria-hidden", "true"),
-                            ],
-                            vec![],
-                        )],
-                    )],
-                ),
-                td(vec![("class", "col-md-6")], vec![]),
-            ],
-        )
-    }
+impl OwnedView for JfbApp {
+    const REGIONS: &'static [Region] = &[Region::List {
+        container: "tbody",
+        row: ROW,
+    }];
 
-    /// 上限以内は keyed list、超過・`Err` 時は束縛点なしの通常 `tbody`。
-    fn tbody_node(&self) -> Node {
-        if self.rows.len() <= MAX_KEYED_LIST_ITEMS {
-            let items = self
-                .rows
-                .iter()
-                .map(|r| (r.id.to_string(), self.row_node(r)))
-                .collect();
-            if let Ok(node) = keyed_list("tbody", vec![("id", "tbody")], "rows", items) {
-                return node;
-            }
-        }
-        tbody(
-            vec![("id", "tbody")],
-            self.rows.iter().map(|r| self.row_node(r)).collect(),
-        )
-    }
-}
-
-impl DirtyTracked for JfbApp {
-    fn dirty_fields(&self) -> &[&'static str] {
-        self.dirty
-    }
-}
-
-impl BindingSource for JfbApp {
-    fn bound_value(&self, _field: &str) -> Option<BoundValue> {
+    fn value(&self, _region: usize, _binding: usize) -> Option<Cow<'_, str>> {
         None
+    }
+
+    fn row_count(&self, _region: usize) -> usize {
+        self.rows.len()
+    }
+
+    fn row_key(&self, _region: usize, row: usize) -> Cow<'_, str> {
+        self.rows
+            .get(row)
+            .map_or(Cow::Borrowed(""), |r| Cow::Borrowed(r.key.as_str()))
+    }
+
+    /// 束縛 0: 選択行の class、1・2・4: id、3: label。
+    fn row_value(&self, _region: usize, row: usize, binding: usize) -> Option<Cow<'_, str>> {
+        let r = self.rows.get(row)?;
+        match binding {
+            0 => (self.selected == Some(r.id)).then_some(Cow::Borrowed("danger")),
+            1 | 2 | 4 => Some(Cow::Borrowed(r.key.as_str())),
+            3 => Some(Cow::Borrowed(r.label.as_str())),
+            _ => None,
+        }
     }
 }
 
 #[cfg(target_arch = "wasm32")]
 mod entry {
     use super::JfbApp;
-    use fandhe_frontend_wasm_full::Runtime;
+    use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
     use std::cell::RefCell;
     use wasm_bindgen::prelude::wasm_bindgen;
     use wasm_bindgen::JsValue;
 
     thread_local! {
-        static RUNTIME: RefCell<Option<Runtime<JfbApp>>> = const { RefCell::new(None) };
+        static RUNTIME: RefCell<Option<OwnedRuntime<JfbApp>>> = const { RefCell::new(None) };
     }
 
     /// `root_id` 要素へ JFB アプリをマウントする。
     ///
     /// # Errors
     ///
-    /// 要素が無い、またはイベント配線に失敗した場合。
+    /// 要素・一覧のコンテナが無い、またはイベント配線に失敗した場合。
     #[wasm_bindgen]
     pub fn mount(root_id: &str) -> Result<(), JsValue> {
-        let runtime = Runtime::mount(root_id, JfbApp::new())?;
+        let runtime = OwnedRuntime::mount(root_id, JfbApp::new())?;
         RUNTIME.with(|cell| *cell.borrow_mut() = Some(runtime));
         Ok(())
     }
@@ -353,11 +270,41 @@ mod entry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fandhe_frontend_core::render;
+    use fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS;
+    use fandhe_frontend_core::{render_template, BindKind, Binding, BoundValue};
 
     fn run(app: &mut JfbApp, name: &str, payload: &str) {
         let a = JfbApp::decode_action(name, payload).expect("decodes");
         app.update(a);
+    }
+
+    #[test]
+    fn row_template_shape() {
+        assert_eq!(
+            ROW.html(),
+            concat!(
+                "<tr><td class=\"col-md-1\"> </td>",
+                "<td class=\"col-md-4\"><a data-action=\"select\"> </a></td>",
+                "<td class=\"col-md-1\"><a data-action=\"remove\">",
+                "<span class=\"remove glyphicon glyphicon-remove\" aria-hidden=\"true\"></span></a></td>",
+                "<td class=\"col-md-6\"></td></tr>"
+            )
+        );
+        let got: Vec<(BindKind, Vec<u16>)> = ROW
+            .bindings()
+            .iter()
+            .map(|b| (b.kind(), b.path().to_vec()))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (BindKind::Attr("class"), vec![]),
+                (BindKind::Text, vec![0, 0]),
+                (BindKind::Attr("data-payload"), vec![1, 0]),
+                (BindKind::Text, vec![1, 0, 0]),
+                (BindKind::Attr("data-payload"), vec![2, 0]),
+            ]
+        );
     }
 
     #[test]
@@ -408,18 +355,24 @@ mod tests {
         run(&mut app, "clear", "");
         assert!(app.rows().is_empty());
         assert_eq!(app.selected(), None);
-        assert_eq!(app.dirty_fields(), &["rows"]);
     }
 
     #[test]
-    fn view_uses_keyed_list_up_to_limit_and_plain_tbody_beyond() {
+    fn row_values_follow_bindings() {
         let mut app = JfbApp::new();
         run(&mut app, "run", "");
-        assert!(render(&app.view()).contains("data-bind-list"));
-        run(&mut app, "runlots", "");
-        let html = render(&app.view());
-        assert!(!html.contains("data-bind-list"));
-        assert!(html.contains("id=\"tbody\""));
+        assert_eq!(app.row_count(0), 1_000);
+        assert_eq!(app.row_key(0, 0), "1");
+        assert_eq!(app.row_value(0, 0, 1).as_deref(), Some("1"));
+        assert_eq!(app.row_value(0, 0, 2).as_deref(), Some("1"));
+        assert_eq!(app.row_value(0, 0, 4).as_deref(), Some("1"));
+        assert_eq!(
+            app.row_value(0, 0, 3).as_deref(),
+            Some(app.rows()[0].label.as_str())
+        );
+        assert_eq!(app.row_value(0, 0, 5), None);
+        assert_eq!(app.row_value(0, 1_000, 1), None);
+        assert_eq!(app.row_key(0, 1_000), "");
     }
 
     #[test]
@@ -427,6 +380,33 @@ mod tests {
         let mut app = JfbApp::new();
         run(&mut app, "run", "");
         run(&mut app, "select", "2");
-        assert_eq!(render(&app.view()).matches("class=\"danger\"").count(), 1);
+        let danger = (0..app.row_count(0))
+            .filter(|&i| app.row_value(0, i, 0).as_deref() == Some("danger"))
+            .count();
+        assert_eq!(danger, 1);
+        assert_eq!(app.row_value(0, 1, 0).as_deref(), Some("danger"));
+    }
+
+    #[test]
+    fn runlots_exceeds_keyed_list_limit() {
+        let mut app = JfbApp::new();
+        run(&mut app, "runlots", "");
+        assert_eq!(app.row_count(0), 10_000);
+        assert!(app.row_count(0) > MAX_KEYED_LIST_ITEMS);
+    }
+
+    #[test]
+    fn label_is_escaped_by_template() {
+        let bindings = ROW.bindings();
+        let vals: Vec<Option<BoundValue>> = bindings
+            .iter()
+            .map(|b: &Binding| match b.kind() {
+                BindKind::Text => b.checked("<script>x</script>"),
+                _ => b.checked("1"),
+            })
+            .collect();
+        let html = render_template(&ROW, &vals).expect("renders");
+        assert!(!html.contains("<script>"));
+        assert!(html.contains("&lt;script&gt;"));
     }
 }
