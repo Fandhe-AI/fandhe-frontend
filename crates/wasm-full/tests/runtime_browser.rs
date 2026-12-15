@@ -757,3 +757,91 @@ fn dispatch_action_script_payload_is_inserted_as_text() {
     assert!(placeholder.query_selector("script").unwrap().is_none());
     assert_eq!(runtime.component().items.len(), 2);
 }
+
+/// イシュー #4456: 旧 `Runtime` は旧 keyed 経路の上限（4,096 件）を超える一覧を全体の再描画で
+/// 反映し、上限以内へ戻ると keyed の差分更新へ戻る。4,096 件ちょうどは差分更新のまま。
+#[wasm_bindgen_test]
+fn keyed_list_over_legacy_limit_rerenders_and_returns_to_keyed_updates() {
+    const LEGACY_LIMIT: usize = 4_096;
+    let document = web_sys::window().unwrap().document().unwrap();
+    let placeholder = create_placeholder(&document, "runtime-legacy-limit-root");
+    let _cleanup = RemoveOnDrop(placeholder.clone());
+    let n = LEGACY_LIMIT + 1;
+    let state = AppState {
+        items: (0..n).map(|i| format!("item {i}")).collect(),
+        item_ids: (0..n as u64).collect(),
+        next_item_id: n as u64,
+        ..AppState::default()
+    };
+    let runtime = Runtime::mount("runtime-legacy-limit-root", state).expect("mount must succeed");
+    let rows = || {
+        placeholder
+            .query_selector("[data-testid='item-list']")
+            .unwrap()
+            .unwrap()
+            .children()
+    };
+    let key_of = |i: u32| rows().item(i).unwrap().get_attribute("data-key");
+    assert_eq!(rows().length(), n as u32);
+
+    // 直前の一覧（4,097 件）が上限を超えるため、全体の再描画で 4,096 件へ縮む。
+    let kept = rows().item(1).unwrap();
+    assert_eq!(
+        runtime.dispatch_action("remove_item", "0"),
+        DispatchOutcome::Dispatched
+    );
+    assert_eq!(rows().length(), LEGACY_LIMIT as u32);
+    assert_eq!(key_of(0).as_deref(), Some("1"));
+    assert!(!same(&kept, rows().item(0)));
+
+    // 上限以内へ戻ったら keyed の差分更新で、残る行の同一性が保たれる。
+    let kept = rows().item(1).unwrap();
+    assert_eq!(
+        runtime.dispatch_action("remove_item", "1"),
+        DispatchOutcome::Dispatched
+    );
+    assert_eq!(rows().length(), (LEGACY_LIMIT - 1) as u32);
+    assert!(same(&kept, rows().item(0)));
+
+    // 4,096 件ちょうどは差分更新のまま。
+    let kept = rows().item(0).unwrap();
+    assert_eq!(
+        runtime.dispatch_action("set_draft", "at-limit"),
+        DispatchOutcome::Dispatched
+    );
+    assert_eq!(
+        runtime.dispatch_action("add_item", ""),
+        DispatchOutcome::Dispatched
+    );
+    assert_eq!(rows().length(), LEGACY_LIMIT as u32);
+    assert!(same(&kept, rows().item(0)));
+
+    // 4,097 件へ増えると、全体の再描画で新しい行まで反映する。
+    assert_eq!(
+        runtime.dispatch_action("set_draft", "over-limit"),
+        DispatchOutcome::Dispatched
+    );
+    assert_eq!(
+        runtime.dispatch_action("add_item", ""),
+        DispatchOutcome::Dispatched
+    );
+    assert_eq!(rows().length(), n as u32);
+    assert!(!same(&kept, rows().item(0)));
+    assert!(rows()
+        .item(n as u32 - 1)
+        .unwrap()
+        .text_content()
+        .unwrap_or_default()
+        .contains("over-limit"));
+
+    // 再描画の直後はキャッシュが無く、ライブ DOM（4,097 件）が上限を超えるため、
+    // 4,096 件へ縮める更新も全体の再描画になる。
+    let kept = rows().item(1).unwrap();
+    let first_key = key_of(0).unwrap();
+    assert_eq!(
+        runtime.dispatch_action("remove_item", &first_key),
+        DispatchOutcome::Dispatched
+    );
+    assert_eq!(rows().length(), LEGACY_LIMIT as u32);
+    assert!(!same(&kept, rows().item(0)));
+}

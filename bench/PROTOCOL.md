@@ -46,7 +46,7 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
 
 | 対象 | 計測 | 備考 |
 |------|------|------|
-| fandhe-frontend（JFB keyed、`jfb/fandhe/`） | CPU 01〜06・08・09、サイズ 41・42 | `OwnedRuntime::mount` と委譲リスナーだけを通る通常運用と同じ経路。workspace 現行コード（path 依存） |
+| fandhe-frontend（JFB keyed、`jfb/fandhe/`） | CPU 01〜09、サイズ 41・42 | `OwnedRuntime::mount` と委譲リスナーだけを通る通常運用と同じ経路。workspace 現行コード（path 依存） |
 | JFB 内の比較相手（既定 `vanillajs` `wasm-bindgen` `solid` `leptos`） | 同上 | 固定コミットの JFB から取得。`JFB_REFERENCES` で増減できる。`--skip-references` で fandhe 単独でも測れる |
 
 手順と公平性注記は §9 を正とする。
@@ -455,7 +455,7 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 | SSR HTTP 込み | dist-server（hyper + tokio）へ loopback の keep-alive で `GET` し、要求の書き込み開始から本文末尾の読了まで（§11） | `bench-ssr-http` の `conn1` / `conn4`（`req_per_s`・`p50_ms`・`p95_ms`・`p99_ms`）。ラン間集計は `ssr-http-summary` 行 | 副（配信経路込みの現在値） | 描画占有率は `render_share_with_tree`（= 木構築込み p50 ÷ conn1 p50）と `render_share_render_only` |
 | CSR total | 「`__bench[op]()` 完了 + 強制 layout flush」まで（§2.2） | `create_ms` / `update_ms` / `clear_ms` | 主（フレームワーク間の順位） | paint は含まない（§4） |
 | CSR op | 「`__bench[op]()` 完了（DOM 反映まで）」のみ（§2.2） | `<op>_op_ms`（`<op>_layout_ms` は layout flush 分） | 副（fandhe の自己比の改善追跡 KPI） | §2.2 の「改善追跡 KPI は op」と整合する。順位は total、fandhe 自身の改善は op で追う |
-| JFB CPU | JFB 01〜06・08・09 の `total`（click から paint まで。JFB の webdriver-ts が trace から算出）。サンプル 15 件/ラン（JFB 既定） | `aggregate.mjs` の `median_ms` / `p95_ms` | 主（公開ベンチの尺度での順位） | §9。JFB の公式重み付き集計とは別物 |
+| JFB CPU | JFB 01〜09 の `total`（click から paint まで。JFB の webdriver-ts が trace から算出）。サンプル 15 件/ラン（JFB 既定） | `aggregate.mjs` の `median_ms` / `p95_ms` | 主（公開ベンチの尺度での順位） | §9。JFB の公式重み付き集計とは別物 |
 | JFB size | JFB 41（非圧縮）・42（brotli）。読み込んだ実装ファイルの合計（`/css` を除く） | `value_kb` | 主（WASM を送る構成と送らない構成を区別して読む） | 決定的なので 1 値 |
 | payload | `csr/dist/<framework>/` の JS（fandhe は .wasm 含む）の gzip（zlib level 9）・Brotli（quality 11・lgwin 22）バイト数（§2.3） | `payload/measure.mjs` の raw / gzip / brotli（合計は `total_*`） | 主は gzip、Brotli は併記（副） | ADR §3.3 #8 に従い、WASM を送る構成と送らない構成を区別して読む |
 
@@ -677,7 +677,7 @@ node bench/jfb/aggregate.mjs
   明示実行である
 - JFB server は既定で localhost のみで待ち受ける。ポートは `JFB_PORT`
   （既定 8080）。信頼できないネットワークで動かさない
-- 計測対象は CPU 01〜06・08・09 とサイズ 41・42（07 は §9.4 の理由で外す）。メモリ系（21〜25）と first paint
+- 計測対象は CPU 01〜09 とサイズ 41・42。メモリ系（21〜25）と first paint
   （43）は範囲外である。サイズは JFB の `40_sizes` が 41〜43 をまとめて出す
   ため 43 も出力されるが、集計は報告しない
 
@@ -698,15 +698,9 @@ node bench/jfb/aggregate.mjs
   外部起動は使わない。骨格（ボタン・table・`tbody#tbody`）は `index.html` の静的 HTML で、
   `OwnedRuntime` が所有するのは `tbody#tbody` の keyed 一覧だけである。採用 feature は
   `fandhe-frontend-wasm-full` の `default-features = false` + `owned-dom`（click 委譲は feature の対象外）
-- **07（10,000 行）は計測しない**: `OwnedRuntime` の一覧は keyed list の上限
-  （`MAX_KEYED_LIST_ITEMS` = 4,096）を超えるキー列を拒み、DOM を変えない。非 keyed へ
-  切り替える経路もないため、10,000 行は描画されない。fandhe と参照 framework の
-  どちらも 07 を集計しない（同じ条件で比べるため。`run.sh` の `benchmarks` と
-  `aggregate.mjs` の `REPORTED`・`REQUIRED_PREFIXES` から外している）。fandhe 実装は
-  `runlots` の操作とボタンを持たず、`add` は追加後に上限を超えるとき状態を変えない。
-  このため JFB の操作列では、状態が上限を超えて DOM と乖離することはない。
-  これは既知の限界として受け入れている。`MAX_KEYED_LIST_ITEMS` が 10,000 以上に
-  見直されたら、`runlots` を実装へ戻し、上記 3 箇所へ 07 を戻す
+- **07（10,000 行）も `OwnedRuntime` の keyed 一覧で描画する**: 上限は `MAX_KEYED_LIST_ITEMS`
+  （65,536）で、`runlots` は 10,000 行を作る。`add` は追加後に上限を超えるとき状態を変えない
+  ため、状態が上限を超えて DOM と乖離することはない
 - ラベルは自前の xorshift による擬似乱数で生成する（JFB の語彙表は同じ）。
   乱数クレートは使わない
 - ラベルと id は `template!` の束縛点へ `Binding::checked` を通した値だけを書く（REQ-1）

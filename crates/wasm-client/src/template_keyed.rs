@@ -574,7 +574,7 @@ mod tests {
 
     #[test]
     fn total_key_bytes_saturates_instead_of_wrapping() {
-        // wasm32 では 1 MiB のキー 4096 件の合計が 2^32 で 0 に折り返す。
+        // wasm32 では 1 MiB のキーを MAX_KEYED_LIST_ITEMS 件並べた合計が 2^32 で 0 に折り返す。
         // 折り返さず usize::MAX に留まり、上限超過として拒否されること。
         assert_eq!(total_key_bytes([usize::MAX, 1]), usize::MAX);
         assert_eq!(

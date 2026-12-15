@@ -532,6 +532,70 @@ fn refresher_works_on_a_hydrated_runtime() {
     );
 }
 
+fn rows_of(range: std::ops::Range<usize>, key: &str) -> Vec<(String, String)> {
+    range
+        .map(|i| (format!("{key}{i}"), format!("R{i}")))
+        .collect()
+}
+
+#[wasm_bindgen_test]
+fn ten_thousand_rows_mount_and_refresh() {
+    empty_page(&doc());
+    let app = App {
+        rows: rows_of(0..10_000, "k"),
+        ..App::default()
+    };
+    let rt = OwnedRuntime::mount("root", app).unwrap();
+    let list = by_id("list");
+    assert_eq!(list.children().length(), 10_000);
+    assert_eq!(
+        list.first_element_child().unwrap().text_content().unwrap(),
+        "R0"
+    );
+    assert_eq!(
+        list.last_element_child().unwrap().text_content().unwrap(),
+        "R9999"
+    );
+
+    let first = list.first_element_child().unwrap();
+    rt.shared_component().borrow_mut().update(Act::Reverse);
+    assert_eq!(rt.refresher().refresh(), Ok(true));
+    assert_eq!(list.children().length(), 10_000);
+    assert_eq!(
+        list.first_element_child().unwrap().text_content().unwrap(),
+        "R9999"
+    );
+    assert!(list
+        .last_element_child()
+        .unwrap()
+        .is_same_node(Some(&first)));
+
+    rt.shared_component().borrow_mut().rows = rows_of(10_000..20_000, "k");
+    assert_eq!(rt.refresher().refresh(), Ok(true));
+    assert_eq!(list.children().length(), 10_000);
+    assert_eq!(
+        list.first_element_child().unwrap().text_content().unwrap(),
+        "R10000"
+    );
+    assert_eq!(
+        list.last_element_child().unwrap().text_content().unwrap(),
+        "R19999"
+    );
+}
+
+#[wasm_bindgen_test]
+fn rows_over_keyed_limit_are_rejected_without_touching_the_dom() {
+    empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", app_with_rows()).unwrap();
+    let before = texts(&by_id("list"));
+    rt.shared_component().borrow_mut().rows = (0
+        ..=fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS)
+        .map(|i| (format!("k{i}"), String::new()))
+        .collect();
+    assert!(rt.refresher().refresh().is_err());
+    assert_eq!(texts(&by_id("list")), before);
+}
+
 // --- OwnedRuntime の配線（イシュー #4415）: 各配線を mount で張ったときの代表的な挙動と、hydrate 経由 ---
 
 /// どの action も受理して記録し、領域へは何も出さない最小の状態。

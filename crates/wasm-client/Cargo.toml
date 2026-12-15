@@ -53,7 +53,8 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4424: TemplateList の末尾の子との共存の契約を rustdoc に書く（rustdoc のみ、main の 0.11.11 から 0.11.12）。
 # イシュー #4433: `TemplateInstance` が `input` の `value` 属性束縛を live value にも反映する（挙動の追加: input value の live value 同期、main の 0.11.12 から 0.11.13）。
 # イシュー #4434: 入れ子の一覧の API（update_children・adopt_nested ほか）の追加と core への追随、patch バンプ（main の 0.11.13 から 0.11.14）。
-version = "0.11.14"
+# イシュー #4456: 依存する core の版上げ（0.7.0）への追随と上限の値に触れる doc の更新（公開 API 不変、patch バンプ、main の 0.11.14 から 0.11.15）。
+version = "0.11.15"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"
@@ -267,9 +268,9 @@ categories = ["wasm", "web-programming"]
 # version バンプも要求するため patch バンプした（0.5.3 も crates.io
 # 未公開ウィンドウ内）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.6.4" }
-fandhe-frontend-app = { path = "../app", version = "0.4.4" }
-fandhe-frontend-interactive = { path = "../interactive", version = "0.3.5" }
+fandhe-frontend-core = { path = "../core", version = "0.7.0" }
+fandhe-frontend-app = { path = "../app", version = "0.4.5" }
+fandhe-frontend-interactive = { path = "../interactive", version = "0.3.6" }
 wasm-bindgen = "0.2"
 
 # イシュー #345（束縛点更新 + keyed list への置換）で以下 3 feature を追加。

@@ -7,7 +7,8 @@ name = "fandhe-frontend-interactive"
 # イシュー #4372: 依存する core の patch バンプへの追随、patch バンプ（main の 0.3.2 から 0.3.3）。
 # イシュー #4433: AppState の新ランタイム向け雛形・値の対応・SSR 関数の追加（公開 API の追加のみ、main の 0.3.3 から 0.3.4）。
 # イシュー #4434: 依存する core / wasm-client / wasm-full の版上げへの追随、patch バンプ（main の 0.3.4 から 0.3.5）。
-version = "0.3.5"
+# イシュー #4456: 依存する core の版上げ（0.7.0）への追随、patch バンプ（main の 0.3.5 から 0.3.6）。
+version = "0.3.6"
 edition = "2021"
 description = "fandhe-frontend-interactive: 状態管理コア（DOM/wasm-bindgen 非依存の状態機械・ハイドレーション契約）。外部依存は fandhe-frontend-core のみ。"
 license = "MIT OR Apache-2.0"
@@ -19,6 +20,6 @@ categories = ["web-programming"]
 # docs/api/interactive-api.md 第 2 節: 外部依存は fandhe-frontend-core（path）のみを厳守する。
 # 新規クレートを追加する場合は事前にユーザー承認を得ること（.claude/rules/coding-rust.md）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.6.4" }
+fandhe-frontend-core = { path = "../core", version = "0.7.0" }
 
 [dev-dependencies]

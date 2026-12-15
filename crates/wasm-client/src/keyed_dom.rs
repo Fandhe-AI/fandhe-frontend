@@ -1629,7 +1629,7 @@ fn apply_keyed_list_core(
 ///
 /// # 項目数・キー長の上限（イシュー #3755）
 ///
-/// 項目数は `fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS`（4,096）、
+/// 項目数は `fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS`、
 /// キー長の合計は `MAX_KEYED_LIST_KEY_BYTES` までに制限される。超過は
 /// 呼び出し元の `keyed_list()` 構築時に `Err` となり本関数へ届かない。
 /// 本関数内の上限ゲートは `keyed_list()` を経由しない入力向けの多層防御。

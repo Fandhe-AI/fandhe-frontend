@@ -179,7 +179,8 @@ name = "fandhe-frontend-animation"
 # イシュー #4372: 依存する core の patch バンプへの追随、patch バンプ（main の 0.18.2 から 0.18.3）。
 # イシュー #4429: 行の列から座標を撮る `presence::snapshot_keyed_rows` を追加（旧関数は不変の追加のみ、main の 0.18.3 から 0.18.4）。
 # イシュー #4434: 依存する core / wasm-client / wasm-full の版上げへの追随、patch バンプ（main の 0.18.4 から 0.18.5）。
-version = "0.18.5"
+# イシュー #4456: 依存する core の版上げ（0.7.0）への追随、patch バンプ（main の 0.18.5 から 0.18.6）。
+version = "0.18.6"
 edition = "2021"
 description = "fandhe-frontend-animation: fandhe-animation の演算結果を wasm-bindgen / web-sys / js-sys で DOM / Web Animations API へ適用する Web アダプタ層。"
 license = "MIT OR Apache-2.0"
@@ -239,7 +240,7 @@ categories = ["graphics", "web-programming", "wasm"]
 # wasm-full` への非依存方針は不変（`docs/design/animation-core-
 # architecture.md` 参照）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.6.4" }
+fandhe-frontend-core = { path = "../core", version = "0.7.0" }
 fandhe-animation = { path = "../animation", version = "0.2.0" }
 wasm-bindgen = "0.2"
 js-sys = "0.3"
