@@ -310,7 +310,7 @@ mod dom {
     /// 後段へ渡す一覧の見え方。
     pub(crate) struct ListView<'a> {
         pub(crate) region: usize,
-        // container と rows は後続の配線（FLIP・stagger・presence）が読む。
+        // container と rows は後続の配線（FLIP・stagger・presence・drag）が読む。
         pub(crate) container: &'a Element,
         pub(crate) keys: &'a [String],
         pub(crate) rows: &'a [TemplateInstance],
