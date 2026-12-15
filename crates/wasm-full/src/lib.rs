@@ -484,6 +484,16 @@ pub mod number_input;
 pub mod overlay;
 #[cfg(feature = "owned-dom")]
 pub mod owned_dom;
+#[cfg(all(
+    feature = "owned-dom",
+    any(
+        feature = "layout-animation",
+        feature = "presence",
+        feature = "stagger",
+        feature = "drag-gesture"
+    )
+))]
+pub(crate) mod owned_list_hooks;
 #[cfg(feature = "pin-input")]
 pub mod pin_input;
 pub mod position;

@@ -124,6 +124,74 @@ mod runtime {
     use std::rc::Rc;
     use wasm_bindgen::JsValue;
     use web_sys::{Document, Element};
+    // 一覧フックの feature が無いときは中身の無いスタブ（`no_hooks`）に差し替え、呼び出し側に cfg を置かない。
+    #[cfg(all(
+        feature = "owned-dom",
+        any(
+            feature = "layout-animation",
+            feature = "presence",
+            feature = "stagger",
+            feature = "drag-gesture"
+        )
+    ))]
+    use crate::owned_list_hooks::MotionPlan;
+    #[cfg(not(all(
+        feature = "owned-dom",
+        any(
+            feature = "layout-animation",
+            feature = "presence",
+            feature = "stagger",
+            feature = "drag-gesture"
+        )
+    )))]
+    use no_hooks::MotionPlan;
+
+    /// 一覧フックの feature が無いときの `MotionPlan` と `ApplyPass` の代わり。何も持たず何もしない。
+    #[cfg(not(all(
+        feature = "owned-dom",
+        any(
+            feature = "layout-animation",
+            feature = "presence",
+            feature = "stagger",
+            feature = "drag-gesture"
+        )
+    )))]
+    mod no_hooks {
+        use fandhe_frontend_wasm_client::TemplateList;
+        use web_sys::Element;
+
+        pub(super) struct MotionPlan;
+        pub(super) struct ApplyPass;
+
+        impl MotionPlan {
+            #[inline(always)]
+            pub(super) fn build(_: &[super::Region], _: &[Element]) -> Self {
+                Self
+            }
+
+            #[inline(always)]
+            pub(super) fn begin<'a>(
+                &self,
+                _: impl Iterator<Item = Option<&'a TemplateList>>,
+                _: bool,
+            ) -> ApplyPass {
+                ApplyPass
+            }
+        }
+
+        impl ApplyPass {
+            #[inline(always)]
+            pub(super) fn record(&mut self, _: Option<bool>) {}
+
+            #[inline(always)]
+            pub(super) fn finish<'a>(
+                self,
+                _: impl Iterator<Item = Option<&'a TemplateList>>,
+                _: &[Element],
+            ) {
+            }
+        }
+    }
 
     fn err(msg: &str) -> JsValue {
         JsValue::from_str(msg)
@@ -134,12 +202,22 @@ mod runtime {
         List(TemplateList),
     }
 
+    impl State {
+        fn as_list(&self) -> Option<&TemplateList> {
+            match self {
+                State::List(l) => Some(l),
+                State::Single(_) => None,
+            }
+        }
+    }
+
     struct Inner<C> {
         component: Rc<RefCell<C>>,
         root: Element,
         document: Document,
         containers: Vec<Element>,
         regions: RefCell<Vec<State>>,
+        motion: MotionPlan,
     }
 
     /// 所有権モデルのランタイム。[`OwnedView::REGIONS`] の領域だけを所有する。
@@ -271,9 +349,18 @@ mod runtime {
         /// - 戻り値: 領域が反映中（再入）なら何もせず `Ok(false)`
         /// - エラー: 最初に起きた失敗（一覧のキー検証に落ちた領域は DOM を変えない）
         fn apply(&self, comp: &C) -> Result<bool, JsValue> {
+            self.apply_with(comp, false)
+        }
+
+        /// `initial` は初回の反映（更新前を空とみなして後段のフックへ伝える）。
+        /// 前段・後段のフックは領域の書き込みの外（前と後）で呼び、書き込みの中身は変えない。
+        fn apply_with(&self, comp: &C, initial: bool) -> Result<bool, JsValue> {
             let Ok(mut states) = self.regions.try_borrow_mut() else {
                 return Ok(false);
             };
+            let mut pass = self
+                .motion
+                .begin(states.iter().map(State::as_list), initial);
             let mut first: Option<JsValue> = None;
             for (i, st) in states.iter_mut().enumerate() {
                 match st {
@@ -283,19 +370,20 @@ mod runtime {
                             keep_first(&mut first, write(inst, binding, v.as_deref()));
                         }
                         keep_first(&mut first, strip_dangerous_attrs(inst.root()));
+                        pass.record(None);
                     }
                     State::List(list) => {
                         let n = comp.row_count(i);
                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
-                        let updated = list
-                            .update(&self.document, &keys, |pos, row| {
-                                for (b, binding) in row.bindings().iter().enumerate() {
-                                    let v = comp.row_value(i, pos, b);
-                                    write(row, binding, v.as_deref())?;
-                                }
-                                Ok(())
-                            })
-                            .map_err(|_| err("owned-dom: list update failed"));
+                        let result = list.update(&self.document, &keys, |pos, row| {
+                            for (b, binding) in row.bindings().iter().enumerate() {
+                                let v = comp.row_value(i, pos, b);
+                                write(row, binding, v.as_deref())?;
+                            }
+                            Ok(())
+                        });
+                        pass.record(Some(result.is_ok()));
+                        let updated = result.map_err(|_| err("owned-dom: list update failed"));
                         keep_first(&mut first, updated);
                         if let Some(c) = self.containers.get(i) {
                             keep_first(&mut first, strip_dangerous_attrs(c));
@@ -306,6 +394,8 @@ mod runtime {
                     }
                 }
             }
+            // 後段は装飾なので結果は反映の成否に含めず、`Refresher` は呼ばない（再入になる）。
+            pass.finish(states.iter().map(State::as_list), &self.containers);
             first.map_or(Ok(true), Err)
         }
 
@@ -397,14 +487,20 @@ mod runtime {
                 };
                 states.push(st);
             }
+            let motion = MotionPlan::build(C::REGIONS, &containers);
             let inner = Rc::new(Inner {
                 component: Rc::new(RefCell::new(component)),
                 root,
                 document,
                 containers,
                 regions: RefCell::new(states),
+                motion,
             });
-            inner.refresh_shared()?;
+            // 初回の反映は更新前を空とみなす（hydrate は採用済みの行を持つため）。
+            {
+                let comp = inner.component.borrow();
+                inner.apply_with(&comp, true)?;
+            }
             let mut rt = Self {
                 inner,
                 retained: Retained::default(),

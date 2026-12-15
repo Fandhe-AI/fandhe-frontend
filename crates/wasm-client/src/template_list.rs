@@ -52,6 +52,12 @@ fn err(msg: &str) -> JsValue {
 }
 
 /// コンテナ 1 つを所有する keyed 一覧。以後、コンテナの子はこの一覧だけが変える。
+///
+/// コンテナの末尾に一覧以外の子（退場中のゴーストなど）があっても、行どうしの順序と内容は正しい。
+/// - anchor が `None` の挿入・移動は、その子より後ろに入る
+/// - 一括消去（N 件から 0 件・前回のキーが 1 つも残らない全置換・[`TemplateList::clear`]）と
+///   検証後の失敗（fail-closed）は、コンテナの子をすべて消す
+/// - [`TemplateList::from_adopted`] はハイドレーションの時だけ使う
 pub struct TemplateList {
     container: Element,
     template: ParsedTemplate,
