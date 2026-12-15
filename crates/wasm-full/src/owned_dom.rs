@@ -56,6 +56,14 @@ pub trait OwnedView: fandhe_frontend_interactive::Component + 'static {
     fn row_value(&self, _region: usize, _row: usize, _binding: usize) -> Option<Cow<'_, str>> {
         None
     }
+
+    /// 配線が dispatch 後の状態を DOM へ書き戻すために読む予約 field（現状は pin-input の
+    /// `pin-input.<n>.focused` / `pin-input.<n>.digit.<i>` のみ。`pin_input` モジュール doc 参照）。
+    /// 既定は `None`（読み戻さない。pin-input は DOM を書かず dispatch だけ行う fail-closed）。
+    /// 値は OTP を含むため、表示用の束縛点（`value`）には使わない。
+    fn read_back(&self, _field: &str) -> Option<fandhe_frontend_wasm_client::BoundValue> {
+        None
+    }
 }
 
 /// 束縛点への書き込み操作。
@@ -429,7 +437,66 @@ mod runtime {
             wire_events(self.inner.root.clone(), move |a: ActionRef| {
                 let _ = handler.dispatch(&a.action, &a.payload);
             })?;
+            #[cfg(feature = "timer")]
+            self.wire_timer()?;
+            #[cfg(feature = "number-input")]
+            self.wire_number_input()?;
+            #[cfg(feature = "pin-input")]
+            self.wire_pin_input()?;
+            #[cfg(feature = "command")]
+            self.wire_command()?;
             Ok(())
+        }
+
+        /// Timer の配線。`ActionRef` を dispatch でき次第、状態を領域へ反映する。
+        #[cfg(feature = "timer")]
+        fn wire_timer(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::headless_timer::wire_timer_events(
+                self.inner.root.clone(),
+                move |a: ActionRef| {
+                    let _ = r.dispatch(&a.action, &a.payload);
+                },
+            )
+        }
+
+        /// NumberInput の配線。反映は `Refresher::on_update` に任せ、配線自身は DOM を書かない。
+        #[cfg(feature = "number-input")]
+        fn wire_number_input(&self) -> Result<(), JsValue> {
+            crate::number_input::wire_number_input_component(
+                self.inner.root.clone(),
+                self.shared_component(),
+                self.refresher().on_update(),
+            )
+        }
+
+        /// PinInput の配線。読み戻しは [`OwnedView::read_back`]（既定 `None` は DOM を書かない）。
+        /// dispatch 後の反映で借用を解放してから読むため、読み戻しの借用は成功する。
+        #[cfg(feature = "pin-input")]
+        fn wire_pin_input(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            let comp = self.shared_component();
+            crate::pin_input::wire_pin_input_events(
+                self.inner.root.clone(),
+                // `Err` は状態更新済みで DOM 書き込みだけ失敗した場合のため、dispatch 済みとして扱う。
+                move |a: ActionRef| {
+                    matches!(
+                        r.dispatch(&a.action, &a.payload),
+                        Ok(DispatchOutcome::Dispatched) | Err(_)
+                    )
+                },
+                move |field: &str| comp.try_borrow().ok().and_then(|s| s.read_back(field)),
+            )
+        }
+
+        /// Command の配線。反映は `Refresher::on_update` に任せる。
+        #[cfg(feature = "command")]
+        fn wire_command(&self) -> Result<(), JsValue> {
+            crate::command::wire_command_component(
+                self.inner.root.clone(),
+                self.shared_component(),
+                self.refresher().on_update(),
+            )
         }
 
         fn adopt_single(

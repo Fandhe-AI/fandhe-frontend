@@ -35,6 +35,8 @@
 //! [`fandhe_frontend_wasm_client::BindingSource`] の予約 field で行う
 //! （新しい trait 境界を `Runtime` に足さない）。ホストは `bound_value` から
 //! [`parse_field`] で field 名を解釈し [`bound_value_for`] へ委譲する。
+//! `OwnedRuntime` では `BindingSource` の代わりに `OwnedView::read_back` が同じ役割を担う
+//! （既定 `None` は DOM を書かない）。
 //!
 //! | field（[`field_name`]） | 値 |
 //! |---|---|

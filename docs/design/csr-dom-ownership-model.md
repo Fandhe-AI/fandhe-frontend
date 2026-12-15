@@ -340,3 +340,10 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 
 - 確信度は中。フックの費用と、ゴーストの末尾挿入による見た目への影響は未計測である【推測】。
 - 見直す条件: #4424 の計測で feature 有効・opt-in なしの更新に差が出た場合は要否表の作り方を見直す。#4425 でゴーストの後ろへの挿入や一括消去で退場が切れることが利用上の問題になった場合は案 iii を再検討する。利用者が自分で定義したアニメーションのためにフックを求めた場合は公開 API（案 b）を再検討する。
+
+## 追補: #4418 の決定（timer・number-input・pin-input・command の配線）
+
+- 4 件は `OwnedRuntime::wire` から、`Refresher`（dispatch 後の反映）を使って配線する。
+- pin-input の読み戻しは `OwnedView::read_back`（既定 `None`、fail-closed）で行う。`C` に `BindingSource` の境界を足さない。足すと既定 on の feature で既存の `OwnedView` 実装が壊れ、feature の加算性も失うため。`BindingSource` は旧 `Runtime` と共に削除される予定で、新しい経路をそれに依存させない。
+- 配線は `Cargo.toml` の `default` 配列の順に並べる。
+- 各配線が DOM へ直接書く属性（`data-state`・`hidden`・桁の `value` など）は、雛形の束縛点にしない。`OwnedRuntime` は前回値との比較だけで書き DOM を読まないため、束縛すると表示が古いまま残る。

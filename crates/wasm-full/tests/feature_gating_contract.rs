@@ -427,3 +427,43 @@ fn pin_input_module_and_wiring_calls_are_cfg_gated() {
         "Self::wire_pin_input( は mount/hydrate の 2 箇所のはず"
     );
 }
+
+/// `OwnedRuntime::wire` の 4 配線は、呼び出し行と定義行の直前が対応する feature のゲートでなければならない
+/// （期待する行の完全一致。走査で推測しない）。
+#[test]
+fn owned_runtime_wiring_calls_are_cfg_gated() {
+    let src =
+        fs::read_to_string(crate_root().join("src/owned_dom.rs")).expect("owned_dom.rs readable");
+    let lines = meaningful_lines(&src);
+    let expected: [(&str, &str); 8] = [
+        ("self.wire_timer()?;", "timer"),
+        ("fn wire_timer(&self) -> Result<(), JsValue> {", "timer"),
+        ("self.wire_number_input()?;", "number-input"),
+        (
+            "fn wire_number_input(&self) -> Result<(), JsValue> {",
+            "number-input",
+        ),
+        ("self.wire_pin_input()?;", "pin-input"),
+        (
+            "fn wire_pin_input(&self) -> Result<(), JsValue> {",
+            "pin-input",
+        ),
+        ("self.wire_command()?;", "command"),
+        ("fn wire_command(&self) -> Result<(), JsValue> {", "command"),
+    ];
+    for (needle, feature) in expected {
+        let hits: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, l))| l.trim() == needle)
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(hits.len(), 1, "{needle} は 1 箇所のはず");
+        let prev = lines[hits[0] - 1].1.trim();
+        assert_eq!(
+            prev,
+            format!("#[cfg(feature = \"{feature}\")]"),
+            "{needle} が feature `{feature}` でゲートされていない"
+        );
+    }
+}
