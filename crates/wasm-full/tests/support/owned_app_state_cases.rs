@@ -311,7 +311,11 @@ mod entry_owned {
         assert_eq!(items(&root).len(), 2);
         click(&root, "inc-btn");
         assert_eq!(q(&root, "counter-value").text_content().unwrap(), "1");
-        input_event(&q(&root, "draft-input"));
+        // 復元した draft（"下書き"）が状態に入っていれば、追加で 3 行目になる。
+        click(&root, "add-btn");
+        let rows = items(&root);
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[2].text_content().unwrap(), "下書き削除");
     }
 
     #[wasm_bindgen_test]
@@ -328,14 +332,22 @@ mod entry_owned {
 
     #[wasm_bindgen_test]
     fn entry_hydrate_with_tampered_attrs_falls_back_without_injection() {
-        let host = ssr_into_host(&AppState::new());
+        // 初期状態と違う状態で SSR し、fallback（初期状態）へ戻ることを確かめる。
+        let mut state = sample();
+        state.update(Action::Increment);
+        state.update(Action::Increment);
+        let host = ssr_into_host(&state);
         let root = doc().get_element_by_id("interactive-root").unwrap();
+        assert_eq!(q(&root, "counter-value").text_content().unwrap(), "2");
         for (name, _) in read_hydration_attrs(&root) {
             root.set_attribute(&name, PAYLOADS[0]).unwrap();
         }
         entry::hydrate("interactive-root").unwrap();
         no_injected(&root);
         assert_eq!(q(&root, "counter-value").text_content().unwrap(), "0");
+        let rows = items(&root);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].text_content().unwrap(), "最初の項目削除");
         host.remove();
     }
 
