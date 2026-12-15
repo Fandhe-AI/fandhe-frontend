@@ -963,6 +963,12 @@ jobs:
         if: steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_browser --features owned-dom
 
+      # イシュー #4417: `OwnedRuntime` 上の headless クリック配線と keynav の実ブラウザ統合テスト。
+      # 実 DOM の XSS 回帰（data-value のペイロード）を含むため、changed-paths の if を付けず常に実行する。
+      - name: Run wasm-full owned-dom headless browser tests (headless Chrome)
+        if: steps.check-wasm-full.outputs.exists == 'true'
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_headless_browser --features owned-dom
+
       # TASK-11.4c（#84、親 #81）: read_hydration_attrs（実 DOM からの
       # data-hydrate-* 属性列挙）の実ブラウザ統合テスト（crates/wasm-full/tests/
       # hydration_browser.rs）。runtime_browser ステップと同じ
