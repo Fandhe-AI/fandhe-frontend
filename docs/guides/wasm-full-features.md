@@ -450,7 +450,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.51.0 | `OwnedRuntime` が feature `drag-gesture` の配線（`wire_drag_gesture`）と一覧の更新後の付け直しを持つ（イシュー #4430）。既定 on の挙動の追加 |
 | 0.52.0 | `OwnedRuntime` が旧 `Runtime` の配線を自動で行う（イシュー #4415・#4417・#4418・#4419・#4420）。headless のクリック・readonly click guard・keynav（#4417）、avatar・clipboard と root だけで DOM を触る配線群（#4415）、timer・number-input・pin-input・command（#4418。`OwnedView::read_back`〔既定 `None`〕を追加）、signature-pad・questionnaire・message-scroller・data-table（#4419）、angle-slider・splitter・carousel-motion・action-keydown（#4420）。同じ配線（`wire_headless_component`・`wire_*_component`・`wire_*_events`）を自分で呼んでいた場合は外す（残すと同じルートへ二重登録され、dispatch が 2 回走って toggle が打ち消し合う） |
 | 0.54.0 | `OwnedRuntime` が feature `layout-animation` の一覧の FLIP と shared-layout を動かす（イシュー #4426）。既定 on の挙動の追加 |
-| 0.56.0 | `entry` の `mount`・`hydrate` が `OwnedRuntime` で動く（イシュー #4435）。`hydrate` は `data-hydrate-*` を復元し、骨格が無ければ作る（`owned_app_state::hydrate_app_state` を追加）。`wasm-bindgen-exports` が `owned-dom` を含意する |
+| 0.57.0 | `entry` の `mount`・`hydrate` が `OwnedRuntime` で動く（イシュー #4435）。`hydrate` は `data-hydrate-*` を復元し、骨格が無ければ作る（`owned_app_state::hydrate_app_state` を追加）。`wasm-bindgen-exports` が `owned-dom` を含意する |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -906,7 +906,7 @@ features = ["owned-dom"]
   状態の復元は呼び出し側が `hydration::restore_state` で行います。
 - イベントは既存の `events::wire_events`（`data-action`・`data-action-input`・`data-action-change` のルート委譲）を使います。配線は `mount`・`hydrate` 共通の 1 か所で行い、両経路へ同じ並びで 1 回だけ入ります。
   `dispatch_action` は `Result<DispatchOutcome, JsValue>` を返します。`Ok` の中身の意味は `Runtime::dispatch_action` と同じです。
-  `Err` は状態の更新後に DOM 更新のどこかが失敗したことを表します（一覧のキー重複など）。その場合も他の領域の更新と危険属性の除去は行います。
+  `Err` は状態の更新後に DOM 更新のどこかが失敗したことを表します（一覧のキー重複など）。その場合も他の領域の更新は行います。
 - headless 部品のクリックは `headless::wire_headless_component` が配線し、反映は `on_update` 経由の `apply` です。状態に応じて変わる属性（`data-state`・`aria-expanded` など）はテンプレートの束縛点にしてください。束縛点でない属性は更新されません。自分で `wire_headless_component` を呼ぶと二重配線になります。
 - 更新は依存追跡を持たず、毎回すべての束縛点を前回値と比べ、変わったものだけ書きます。
 - 配線の受け口:
@@ -957,5 +957,4 @@ features = ["owned-dom"]
 - `OwnedRuntime` の反映は毎回全領域を通るため、FLIP の領域と `style` を束縛する `layout_id` の領域は、反映のたびにキー列と全束縛点の値を読み、前回の成功した反映の値と比べます（値の複製を 1 組保持します）。同じなら行の計測と進行中の FLIP・shared の停止を省くので、別の領域だけが頻繁に変わる構成でも FLIP は再始動せず収束します。代わりに、別の領域の行の増減で押し下げられただけの一覧は FLIP しません（`Runtime` も dirty field に関係する一覧だけを対象にしていました）。
 - `OwnedRuntime` が既定で配線するのは次のとおりです（並びは `Runtime` と同じ。配線の受け口と自動配線の注意は 15.1）。常時: `events::wire_events`・readonly click guard・headless のクリック（`headless::wire_headless_component`）。各 feature が有効なとき: keynav・focus-visible・avatar・clipboard・timer・angle-slider・splitter・signature-pad・number-input・pin-input・command・sidebar・chart・chart-range・questionnaire・message-scroller・data-table・in-view・gesture・scroll-driver・drag-gesture・confetti・svg-path・hold-to-confirm・add-to-basket・magnetic・ticker・carousel-motion・text-animation・cursor・count-up・position・action-keydown（最後）。position の配線時と headless のクリック dispatch 後の再配置は、headless のクリック配線（`headless::wire_headless_component`）が担います（position は個別の配線を持ちません）。avatar・clipboard は dispatch 後に領域も反映します。手で同じ配線を足している場合は二重になるので外してください。
 - drag-gesture の付け直しは List 領域だけが対象です。行の挿入は先行して `touch-action: none` を付け、雛形が `style`・`data-fandhe-drag-axis`・`data-fandhe-drag` を束縛するときは更新後に全行のスタイル・軸・`data-fandhe-dragging` を復元します。Single 領域の雛形が束縛を持つ場合、`style` の値が変わっても復元せず、`data-fandhe-drag-axis` の値が変わっても既存の要素の軸を更新せず、`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けません（pointerdown のときに付けます）。
-- 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
-  （属性の読み出しを伴います）。それ以外の外部付与属性は残ります。
+- `OwnedRuntime` は外部が付けた属性（`on*`・危険な URL・不正な `srcset` を含む）を除去も検知もしません。フレームワークが書く値は既定エスケープ・`BoundValue`・危険な URL の検証を通ります。代わりの対策は、CSP（`script-src` に `'unsafe-inline'` を含めず、インラインのイベントハンドラと `javascript:` URL の実行を禁じる）と、自身の DOM 操作で信頼できない値を `on*`・URL 属性へ書かないことです。決定記録は `docs/design/csr-dom-ownership-model.md` の追補 #4432・#4437 と `docs/policy/attribute-output-policy.md` §1 にあります。旧 `Runtime` は従来どおりです。
