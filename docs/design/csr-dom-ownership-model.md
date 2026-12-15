@@ -213,3 +213,106 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - 撤去の前提条件: 既定 on の配線群を `OwnedRuntime` へ移すこと、`AppState` と dist-server の配布エントリを `OwnedView` に対応させること、移行の手引き §1・§2 の約束を改訂すること。追跡先は起票候補（未起票、起票にはユーザー承認が要る）「`Runtime` の配線を `OwnedRuntime` へ移し、旧 keyed 照合経路を削除する」。#4400 の起票候補と統合して扱える。
 - bench の `fandhe-legacy`（`legacy-api`・`legacy.rs`・`stage_counter.rs`）は、出荷が続く keyed 経路を同一ハーネスで測る唯一の構成のため残す。撤去は旧経路を製品から外すときに行う。
 - 配布サイズの差分は `docs/reports/perf-baseline-2026-12.md` §39 に記録した。
+
+## 追補: #4432 の決定（`AppState` を新しいランタイムへ載せるときの SSR 側の契約差）
+
+### 位置付け・前提
+
+- Phase 12（#4411）で旧 `Runtime` と旧 keyed 照合経路を削除するには、参照コンポーネント `AppState`（`crates/interactive/src/lib.rs`）を `OwnedRuntime`（`crates/wasm-full/src/owned_dom.rs`）で描画・ハイドレーションできる必要がある。本追補は SSR 側の契約差と方式を決める記録で、コードは変えない。実装は #4433・#4434・#4435・#4441・#4442 が担う。
+- 本方式は外部が付けた属性の除去（`strip_dangerous_attrs`）に頼らない（除去は #4437 で削除する。ユーザー判断 2026-12-15）。ハイドレーション時の 1 回だけの検証と作り直しは、フレームワーク自身の SSR 出力を採用できるかの判定であり、外部変更の自己修復ではない。
+- 既定エスケープ（REQ-1）、`BoundValue` 経由の書き込み、フレームワークが書く URL の検証は弱めない。前半 §3.1・§4 の旧経路前提の記述は #4437 で改訂する。
+
+### 現状（契約差）
+
+【コード読解】origin/main 9918eebc1 時点。
+
+- 呼び出し元:
+  - server・app・dist-server のソースに `render_for_hydration` の呼び出し元は無い。app の `data-hydrate`（いいねボタン）と `wire_hydrate` は `Hydrate` trait とは別系統。dist-server が配るのは `entry.rs` の `mount` / `hydrate`（`Runtime<AppState>`）を含む wasm と `static/wasm-full-init.js` だけで、`AppState` の SSR は配っていない。
+  - `examples/interactive-view-transitions/src/main.rs` の `write_ssr_html` は `render_for_hydration(state)` を他の `Node` と合成して `page_shell` へ渡す。同梱コピー `crates/cli/embedded-examples/interactive-view-transitions/` はバイト一致をドリフトテストが固定する。
+  - headless-ui・pre-styled-ui の `render_for_hydration` は各部品自身の `Hydrate` 実装向けで `AppState` ではないため影響しない。wasm-thin と xtask の bench は `AppState::view()` を使い続ける。wasm-full のテスト約 20 ファイルが `Runtime<AppState>` と `view()` の印に依存する。
+- 契約差:
+  1. 出力の型: `render_for_hydration` は `Node` を返し合成できた。テンプレートの SSR（`HtmlWriter::template` / `render_template`）は `String` で、`Node` 木へは `raw_html` 無しに入れられない。受け皿は `Document::render_body`（`crates/app/src/document.rs`）で、`w.node` と `w.template` を混ぜて書ける。
+  2. 印: 旧 SSR は `data-bind-text`・`data-bind-attr`・`data-bind-list`・各行の `data-key` を出した。新 SSR は印を出さず、束縛点はパスで見つける。行のキーは DOM に無く Rust 側の `row_key` が持つ。
+  3. 領域の骨格: `OwnedRuntime` はコンテナを `get_element_by_id`（`resolve_containers`）で探し、無ければ `mount` でも `Err`。旧 `Runtime::mount` は空の `div` に view 全体を描けた。コンテナ id は `&'static str` なので 1 ページに置ける `AppState` は 1 つ（旧 view も固定 id で同じ制約）。
+  4. 領域の数と形: `Region::Single` のコンテナは子を 1 つだけ持てる（`adopt_single`）。カウンターとフォームは 1 つの雛形の根の下へまとめ、一覧は `Region::List` の別コンテナにする。領域の入れ子は拒否される。
+  5. 状態の復元: `OwnedRuntime::hydrate` は状態を受け取るだけで `data-hydrate-*` を読まない。旧 `Runtime::hydrate` は `read_hydration_attrs` → `restore_state` を内部で行い、`Err` なら初期状態で再描画した。
+  6. `input` の live value: `TemplateInstance::set`（`crates/wasm-client/src/template_dom.rs`）は属性束縛を `set_attribute` でしか書かない。旧 `binding_dom.rs` は `set_value` も呼んでいた。新経路では、入力後に `draft` を空にしても表示が消えない。
+  7. 入れ子: `AppState` に入れ子の field は無い。旧経路の入れ子 keyed list はテスト用の `NestedListState`（`crates/wasm-full/tests/keyed_nested_cache_invalidation_browser.rs`）でだけ確かめられ、製品コードに入れ子の keyed list は無い。`OwnedRuntime` は領域の入れ子を拒否し、core の SSR は雛形の中へ行を差し込めない（#4377 の制限）。
+  8. orphan rule: `OwnedView` / `Region` は wasm-full、`AppState` は interactive にあり、interactive は wasm-full に依存できない。`impl OwnedView for AppState` は wasm-full に置くしかない（wasm-client の `impl BindingSource for AppState` と同じ形）。
+
+### 検討した案と決定
+
+#### SSR の形
+
+| 案 | 内容 | 採否と理由 |
+|---|---|---|
+| a | interactive に `HtmlWriter` へ書く SSR 関数を足す（仮称 `AppState::write_owned_for_hydration`、`Result<(), TemplateValueError>`） | 採用。既定エスケープと `BoundValue` の経路だけで書け、`raw_html` も core の変更も要らない |
+| b | `Node` の view を残し、テンプレートの SSR とのバイト一致をテストで縛る | 不採用。雛形の出力を入れる口が無く、同じ画面を 2 通りに書いて手で揃え続けることになる |
+| c | core の `Node` に雛形用 variant を足す | 不採用。公開 enum の破壊的変更で `render` の全経路へ波及し、本 issue の範囲を超える |
+
+決定:
+- ルート要素・2 つのコンテナ・雛形を `HtmlWriter::element` と `w.template` で書く。`data-hydrate-*` の属性名は `&'static str` の定数にし、#4433 でその属性列が `Hydrate::hydration_attrs()` と一致することをテストで固定する。
+- `page_shell(Node)` を使う呼び出し元は `Document::render_body` へ移る。エラーは panic せず `Result` で返し、メッセージに状態値を含めない。
+
+#### DOM の形（名前は #4433 で確定）
+
+- ルート要素（例 `id="interactive-root"`）は `data-testid` と `data-hydrate-*` を持つ。領域のコンテナではないので `isEqualNode` の対象外。
+- `Region::Single` のコンテナ直下に、旧 view のカウンター区画とフォーム区画をまとめた雛形の根を 1 つ置く。`Region::List` のコンテナ（`ul`）の子に行の雛形（`li`、`text` 束縛、`data-action="remove_item"` と `data-payload` 束縛のボタン）を並べる。
+- `data-testid`・`data-action` の値は旧 view と同じにする。`data-bind-*`・`data-key` は出さない。`input` は `id="draft-input"` を保ち `value` を束縛する。
+
+#### 置き場所
+
+- interactive: 雛形の `pub const`、コンテナ id とルート id の定数、値の対応（Single の束縛点の値・行数・行のキー・行の束縛点の値）、SSR 関数。
+- wasm-full: `impl OwnedView for AppState` のみ（orphan rule）。`REGIONS` は interactive の定数を参照し、各メソッドは委譲するだけにする。雛形・値の対応・コンテナ id の定義は interactive の 1 か所になる。
+
+#### 既存経路との共存
+
+- #4433 は加算のみ。`Component::view()`、`render_for_hydration`、`Hydrate`、`DirtyTracked`、`BindingSource` 実装、`Runtime<AppState>` を使う既存テストは残す（旧 `Runtime` は #4438 まで残る。wasm-thin と bench は今後も `view()` を使う）。
+- `view()` と雛形は構造が違うのでバイト一致は縛らない。代わりに両方が出す `data-action` 名と `data-testid` の集合の一致を native テストで固定する。
+
+#### CSR の骨格（コンテナを誰が作るか）
+
+| 案 | 内容 | 採否と理由 |
+|---|---|---|
+| a | wasm-full の `AppState` 用 glue が、コンテナが無いときにルートの子を空にし、`createElement`・`setAttribute`（名前も値も定数。HTML のパース無し）で骨格を作ってから `mount` する | 採用。`OwnedRuntime` の公開 API を変えず、利用者の入力が骨格へ入る経路が無い |
+| b | `OwnedRuntime::mount` が無いコンテナを自動で作る | 不採用。`Region` にタグ名・属性の情報が無く API を広げる |
+| c | ホスト HTML に骨格を書くよう利用者へ求める | 不採用。`mount("app")` の 1 行 glue が壊れる |
+
+SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した DOM と SSR を `hydrate` した DOM が `isEqualNode` で等しい」ブラウザテスト（#4433）で縛る。
+
+#### 状態の復元とハイドレーション状態の形式
+
+- 流れ（`entry.rs` の切り替えは #4435）: ルートの `read_hydration_attrs` → `restore_state::<AppState>`。`Ok` なら `OwnedRuntime::hydrate` に復元した状態を渡し、検証に通らない領域は作り直す。`Err`、またはコンテナが無く `hydrate` が `Err` の場合（旧 SSR の形など）は骨格を作り直して `mount` する（状態は復元できていればそれ、できなければ `AppState::new()`）。復元付き hydrate を `OwnedRuntime` 側へ足すかは #4435 が判断する（既定は呼び出し側。wasm-full-features §15.1 と一致）。
+- **形式は変えない**。属性名規約 `data-hydrate-<field>`・codec（`encode_list` / `decode_list`）・置き場所（ルート要素）・フィールド集合（`counter` / `draft` / `items` / `item-ids`）は同じで、`docs/api/hydration-state-format.md` は変更不要。
+- 形式の外で変わる点: 行のキーを運ぶのは `data-hydrate-item-ids` だけになる（旧経路は `data-key` も運んだ）。`item-ids` が不正なときは従来どおり `0..n` で振り直し、行の `data-payload` が SSR と一致しなくなるので一覧を作り直す（fail-closed）。同書 §8.1 の出力経路の記述は #4442 で改訂する（新経路も `HtmlWriter::element` の Strict エスケープを通る）。
+- `data-hydrate-*` は改ざんされうる入力として扱う。復元は `Result` で行い、復元した値も書き込み時に `BoundValue` の検証を通る。
+
+#### `input` の live value
+
+- 既定案: `TemplateInstance::set` で `input` の `value` 属性束縛を、属性に加えて live value プロパティにも書く。前回値と違うときだけ書き、DOM は読み戻さない。IME 変換中の挙動は #4433 のブラウザテストで確かめる。実装は wasm-client の版上げを伴う。
+- 不採用: `AppState` 専用の反映後フック。他の `OwnedView` 利用者に同じ不具合が残る。
+
+#### 入れ子（#4434 が届けるもの）
+
+| 案 | 内容 | 採否と理由 |
+|---|---|---|
+| A | 非対応のまま制限を文書化し旧テストを削除する | 不採用。旧経路で動いていた機能を利用者の判断なしに落とす |
+| B | 1 段だけ、List 領域の行の雛形が子一覧の置き場を 1 つ持てるようにする | 採用。子一覧は親の行の実体が所有し、「DOM は持ち主だけが書く」を崩さない |
+| C | 親子を複合キーで 1 つの一覧へ平らにする | 不採用。入れ子の `ul` が無くなり意味構造が変わる |
+| D | 領域の入れ子を許す | 不採用。部分木の等価検証と所有の境界が重なる |
+
+案 B の要点（実装は #4434）:
+- core: `template!` に子一覧の置き場の記法を足す（印は SSR にも DOM にも出さない）。SSR は置き場の位置で子の行を `w.template` で書く口を持つ。深さは 1 で、子の行に置き場があれば拒否する。
+- wasm-client: 行の実体が置き場の要素を返し、行ごとに `TemplateList` を持つ。wasm-full: `Region` と `OwnedView` に子一覧の定義を足す（破壊的変更のため minor で版上げ）。
+- ハイドレーションは子の行を含む部分木全体の等価を 1 回だけ検証し、不一致なら一覧全体を作り直す。子一覧ごとに `keyed_list` と同じ上限をかけ、総行数の上限も #4434 で決める（DoS 対策）。子一覧へのアニメーションのフックは当面範囲外。
+- `AppState` に入れ子の field は足さない（形式に入れ子の符号化が要り、REQ-11 のワークロードも変わるため）。#4434 の受け入れ条件の「入れ子の field を持つ `AppState`」は「`OwnedView` を実装した状態型」と読み、`NestedListState` 相当のテスト用状態型で確かめる。
+
+### 後続 issue への引き継ぎ
+
+| issue | 内容 |
+|---|---|
+| #4433 | SSR 関数・雛形・`impl OwnedView for AppState`・CSR の骨格・`input` の live value の実装と、SSR → hydrate で作り直しが起きないことのブラウザテスト |
+| #4434 | 入れ子（案 B）の実装 |
+| #4435 | 状態の復元の流れでの `entry.rs` の切り替えと `static/wasm-full-init.js` のルート id |
+| #4441 | example と同梱コピーを `Document::render_body` と新しい SSR 関数へ移す（layout-animation・stagger は #4426・#4427 の完了が前提） |
+| #4442 | `hydration-state-format.md` §8.1 と移行ガイド §1・§2 の改訂 |
