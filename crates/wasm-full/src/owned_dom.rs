@@ -429,7 +429,58 @@ mod runtime {
             wire_events(self.inner.root.clone(), move |a: ActionRef| {
                 let _ = handler.dispatch(&a.action, &a.payload);
             })?;
+            #[cfg(feature = "angle-slider")]
+            self.wire_angle_slider()?;
+            #[cfg(feature = "splitter")]
+            self.wire_splitter()?;
+            #[cfg(feature = "carousel-motion")]
+            self.wire_carousel_motion()?;
+            #[cfg(feature = "action-keydown")]
+            self.wire_keydown()?;
             Ok(())
+        }
+
+        /// angle-slider の pointer・keydown 配線。操作は `Refresher::dispatch` へ渡す。
+        #[cfg(feature = "angle-slider")]
+        fn wire_angle_slider(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::angle_slider::wire_angle_slider_events(
+                self.inner.root.clone(),
+                move |a: ActionRef| {
+                    let _ = r.dispatch(&a.action, &a.payload);
+                },
+            )
+        }
+
+        /// splitter の pointer・keydown 配線。操作は `Refresher::dispatch` へ渡す。
+        #[cfg(feature = "splitter")]
+        fn wire_splitter(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::splitter::wire_splitter_events(self.inner.root.clone(), move |a: ActionRef| {
+                let _ = r.dispatch(&a.action, &a.payload);
+            })
+        }
+
+        /// carousel のドラッグ配線。閾値超えの release で `goto` を dispatch する。
+        #[cfg(feature = "carousel-motion")]
+        fn wire_carousel_motion(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::carousel_motion::wire_carousel_motion_events(
+                self.inner.root.clone(),
+                move |a: ActionRef| {
+                    let _ = r.dispatch(&a.action, &a.payload);
+                },
+            )
+        }
+
+        /// 汎用 keydown 配線。部品専用の keydown が `preventDefault` したキーを譲るため最後に登録する。
+        /// overlay・sidebar・command との排他は `keydown_claim` の登録簿が担う。
+        #[cfg(feature = "action-keydown")]
+        fn wire_keydown(&self) -> Result<(), JsValue> {
+            let r = self.refresher();
+            crate::events::wire_keydown(self.inner.root.clone(), move |a: ActionRef| {
+                let _ = r.dispatch(&a.action, &a.payload);
+            })
         }
 
         fn adopt_single(
