@@ -584,6 +584,8 @@ mod runtime {
             crate::gesture::wire_gesture(root.clone())?;
             #[cfg(feature = "scroll-driver")]
             crate::scroll_driver::wire_scroll_driver(&root)?;
+            #[cfg(feature = "drag-gesture")]
+            crate::drag_gesture::wire_drag_gesture(root.clone())?;
             #[cfg(feature = "confetti")]
             crate::confetti::wire_confetti(root.clone())?;
             #[cfg(feature = "svg-path")]

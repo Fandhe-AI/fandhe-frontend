@@ -44,7 +44,7 @@ perf レポート §29.8 は、CSR の受入基準に届かない 4 つの差（
 フレームワークが作った DOM は、フレームワークだけが変える前提にします。
 
 - 既定では、ライブ DOM の読み戻し・照合・自己修復・MutationObserver による外部変更の検知を行いません。
-- 例外として、現行の `sync_attrs` が行う危険属性（イベントハンドラ属性・URL 属性・`srcset`）の自己修復は既定で残します。束縛した URL 属性・`srcset` は前回値と同じでも同値スキップせず、更新のたびに検証して書き戻します。行要素と親要素（リスト要素自身。現行は `sync_parent_attrs` 経由で同じ `sync_attrs` を通ります）に外部が付けた危険属性は、更新のたびに除去します。後者は行要素・親要素の属性の列挙（読み出し）を伴い、その費用は未計測です（#4366 で測ります）。危険属性以外の外部付与属性の除去は、opt-in に移します。
+- 例外として、現行の `sync_attrs` が行う危険属性（イベントハンドラ属性・URL 属性・`srcset`）の自己修復は既定で残します。束縛した URL 属性・`srcset` は前回値と同じでも同値スキップせず、更新のたびに検証して書き戻します。行要素と親要素（リスト要素自身。現行は `sync_parent_attrs` 経由で同じ `sync_attrs` を通ります）に外部が付けた危険属性は、更新のたびに除去します。後者は行要素・親要素の属性の列挙（読み出し）を伴い、その費用は未計測です（#4366 で測ります）。危険属性以外の外部付与属性の除去は、opt-in に移します。ただし外部が付けた危険属性の除去は既定から外す決定です（保証範囲の縮小。#4437 のマージ時に発効し、それまでは現行どおり除去します。追補 #4432「REQ-1 の保証範囲の変更」）。
 - これらは opt-in の feature に移します。旧経路は feature で残します（範囲は #4379・#4381 で決めます）。
 - 行の同一性は、ライブ DOM の `data-key` ではなく、フレームワークが持つハンドル表で決めます。
 
@@ -79,22 +79,22 @@ PoC-2 には、DOM clobbering・ブラウザ拡張・第三者スクリプトに
 
 | # | 仕組み（現行） | 今防いでいるもの | 既定から外すと失うもの | PoC-2 の面 | 性質 | 残す対策 | opt-in feature | 等級 |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `keyed_dom.rs` `KeyedListDom::sync_attrs`: イベントハンドラ属性・URL 属性・`srcset` を同値スキップせず毎 tick 検証して書き戻す | 外部が `javascript:` や `on*` を直接書いた値を同じ tick で戻す | 失わない。既定で維持する（§3.1 の例外）。危険属性以外の外部付与属性の除去だけを opt-in に移す | (c) | 安全性（REQ-1） | 束縛した URL 属性・`srcset` を同値スキップせず毎回検証して書き戻す（#4374）。行要素・親要素に外部が付けた危険属性を除去する。CSP の推奨（ガイドは #4380） | 危険属性以外の除去を選べる | 【コード読解】 |
-| 2 | `apply_keyed_list`: 親要素の属性を `new_list_node` に同期し（`sync_parent_attrs` 経由で `sync_attrs` を通る）、外部付与の属性を除去 | 外部付与の属性・hydrate 由来のドリフトの収束。親要素に外部が付けた危険属性の除去 | 危険属性以外の外部付与属性の除去とドリフト収束だけ。親要素の危険属性の検証・書き戻し・除去は失わない（既定で維持する。§3.1 の例外、行 1 と同じ） | (c) | 表示の完全性（危険属性の部分は安全性〔REQ-1〕として既定で維持） | 親要素の危険属性の検証・書き戻し・除去を既定で維持する。ハイドレーション時の 1 回の検証（#4377） | 危険属性以外の除去を選べる | 【コード読解】 |
+| 1 | `keyed_dom.rs` `KeyedListDom::sync_attrs`: イベントハンドラ属性・URL 属性・`srcset` を同値スキップせず毎 tick 検証して書き戻す | 外部が `javascript:` や `on*` を直接書いた値を同じ tick で戻す | 束縛した値の検証・書き戻しは失わない（既定で維持する。§3.1 の例外）。行要素に外部が付けた危険属性の除去は #4437 で既定から外す（追補 #4432 参照）。危険属性以外の外部付与属性の除去は opt-in に移す | (c) | 安全性（REQ-1） | 束縛した URL 属性・`srcset` を同値スキップせず毎回検証して書き戻す（#4374）。行要素に外部が付けた危険属性の除去は #4437 のマージまで維持する（以後は既定から除外、追補 #4432 参照）。CSP の推奨（ガイドは #4380） | 危険属性以外の除去を選べる | 【コード読解】 |
+| 2 | `apply_keyed_list`: 親要素の属性を `new_list_node` に同期し（`sync_parent_attrs` 経由で `sync_attrs` を通る）、外部付与の属性を除去 | 外部付与の属性・hydrate 由来のドリフトの収束。親要素に外部が付けた危険属性の除去 | 危険属性以外の外部付与属性の除去とドリフト収束。親要素に外部が付けた危険属性の除去も #4437 で既定から外す（追補 #4432 参照）。それまでは既定で維持する（§3.1 の例外、行 1 と同じ） | (c) | 表示の完全性（危険属性の除去の部分は #4437 のマージまで安全性〔REQ-1〕として既定で維持） | 親要素に外部が付けた危険属性の除去は #4437 のマージまで既定で維持する（以後は既定から除外、追補 #4432 参照）。ハイドレーション時の 1 回の検証（#4377） | 危険属性以外の除去を選べる | 【コード読解】 |
 | 3 | `child_list_watch.rs`: MutationObserver でコンテナ直下の `childList` と subtree の `data-key` 属性を監視（#4278） | 外部による行の追加・削除・並べ替え・キー書き換えの検知 | 以後の更新が表示と食い違う。ハンドルが切り離されたノードを指し続けうる | (c) | 表示の完全性 | 行の同一性はハンドル表で持つ | 検知を選べる | 【コード読解】 |
 | 4 | テキストの外部改変（翻訳拡張などがテキストノードを置き換える） | 現行も subtree の `characterData` は監視していない | 同値スキップにより、置き換えられたノードが更新されないことがある | (c) | 可用性・表示の完全性 | 無し（現行も検知していない） | 無し | 【推測】 |
 | 5 | 同値スキップ（前回値と同じなら書かない） | 現行も `class` 等は前回値キャッシュと比べてスキップする | 外部が変えた値は、新しい値が前回値と同じ間は戻らない（URL 属性・`srcset` を除く。行 1） | (c) | 表示の完全性 | 束縛した URL 属性・`srcset` は同値スキップしない | 旧挙動を選べる | 【コード読解】 |
 | 6 | DOM clobbering・行の取り違え: 現行はライブ DOM を `data-key` で読む | 現行の fail-closed（キー重複の検知）が防ぐ範囲は未検証 | 失わない。ハンドル表で行を同定し DOM を引かないため、差し込まれた要素を行として扱う余地が減る（改善側） | (c) | 安全性 | ハンドル表。キー重複の fail-closed は維持する（#4375） | - | 【推測】 |
 | 7 | ハイドレーションの不一致（SSR とのずれ、`raw_html` のオプトイン経由の混入） | 照合で収束させる | 照合による収束 | (c) | 表示の完全性 | 1 回の検証と作り直しで fail-closed にする（#4377）。同等かどうかは #4377 で確かめる | 旧挙動を選べる | 【推測】 |
 
-行 1・行 2 の危険属性の自己修復（行要素・親要素）は、現行の `sync_attrs` が REQ-1 として保証しているため、既定から外しません。既定から外すのは行 2（危険属性以外）〜5・7 の表示の完全性に関わる照合と検知です。失うものは隠さず、利用者が判断できるように、既定 off の影響として移行ガイド（#4380）に書きます。
+行 1・行 2 の危険属性の自己修復（行要素・親要素）は、現行の `sync_attrs` が REQ-1 として保証しているため、既定から外しません。ただし外部が付けた危険属性の除去は、#4437 のマージ時に既定から外します（追補 #4432「REQ-1 の保証範囲の変更」）。既定から外すのは行 2（危険属性以外）〜5・7 の表示の完全性に関わる照合と検知です。失うものは隠さず、利用者が判断できるように、既定 off の影響として移行ガイド（#4380）に書きます。
 
 残す対策は 4 つです。
 
 - ハンドル表による行の同一性
 - ハイドレーション時の 1 回の検証
 - opt-in feature（旧経路）
-- フレームワークが書く値の毎回の検証と、危険属性の自己修復（束縛した URL 属性・`srcset` の毎回の書き戻しと、行要素・親要素に外部が付けた危険属性の除去）
+- フレームワークが書く値の毎回の検証と、危険属性の自己修復（束縛した URL 属性・`srcset` の毎回の書き戻しと、行要素・親要素に外部が付けた危険属性の除去。後者は #4437 のマージ時に既定から外す。追補 #4432 参照）
 
 ## 5. REQ-1 と ADR-1 §3.4 の関係
 
@@ -103,9 +103,10 @@ PoC-2 には、DOM clobbering・ブラウザ拡張・第三者スクリプトに
 決定として、REQ-1 の保証範囲を次のとおり定めます。
 
 - 保証するのは、フレームワークが書き出す値です。SSR・SSG のエスケープ、CSR で HTML を解釈しない DOM API による書き込み、URL 属性の検証が含まれます。仕様の ESC-1〜ESC-4 もこの範囲です。
-- 現行の `sync_attrs` が行う危険属性の自己修復（束縛した URL 属性・`srcset` の毎回の検証と書き戻し、行要素・親要素に外部が付けた危険属性の除去）も、REQ-1 の保証として既定で維持します（§3.1 の例外）。
+- 現行の `sync_attrs` が行う危険属性の自己修復（束縛した URL 属性・`srcset` の毎回の検証と書き戻し、行要素・親要素に外部が付けた危険属性の除去）も、REQ-1 の保証として既定で維持します（§3.1 の例外）。ただし外部が付けた危険属性の除去は保証から外す決定です（#4437 のマージ時に発効。追補 #4432「REQ-1 の保証範囲の変更」）。
 - それ以外の、外部主体が書き換えたライブ DOM の照合と収束（危険属性以外の外部付与属性の除去・キーの検知等）は表示の完全性に関わるもので、opt-in の feature で残します。
-- この決定で「譲らない層」は弱まりません。危険属性について現行の既定保証を縮めないためです。
+- フレームワークが書き出す値の層（上の 1 項目め）と、束縛した URL 属性・`srcset` の毎回の検証と書き戻しは弱まりません。
+- 外部が付けた危険属性の除去を既定から外すことは、REQ-1 の保証範囲を縮小する例外です。この項目については「譲らない層」は弱まります（追補 #4432「REQ-1 の保証範囲の変更」、例外の記録は `docs/policy/attribute-output-policy.md` §1）。
 
 静的テンプレートの扱いは次のとおりです。
 
@@ -118,7 +119,7 @@ PoC-2 には、DOM clobbering・ブラウザ拡張・第三者スクリプトに
 
 ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経路の XSS 回帰テスト）は、後続の #4372・#4376・#4379 で満たします。
 
-`keyed_dom.rs` の rustdoc の「REQ-1 の弱体化」という表現は、危険属性の自己修復を既定で維持するため、本 ADR と矛盾しません。旧経路を opt-in へ移す #4379・#4381 では、この自己修復を既定側に残します。ADR-1 の本文（決定内容）は変えず、冒頭のメタ情報に関連リンクだけを足します。
+`keyed_dom.rs` の rustdoc の「REQ-1 の弱体化」という表現は、危険属性の自己修復を既定で維持するため、本 ADR と矛盾しません。旧経路を opt-in へ移す #4379・#4381 では、この自己修復を既定側に残します。このうち外部が付けた危険属性の除去は、#4437 のマージ時に既定から外します（束縛した URL 属性・`srcset` の検証と書き戻しは残す。追補 #4432 参照）。ADR-1 の本文（決定内容）は変えず、冒頭のメタ情報に関連リンクだけを足します。
 
 ## 6. 意図的非採用との関係
 
@@ -221,6 +222,125 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - `rerender` は作らない。領域とテンプレートはコンパイル時定数で、出力はすべて束縛点と一覧から導かれ、`refresh()` が毎回すべてを前回値と比べるため、構造フォールバックが要らない。DOM の作り直しが要るのは外部が DOM を書き換えた後の修復だけで、これは自己修復を持たない方針（外部の DOM 操作に関与しない）に反する。構造が変わる画面は `Region::List` か領域ごとの値で表す。
 - layout-animation・shared-layout との連携（`assign_transition_names`、`is_real_vt` による FLIP の切り替え）は #4426 で扱う。
 
+## 追補: #4432 の決定（`AppState` を新しいランタイムへ載せるときの SSR 側の契約差）
+
+### 位置付け・前提
+
+- Phase 12（#4411）で旧 `Runtime` と旧 keyed 照合経路を削除するには、参照コンポーネント `AppState`（`crates/interactive/src/lib.rs`）を `OwnedRuntime`（`crates/wasm-full/src/owned_dom.rs`）で描画・ハイドレーションできる必要がある。本追補は SSR 側の契約差と方式を決める記録で、コードは変えない。実装は #4433・#4434・#4435・#4441・#4442 が担う。
+- 本方式は外部が付けた属性の除去（`strip_dangerous_attrs`）に頼らない。ハイドレーション時の 1 回だけの検証と作り直しは、フレームワーク自身の SSR 出力を採用できるかの判定であり、外部変更の自己修復ではない。
+
+### REQ-1 の保証範囲の変更（契約変更）
+
+- 決定: 行要素・親要素に外部が付けた危険属性の除去（`strip_dangerous_attrs`）を既定から外す（ユーザー判断 2026-12-15。除去は利用者が意図して付けた属性まで消してしまうため）。これは §3.1 の例外・§4 行 1・行 2・§5 の 2 項目めが既定で維持するとした項目を保証から外す、**保証範囲の縮小**である。§5 の「譲らない層は弱まらない」は、この項目については成り立たない。`coding-rust.md` の「既定エスケープを弱めない」に対する明示の例外として扱い、決定・適用範囲・根拠・発効時期と移行影響・再評価トリガーを `docs/policy/attribute-output-policy.md` §1 に記録する。
+- 発効の時期: 決定は確定しているが、発効するのは除去のコードを消す #4437 のマージ時である。それまでは現行どおり除去する（本追補はコードを変えない）。`docs/guides/wasm-full-features.md` §15.3 など現行の挙動を書いた利用者向けガイドの書き換えと、除去のコード・除去を確かめるテストの削除は #4437 が行う。
+- 縮小後の REQ-1 の保証は「フレームワークが書く値」に限る。外部主体（利用者のスクリプト・拡張機能等）がハイドレーション後のライブ DOM へ直接付けた `on*` 属性や `javascript:` URL を、フレームワークは除去も検知もしない（ハイドレーション時の 1 回の検証を除く）。
+- 縮小を受け入れる根拠（脅威モデル）:
+  - ハイドレーション後のライブ DOM へ属性を書けるのは、同じページでスクリプトを実行できる主体か拡張機能である（PoC-2 の面 (c)、§4 の表）。この主体は除去の対象外の要素や `innerHTML` で同じことができ、除去が及ぶのは行要素・親要素（`OwnedRuntime` では一覧のコンテナ・各行のルート・Single のルートの 3 種）だけだった。除去はこの主体を封じ込めていない。
+  - 信頼できない入力がフレームワーク経由で危険な属性になる経路は、下の機構が書き込みの時点で塞ぐ。除去を外しても、この経路は増えない。
+  - ハイドレーション前に SSR の出力へ差し込まれた属性・子要素は、ハイドレーション時の部分木の等価検証（`isEqualNode`）で不一致となり、領域を作り直す（`docs/guides/wasm-full-features.md` §15.2）。
+- 更新経路でフレームワークが危険な属性を書かないことは、次の機構で担保する（いずれも既存で、弱めない）:
+  - 雛形の静的部分: `template!` が `on*` 属性・危険な URL・不正な `srcset` の静的値をコンパイル時に拒否する（`crates/core/src/template.rs`）。束縛点の属性名も雛形のリテラルで固定され、実行時に属性名は増えない。
+  - 束縛点への書き込み: `BoundValue` の検証に加え、属性 sink の直前で属性名による判定（`on*`・危険な URL・不正な `srcset` の拒否、`crates/wasm-client/src/template_dom.rs` の `is_attr_write_rejected`）を通る。束縛した URL 属性・`srcset` の検証は縮小の対象外で、既定で維持する。
+  - テキストと SSR: 既定エスケープ（REQ-1）と `HtmlWriter` の Strict エスケープ。ハイドレーションは部分木の等価を検証し、一致しなければ作り直す。
+- 移行時の影響: #4437 のマージ後は、外部のスクリプトや拡張機能が行要素・親要素に付けた `on*` 属性・危険な URL・不正な `srcset` が残る。利用者が意図して付けた属性（`data-*` 以外の独自属性を含む）も消されなくなる。この自動除去に依存していた利用者は、CSP（`script-src` に `'unsafe-inline'` を含めず、インラインのイベントハンドラと `javascript:` URL の実行を禁じる）と、自身の DOM 操作で信頼できない値を `on*` 属性・URL 属性へ書かないことで代える。
+- `docs/policy/attribute-output-policy.md` はフレームワークが書き出す値の検証（URL スキーム・`on*` 属性）だけを定めており、外部が付けた属性の除去は元から保証に含めていない。同書には適用範囲の注記と本節への参照を足す。
+- 既定エスケープ（REQ-1）、`BoundValue` 経由の書き込み、フレームワークが書く URL・属性値の検証は弱めない。
+
+### 現状（契約差）
+
+【コード読解】origin/main 9918eebc1 時点。
+
+- 呼び出し元:
+  - server・app・dist-server のソースに `render_for_hydration` の呼び出し元は無い。app の `data-hydrate`（いいねボタン）と `wire_hydrate` は `Hydrate` trait とは別系統。dist-server が配るのは `entry.rs` の `mount` / `hydrate`（`Runtime<AppState>`）を含む wasm と `static/wasm-full-init.js` だけで、`AppState` の SSR は配っていない。
+  - `examples/interactive-view-transitions/src/main.rs` の `write_ssr_html` は `render_for_hydration(state)` を他の `Node` と合成して `page_shell` へ渡す。同梱コピー `crates/cli/embedded-examples/interactive-view-transitions/` はバイト一致をドリフトテストが固定する。
+  - headless-ui・pre-styled-ui の `render_for_hydration` は各部品自身の `Hydrate` 実装向けで `AppState` ではないため影響しない。wasm-thin と xtask の bench は `AppState::view()` を使い続ける。wasm-full のテスト約 20 ファイルが `Runtime<AppState>` と `view()` の印に依存する。
+- 契約差:
+  1. 出力の型: `render_for_hydration` は `Node` を返し合成できた。テンプレートの SSR（`HtmlWriter::template` / `render_template`）は `String` で、`Node` 木へは `raw_html` 無しに入れられない。受け皿は `Document::render_body`（`crates/app/src/document.rs`）で、`w.node` と `w.template` を混ぜて書ける。
+  2. 印: 旧 SSR は `data-bind-text`・`data-bind-attr`・`data-bind-list`・各行の `data-key` を出した。新 SSR は印を出さず、束縛点はパスで見つける。行のキーは DOM に無く Rust 側の `row_key` が持つ。
+  3. 領域の骨格: `OwnedRuntime` はコンテナを `get_element_by_id`（`resolve_containers`）で探し、無ければ `mount` でも `Err`。旧 `Runtime::mount` は空の `div` に view 全体を描けた。コンテナ id は `&'static str` なので 1 ページに置ける `AppState` は 1 つ（旧 view も固定 id で同じ制約）。
+  4. 領域の数と形: `Region::Single` のコンテナは子を 1 つだけ持てる（`adopt_single`）。カウンターとフォームは 1 つの雛形の根の下へまとめ、一覧は `Region::List` の別コンテナにする。領域の入れ子は拒否される。
+  5. 状態の復元: `OwnedRuntime::hydrate` は状態を受け取るだけで `data-hydrate-*` を読まない。旧 `Runtime::hydrate` は `read_hydration_attrs` → `restore_state` を内部で行い、`Err` なら初期状態で再描画した。
+  6. `input` の live value: `TemplateInstance::set`（`crates/wasm-client/src/template_dom.rs`）は属性束縛を `set_attribute` でしか書かない。旧 `binding_dom.rs` は `set_value` も呼んでいた。新経路では、入力後に `draft` を空にしても表示が消えない。
+  7. 入れ子: `AppState` に入れ子の field は無い。旧経路の入れ子 keyed list はテスト用の `NestedListState`（`crates/wasm-full/tests/keyed_nested_cache_invalidation_browser.rs`）でだけ確かめられ、製品コードに入れ子の keyed list は無い。`OwnedRuntime` は領域の入れ子を拒否し、core の SSR は雛形の中へ行を差し込めない（#4377 の制限）。
+  8. orphan rule: `OwnedView` / `Region` は wasm-full、`AppState` は interactive にあり、interactive は wasm-full に依存できない。`impl OwnedView for AppState` は wasm-full に置くしかない（wasm-client の `impl BindingSource for AppState` と同じ形）。
+
+### 検討した案と決定
+
+#### SSR の形
+
+| 案 | 内容 | 採否と理由 |
+|---|---|---|
+| a | interactive に `HtmlWriter` へ書く SSR 関数を足す（仮称 `AppState::write_owned_for_hydration`、`Result<(), TemplateValueError>`） | 採用。既定エスケープと `BoundValue` の経路だけで書け、`raw_html` も core の変更も要らない |
+| b | `Node` の view を残し、テンプレートの SSR とのバイト一致をテストで縛る | 不採用。雛形の出力を入れる口が無く、同じ画面を 2 通りに書いて手で揃え続けることになる |
+| c | core の `Node` に雛形用 variant を足す | 不採用。公開 enum の破壊的変更で `render` の全経路へ波及し、本 issue の範囲を超える |
+
+決定:
+- ルート要素・2 つのコンテナ・雛形を `HtmlWriter::element` と `w.template` で書く。`data-hydrate-*` の属性名は `&'static str` の定数にし、#4433 でその属性列が `Hydrate::hydration_attrs()` と一致することをテストで固定する。
+- `page_shell(Node)` を使う呼び出し元は `Document::render_body` へ移る。エラーは panic せず `Result` で返し、メッセージに状態値を含めない。
+
+#### DOM の形（名前は #4433 で確定）
+
+- ルート要素（例 `id="interactive-root"`）は `data-testid` と `data-hydrate-*` を持つ。領域のコンテナではないので `isEqualNode` の対象外。
+- `Region::Single` のコンテナ直下に、旧 view のカウンター区画とフォーム区画をまとめた雛形の根を 1 つ置く。`Region::List` のコンテナ（`ul`）の子に行の雛形（`li`、`text` 束縛、`data-action="remove_item"` と `data-payload` 束縛のボタン）を並べる。
+- `data-testid`・`data-action` の値は旧 view と同じにする。`data-bind-*`・`data-key` は出さない。`input` は `id="draft-input"` を保ち `value` を束縛する。
+
+#### 置き場所
+
+- interactive: 雛形の `pub const`、コンテナ id とルート id の定数、値の対応（Single の束縛点の値・行数・行のキー・行の束縛点の値）、SSR 関数。
+- wasm-full: `impl OwnedView for AppState` のみ（orphan rule）。`REGIONS` は interactive の定数を参照し、各メソッドは委譲するだけにする。雛形・値の対応・コンテナ id の定義は interactive の 1 か所になる。
+
+#### 既存経路との共存
+
+- #4433 は加算のみ。`Component::view()`、`render_for_hydration`、`Hydrate`、`DirtyTracked`、`BindingSource` 実装、`Runtime<AppState>` を使う既存テストは残す（旧 `Runtime` は #4438 まで残る。wasm-thin と bench は今後も `view()` を使う）。
+- `view()` と雛形は構造が違うのでバイト一致は縛らない。代わりに両方が出す `data-action` 名と `data-testid` の集合の一致を native テストで固定する。
+
+#### CSR の骨格（コンテナを誰が作るか）
+
+| 案 | 内容 | 採否と理由 |
+|---|---|---|
+| a | wasm-full の `AppState` 用 glue が、コンテナが無いときにルートの子を空にし、`createElement`・`setAttribute`（名前も値も定数。HTML のパース無し）で骨格を作ってから `mount` する | 採用。`OwnedRuntime` の公開 API を変えず、利用者の入力が骨格へ入る経路が無い |
+| b | `OwnedRuntime::mount` が無いコンテナを自動で作る | 不採用。`Region` にタグ名・属性の情報が無く API を広げる |
+| c | ホスト HTML に骨格を書くよう利用者へ求める | 不採用。`mount("app")` の 1 行 glue が壊れる |
+
+SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した DOM と SSR を `hydrate` した DOM が `isEqualNode` で等しい」ブラウザテスト（#4433）で縛る。
+
+#### 状態の復元とハイドレーション状態の形式
+
+- 流れ（`entry.rs` の切り替えは #4435）: ルートの `read_hydration_attrs` → `restore_state::<AppState>`。`Ok` なら `OwnedRuntime::hydrate` に復元した状態を渡し、検証に通らない領域は作り直す。`Err`、またはコンテナが無く `hydrate` が `Err` の場合（旧 SSR の形など）は骨格を作り直して `mount` する（状態は復元できていればそれ、できなければ `AppState::new()`）。復元付き hydrate を `OwnedRuntime` 側へ足すかは #4435 が判断する（既定は呼び出し側。wasm-full-features §15.1 と一致）。
+- **形式は変えない**。属性名規約 `data-hydrate-<field>`・codec（`encode_list` / `decode_list`）・置き場所（ルート要素）・フィールド集合（`counter` / `draft` / `items` / `item-ids`）は同じで、`docs/api/hydration-state-format.md` は変更不要。
+- 形式の外で変わる点: 行のキーを運ぶのは `data-hydrate-item-ids` だけになる（旧経路は `data-key` も運んだ）。`item-ids` が不正なときは従来どおり `0..n` で振り直し、行の `data-payload` が SSR と一致しなくなるので一覧を作り直す（fail-closed）。同書 §8.1 の出力経路の記述は #4442 で改訂する（新経路も `HtmlWriter::element` の Strict エスケープを通る）。
+- `data-hydrate-*` は改ざんされうる入力として扱う。復元は `Result` で行い、復元した値も書き込み時に `BoundValue` の検証を通る。
+
+#### `input` の live value
+
+- 既定案: `TemplateInstance::set` で `input` の `value` 属性束縛を、属性に加えて live value プロパティにも書く。前回値と違うときだけ書き、DOM は読み戻さない。IME 変換中の挙動は #4433 のブラウザテストで確かめる。実装は wasm-client の版上げを伴う。
+- 不採用: `AppState` 専用の反映後フック。他の `OwnedView` 利用者に同じ不具合が残る。
+
+#### 入れ子（#4434 が届けるもの）
+
+| 案 | 内容 | 採否と理由 |
+|---|---|---|
+| A | 非対応のまま制限を文書化し旧テストを削除する | 不採用。旧経路で動いていた機能を利用者の判断なしに落とす |
+| B | 1 段だけ、List 領域の行の雛形が子一覧の置き場を 1 つ持てるようにする | 採用。子一覧は親の行の実体が所有し、「DOM は持ち主だけが書く」を崩さない |
+| C | 親子を複合キーで 1 つの一覧へ平らにする | 不採用。入れ子の `ul` が無くなり意味構造が変わる |
+| D | 領域の入れ子を許す | 不採用。部分木の等価検証と所有の境界が重なる |
+
+案 B の要点（実装は #4434）:
+- core: `template!` に子一覧の置き場の記法を足す（印は SSR にも DOM にも出さない）。SSR は置き場の位置で子の行を `w.template` で書く口を持つ。深さは 1 で、子の行に置き場があれば拒否する。
+- wasm-client: 行の実体が置き場の要素を返し、行ごとに `TemplateList` を持つ。wasm-full: `Region` と `OwnedView` に子一覧の定義を足す（破壊的変更のため minor で版上げ）。
+- ハイドレーションは子の行を含む部分木全体の等価を 1 回だけ検証し、不一致なら一覧全体を作り直す。子一覧ごとに `keyed_list` と同じ上限をかけ、総行数の上限も #4434 で決める（DoS 対策）。子一覧へのアニメーションのフックは当面範囲外。
+- `AppState` に入れ子の field は足さない（形式に入れ子の符号化が要り、REQ-11 のワークロードも変わるため）。#4434 の受け入れ条件の「入れ子の field を持つ `AppState`」は「`OwnedView` を実装した状態型」と読み、`NestedListState` 相当のテスト用状態型で確かめる。
+
+### 後続 issue への引き継ぎ
+
+| issue | 内容 |
+|---|---|
+| #4433 | SSR 関数・雛形・`impl OwnedView for AppState`・CSR の骨格・`input` の live value の実装と、SSR → hydrate で作り直しが起きないことのブラウザテスト |
+| #4434 | 入れ子（案 B）の実装 |
+| #4435 | 状態の復元の流れでの `entry.rs` の切り替えと `static/wasm-full-init.js` のルート id |
+| #4441 | example と同梱コピーを `Document::render_body` と新しい SSR 関数へ移す（layout-animation・stagger は #4426・#4427 の完了が前提） |
+| #4442 | `hydration-state-format.md` §8.1 と移行ガイド §1・§2 の改訂 |
+
 ## 追補: #4423 の決定（新しいランタイムの一覧の行の目印と更新前後のフック）
 
 - 位置付け: Phase 12 #4411。旧 `Runtime` と旧 keyed 照合経路を完全に削除し、配線を `OwnedRuntime` へ移す。旧経路との互換は目的にしない（破壊的変更は許可済み）。本追補は設計だけを決め、コードは変えない。
@@ -301,6 +421,13 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
      - fail-closed もコンテナを空にするので、それ以前のゴーストを消す（退場は途中で切れる）。ただし決定 2 のとおり後段を飛ばすので、その更新で削除した行はゴーストとして入れ直さない。すでに外れたゴーストの除去タイマーは何もしない。
      - `from_adopted` は hydrate 時だけ使われ、そのときゴーストは無い。
    - 既知の制限: ゴーストが残っている間は `:last-child`・`:nth-child` の当たり方が変わることがある。ゴーストは絶対配置なので、レイアウトには影響しない。
+
+### 追補: #4430 の決定（drag-gesture の付け直し）
+
+- `OwnedRuntime::wire` が `wire_drag_gesture` を呼ぶ。委譲リスナーは root に 1 回だけ張る。
+- 初回の反映の後段では drag を処理しない。`start` は初回の反映の直後に `wire` を呼び、`wire_drag_gesture` が root 全体の `[data-fandhe-drag]` を新規として attach する。後段が先に attach すると、配線時の再同期が既存コントローラの再利用と判定して `resync_dom` を呼び、一度もドラッグしていない要素へ `--fandhe-drag-x/y: 0px` を書いてしまう。決定 2 の「初回は drag が全行を attach する」はこの配線時の再同期で満たす。
+- 初回でない後段は、挿入行を attach し、`drag_restore` の領域では全行を復元する。`drag_restore` は雛形が `data-fandhe-drag` を持ち、かつ `style`・`data-fandhe-drag-axis`・`data-fandhe-drag` のいずれかを束縛するときだけ真にする。
+- 対象は List 領域だけで、Single 領域は後段フックを通らない。このため Single 領域の雛形が束縛を持つ場合、次の 3 つは働かない。`style` の値が変わっても復元しない。`data-fandhe-drag-axis` の値が変わっても既存コントローラの軸を更新しない（軸は attach のときにだけ読む）。`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けない（pointerdown のときに attach する）。
 
 ### 属性出力方針・既定エスケープとの関係
 
