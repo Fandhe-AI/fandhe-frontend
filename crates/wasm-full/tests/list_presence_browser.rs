@@ -307,3 +307,342 @@ fn subsequent_update_while_ghost_present_keeps_keyed_rows_consistent() {
         "ゴースト存在中の追加削除でも keyed 行数は正しく詰まること"
     );
 }
+
+/// `OwnedRuntime` の一覧フックから呼ぶ presence。行は `data-key` を持たないので、
+/// 生きている行は `data-state='exiting'` でない子で数える。
+#[cfg(feature = "owned-dom")]
+mod owned {
+    use super::{create_placeholder, ensure_exit_animation_stylesheet, RemoveOnDrop};
+    use fandhe_frontend_core::{render_template, template, Template};
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::list_presence::PRESENCE_AUTO_ATTR;
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+    use wasm_bindgen::{JsCast, JsValue};
+    use wasm_bindgen_futures::JsFuture;
+    use wasm_bindgen_test::*;
+    use web_sys::{Document, Element};
+
+    const ROW: Template = template!(
+        "li" [
+            ("span" [ text ])
+            ("button" ("data-action" = "remove", "data-action-keydown" = "k") [ "x" ])
+            ("input" ("type" = "radio", "name" = "g", "data-action-input" = "i", "data-action-change" = "c") [])
+        ]
+    );
+
+    struct V {
+        keys: Vec<String>,
+    }
+
+    impl Component for V {
+        type Action = ();
+        fn update(&mut self, _: ()) {}
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(_: &str, _: &str) -> Option<()> {
+            None
+        }
+    }
+
+    impl OwnedView for V {
+        const REGIONS: &'static [Region] = &[Region::List {
+            container: "list",
+            row: ROW,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            None
+        }
+        fn row_count(&self, _: usize) -> usize {
+            self.keys.len()
+        }
+        fn row_key(&self, _: usize, row: usize) -> Cow<'_, str> {
+            Cow::Borrowed(&self.keys[row])
+        }
+        fn row_value(&self, _: usize, row: usize, _: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Borrowed(&self.keys[row]))
+        }
+    }
+
+    fn view(keys: &[&str]) -> V {
+        V {
+            keys: keys.iter().map(|k| (*k).to_owned()).collect(),
+        }
+    }
+
+    /// `ssr` が真なら採用対象の SSR 出力を入れる。opt-in は mount の前に付ける。
+    fn page(document: &Document, id: &str, opt_in: bool, ssr: &[&str]) -> (Element, RemoveOnDrop) {
+        let root = create_placeholder(document, id);
+        let list = document.create_element("ul").unwrap();
+        list.set_id("list");
+        if opt_in {
+            list.set_attribute(PRESENCE_AUTO_ATTR, "").unwrap();
+        }
+        let html: String = ssr
+            .iter()
+            .map(|k| {
+                let bv: Vec<_> = ROW.bindings().iter().map(|b| b.checked(k)).collect();
+                render_template(&ROW, &bv).unwrap()
+            })
+            .collect();
+        list.set_inner_html(&html);
+        root.append_child(&list).unwrap();
+        (root.clone(), RemoveOnDrop(root))
+    }
+
+    fn set(rt: &OwnedRuntime<V>, keys: &[&str]) -> Result<bool, JsValue> {
+        *rt.shared_component().borrow_mut() = view(keys);
+        rt.refresher().refresh()
+    }
+
+    fn live(list: &Element) -> Vec<Element> {
+        let rows = list
+            .query_selector_all(":scope > li:not([data-state='exiting'])")
+            .unwrap();
+        (0..rows.length())
+            .map(|i| rows.get(i).unwrap().dyn_into().unwrap())
+            .collect()
+    }
+
+    fn texts(rows: &[Element]) -> Vec<String> {
+        rows.iter()
+            .map(|r| r.text_content().unwrap_or_default().replace('x', ""))
+            .collect()
+    }
+
+    fn ghosts(list: &Element) -> Vec<Element> {
+        let g = list
+            .query_selector_all(":scope > [data-state='exiting']")
+            .unwrap();
+        (0..g.length())
+            .map(|i| g.get(i).unwrap().dyn_into().unwrap())
+            .collect()
+    }
+
+    fn doc() -> Document {
+        web_sys::window().unwrap().document().unwrap()
+    }
+
+    fn mounted(id: &str, opt_in: bool, keys: &[&str]) -> (OwnedRuntime<V>, Element, RemoveOnDrop) {
+        let document = doc();
+        ensure_exit_animation_stylesheet(&document);
+        let (root, guard) = page(&document, id, opt_in, &[]);
+        let rt = OwnedRuntime::mount(id, view(keys)).expect("mount must succeed");
+        let list = root.query_selector("#list").unwrap().unwrap();
+        (rt, list, guard)
+    }
+
+    async fn sleep_ms(ms: i32) {
+        let promise = js_sys::Promise::new(&mut |resolve, _| {
+            web_sys::window()
+                .unwrap()
+                .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms)
+                .unwrap();
+        });
+        JsFuture::from(promise).await.unwrap();
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_presence_remove_leaves_exiting_ghost_at_container_end() {
+        let (rt, list, _g) = mounted("owned-presence-1", true, &["a", "b", "c"]);
+        let before = live(&list);
+        assert_eq!(before.len(), 3);
+
+        set(&rt, &["a", "c"]).unwrap();
+
+        let rows = live(&list);
+        assert_eq!(texts(&rows), ["a", "c"]);
+        let ghosts = ghosts(&list);
+        assert_eq!(ghosts.len(), 1);
+        let ghost = &ghosts[0];
+        assert!(ghost.is_same_node(Some(&before[1])), "削除前の行そのもの");
+        assert!(list.last_element_child().unwrap().is_same_node(Some(ghost)));
+        assert!(ghost.has_attribute("inert"));
+        assert_eq!(ghost.get_attribute("aria-hidden").as_deref(), Some("true"));
+        for attr in [
+            "data-action",
+            "data-action-keydown",
+            "data-action-input",
+            "data-action-change",
+        ] {
+            let sel = format!("[{attr}]");
+            assert!(!ghost.has_attribute(attr), "{attr}");
+            assert!(ghost.query_selector(&sel).unwrap().is_none(), "{attr}");
+        }
+        let html: web_sys::HtmlElement = list.clone().dyn_into().unwrap();
+        assert_eq!(
+            html.style().get_property_value("position").unwrap(),
+            "relative"
+        );
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_presence_without_opt_in_creates_no_ghost() {
+        let (rt, list, _g) = mounted("owned-presence-2", false, &["a", "b", "c"]);
+        set(&rt, &["a", "c"]).unwrap();
+        assert_eq!(texts(&live(&list)), ["a", "c"]);
+        assert!(ghosts(&list).is_empty());
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_presence_update_while_ghost_present_keeps_rows_consistent() {
+        let (rt, list, _g) = mounted("owned-presence-3", true, &["a", "b", "c", "d"]);
+        set(&rt, &["a", "c", "d"]).unwrap();
+        assert_eq!(ghosts(&list).len(), 1);
+
+        set(&rt, &["a", "d"]).unwrap();
+        assert_eq!(texts(&live(&list)), ["a", "d"]);
+        assert_eq!(ghosts(&list).len(), 2);
+
+        set(&rt, &["a", "d", "e"]).unwrap();
+        assert_eq!(texts(&live(&list)), ["a", "d", "e"]);
+        assert_eq!(ghosts(&list).len(), 2);
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_presence_insert_and_move_create_no_ghost() {
+        let (rt, list, _g) = mounted("owned-presence-4", true, &["a", "b"]);
+        set(&rt, &["a", "n", "b"]).unwrap();
+        set(&rt, &["b", "n", "a"]).unwrap();
+        assert_eq!(texts(&live(&list)), ["b", "n", "a"]);
+        assert!(ghosts(&list).is_empty());
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_presence_clear_ghosts_every_removed_row() {
+        let (rt, list, _g) = mounted("owned-presence-5", true, &["a", "b", "c"]);
+        set(&rt, &[]).unwrap();
+        assert!(live(&list).is_empty());
+        assert_eq!(ghosts(&list).len(), 3);
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_presence_key_validation_failure_creates_no_ghost() {
+        let (rt, list, _g) = mounted("owned-presence-6", true, &["a", "b", "c"]);
+        let before = live(&list);
+        assert!(set(&rt, &["a", "a"]).is_err());
+        let after = live(&list);
+        assert_eq!(after.len(), 3);
+        for (b, a) in before.iter().zip(&after) {
+            assert!(b.is_same_node(Some(a)));
+        }
+        assert!(ghosts(&list).is_empty());
+    }
+
+    #[wasm_bindgen_test]
+    async fn owned_presence_ghost_is_removed_after_animation() {
+        let (rt, list, _g) = mounted("owned-presence-7", true, &["a", "b"]);
+        set(&rt, &["a"]).unwrap();
+        assert_eq!(ghosts(&list).len(), 1);
+        sleep_ms(300).await;
+        assert!(ghosts(&list).is_empty());
+        assert_eq!(texts(&live(&list)), ["a"]);
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_presence_hydrate_first_pass_creates_no_ghost_then_remove_does() {
+        let document = doc();
+        ensure_exit_animation_stylesheet(&document);
+        let (root, _g) = page(&document, "owned-presence-8", true, &["a", "b"]);
+        let rt = OwnedRuntime::hydrate("owned-presence-8", view(&["a", "b"])).unwrap();
+        let list = root.query_selector("#list").unwrap().unwrap();
+        assert!(ghosts(&list).is_empty());
+        assert_eq!(live(&list).len(), 2);
+        set(&rt, &["b"]).unwrap();
+        assert_eq!(texts(&live(&list)), ["b"]);
+        assert_eq!(ghosts(&list).len(), 1);
+    }
+
+    const DRAFT_ROW: Template = template!(
+        "li" [
+            ("span" [ text ])
+            ("input" ("type" = "text", "id" = "draft-input") [])
+        ]
+    );
+
+    /// 行にレガシー経路の `id="draft-input"` を持つ一覧。`set_draft` の回数を数える。
+    struct D {
+        keys: Vec<String>,
+        drafts: usize,
+    }
+
+    impl Component for D {
+        type Action = ();
+        fn update(&mut self, _: ()) {
+            self.drafts += 1;
+        }
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(name: &str, _: &str) -> Option<()> {
+            (name == "set_draft").then_some(())
+        }
+    }
+
+    impl OwnedView for D {
+        const REGIONS: &'static [Region] = &[Region::List {
+            container: "list",
+            row: DRAFT_ROW,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            None
+        }
+        fn row_count(&self, _: usize) -> usize {
+            self.keys.len()
+        }
+        fn row_key(&self, _: usize, row: usize) -> Cow<'_, str> {
+            Cow::Borrowed(&self.keys[row])
+        }
+        fn row_value(&self, _: usize, row: usize, _: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Borrowed(&self.keys[row]))
+        }
+    }
+
+    fn dispatch_input(el: &Element) {
+        let ev = web_sys::Event::new_with_event_init_dict("input", &{
+            let init = web_sys::EventInit::new();
+            init.set_bubbles(true);
+            init
+        })
+        .unwrap();
+        el.dispatch_event(&ev).unwrap();
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_presence_ghost_does_not_dispatch_legacy_draft_input() {
+        let document = doc();
+        ensure_exit_animation_stylesheet(&document);
+        let root = create_placeholder(&document, "owned-presence-9");
+        let _g = RemoveOnDrop(root.clone());
+        let list = document.create_element("ul").unwrap();
+        list.set_id("list");
+        list.set_attribute(PRESENCE_AUTO_ATTR, "").unwrap();
+        root.append_child(&list).unwrap();
+        let start = D {
+            keys: vec!["a".into(), "b".into()],
+            drafts: 0,
+        };
+        let rt = OwnedRuntime::mount("owned-presence-9", start).expect("mount must succeed");
+        let removed = list.query_selector_all("li").unwrap().get(1).unwrap();
+        let removed: Element = removed.dyn_into().unwrap();
+
+        // 生きている行ではレガシー経路が働くこと（以降の検査の前提）。
+        dispatch_input(&live(&list)[0].query_selector("input").unwrap().unwrap());
+        assert_eq!(rt.shared_component().borrow().drafts, 1);
+
+        rt.shared_component().borrow_mut().keys = vec!["a".into()];
+        rt.refresher().refresh().unwrap();
+        let ghosts = ghosts(&list);
+        assert_eq!(ghosts.len(), 1);
+        assert!(ghosts[0].is_same_node(Some(&removed)));
+        let ghost_input = ghosts[0].query_selector("#draft-input").unwrap().unwrap();
+
+        dispatch_input(&ghost_input);
+        assert_eq!(
+            rt.shared_component().borrow().drafts,
+            1,
+            "退場ゴーストからの input は set_draft を発火しないこと"
+        );
+    }
+}

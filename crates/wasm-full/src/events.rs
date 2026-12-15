@@ -899,12 +899,26 @@ pub(crate) fn rebase_composed_dispatched_value(target: &web_sys::EventTarget, ne
     });
 }
 
+/// 退場ゴースト（presence が一覧から外した行を退場アニメーションの間だけ戻したもの）の根に
+/// 付ける目印。委譲リスナーは target がこの目印の内側なら何も dispatch しない。ゴーストは
+/// `id` を残すため、属性を剥がすだけではレガシー経路（`id="draft-input"`）を止められない。
+#[cfg(target_arch = "wasm32")]
+#[cfg_attr(
+    not(all(feature = "presence", feature = "owned-dom")),
+    allow(dead_code)
+)]
+pub(crate) const EXIT_GHOST_ATTR: &str = "data-exit-ghost";
+
+#[cfg(target_arch = "wasm32")]
+const EXIT_GHOST_SELECTOR: &str = "[data-exit-ghost]";
+
 #[cfg(target_arch = "wasm32")]
 mod wiring {
     use super::{
         action_from_click, action_from_form_control, action_from_input,
         classify_interactive_boundary, is_readonly_value_changing_part, ActionRef, AttrSource,
         BoundaryProbe, InteractiveBoundaryClass, ACTION_CHANGE_ATTR, ACTION_INPUT_ATTR,
+        EXIT_GHOST_SELECTOR,
     };
     #[cfg(feature = "action-keydown")]
     use super::{action_from_keydown, KeyModifiers, KeydownInput, ACTION_KEYDOWN_ATTR};
@@ -921,6 +935,11 @@ mod wiring {
     /// 配線層（本モジュール）専用のアダプタであり、純粋ロジック層
     /// （[`action_from_click`]）を web-sys の具象型から独立させたまま保つ。
     struct ElementAttrSource<'a>(&'a Element);
+
+    /// `el` か祖先が退場ゴーストの根なら真（[`super::EXIT_GHOST_ATTR`]）。
+    fn in_exit_ghost(el: &Element) -> bool {
+        matches!(el.closest(EXIT_GHOST_SELECTOR), Ok(Some(_)))
+    }
 
     impl AttrSource for ElementAttrSource<'_> {
         fn attr(&self, name: &str) -> Option<String> {
@@ -1190,6 +1209,9 @@ mod wiring {
         target: &web_sys::EventTarget,
         on_action_input: &std::rc::Rc<std::cell::RefCell<impl FnMut(ActionRef) + 'static>>,
     ) -> Option<String> {
+        if target.dyn_ref::<Element>().is_some_and(in_exit_ghost) {
+            return None;
+        }
         if let Some(action_ref) = attribute_input_action(input_root, target, input_selector) {
             let value = action_ref.payload.clone();
             (on_action_input.borrow_mut())(action_ref);
@@ -1262,6 +1284,9 @@ mod wiring {
                     parent
                 }
             };
+            if in_exit_ghost(&target_element) {
+                return;
+            }
             // data-action を持つ祖先要素を探索する。探索失敗（None）・
             // クエリ不正（Err）はいずれもフレームワーク管轄外のクリックとして
             // 無視する（安全側 no-op）。
@@ -1405,6 +1430,9 @@ mod wiring {
             let Some(element) = target.dyn_ref::<Element>() else {
                 return;
             };
+            if in_exit_ghost(element) {
+                return;
+            }
             let Ok(Some(matched)) = element.closest(&change_selector) else {
                 return;
             };
@@ -1498,6 +1526,9 @@ mod wiring {
             let Some(target) = target.dyn_ref::<Element>() else {
                 return;
             };
+            if in_exit_ghost(target) {
+                return;
+            }
             let Ok(Some(matched)) = target.closest(&selector) else {
                 return;
             };

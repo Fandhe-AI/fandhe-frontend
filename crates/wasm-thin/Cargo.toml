@@ -5,8 +5,10 @@ name = "fandhe-frontend-wasm-thin"
 # イシュー #4359: 依存する core の patch バンプへの追随、patch バンプ（main の 0.4.0 から 0.4.1）。
 # イシュー #4371: 依存する core の patch バンプへの追随、patch バンプ（main の 0.4.1 から 0.4.2）。
 # イシュー #4372: 依存する core の patch バンプへの追随、patch バンプ（main の 0.4.2 から 0.4.3）。
-# イシュー #4456: 依存する core の patch バンプへの追随、patch バンプ（main の 0.4.3 から 0.4.4）。
-version = "0.4.4"
+# イシュー #4433: 依存先 interactive 0.3.4 へ追随（内部実装のみ、main の 0.4.3 から 0.4.4）。
+# イシュー #4434: 依存する core / wasm-client / wasm-full の版上げへの追随、patch バンプ（main の 0.4.4 から 0.4.5）。
+# イシュー #4456: 依存する core の版上げ（0.7.0）への追随、patch バンプ（main の 0.4.5 から 0.4.6）。
+version = "0.4.6"
 edition = "2021"
 description = "fandhe-frontend-wasm-thin: REQ-11 の薄い JS グルー方式（オプトイン）向け WASM ランタイム。イベント配線・DOM 更新は JS グルーに委ね、WASM 側は文字列 in・文字列 out の純粋計算（状態遷移＋既定エスケープ済み HTML 描画）に限定する。"
 license = "MIT OR Apache-2.0"
@@ -37,8 +39,8 @@ categories = ["wasm", "web-programming"]
 # 新規外部パッケージではなく既存のワークスペース内 path 依存であるため、
 # 依存グラフ上限（REQ-3）・Cargo.lock への影響はない。
 [dependencies]
-fandhe-frontend-interactive = { path = "../interactive", version = "0.3.4" }
-fandhe-frontend-core = { path = "../core", version = "0.6.4" }
+fandhe-frontend-interactive = { path = "../interactive", version = "0.3.6" }
+fandhe-frontend-core = { path = "../core", version = "0.7.0" }
 wasm-bindgen = { version = "0.2", optional = true }
 
 # イシュー #4256: 参照実装 `demo`（#[wasm_bindgen] エクスポート 3 件）を既定 off の feature へ分離した（破壊的変更）。

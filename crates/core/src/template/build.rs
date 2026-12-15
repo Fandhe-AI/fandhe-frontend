@@ -33,6 +33,8 @@ pub enum TChild {
     Text(&'static str),
     /// テキスト束縛（雛形上は空白 1 文字のテキストノード）。
     BindText,
+    /// 子一覧の置き場。この要素の子はこれだけで、印は出力しない。
+    Rows,
     /// 子要素。
     El(&'static TNode),
 }
@@ -344,7 +346,7 @@ const fn static_url_ok(name: &str, value: &str) -> bool {
     }
 }
 
-const fn child_allowed(parent: &str, child: &str) -> bool {
+pub(crate) const fn child_allowed(parent: &str, child: &str) -> bool {
     if has(RCDATA, parent) {
         return false;
     }
@@ -462,7 +464,7 @@ const fn anc_with(anc: u32, tag: &str) -> u32 {
 }
 
 /// 祖先のどれかが `child` の開始で閉じられる・付け替えられる組か（間接の入れ子を含む保守的な判定）。
-const fn anc_conflict(anc: u32, child: &str) -> bool {
+pub(crate) const fn anc_conflict(anc: u32, child: &str) -> bool {
     (anc & ANC_A != 0 && eq(child, "a"))
         || (anc & ANC_BUTTON != 0 && eq(child, "button"))
         || (anc & ANC_FORM != 0 && eq(child, "form"))
@@ -561,6 +563,15 @@ const fn check_children(node: &TNode, depth: usize, anc: u32) -> Check {
                 true
             }
             TChild::BindText => true,
+            TChild::Rows => {
+                if node.children.len() != 1 {
+                    return Err("template: rows must be the only child of its element");
+                }
+                if has(RCDATA, node.tag) || eq(node.tag, "option") {
+                    return Err("template: rows is not allowed in this element");
+                }
+                false
+            }
             TChild::El(child) => {
                 if !child_allowed(node.tag, child.tag) || anc_conflict(anc, child.tag) {
                     return Err("template: element is not allowed here (parser would restructure)");
@@ -585,11 +596,89 @@ const fn check_children(node: &TNode, depth: usize, anc: u32) -> Check {
 
 /// 要素 1 つ（と子孫）を検証する。
 pub const fn check_node(node: &TNode, depth: usize) -> Check {
+    if count_rows(node) > 1 {
+        return Err("template: at most one rows slot is allowed");
+    }
     check_in(node, depth, 0)
 }
 
+const fn count_rows(node: &TNode) -> usize {
+    let mut n = 0;
+    let mut i = 0;
+    while i < node.children.len() {
+        match &node.children[i] {
+            TChild::Rows => n += 1,
+            TChild::El(c) => n += count_rows(c),
+            _ => {}
+        }
+        i += 1;
+    }
+    n
+}
+
+/// 子一覧の置き場（`rows` を子に持つ要素）の位置と、入れ子の可否判定に使う文脈。
+#[derive(Clone, Copy, Debug)]
+pub struct RowsSlot {
+    path: [u16; MAX_DEPTH],
+    len: u8,
+    /// 置き場の要素のタグ名。
+    pub tag: &'static str,
+    /// 置き場の要素自身を含む祖先の集合。
+    pub anc: u32,
+}
+
+impl RowsSlot {
+    /// ルート要素からの子インデックス列。
+    pub fn path(&self) -> &[u16] {
+        &self.path[..self.len as usize]
+    }
+}
+
+const fn find_rows_in(
+    node: &TNode,
+    path: &mut [u16; MAX_DEPTH],
+    len: usize,
+    anc: u32,
+) -> Option<RowsSlot> {
+    let anc = anc_with(anc, node.tag);
+    let mut i = 0;
+    while i < node.children.len() {
+        match &node.children[i] {
+            TChild::Rows => {
+                let mut p = [0u16; MAX_DEPTH];
+                let mut k = 0;
+                while k < len {
+                    p[k] = path[k];
+                    k += 1;
+                }
+                return Some(RowsSlot {
+                    path: p,
+                    len: len as u8,
+                    tag: node.tag,
+                    anc,
+                });
+            }
+            TChild::El(c) if len < MAX_DEPTH => {
+                path[len] = i as u16;
+                if let Some(r) = find_rows_in(c, path, len + 1, anc) {
+                    return Some(r);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// 検証済みの木から置き場を探す。
+pub const fn find_rows(root: &TNode) -> Option<RowsSlot> {
+    let mut path = [0u16; MAX_DEPTH];
+    find_rows_in(root, &mut path, 0, 0)
+}
+
 /// `anc` は `node` の祖先（`node` を含まない）の集合。
-const fn check_in(node: &TNode, depth: usize, anc: u32) -> Check {
+pub(crate) const fn check_in(node: &TNode, depth: usize, anc: u32) -> Check {
     if depth > MAX_DEPTH {
         return Err("template: nesting is too deep");
     }
@@ -669,6 +758,7 @@ impl Sink<'_> {
             match &node.children[i] {
                 TChild::Text(s) => self.esc(s),
                 TChild::BindText => self.put(b' '),
+                TChild::Rows => {}
                 TChild::El(c) => self.emit(c),
             }
             i += 1;
@@ -763,7 +853,7 @@ const fn collect_into(
             match &node.children[i] {
                 TChild::BindText => push(out, n, BindKind::Text, path, len + 1),
                 TChild::El(c) => collect_into(c, path, len + 1, out, n),
-                TChild::Text(_) => {}
+                TChild::Text(_) | TChild::Rows => {}
             }
         }
         i += 1;

@@ -11,7 +11,8 @@
 //! - 雛形は `Template` の公開情報（束縛の属性名と `html()` の開始タグ）だけで調べる。偽陽性は
 //!   その領域でフックが動く費用だけで、偽陰性は配線が効かない不具合なので偽陽性側へ倒す
 //! - 前段・後段の呼び出し順の契約は `docs/design/csr-dom-ownership-model.md` の追補に従う
-//! - 対象は List 領域だけ。shared-layout を Single 領域へ広げるかは #4426 で判断する
+//! - FLIP は List 領域だけ。shared-layout は Single 領域の雛形が作る要素も対象にする
+//!   （id が別の要素へ移る構成を表すため。対象は領域のコンテナの子孫だけ）
 use fandhe_frontend_core::{BindKind, Template};
 use std::collections::{HashMap, HashSet};
 
@@ -92,6 +93,10 @@ pub(crate) struct RegionPlan {
     pub(crate) flip: bool,
     #[cfg(feature = "layout-animation")]
     pub(crate) layout_id: bool,
+    /// `layout_id` かつ雛形が `style` を束縛する（進行中の shared の復元が束縛値を上書きしない
+    /// ように、書き込みの前に止める）。
+    #[cfg(feature = "layout-animation")]
+    pub(crate) layout_style: bool,
     #[cfg(feature = "presence")]
     pub(crate) presence: bool,
     #[cfg(feature = "stagger")]
@@ -112,6 +117,9 @@ impl RegionPlan {
             flip: optin.flip_auto,
             #[cfg(feature = "layout-animation")]
             layout_id: template_has_attr(row, "data-fandhe-layout-id"),
+            #[cfg(feature = "layout-animation")]
+            layout_style: template_has_attr(row, "data-fandhe-layout-id")
+                && template_binds_attr(row, "style"),
             #[cfg(feature = "presence")]
             presence: optin.presence_auto,
             #[cfg(feature = "stagger")]
@@ -124,6 +132,20 @@ impl RegionPlan {
                 && (template_binds_attr(row, "style")
                     || template_binds_attr(row, "data-fandhe-drag-axis")
                     || template_binds_attr(row, "data-fandhe-drag")),
+        }
+    }
+
+    /// Single 領域の要否。立てるのは `layout_id`・`layout_style` だけ（FLIP・presence・stagger は
+    /// 一覧の配線で、drag を Single へ広げるかは別途判断する）。
+    #[allow(unused_variables)]
+    pub(crate) fn derive_single(template: &Template) -> Self {
+        Self {
+            #[cfg(feature = "layout-animation")]
+            layout_id: template_has_attr(template, "data-fandhe-layout-id"),
+            #[cfg(feature = "layout-animation")]
+            layout_style: template_has_attr(template, "data-fandhe-layout-id")
+                && template_binds_attr(template, "style"),
+            ..Self::default()
         }
     }
 
@@ -141,6 +163,13 @@ impl RegionPlan {
             need |= self.presence;
         }
         need
+    }
+
+    /// 入力が前回と同じなら前段の FLIP の計測と停止を省ける領域なら `true`
+    /// （FLIP か、束縛した `style` を守るための shared の停止を行う領域）。
+    #[cfg(feature = "layout-animation")]
+    pub(crate) fn layout_before(&self) -> bool {
+        self.flip || self.layout_style
     }
 
     /// 後段のフックが要るなら `true`。
@@ -304,7 +333,13 @@ pub(crate) fn html_has_attr(html: &str, name: &str) -> bool {
 mod dom {
     use super::{after_targets, ContainerOptIn, ListChange, MotionPlan, RegionOutcome, RegionPlan};
     use crate::owned_dom::Region;
+    #[cfg(feature = "layout-animation")]
+    use fandhe_frontend_animation::flip::Rect;
+    #[cfg(feature = "layout-animation")]
+    use fandhe_frontend_animation::shared_layout::SharedSnapshot;
     use fandhe_frontend_wasm_client::{TemplateInstance, TemplateList};
+    #[cfg(feature = "layout-animation")]
+    use std::collections::HashMap;
     use web_sys::Element;
 
     /// 後段へ渡す一覧の見え方。
@@ -321,6 +356,12 @@ mod dom {
     pub(crate) struct ListSnapshot {
         pub(crate) keys: Vec<String>,
         pub(crate) rows: Vec<Element>,
+        /// 前段で測った更新前の見た目の矩形（FLIP の領域だけ）。
+        #[cfg(feature = "layout-animation")]
+        pub(crate) flip_first: Option<HashMap<String, Rect>>,
+        /// presence の領域だけ埋める、削除前の行の座標（`HtmlElement` の行だけ）。
+        #[cfg(feature = "presence")]
+        pub(crate) presence: Vec<fandhe_frontend_animation::presence::RowSnapshot>,
     }
 
     impl ListSnapshot {
@@ -330,6 +371,10 @@ mod dom {
                 keys: keys.to_vec(),
                 rows: rows
                     .map_or_else(Vec::new, |rs| rs.iter().map(|r| r.root().clone()).collect()),
+                #[cfg(feature = "layout-animation")]
+                flip_first: None,
+                #[cfg(feature = "presence")]
+                presence: Vec::new(),
             }
         }
     }
@@ -349,24 +394,27 @@ mod dom {
                 .iter()
                 .zip(containers)
                 .map(|(r, c)| match r {
-                    Region::Single { .. } => RegionPlan::default(),
-                    Region::List { row, .. } => RegionPlan::derive(
-                        ContainerOptIn {
-                            #[cfg(feature = "layout-animation")]
-                            flip_auto: c.has_attribute("data-fandhe-flip-auto"),
-                            #[cfg(not(feature = "layout-animation"))]
-                            flip_auto: false,
-                            #[cfg(feature = "presence")]
-                            presence_auto: c.has_attribute("data-fandhe-presence-auto"),
-                            #[cfg(not(feature = "presence"))]
-                            presence_auto: false,
-                            #[cfg(feature = "stagger")]
-                            stagger_auto_first: c.has_attribute("data-fandhe-stagger-auto-first"),
-                            #[cfg(not(feature = "stagger"))]
-                            stagger_auto_first: false,
-                        },
-                        row,
-                    ),
+                    Region::Single { template, .. } => RegionPlan::derive_single(template),
+                    Region::List { row, .. } | Region::NestedList { row, .. } => {
+                        RegionPlan::derive(
+                            ContainerOptIn {
+                                #[cfg(feature = "layout-animation")]
+                                flip_auto: c.has_attribute("data-fandhe-flip-auto"),
+                                #[cfg(not(feature = "layout-animation"))]
+                                flip_auto: false,
+                                #[cfg(feature = "presence")]
+                                presence_auto: c.has_attribute("data-fandhe-presence-auto"),
+                                #[cfg(not(feature = "presence"))]
+                                presence_auto: false,
+                                #[cfg(feature = "stagger")]
+                                stagger_auto_first: c
+                                    .has_attribute("data-fandhe-stagger-auto-first"),
+                                #[cfg(not(feature = "stagger"))]
+                                stagger_auto_first: false,
+                            },
+                            row,
+                        )
+                    }
                 })
                 .collect();
             Self { regions }
@@ -381,30 +429,69 @@ mod dom {
         initial: bool,
         snapshots: Vec<Option<ListSnapshot>>,
         outcomes: Vec<RegionOutcome>,
+        /// UA に任せる View Transition の反映。FLIP と shared-layout は JS 側で動かさない。
+        #[cfg(feature = "layout-animation")]
+        ua_vt: bool,
+        #[cfg(feature = "layout-animation")]
+        shared: Option<SharedSnapshot>,
     }
 
     impl MotionPlan {
         /// 前段。`lists` は全領域を順に（一覧でない領域は `None`）。`initial` は初回の反映で、
         /// 更新前を空とみなすので控えない。後段を持つ領域はキー列を、前段が要る領域は行の根も控える。
+        ///
+        /// layout-animation は初回でなく `ua_vt` でもないとき、次の順で行う。
+        /// 1. shared の捕捉 2. FLIP の計測と停止（束縛の書き込みより前に止める）
+        /// 3. 束縛した `style` を上書きし得る shared と、行自身の shared を止める
+        /// - `unchanged[i]` が真の領域（入力が前回の成功した反映と同じ）は 2・3 を省く
+        /// - `ua_vt` のときは計測せず、全領域で 2・3 の停止と、`layout_id` の領域の配下の shared の停止だけを行う
+        #[cfg_attr(
+            not(all(feature = "layout-animation", feature = "presence")),
+            allow(unused_variables, unused_mut)
+        )]
         pub(crate) fn begin<'a>(
             &self,
             lists: impl Iterator<Item = Option<&'a TemplateList>>,
             initial: bool,
+            root: &Element,
+            containers: &[Element],
+            ua_vt: bool,
+            unchanged: &[bool],
         ) -> ApplyPass<'_> {
             let track = !self.is_empty();
-            let snapshots = if track && !initial {
+            let mut snapshots: Vec<Option<ListSnapshot>> = if track && !initial {
                 lists
                     .zip(self.regions.iter())
-                    .map(|(l, r)| match l {
-                        Some(l) if r.needs_after() => Some(ListSnapshot::capture(
-                            l.keys(),
-                            r.needs_before().then(|| l.rows()),
-                        )),
+                    .enumerate()
+                    .map(|(i, (l, r))| match l {
+                        Some(l) if r.needs_after() => {
+                            #[allow(unused_mut)]
+                            let mut snap =
+                                ListSnapshot::capture(l.keys(), r.needs_before().then(|| l.rows()));
+                            #[cfg(feature = "presence")]
+                            if r.presence {
+                                snap.presence = capture_presence(containers.get(i), l);
+                            }
+                            Some(snap)
+                        }
                         _ => None,
                     })
                     .collect()
             } else {
                 Vec::new()
+            };
+            #[cfg(feature = "layout-animation")]
+            let shared = match (track && !initial, ua_vt) {
+                (true, false) => self.capture_layout(&mut snapshots, root, containers, unchanged),
+                (true, true) => {
+                    self.stop_layout(&snapshots, root, containers, &[]);
+                    // UA が書き込み後の状態を取り込むので、静的な style の子孫の shared も止める。
+                    for scope in self.layout_scopes(containers, |_| true) {
+                        crate::shared_layout::stop_within(root, &scope);
+                    }
+                    None
+                }
+                (false, _) => None,
             };
             ApplyPass {
                 plan: self,
@@ -412,8 +499,113 @@ mod dom {
                 initial,
                 snapshots,
                 outcomes: Vec::new(),
+                #[cfg(feature = "layout-animation")]
+                ua_vt,
+                #[cfg(feature = "layout-animation")]
+                shared,
             }
         }
+
+        #[cfg(feature = "layout-animation")]
+        fn capture_layout(
+            &self,
+            snapshots: &mut [Option<ListSnapshot>],
+            root: &Element,
+            containers: &[Element],
+            unchanged: &[bool],
+        ) -> Option<SharedSnapshot> {
+            let scopes = self.layout_scopes(containers, |_| true);
+            let shared = if scopes.is_empty() {
+                None
+            } else {
+                crate::shared_layout::capture_before_in(&scopes)
+            };
+            for (i, snap) in snapshots.iter_mut().enumerate() {
+                let (Some(snap), Some(plan), Some(container)) =
+                    (snap.as_mut(), self.regions.get(i), containers.get(i))
+                else {
+                    continue;
+                };
+                if plan.flip && !unchanged.get(i).copied().unwrap_or(false) {
+                    let pairs: Vec<(&str, &Element)> = snap
+                        .keys
+                        .iter()
+                        .map(String::as_str)
+                        .zip(snap.rows.iter())
+                        .collect();
+                    snap.flip_first =
+                        Some(crate::layout_flip::capture_before_rows(container, &pairs));
+                }
+            }
+            self.stop_layout(snapshots, root, containers, unchanged);
+            shared
+        }
+
+        /// 書き込みの前に止める: FLIP（計測済みの領域は停止済み）、束縛した `style` を上書きし得る
+        /// shared、行自身の shared。`unchanged[i]` が真の領域は止めない。
+        #[cfg(feature = "layout-animation")]
+        fn stop_layout(
+            &self,
+            snapshots: &[Option<ListSnapshot>],
+            root: &Element,
+            containers: &[Element],
+            unchanged: &[bool],
+        ) {
+            for (i, container) in containers.iter().enumerate() {
+                let Some(plan) = self.regions.get(i) else {
+                    continue;
+                };
+                if unchanged.get(i).copied().unwrap_or(false) {
+                    continue;
+                }
+                let snap = snapshots.get(i).and_then(Option::as_ref);
+                if let (true, Some(snap)) = (plan.flip, snap) {
+                    if snap.flip_first.is_none() {
+                        crate::layout_flip::stop_rows(container, &snap.keys);
+                    }
+                }
+                if plan.layout_style {
+                    crate::shared_layout::stop_within(root, container);
+                }
+                if let (true, Some(snap)) = (plan.flip && plan.layout_id, snap) {
+                    crate::shared_layout::stop_elements(root, &snap.rows);
+                }
+            }
+        }
+
+        /// `layout_id` が立った領域のうち `keep(領域の添字)` が真のコンテナ。
+        #[cfg(feature = "layout-animation")]
+        pub(crate) fn layout_scopes(
+            &self,
+            containers: &[Element],
+            keep: impl Fn(usize) -> bool,
+        ) -> Vec<Element> {
+            self.regions
+                .iter()
+                .zip(containers)
+                .enumerate()
+                .filter(|(i, (r, _))| r.layout_id && keep(*i))
+                .map(|(_, (_, c))| c.clone())
+                .collect()
+        }
+    }
+
+    /// presence の前段。コンテナを座標の基準にしてから、削除前の行の座標を撮る。
+    #[cfg(feature = "presence")]
+    fn capture_presence(
+        container: Option<&Element>,
+        list: &TemplateList,
+    ) -> Vec<fandhe_frontend_animation::presence::RowSnapshot> {
+        use wasm_bindgen::JsCast;
+        if let Some(c) = container.and_then(|c| c.dyn_ref::<web_sys::HtmlElement>()) {
+            fandhe_frontend_animation::presence::ensure_positioned(c);
+        }
+        fandhe_frontend_animation::presence::snapshot_keyed_rows(
+            list.keys()
+                .iter()
+                .map(String::as_str)
+                .zip(list.rows().iter().map(TemplateInstance::root)),
+        )
     }
 
     impl ApplyPass<'_> {
@@ -429,14 +621,19 @@ mod dom {
         }
 
         /// 後段。失敗した領域は対象にしない。`lists` と `containers` は全領域を順に。
+        /// 一覧ごとの後段（FLIP は最後）の後に、shared-layout を root 単位で 1 回再生する。
+        #[cfg_attr(not(feature = "layout-animation"), allow(unused_variables, unused_mut))]
         pub(crate) fn finish<'a>(
-            self,
+            mut self,
             lists: impl Iterator<Item = Option<&'a TemplateList>>,
             containers: &[Element],
+            root: &Element,
         ) {
             if !self.track {
                 return;
             }
+            #[cfg(feature = "layout-animation")]
+            let mut flipped: Vec<Element> = Vec::new();
             let targets = after_targets(&self.outcomes, self.plan);
             for (i, list) in lists.enumerate() {
                 if !targets.contains(&i) {
@@ -455,7 +652,41 @@ mod dom {
                         self.initial,
                         self.snapshots.get(i).and_then(Option::as_ref),
                     );
+                    // FLIP は stagger・presence・drag の後に動かす。
+                    #[cfg(feature = "layout-animation")]
+                    if let (false, Some(before)) = (
+                        self.ua_vt,
+                        self.snapshots
+                            .get_mut(i)
+                            .and_then(Option::as_mut)
+                            .and_then(|s| s.flip_first.take()),
+                    ) {
+                        let pairs: Vec<(&str, &Element)> = view
+                            .keys
+                            .iter()
+                            .map(String::as_str)
+                            .zip(view.rows.iter().map(|r| r.root()))
+                            .collect();
+                        flipped.extend(
+                            crate::layout_flip::play_after_rows(container, before, &pairs)
+                                .into_iter()
+                                .map(Element::from),
+                        );
+                    }
                 }
+            }
+            #[cfg(feature = "layout-animation")]
+            if let (false, Some(snapshot)) = (self.ua_vt, self.shared.take()) {
+                let outcomes = &self.outcomes;
+                let scopes = self.plan.layout_scopes(containers, |i| {
+                    outcomes.get(i) != Some(&RegionOutcome::Failed)
+                });
+                crate::shared_layout::play_after_excluding_in(
+                    root,
+                    &scopes,
+                    Some(snapshot),
+                    &flipped,
+                );
             }
         }
     }
@@ -463,7 +694,10 @@ mod dom {
     /// 後段の入口。差分を計算して配線へ渡す（配線は後続イシューで足す）。
     /// 初回（`initial`）だけ更新前を空とみなす。初回でないのに控えが無ければ、既存の行を
     /// 挿入と取り違えないよう差分を作らず何もしない。
-    #[cfg_attr(not(feature = "drag-gesture"), allow(unused_variables))]
+    #[cfg_attr(
+        not(any(feature = "drag-gesture", feature = "presence")),
+        allow(unused_variables)
+    )]
     pub(crate) fn run_after(
         view: &ListView<'_>,
         region: &RegionPlan,
@@ -488,6 +722,8 @@ mod dom {
             .unwrap_or_default();
         // 後段の順序は stagger → presence → drag → FLIP → shared-layout。
         // 初回は配線時の root 全体の再同期が全行を attach するので、ここでは何もしない。
+        #[cfg(feature = "presence")]
+        presence_after(view, region, initial, snapshot, &change);
         #[cfg(feature = "drag-gesture")]
         drag_after(view, region, initial, &change);
         let _ = (view.region, view.container, view.rows, initial);
@@ -495,6 +731,70 @@ mod dom {
         record::push(view, initial, before, &change, removed);
         #[cfg(not(test))]
         let _ = (change, removed);
+    }
+
+    /// 退場アニメーション。削除された行を元の座標のままコンテナ末尾へ戻し、終了後に除く。
+    /// 同じキーの行は同じ要素が保たれるので、置換の判定（`key_still_present`）は要らない。
+    #[cfg(feature = "presence")]
+    fn presence_after(
+        view: &ListView<'_>,
+        region: &RegionPlan,
+        initial: bool,
+        snapshot: Option<&ListSnapshot>,
+        change: &ListChange,
+    ) {
+        use fandhe_frontend_animation::presence::{
+            insert_exit_ghost, remove_when_settled, RowSnapshot,
+        };
+        let Some(s) = snapshot else { return };
+        if initial || !region.presence || change.removed.is_empty() {
+            return;
+        }
+        let by_key: std::collections::HashMap<&str, &RowSnapshot> =
+            s.presence.iter().map(|r| (r.key.as_str(), r)).collect();
+        for &i in &change.removed {
+            let Some(row) = s.keys.get(i).and_then(|k| by_key.get(k.as_str())) else {
+                continue;
+            };
+            if let Some(ghost) = insert_exit_ghost(view.container, row, false) {
+                strip_event_attrs(&ghost);
+                crate::dom::set_dom_attribute(&ghost, crate::events::EXIT_GHOST_ATTR, "");
+                remove_when_settled(ghost);
+            }
+        }
+    }
+
+    /// イベント委譲が見る属性。退場中の行から action が発火しないよう剥がす。
+    #[cfg(feature = "presence")]
+    const GHOST_STRIPPED_ATTRS: [&str; 4] = [
+        "data-action",
+        crate::events::ACTION_INPUT_ATTR,
+        crate::events::ACTION_CHANGE_ATTR,
+        crate::events::ACTION_KEYDOWN_ATTR,
+    ];
+
+    /// `ghost` 自身と子孫から [`GHOST_STRIPPED_ATTRS`] を剥がす。セレクタは固定リテラルだけから作る。
+    #[cfg(feature = "presence")]
+    fn strip_event_attrs(ghost: &web_sys::HtmlElement) {
+        use wasm_bindgen::JsCast;
+        for attr in GHOST_STRIPPED_ATTRS {
+            let _ = ghost.remove_attribute(attr);
+        }
+        let selector = GHOST_STRIPPED_ATTRS
+            .iter()
+            .map(|a| format!("[{a}]"))
+            .collect::<Vec<_>>()
+            .join(",");
+        let Ok(nodes) = ghost.query_selector_all(&selector) else {
+            return;
+        };
+        for i in 0..nodes.length() {
+            if let Some(el) = nodes.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
+                for attr in GHOST_STRIPPED_ATTRS {
+                    let _ = el.remove_attribute(attr);
+                }
+            }
+        }
     }
 
     /// drag の付け直し。挿入行は先行 attach、`drag_restore` の領域は全行の復元も行う。
@@ -677,6 +977,41 @@ mod tests {
         let late = template!("li"("data-fandhe-drag" = bind)[text]);
         let p = RegionPlan::derive(ContainerOptIn::default(), &late);
         assert!(p.drag && p.drag_restore);
+    }
+
+    #[cfg(feature = "layout-animation")]
+    #[test]
+    fn single_region_plan_sets_only_layout_flags() {
+        let p = RegionPlan::derive_single(&template!("div"("data-fandhe-layout-id" = bind)[text]));
+        assert!(p.layout_id && !p.layout_style && !p.flip && p.needs_before());
+        let p = RegionPlan::derive_single(&template!(
+            "div"("data-fandhe-layout-id" = bind, "style" = bind)[text]
+        ));
+        assert!(p.layout_id && p.layout_style && !p.flip);
+        // layout-id が無ければ style の束縛だけでは立たない。
+        let p = RegionPlan::derive_single(&template!("div"("style" = bind)[text]));
+        assert!(p.is_empty());
+        let plan = MotionPlan {
+            regions: vec![RegionPlan::derive_single(&template!(
+                "div"("data-fandhe-layout-id" = "x")[text]
+            ))],
+        };
+        assert!(!plan.is_empty());
+        // Single 領域（結果は NotList）は一覧ごとの後段の対象にならない。
+        assert!(after_targets(&[RegionOutcome::NotList], &plan).is_empty());
+    }
+
+    #[cfg(feature = "layout-animation")]
+    #[test]
+    fn list_layout_style_needs_layout_id_and_style_binding() {
+        let row = template!("li"("data-fandhe-layout-id" = bind, "style" = bind)[text]);
+        let p = RegionPlan::derive(ContainerOptIn::default(), &row);
+        assert!(p.layout_id && p.layout_style);
+        let p = RegionPlan::derive(
+            ContainerOptIn::default(),
+            &template!("li"("style" = bind)[text]),
+        );
+        assert!(!p.layout_style);
     }
 
     #[test]

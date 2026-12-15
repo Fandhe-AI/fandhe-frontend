@@ -91,3 +91,25 @@ fn static_parts_are_escaped_like_html() {
     assert_eq!(h, T.html().replace("> </p>", "><!----></p>"));
     assert!(!h.contains("<i>") && h.contains("&lt;i&gt;&amp;"));
 }
+
+#[test]
+fn nested_child_rows_are_escaped_and_urls_checked() {
+    use fandhe_frontend_core::HtmlWriter;
+    static P: Template = template!("ul"[rows]);
+    static C: Template = template!("li"("title" = bind)[("a"("href" = bind)[text])]);
+    for p in PAYLOADS {
+        let b = C.bindings();
+        let row = vec![
+            b[0].checked(p),
+            b[1].checked("javascript:alert(1)"),
+            b[2].checked(p),
+        ];
+        let mut w = HtmlWriter::new();
+        w.template_nested(&P, &[], &C, &[row]).unwrap();
+        let h = w.finish();
+        assert!(!h.contains("<script") && !h.contains("<img"), "{h}");
+        assert!(!h.contains("javascript:"), "{h}");
+        assert!(!h.contains("href"), "{h}");
+        assert!(!h.contains("\" onmouseover=\""), "{h}");
+    }
+}

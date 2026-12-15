@@ -41,6 +41,7 @@ fn writer_public_methods_are_exactly_the_reviewed_set() {
             "pub fn text(&mut self, s: &str) {",
             "pub fn node(&mut self, node: &Node) {",
             "pub fn template(",
+            "pub fn template_nested<'b, 'v, R: AsRef<[Option<BoundValue<'b, 'v>>]>>(",
             "pub fn finish(self) -> String {",
         ]
     );

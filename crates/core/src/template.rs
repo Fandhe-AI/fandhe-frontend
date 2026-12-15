@@ -3,7 +3,9 @@
 //! # 不変条件（REQ-1）
 //!
 //! - 静的部分の出どころは `template!` の引数に書いたリテラルだけ。マッチャはリテラルとキーワード
-//!   （`text` / `bind`）しか受けず、変数・式は `no rules expected` でコンパイルエラーになる。
+//!   （`text` / `bind` / `rows`）しか受けず、変数・式は `no rules expected` でコンパイルエラーになる。
+//! - 子の `rows` は子一覧の置き場（要素の子はこれだけ、雛形全体で 1 つ、印は出さない）。入れ子は 1 段で、
+//!   行の雛形は [`Template::nest_check`] を通す。
 //! - 検証・エスケープ・HTML 生成・束縛点の収集は core の `const fn` が行う。違反は const 評価の失敗
 //!   （E0080）になる。静的テキストと静的属性値は [`escape_html`](crate::escape_html) と同一規則でエスケープする。
 //! - [`Template`] は記述木だけを入力に取る隠し API からしか作れない。生成済み HTML や束縛点配列を
@@ -132,6 +134,27 @@
 //! use fandhe_frontend_core::template;
 //! let _ = template!("p" [ "a" text ]);
 //! ```
+//!
+//! `rows` は要素の唯一の子に限る。
+//!
+//! ```compile_fail,E0080
+//! use fandhe_frontend_core::template;
+//! let _ = template!("ul" [ rows "x" ]);
+//! ```
+//!
+//! 対になる正例。
+//!
+//! ```
+//! use fandhe_frontend_core::template;
+//! let t = template!("li" [ text ("ul" [ rows ]) ]);
+//! assert_eq!(t.html(), "<li> <ul></ul></li>");
+//! assert_eq!(t.rows_path(), Some(&[1u16][..]));
+//! ```
+//!
+//! ```compile_fail,E0080
+//! use fandhe_frontend_core::template;
+//! let _ = template!("div" [ ("ul" [ rows ]) ("ol" [ rows ]) ]);
+//! ```
 
 mod build;
 
@@ -171,6 +194,48 @@ impl core::fmt::Display for TemplateValueError {
 }
 
 impl std::error::Error for TemplateValueError {}
+
+/// [`HtmlWriter::template_nested`](crate::HtmlWriter::template_nested) や
+/// [`Template::nest_check`] が拒否した入れ子の不整合。何も書かない（fail-closed）。値は含めない。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TemplateNestError {
+    /// 親の雛形が子一覧の置き場（`rows`）を持たない。
+    NoRowsSlot,
+    /// 子の雛形も置き場を持つ（入れ子は 1 段だけ）。
+    ChildHasRowsSlot,
+    /// 子の雛形が置き場の要素の中に置けない並び。
+    ChildNotAllowed,
+    /// 子の行数が [`MAX_KEYED_LIST_ITEMS`](crate::keyed::MAX_KEYED_LIST_ITEMS) を超えた。
+    TooManyRows {
+        /// 渡された行数。
+        count: usize,
+    },
+    /// 親の値列の不整合。
+    Parent(TemplateValueError),
+    /// 子の `row` 行目の値列の不整合。
+    Row {
+        /// 行の位置。
+        row: usize,
+        /// 不整合の内容。
+        error: TemplateValueError,
+    },
+}
+
+impl core::fmt::Display for TemplateNestError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NoRowsSlot => f.write_str("template: parent has no rows slot"),
+            Self::ChildHasRowsSlot => f.write_str("template: nesting is limited to one level"),
+            Self::ChildNotAllowed => f.write_str("template: child row is not allowed here"),
+            Self::TooManyRows { count } => write!(f, "template: too many child rows ({count})"),
+            Self::Parent(e) => write!(f, "template: parent: {e}"),
+            Self::Row { row, error } => write!(f, "template: child row {row}: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for TemplateNestError {}
 
 /// 束縛点の種類。属性名から自動で決まり、利用者は選べない。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -283,6 +348,7 @@ pub struct Template {
     html: &'static str,
     bindings: &'static [Binding],
     tree: &'static build::TNode,
+    rows: Option<build::RowsSlot>,
 }
 
 impl Template {
@@ -294,6 +360,35 @@ impl Template {
     /// 束縛点を文書順に並べたもの（同じ要素では属性が先、子が後）。
     pub const fn bindings(&self) -> &'static [Binding] {
         self.bindings
+    }
+
+    /// 子一覧の置き場（`rows` を子に持つ要素）のルートからの子インデックス列。無ければ `None`。
+    pub fn rows_path(&self) -> Option<&[u16]> {
+        self.rows.as_ref().map(build::RowsSlot::path)
+    }
+
+    /// 子一覧の置き場を持つか。
+    pub const fn has_rows(&self) -> bool {
+        self.rows.is_some()
+    }
+
+    /// `child` を行として置き場へ入れてよいか。入れ子は 1 段だけで、パーサが付け替える並びは拒否する。
+    ///
+    /// - 前提: `self` が置き場を持ち、`child` は持たない
+    /// - エラー: 置き場の要素の子として不可、または置き場の祖先と衝突する並び
+    pub fn nest_check(&self, child: &Template) -> Result<(), TemplateNestError> {
+        let slot = self.rows.ok_or(TemplateNestError::NoRowsSlot)?;
+        if child.rows.is_some() {
+            return Err(TemplateNestError::ChildHasRowsSlot);
+        }
+        let root = child.tree;
+        if !build::child_allowed(slot.tag, root.tag)
+            || build::anc_conflict(slot.anc, root.tag)
+            || build::check_in(root, 1, slot.anc).is_err()
+        {
+            return Err(TemplateNestError::ChildNotAllowed);
+        }
+        Ok(())
     }
 
     /// 記述木（クレート内の描画用）。
@@ -352,6 +447,7 @@ pub mod __private {
             html,
             bindings: &c.2,
             tree: c.0,
+            rows: build::find_rows(c.0),
         }
     }
 }
@@ -413,6 +509,9 @@ macro_rules! __fandhe_tpl_attr {
 macro_rules! __fandhe_tpl_child {
     (text) => {
         $crate::template::__private::TChild::BindText
+    };
+    (rows) => {
+        $crate::template::__private::TChild::Rows
     };
     (( $($e:tt)* )) => {
         $crate::template::__private::TChild::El($crate::__fandhe_tpl_el!($($e)*))

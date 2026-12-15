@@ -283,6 +283,7 @@
 //! `list_presence` モジュール自体はゲート対象外のまま維持する。本呼び
 //! 出しも `Runtime::mount`/`hydrate` の配線群呼び出しではない（`dirty`
 //! 更新経路から呼ばれる）ため上記対応表には含めない。
+//! `OwnedRuntime` は一覧の後段のフックから同じ feature で presence を呼ぶ。
 //!
 //! feature `"animate"`（既定 on）は上記いずれとも異なる
 //! 特殊枠である: optional 依存 `fandhe-frontend-animation`
@@ -482,6 +483,8 @@ pub mod message_scroller;
 pub mod nav;
 pub mod number_input;
 pub mod overlay;
+#[cfg(feature = "owned-dom")]
+pub mod owned_app_state;
 #[cfg(feature = "owned-dom")]
 pub mod owned_dom;
 #[cfg(all(
@@ -841,10 +844,11 @@ fn commit_keyed_list_result_cache_miss(
 /// click/input リスナー）は `wasm_bindgen::closure::Closure::forget` により
 /// 保持されるため、`Runtime` 自体はそのフィールドを持たない。ただし
 /// マウント（アプリ生存期間に 1 度）を境に `component`/`root` を保持し続ける
-/// 責務は本型が負う。同書第 3.3 節が指示するとおり、アプリ側の薄いラッパー
-/// （[`entry`] モジュール参照実装）は `Runtime<C>` を `thread_local!` に
-/// 保持し、ラッパー関数を抜けたあとも状態・イベント配線が意図した生存期間
-/// として維持されるようにする。
+/// 責務は本型が負う。同書第 3.3 節が指示するとおり、アプリ側の薄いラッパーは
+/// `Runtime<C>` を `thread_local!` に保持し、ラッパー関数を抜けたあとも
+/// 状態・イベント配線が意図した生存期間として維持されるようにする。
+/// なお [`entry`] モジュールの参照実装は `Runtime` ではなく
+/// `owned_dom::OwnedRuntime` を同じ方式で保持する。
 ///
 /// # keyed list の更新（親要素の属性と項目数の上限、イシュー #3755）
 ///

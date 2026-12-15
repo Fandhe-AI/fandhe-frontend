@@ -256,7 +256,7 @@ gating を採用しても、`crates/dist-server/build.rs` のネストビルド�
 = click 操作のみで完結する 4 部品を採用し、keynav・focus-visible・
 他の scope feature・配線群別 feature は除外）は同ファイル冒頭コメント
 参照。一致は `crates/xtask/tests/wasm_dist_features_contract.rs` が
-fail-closed に固定する。実測（PR #2329 実装コミット時点）:
+fail-closed に固定する（現行の集合は `wasm_dist_features.rs` を正とする。#4435 で `owned-dom` を加えた）。実測（PR #2329 実装コミット時点）:
 `bundle-size: total_gzip_bytes=120618/200000 files=2 result=PASS`
 （上限余裕 79,382 B ≥ 30,000 B、190,000 B 未満の判定基準も満たす）。
 
