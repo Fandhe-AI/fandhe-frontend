@@ -118,7 +118,7 @@ wasm-client の `wasm-bindgen-exports` と wasm-full の既定のエクスポー
 詳細は [wasm-full feature 選択ガイド](./wasm-full-features.md) の「feature `owned-dom`」を参照してください。
 
 - `Runtime` の keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
-- `OwnedRuntime` が配線するのは `events::wire_events` だけです。keynav・scope・position などの配線は `Runtime` のものです。
+- `OwnedRuntime` が配線するのは `events::wire_events` と、feature `drag-gesture`（既定 on）の `wire_drag_gesture` です。keynav・scope・position などの配線は `Runtime` のものです。drag-gesture の付け直しは List 領域だけが対象で、Single 領域の雛形が `style` を束縛して値が変わったときは復元しません。
 - 領域の入れ子・コンテナ id の重複・ルート外のコンテナは拒否されます。
 - hydrate は SSR 出力と状態が等価でなければ領域を作り直します（fail-closed）。
 - 危険属性（`on*`・危険な URL・不正な `srcset`）の除去は、両経路とも既定で行います。

@@ -63,7 +63,8 @@
 //!
 //! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
 //! `Self::wire_gesture` の直後で `Self::wire_drag_gesture` を呼ぶ
-//! （feature `drag-gesture`、既定 on）。
+//! （feature `drag-gesture`、既定 on）。`OwnedRuntime` は `wire` で本配線を張り、
+//! 一覧の更新後の後段フックから行ごとに [`resync_drag_gesture_attachments`] を呼ぶ。
 //!
 //! # セキュリティ不変条件（REQ-1・security.md A03）
 //!

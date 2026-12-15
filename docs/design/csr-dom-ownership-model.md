@@ -302,6 +302,13 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
      - `from_adopted` は hydrate 時だけ使われ、そのときゴーストは無い。
    - 既知の制限: ゴーストが残っている間は `:last-child`・`:nth-child` の当たり方が変わることがある。ゴーストは絶対配置なので、レイアウトには影響しない。
 
+### 追補: #4430 の決定（drag-gesture の付け直し）
+
+- `OwnedRuntime::wire` が `wire_drag_gesture` を呼ぶ。委譲リスナーは root に 1 回だけ張る。
+- 初回の反映の後段では drag を処理しない。`start` は初回の反映の直後に `wire` を呼び、`wire_drag_gesture` が root 全体の `[data-fandhe-drag]` を新規として attach する。後段が先に attach すると、配線時の再同期が既存コントローラの再利用と判定して `resync_dom` を呼び、一度もドラッグしていない要素へ `--fandhe-drag-x/y: 0px` を書いてしまう。決定 2 の「初回は drag が全行を attach する」はこの配線時の再同期で満たす。
+- 初回でない後段は、挿入行を attach し、`drag_restore` の領域では全行を復元する。`drag_restore` は雛形が `data-fandhe-drag` を持ち、かつ `style`・`data-fandhe-drag-axis`・`data-fandhe-drag` のいずれかを束縛するときだけ真にする。
+- 対象は List 領域だけで、Single 領域の `style` 束縛の復元は行わない。
+
 ### 属性出力方針・既定エスケープとの関係
 
 - 既定案は行の目印を DOM に出さない。新しい属性の出力は生じず、[`attribute-output-policy.md`](../policy/attribute-output-policy.md) §3.1（URL の許可スキーム）と §3.2（`on*` の不出力）の適用範囲は変わらない。

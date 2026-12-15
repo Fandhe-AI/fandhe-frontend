@@ -118,9 +118,12 @@ impl RegionPlan {
             stagger: optin.stagger_auto_first,
             #[cfg(feature = "drag-gesture")]
             drag: template_has_attr(row, "data-fandhe-drag"),
+            // 復元が要るのは、行の更新で書き換わりうる `style`・軸・`data-fandhe-drag` を束縛するときだけ。
             #[cfg(feature = "drag-gesture")]
-            drag_restore: template_binds_attr(row, "style")
-                || template_binds_attr(row, "data-fandhe-drag-axis"),
+            drag_restore: template_has_attr(row, "data-fandhe-drag")
+                && (template_binds_attr(row, "style")
+                    || template_binds_attr(row, "data-fandhe-drag-axis")
+                    || template_binds_attr(row, "data-fandhe-drag")),
         }
     }
 
@@ -307,7 +310,7 @@ mod dom {
     /// 後段へ渡す一覧の見え方。
     pub(crate) struct ListView<'a> {
         pub(crate) region: usize,
-        // container と rows は後続の配線（FLIP・stagger・presence・drag）が読む。
+        // container と rows は後続の配線（FLIP・stagger・presence）が読む。
         pub(crate) container: &'a Element,
         pub(crate) keys: &'a [String],
         pub(crate) rows: &'a [TemplateInstance],
@@ -448,6 +451,7 @@ mod dom {
                     };
                     run_after(
                         &view,
+                        &self.plan.regions[i],
                         self.initial,
                         self.snapshots.get(i).and_then(Option::as_ref),
                     );
@@ -459,7 +463,13 @@ mod dom {
     /// 後段の入口。差分を計算して配線へ渡す（配線は後続イシューで足す）。
     /// 初回（`initial`）だけ更新前を空とみなす。初回でないのに控えが無ければ、既存の行を
     /// 挿入と取り違えないよう差分を作らず何もしない。
-    pub(crate) fn run_after(view: &ListView<'_>, initial: bool, snapshot: Option<&ListSnapshot>) {
+    #[cfg_attr(not(feature = "drag-gesture"), allow(unused_variables))]
+    pub(crate) fn run_after(
+        view: &ListView<'_>,
+        region: &RegionPlan,
+        initial: bool,
+        snapshot: Option<&ListSnapshot>,
+    ) {
         let empty: [String; 0] = [];
         let before: &[String] = match (initial, snapshot) {
             (true, _) => &empty[..],
@@ -476,11 +486,34 @@ mod dom {
                     .collect()
             })
             .unwrap_or_default();
+        // 後段の順序は stagger → presence → drag → FLIP → shared-layout。
+        // 初回は配線時の root 全体の再同期が全行を attach するので、ここでは何もしない。
+        #[cfg(feature = "drag-gesture")]
+        drag_after(view, region, initial, &change);
         let _ = (view.region, view.container, view.rows, initial);
         #[cfg(test)]
         record::push(view, initial, before, &change, removed);
         #[cfg(not(test))]
         let _ = (change, removed);
+    }
+
+    /// drag の付け直し。挿入行は先行 attach、`drag_restore` の領域は全行の復元も行う。
+    #[cfg(feature = "drag-gesture")]
+    fn drag_after(view: &ListView<'_>, region: &RegionPlan, initial: bool, change: &ListChange) {
+        if initial || !region.drag {
+            return;
+        }
+        if region.drag_restore {
+            for row in view.rows {
+                crate::drag_gesture::resync_drag_gesture_attachments(row.root());
+            }
+        } else {
+            for &i in &change.inserted {
+                if let Some(row) = view.rows.get(i) {
+                    crate::drag_gesture::resync_drag_gesture_attachments(row.root());
+                }
+            }
+        }
     }
 
     // 記録を読むブラウザテストは layout-animation か presence のときだけ入る。
@@ -625,7 +658,7 @@ mod tests {
             },
             &row,
         );
-        assert!(p.flip && p.drag_restore && !p.drag && !p.presence && p.needs_before());
+        assert!(p.flip && !p.drag_restore && !p.drag && !p.presence && p.needs_before());
         let p = RegionPlan::derive(
             ContainerOptIn {
                 stagger_auto_first: true,
@@ -638,7 +671,12 @@ mod tests {
             ContainerOptIn::default(),
             &template!("li"("data-fandhe-drag" = "")[text]),
         );
-        assert!(p.drag && !p.needs_before() && p.needs_after());
+        assert!(p.drag && !p.drag_restore && !p.needs_before() && p.needs_after());
+        let styled = template!("li"("data-fandhe-drag" = "", "style" = bind)[text]);
+        assert!(RegionPlan::derive(ContainerOptIn::default(), &styled).drag_restore);
+        let late = template!("li"("data-fandhe-drag" = bind)[text]);
+        let p = RegionPlan::derive(ContainerOptIn::default(), &late);
+        assert!(p.drag && p.drag_restore);
     }
 
     #[test]
