@@ -1450,7 +1450,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4400: owned-dom を既定に追加（既定 feature の変更、main の 0.49.27 から 0.50.0）。
 # イシュー #4413: `OwnedRuntime` に配線の受け口を追加（公開 API の追加のみ、main の 0.50.0 から 0.50.1）。
 # イシュー #4412: 依存先 wasm-client 0.11.11 へ追随（内部実装のみ、main の 0.50.1 から 0.50.2）。
-version = "0.50.2"
+# イシュー #4421: `OwnedRuntime` に View Transition 付きの反映を追加（公開 API の追加のみ、main の 0.50.2 から 0.50.3）。
+version = "0.50.3"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
