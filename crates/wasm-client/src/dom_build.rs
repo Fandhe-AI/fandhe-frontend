@@ -120,10 +120,9 @@ pub(crate) fn build_dom_node_with_namespace(
             Some(element.into())
         }
         Node::RawHtml(_) => {
-            // keyed list 経由の挿入ノードに raw_html を混入させる経路を
-            // 構造的に持たない（設計書 §9 不変条件 4）。内容は含めない
-            // 固定英語文言でログのみ残す（不変条件 6。文言は rodata 削減の
-            // ため短縮している、イシュー #1388）。
+            // 呼び出し元を問わず raw_html は DOM へ書き込まず、部分木全体を
+            // 構築失敗にする（fail-closed、設計書 §9 不変条件 4）。ログは
+            // 内容を含めない固定英語文言のみ（不変条件 6）。
             // 診断は debug ビルドのみ。release では `None` の戻り値だけで伝える。
             #[cfg(debug_assertions)]
             web_sys::console::warn_1(
