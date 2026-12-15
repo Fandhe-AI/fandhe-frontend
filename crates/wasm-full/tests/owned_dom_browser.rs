@@ -247,23 +247,24 @@ fn xss_hydrate_rebuilds_when_injected_or_mismatched() {
     assert_eq!(texts(&by_id("list")), ["A", "!B", "C"]);
 }
 
+/// 外部が付けた属性（利用者が意図したものを含む）は、更新でも除去・検知されない。
+/// 決定記録: `docs/design/csr-dom-ownership-model.md` 追補 #4432、`docs/policy/attribute-output-policy.md` §1。
 #[wasm_bindgen_test]
-fn xss_external_dangerous_attrs_are_stripped_on_next_update() {
+fn external_attrs_are_not_touched_by_updates() {
     empty_page(&doc());
     let rt = OwnedRuntime::mount("root", app_with_rows()).unwrap();
     let hdr_root = by_id("hdr").first_element_child().unwrap();
     let list = by_id("list");
     let row = list.children().item(0).unwrap();
     for el in [&hdr_root, &list, &row] {
-        el.set_attribute("onclick", "alert(1)").unwrap();
-        el.set_attribute("href", "javascript:alert(1)").unwrap();
+        el.set_attribute("onclick", "keep()").unwrap();
         el.set_attribute("data-keep", "1").unwrap();
     }
     rt.dispatch_action("inc", "").unwrap();
+    rt.dispatch_action("push", "z|Z").unwrap();
     for el in [&hdr_root, &list, &row] {
-        assert!(!el.has_attribute("onclick"));
-        assert!(!el.has_attribute("href"));
-        assert!(el.has_attribute("data-keep"));
+        assert_eq!(el.get_attribute("onclick").as_deref(), Some("keep()"));
+        assert_eq!(el.get_attribute("data-keep").as_deref(), Some("1"));
     }
 }
 
@@ -384,24 +385,16 @@ impl OwnedView for ListFirst {
 }
 
 #[wasm_bindgen_test]
-fn xss_list_failure_still_updates_later_regions_and_strips_attrs() {
+fn list_failure_still_updates_later_regions() {
     empty_page(&doc());
     let rt = OwnedRuntime::mount("root", ListFirst(app_with_rows())).unwrap();
     let hdr_root = by_id("hdr").first_element_child().unwrap();
-    let list = by_id("list");
-    for el in [&hdr_root, &list] {
-        el.set_attribute("onclick", "alert(1)").unwrap();
-    }
     // 重複キーで一覧の更新は失敗するが、状態は更新済みで呼び出し側へ Err が返る。
     assert!(rt.dispatch_action("push", "a|dup").is_err());
     assert_eq!(rt.component().0.rows.len(), 4);
-    assert!(!hdr_root.has_attribute("onclick"));
-    assert!(!list.has_attribute("onclick"));
 
-    hdr_root.set_attribute("onclick", "alert(1)").unwrap();
     assert!(rt.dispatch_action("inc", "").is_err());
     assert_eq!(hdr_root.get_attribute("class").unwrap(), "n3");
-    assert!(!hdr_root.has_attribute("onclick"));
 }
 
 #[wasm_bindgen_test]
@@ -2089,7 +2082,7 @@ fn nested_invalid_template_pair_fails_before_touching_the_dom() {
 }
 
 #[wasm_bindgen_test]
-fn nested_xss_child_text_url_and_external_attrs() {
+fn nested_xss_child_text_and_url() {
     nested::empty_page(&doc());
     let mut s = nested_state();
     s.groups[0].items.push(nested::item(
@@ -2097,19 +2090,11 @@ fn nested_xss_child_text_url_and_external_attrs() {
         "<img src=x onerror=alert(1)>",
         "javascript:alert(1)",
     ));
-    let rt = OwnedRuntime::mount("root", s).unwrap();
+    let _rt = OwnedRuntime::mount("root", s).unwrap();
     let ngroups = by_id("ngroups");
     assert!(ngroups.query_selector("img").unwrap().is_none());
     let links = ngroups.query_selector_all("a").unwrap();
     let last = links.item(2).unwrap().dyn_into::<Element>().unwrap();
     assert!(!last.has_attribute("href"));
     assert!(!app::has_dangerous_attr(&ngroups));
-    // 外部が子一覧のコンテナと子の行の根に付けた危険属性は次の反映で外れる。
-    let ul = group_li(0).query_selector("ul").unwrap().unwrap();
-    ul.set_attribute("onclick", "x()").unwrap();
-    let li = ul.first_element_child().unwrap();
-    li.set_attribute("onmouseover", "x()").unwrap();
-    rt.dispatch_action("label", "g1|again").unwrap();
-    assert!(!ul.has_attribute("onclick"));
-    assert!(!li.has_attribute("onmouseover"));
 }
