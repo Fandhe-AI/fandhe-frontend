@@ -306,3 +306,12 @@ impl fandhe_frontend_interactive::Component for CounterUi {
   純関数という契約（第 2 節・3.1 節）を維持する。PII 等、状態機械へ持ち込みたく
   ない値を使った部分描画が必要な場合は `docs/api/hydration-api.md` 第 12 節
   （`fandhe_frontend_wasm_client::replace_subtree`）を参照する。
+
+## 12. 追記: 新しいランタイム向けの描画（イシュー #4433）
+
+`AppState` を `OwnedRuntime`（`fandhe-frontend-wasm-full`）で描画・ハイドレーションするための公開 API を加えた（既存 API は不変）。
+
+- 雛形: `OWNED_CONTROLS`（カウンターとフォーム、束縛点 0 = カウンター、1 = `input` の `value`）と `OWNED_ITEM_ROW`（行、束縛点 0 = 項目、1 = `data-payload`）。
+- 名前: `OWNED_ROOT_ID`・`OWNED_CONTROLS_ID`・`OWNED_ITEMS_ID`・`OWNED_ITEMS_TESTID`・`REGION_CONTROLS`・`REGION_ITEMS`。
+- 値の対応: `AppState::owned_value` / `owned_row_count` / `owned_row_key` / `owned_row_value`。SSR と `OwnedView` が同じ関数を使う。空の下書きも `Some("")` を返す。
+- SSR: `AppState::write_owned_for_hydration(&mut HtmlWriter)`。動的な値は `BoundValue` だけで、`raw_html` は使わない。`Err` のときは出力全体を捨てる。

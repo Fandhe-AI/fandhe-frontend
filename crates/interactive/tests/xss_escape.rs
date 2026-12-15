@@ -328,3 +328,28 @@ fn value_codec_encode_does_not_html_escape_payloads() {
         );
     }
 }
+
+// --- 新ランタイム向け SSR（write_owned_for_hydration） ----------------------
+
+fn render_owned(state: &AppState) -> String {
+    let mut w = fandhe_frontend_core::HtmlWriter::new();
+    state
+        .write_owned_for_hydration(&mut w)
+        .expect("owned SSR must not fail");
+    w.finish()
+}
+
+#[test]
+fn write_owned_for_hydration_escapes_all_payloads_in_items_and_draft() {
+    for payload in payloads::all() {
+        let mut s = AppState::new();
+        s.items = vec![payload.to_string()];
+        s.draft = payload.to_string();
+        let html = render_owned(&s);
+        assert_html_is_safe(
+            payload,
+            &html,
+            "新ランタイム SSR（テキスト + value + data-hydrate-*）",
+        );
+    }
+}
