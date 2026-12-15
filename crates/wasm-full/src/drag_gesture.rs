@@ -63,7 +63,8 @@
 //!
 //! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
 //! `Self::wire_gesture` の直後で `Self::wire_drag_gesture` を呼ぶ
-//! （feature `drag-gesture`、既定 on）。
+//! （feature `drag-gesture`、既定 on）。`OwnedRuntime` は `wire` で本配線を張り、
+//! 一覧の更新後の後段フックから行ごとに [`resync_drag_gesture_attachments`] を呼ぶ。
 //!
 //! # セキュリティ不変条件（REQ-1・security.md A03）
 //!
@@ -566,7 +567,7 @@ mod wiring {
     /// `root` へドラッグ検知の 5 リスナー（pointerdown/pointermove/
     /// pointerup/pointercancel/keydown）を委譲登録する
     /// （[`crate::lib::Runtime::mount`]/[`crate::lib::Runtime::hydrate`]
-    /// から呼ばれる）。`gesture.rs::wire_gesture` と同じく登録回数を
+    /// と `OwnedRuntime::wire` から呼ばれる）。`gesture.rs::wire_gesture` と同じく登録回数を
     /// 定数個に抑える方針（A04 対策）で全リスナーを capture フェーズで
     /// 登録する（子孫の `stopPropagation()` に対する頑健性）。登録後に
     /// [`resync_drag_gesture_attachments`] で既存の opt-in 要素へ
@@ -579,8 +580,8 @@ mod wiring {
     /// `window` の capture フェーズへも追加登録する。`root` 内のイベントは
     /// 両リスナーから 2 回呼ばれるが、[`release_drag`] は `active` に無い
     /// `pointer_id` を no-op とするため冪等。
-    /// `Runtime::mount`/`Runtime::hydrate` は `root` ごとに 1 回だけ本関数を
-    /// 呼ぶため、`window` への登録回数も有界（A04 方針に反しない）。`window()` が取得できない
+    /// `Runtime::mount`/`Runtime::hydrate` と `OwnedRuntime::wire`（`start` から
+    /// 1 回）は `root` ごとに 1 回だけ本関数を呼ぶため、`window` への登録回数も有界（A04 方針に反しない）。`window()` が取得できない
     /// 非ブラウザ環境（native テスト等）では `root` 側のみで動作する
     /// fail-safe（`let _ =` で結果を握り潰す）。
     ///

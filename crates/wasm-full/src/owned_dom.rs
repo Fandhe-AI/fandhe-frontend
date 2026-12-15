@@ -525,6 +525,8 @@ mod runtime {
             wire_events(self.inner.root.clone(), move |a: ActionRef| {
                 let _ = handler.dispatch(&a.action, &a.payload);
             })?;
+            #[cfg(feature = "drag-gesture")]
+            crate::drag_gesture::wire_drag_gesture(self.inner.root.clone())?;
             Ok(())
         }
 
