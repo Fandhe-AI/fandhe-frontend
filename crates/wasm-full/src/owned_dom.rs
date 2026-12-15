@@ -2,7 +2,7 @@
 //!
 //! コンパイル時テンプレート（`fandhe_frontend_core::template!`）から DOM を実体化し、束縛点へ
 //! 直接書く。更新は前回値との比較（一覧は前回のキー列との差分）で、依存追跡は持たない。
-//! イベントは既存の `events::wire_events`（ルート委譲）をそのまま使う。
+//! 配線は `mount`・`hydrate` 共通の `OwnedRuntime::wire` 1 か所で行う（イベントは `events::wire_events` のルート委譲）。
 //!
 //! - 領域: [`Region`] の定数列で宣言する。入れ子・重複は事前検証で `Err`
 //! - ハイドレーション: 部分木全体の等価で 1 回だけ検証し、不一致なら作り直す（fail-closed）
@@ -404,17 +404,29 @@ mod runtime {
                 regions: RefCell::new(states),
             });
             inner.refresh_shared()?;
-            let handler = Refresher {
-                inner: inner.clone(),
-            };
-            // DOM イベント経路は失敗の返し先が無い（危険属性の除去は反映が失敗時も行う）。
-            wire_events(root, move |a: ActionRef| {
-                let _ = handler.dispatch(&a.action, &a.payload);
-            })?;
-            Ok(Self {
+            let rt = Self {
                 inner,
                 retained: Retained::default(),
-            })
+            };
+            rt.wire()?;
+            Ok(rt)
+        }
+
+        /// `mount`・`hydrate` 共通の配線の並び。`start` が 1 回だけ呼ぶ唯一の置き場で、
+        /// 配線の追加はここへ足せば両経路に効く。
+        ///
+        /// - 先頭は `events::wire_events`（常時配線・feature ゲートなし）
+        /// - feature ゲート付きの配線は `#[cfg(feature = "...")]` 付きの 1 文として `Cargo.toml` の
+        ///   `default` 配列の順に足す
+        /// - `action-keydown` の汎用 keydown 配線は最後に足す（部品専用の keydown が
+        ///   `preventDefault` したキーを譲るため）
+        /// - 失敗は `?` で返す。DOM イベント経路の反映の失敗は返し先が無いので捨てる
+        fn wire(&self) -> Result<(), JsValue> {
+            let handler = self.refresher();
+            wire_events(self.inner.root.clone(), move |a: ActionRef| {
+                let _ = handler.dispatch(&a.action, &a.payload);
+            })?;
+            Ok(())
         }
 
         fn adopt_single(
