@@ -146,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-cli"
-version = "0.5.47"
+version = "0.5.48"
 
 [[package]]
 name = "fandhe-frontend-core"
