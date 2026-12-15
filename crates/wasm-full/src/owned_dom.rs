@@ -83,22 +83,27 @@ pub fn is_dangerous_attr(name: &str, value: &str) -> bool {
 }
 
 /// 配線が持つ値の保持先。drop で保持した値をすべて解放する。
+/// 利用者の入口は `OwnedRuntime::retain` だけなので crate 内に閉じる。
+#[cfg(any(target_arch = "wasm32", test))]
 #[derive(Default)]
-pub struct Retained(Vec<Box<dyn std::any::Any>>);
+pub(crate) struct Retained(Vec<Box<dyn std::any::Any>>);
 
+#[cfg(any(target_arch = "wasm32", test))]
 impl Retained {
     /// 値を保持する。
-    pub fn push<T: 'static>(&mut self, value: T) {
+    pub(crate) fn push<T: 'static>(&mut self, value: T) {
         self.0.push(Box::new(value));
     }
 
     /// 保持している値の数。
-    pub fn len(&self) -> usize {
+    #[cfg(test)]
+    fn len(&self) -> usize {
         self.0.len()
     }
 
     /// 何も保持していなければ `true`。
-    pub fn is_empty(&self) -> bool {
+    #[cfg(test)]
+    fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 }
