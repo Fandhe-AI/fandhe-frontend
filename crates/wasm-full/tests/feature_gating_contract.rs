@@ -684,7 +684,7 @@ fn owned_runtime_wire_keeps_headless_ungated_and_keynav_gated() {
     };
     for ungated in [
         "crate::headless::wire_headless_component(",
-        "crate::keynav::wire_readonly_click_guard(self.inner.root.clone())?;",
+        "crate::keynav::wire_readonly_click_guard(root.clone())?;",
     ] {
         assert!(
             !prev_of(ungated).starts_with("#[cfg("),
@@ -692,7 +692,7 @@ fn owned_runtime_wire_keeps_headless_ungated_and_keynav_gated() {
         );
     }
     assert_eq!(
-        prev_of("crate::keynav::wire_keynav(self.inner.root.clone())?;"),
+        prev_of("crate::keynav::wire_keynav(root.clone())?;"),
         "#[cfg(feature = \"keynav\")]"
     );
 }
