@@ -4,16 +4,20 @@
 //! `OwnedRuntime::mount` に渡し、操作は JFB の実クリックが `data-action` 委譲リスナーを通って起きる。
 //! 画面の骨格は `index.html` の静的 HTML で、ランタイムが所有するのは `tbody#tbody` の keyed 一覧だけ。
 //!
-//! 行数が [`MAX_KEYED_LIST_ITEMS`](fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS) を超えると一覧の更新は `Err` になり DOM は変わらない。
-//! このため JFB 07（10,000 行）の `runlots` は持たず、状態が上限を超える操作を作らない（PROTOCOL §9.4）。
+//! 行数が [`MAX_KEYED_LIST_ITEMS`] を超えると一覧の更新は `Err` になり DOM は変わらない。
+//! このため JFB 07（10,000 行）の `runlots` は持たず、`Add` も上限を超えるときは状態を変えない（PROTOCOL §9.4）。
 //! 行の値は束縛点にだけ書かれる。
 
 #![deny(unsafe_code)]
 
+use fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS;
 use fandhe_frontend_core::{template, text, Node, Template};
 use fandhe_frontend_interactive::Component;
 use fandhe_frontend_wasm_full::owned_dom::{OwnedView, Region};
 use std::borrow::Cow;
+
+/// `Run`・`Add` が作る行数。
+const BATCH: usize = 1_000;
 
 /// 行テンプレート。束縛の並びは `tests::row_template_shape` が固定する。
 const ROW: Template = template!(
@@ -83,7 +87,7 @@ pub struct Row {
 pub enum Action {
     /// 1,000 行で置き換える。
     Run,
-    /// 1,000 行を末尾に追加する。
+    /// 1,000 行を末尾に追加する。追加後に [`MAX_KEYED_LIST_ITEMS`] を超えるなら何もしない。
     Add,
     /// 10 行ごとに label 末尾へ ` !!!` を足す。
     Update,
@@ -164,10 +168,13 @@ impl Component for JfbApp {
 
     fn update(&mut self, action: Action) {
         match action {
-            Action::Run => self.rows = self.build_rows(1_000),
+            Action::Run => self.rows = self.build_rows(BATCH),
             Action::Add => {
-                let more = self.build_rows(1_000);
-                self.rows.extend(more);
+                // 上限を超える状態は DOM に反映されず乖離するため、行も id も作らない。
+                if self.rows.len() + BATCH <= MAX_KEYED_LIST_ITEMS {
+                    let more = self.build_rows(BATCH);
+                    self.rows.extend(more);
+                }
             }
             Action::Update => {
                 for row in self.rows.iter_mut().step_by(10) {
@@ -210,6 +217,13 @@ impl Component for JfbApp {
     }
 }
 
+/// `ROW` の束縛番号（`tests::row_template_shape` の並び）。
+const BIND_ROW_CLASS: usize = 0;
+const BIND_ID_TEXT: usize = 1;
+const BIND_SELECT_PAYLOAD: usize = 2;
+const BIND_LABEL: usize = 3;
+const BIND_REMOVE_PAYLOAD: usize = 4;
+
 impl OwnedView for JfbApp {
     const REGIONS: &'static [Region] = &[Region::List {
         container: "tbody",
@@ -230,13 +244,15 @@ impl OwnedView for JfbApp {
             .map_or(Cow::Borrowed(""), |r| Cow::Borrowed(r.key.as_str()))
     }
 
-    /// 束縛 0: 選択行の class、1・2・4: id、3: label。
+    /// 行の class は選択行だけ `danger`、id 列と `data-payload` は id、ラベルは label。
     fn row_value(&self, _region: usize, row: usize, binding: usize) -> Option<Cow<'_, str>> {
         let r = self.rows.get(row)?;
         match binding {
-            0 => (self.selected == Some(r.id)).then_some(Cow::Borrowed("danger")),
-            1 | 2 | 4 => Some(Cow::Borrowed(r.key.as_str())),
-            3 => Some(Cow::Borrowed(r.label.as_str())),
+            BIND_ROW_CLASS => (self.selected == Some(r.id)).then_some(Cow::Borrowed("danger")),
+            BIND_ID_TEXT | BIND_SELECT_PAYLOAD | BIND_REMOVE_PAYLOAD => {
+                Some(Cow::Borrowed(r.key.as_str()))
+            }
+            BIND_LABEL => Some(Cow::Borrowed(r.label.as_str())),
             _ => None,
         }
     }
@@ -270,7 +286,6 @@ mod entry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS;
     use fandhe_frontend_core::{render_template, BindKind, Binding, BoundValue};
 
     fn run(app: &mut JfbApp, name: &str, payload: &str) {
@@ -398,6 +413,22 @@ mod tests {
         run(&mut app, "add", "");
         assert_eq!(app.row_count(0), 4_000);
         assert!(app.row_count(0) <= MAX_KEYED_LIST_ITEMS);
+    }
+
+    /// 上限を超える `Add` は行も id も進めない。
+    #[test]
+    fn add_beyond_keyed_limit_leaves_state_unchanged() {
+        let mut app = JfbApp::new();
+        run(&mut app, "run", "");
+        for _ in 0..3 {
+            run(&mut app, "add", "");
+        }
+        let before = app.rows().to_vec();
+        run(&mut app, "add", "");
+        assert_eq!(app.rows(), before.as_slice());
+        run(&mut app, "clear", "");
+        run(&mut app, "run", "");
+        assert_eq!(app.rows()[0].id, 4_001);
     }
 
     #[test]
