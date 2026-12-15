@@ -725,6 +725,8 @@ let list = keyed_list("ul", vec![("aria-live", "polite")], "log", items);
 `KeyedListError::TooManyItems` または `KeyedListError::KeyBytesExceeded` の `Err`
 を返します。上限は SSR / SSG / CSR の全ターゲットに一律で掛かります。
 `OwnedRuntime` の `Region::List` にも同じ上限が掛かり、超えると `Err` を返して DOM を変えません。
+旧 `Runtime` は、4,096 件（キー合計 262,144 バイト）を超える一覧を keyed の差分更新ではなく
+root 配下の全体の再描画で反映します。ノード同一性とフォーカスの保持を失います。
 
 `Component::view` は `Result` を返せないため、`Err` の扱いはアプリ側の責務です。
 

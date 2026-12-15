@@ -601,6 +601,48 @@ struct KeyedListCacheEntry {
     dom_state: fandhe_frontend_wasm_client::KeyedDomState,
 }
 
+/// 旧 `Runtime` が keyed list を差分適用する項目数の上限。
+///
+/// core の上限（`fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS`）より低い旧来の値に据え置く。
+/// 旧経路（`fandhe_frontend_wasm_client::apply_keyed_list*`）の要素探索は線形走査へ落ち得るため。
+/// 新旧どちらかの一覧が超えたら、`Runtime::apply_update_for_dirty` は差分適用をせず全体の再描画
+/// （構造フォールバック）へ回す。
+#[cfg(any(test, target_arch = "wasm32"))]
+const LEGACY_KEYED_LIST_MAX_ITEMS: usize = 4_096;
+
+/// 旧 `Runtime` が keyed list を差分適用するキー合計バイト数の上限（[`LEGACY_KEYED_LIST_MAX_ITEMS`] × 64）。
+#[cfg(any(test, target_arch = "wasm32"))]
+const LEGACY_KEYED_LIST_MAX_KEY_BYTES: usize = LEGACY_KEYED_LIST_MAX_ITEMS * 64;
+
+/// `list_node`（`keyed_list()` が返す親要素）の項目数とキー合計バイト数が、旧 `Runtime` の差分適用の
+/// 上限内かを返す。数えるのは `data-key` を持つ子要素だけで、要素でない `list_node` は `true`
+/// （形状の検証は適用側が行う）。
+#[cfg(any(test, target_arch = "wasm32"))]
+fn keyed_list_within_legacy_limits(list_node: &fandhe_frontend_core::Node) -> bool {
+    let fandhe_frontend_core::Node::Element { children, .. } = list_node else {
+        return true;
+    };
+    let mut items = 0usize;
+    let mut key_bytes = 0usize;
+    for child in children {
+        let fandhe_frontend_core::Node::Element { attrs, .. } = child else {
+            continue;
+        };
+        let Some((_, key)) = attrs
+            .iter()
+            .find(|(name, _)| name == fandhe_frontend_core::keyed::KEY_ATTR)
+        else {
+            continue;
+        };
+        items += 1;
+        key_bytes = key_bytes.saturating_add(key.len());
+        if items > LEGACY_KEYED_LIST_MAX_ITEMS || key_bytes > LEGACY_KEYED_LIST_MAX_KEY_BYTES {
+            return false;
+        }
+    }
+    true
+}
+
 /// `Runtime::keyed_list_cache` の型（field 名 → 保持エントリ）。
 #[cfg(any(test, target_arch = "wasm32"))]
 type KeyedListCache =
@@ -879,6 +921,10 @@ fn commit_keyed_list_result_cache_miss(
 /// すると、更新のたびに root 配下を作り直す（keyed 差分更新の利点を失う）。
 /// ページング・末尾 N 件のみ・field の分割を推奨する（詳細は
 /// `docs/guides/wasm-full-features.md` §12）。
+///
+/// `keyed_list()` が受け付けた一覧でも、4,096 件（キー合計 262,144 バイト）を
+/// 超えるものは keyed の差分更新をせず、root 配下の全体の再描画で反映する
+/// （旧 keyed 経路の上限、`LEGACY_KEYED_LIST_MAX_ITEMS`）。
 #[cfg(target_arch = "wasm32")]
 pub struct Runtime<C: Component> {
     /// イベント後更新（束縛点更新 + keyed list 更新、`Self::wire`）で共有参照する必要があるため
@@ -1505,6 +1551,21 @@ where
                                 // 冒頭の走査コメント・下記フラッシュ処理参照）。
                                 // 所有で取り出して渡す（適用後は Achieved で上書き、
                                 // ResyncRequired で削除されるため複製しない）。
+                                //
+                                // 新しい一覧・直前の一覧（キャッシュが無ければライブ DOM の
+                                // 子要素数）のどちらかが旧経路の上限を超えたら差分適用せず、
+                                // 全体の再描画へ回す（`LEGACY_KEYED_LIST_MAX_ITEMS` doc 参照）。
+                                // 再描画が失敗しても DOM は不変のため、キャッシュは残す。
+                                let within_legacy = keyed_list_within_legacy_limits(&list_node)
+                                    && match keyed_list_cache.borrow().get(*field) {
+                                        Some(entry) => keyed_list_within_legacy_limits(&entry.node),
+                                        None => usize::try_from(list_element.child_element_count())
+                                            .is_ok_and(|n| n <= LEGACY_KEYED_LIST_MAX_ITEMS),
+                                    };
+                                if !within_legacy {
+                                    unresolved_field = true;
+                                    continue;
+                                }
                                 let previous = keyed_list_cache.borrow_mut().remove(*field);
                                 match previous {
                                     Some(KeyedListCacheEntry {
@@ -4069,5 +4130,73 @@ mod commit_keyed_list_result_cache_miss_tests {
             Some(&fandhe_frontend_core::Node::Text("fresh".to_string()))
         );
         assert!(!cache.borrow().contains_key("items.0.tags"));
+    }
+}
+
+#[cfg(test)]
+mod keyed_list_within_legacy_limits_tests {
+    //! [`keyed_list_within_legacy_limits`] の境界（項目数とキー合計バイト数）を固定する。
+
+    use super::{
+        keyed_list_within_legacy_limits, LEGACY_KEYED_LIST_MAX_ITEMS,
+        LEGACY_KEYED_LIST_MAX_KEY_BYTES,
+    };
+    use fandhe_frontend_core::{el, keyed::keyed_list, Node};
+
+    /// 長さ `key_len` のキー（`k` + 0 埋めの番号）を `n` 件持つ keyed list を作る。
+    fn list(n: usize, key_len: usize) -> Node {
+        let items = (0..n)
+            .map(|i| {
+                (
+                    format!("k{i:0>width$}", width = key_len - 1),
+                    el("li", vec![], vec![]),
+                )
+            })
+            .collect();
+        keyed_list("ul", vec![], "items", items).unwrap()
+    }
+
+    #[test]
+    fn accepts_up_to_the_item_limit() {
+        assert!(keyed_list_within_legacy_limits(&list(
+            LEGACY_KEYED_LIST_MAX_ITEMS,
+            8
+        )));
+        assert!(!keyed_list_within_legacy_limits(&list(
+            LEGACY_KEYED_LIST_MAX_ITEMS + 1,
+            8
+        )));
+    }
+
+    #[test]
+    fn rejects_key_bytes_over_the_limit_within_the_item_limit() {
+        let n = LEGACY_KEYED_LIST_MAX_ITEMS / 2;
+        let at_limit = LEGACY_KEYED_LIST_MAX_KEY_BYTES / n;
+        assert!(keyed_list_within_legacy_limits(&list(n, at_limit)));
+        assert!(!keyed_list_within_legacy_limits(&list(n, at_limit + 1)));
+    }
+
+    /// core の上限は旧経路の上限より大きく、旧経路の上限を超える一覧も `keyed_list` は受け付ける。
+    #[test]
+    fn legacy_limits_stay_below_core_limits() {
+        const {
+            assert!(
+                LEGACY_KEYED_LIST_MAX_ITEMS < fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS
+            );
+            assert!(
+                LEGACY_KEYED_LIST_MAX_KEY_BYTES
+                    < fandhe_frontend_core::keyed::MAX_KEYED_LIST_KEY_BYTES
+            );
+        };
+    }
+
+    /// `data-key` を持たない子と、要素でない一覧は数えない。
+    #[test]
+    fn ignores_unkeyed_children_and_non_elements() {
+        let children = (0..=LEGACY_KEYED_LIST_MAX_ITEMS)
+            .map(|_| el("li", vec![], vec![]))
+            .collect();
+        assert!(keyed_list_within_legacy_limits(&el("ul", vec![], children)));
+        assert!(keyed_list_within_legacy_limits(&Node::Text(String::new())));
     }
 }

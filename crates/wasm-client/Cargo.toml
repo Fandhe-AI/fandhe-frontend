@@ -53,7 +53,7 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4424: TemplateList の末尾の子との共存の契約を rustdoc に書く（rustdoc のみ、main の 0.11.11 から 0.11.12）。
 # イシュー #4433: `TemplateInstance` が `input` の `value` 属性束縛を live value にも反映する（挙動の追加: input value の live value 同期、main の 0.11.12 から 0.11.13）。
 # イシュー #4434: 入れ子の一覧の API（update_children・adopt_nested ほか）の追加と core への追随、patch バンプ（main の 0.11.13 から 0.11.14）。
-# イシュー #4456: core 0.7.0 への追随と、旧 keyed 経路の上限（4,096 件）を判定する `keyed_list_within_legacy_limits` の追加（公開 API の追加のみ、main の 0.11.14 から 0.11.15）。
+# イシュー #4456: 依存する core の版上げ（0.7.0）への追随と上限の値に触れる doc の更新（公開 API 不変、patch バンプ、main の 0.11.14 から 0.11.15）。
 version = "0.11.15"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
