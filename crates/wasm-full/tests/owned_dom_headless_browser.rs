@@ -20,10 +20,7 @@ use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
 use std::fmt::Debug;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
-use web_sys::{
-    Document, Element, Event, EventInit, HtmlElement, HtmlInputElement, KeyboardEvent,
-    KeyboardEventInit,
-};
+use web_sys::{Document, Element, Event, EventInit, HtmlInputElement};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -43,15 +40,6 @@ fn cancelable_click() -> Event {
     init.set_bubbles(true);
     init.set_cancelable(true);
     Event::new_with_event_init_dict("click", &init).unwrap()
-}
-
-fn keydown(el: &Element, key: &str) {
-    let init = KeyboardEventInit::new();
-    init.set_bubbles(true);
-    init.set_cancelable(true);
-    init.set_key(key);
-    let e = KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
-    el.dispatch_event(&e).unwrap();
 }
 
 fn buttons() -> Vec<Element> {
@@ -355,77 +343,92 @@ fn by(id: &str) -> Element {
     doc().get_element_by_id(id).unwrap()
 }
 
+/// keynav（feature `keynav`）の検査。keynav 無効の構成で補助関数と import が未使用にならないようまとめる。
 #[cfg(feature = "keynav")]
-#[wasm_bindgen_test]
-fn keynav_listbox_moves_highlight() {
-    empty_page(&doc());
-    let _rt = OwnedRuntime::mount("root", view(SingleSelect::default(), "tabs", NONE3)).unwrap();
-    extra(
-        r#"<div data-scope="listbox" data-part="content" role="listbox" tabindex="0" id="lb">
-        <div data-scope="listbox" data-part="item" data-value="a" id="lb-a" role="option">A</div>
-        <div data-scope="listbox" data-part="item" data-value="b" id="lb-b" role="option">B</div>
-        </div>"#,
-    );
-    let lb = by("lb");
-    keydown(&lb, "ArrowDown");
-    assert_eq!(
-        lb.get_attribute("aria-activedescendant").as_deref(),
-        Some("lb-a")
-    );
-    keydown(&lb, "ArrowDown");
-    assert_eq!(
-        lb.get_attribute("aria-activedescendant").as_deref(),
-        Some("lb-b")
-    );
-    assert!(by("lb-b").has_attribute("data-highlighted"));
-}
+mod keynav {
+    use super::*;
+    use web_sys::{HtmlElement, KeyboardEvent, KeyboardEventInit};
 
-#[cfg(feature = "keynav")]
-#[wasm_bindgen_test]
-fn keynav_accordion_moves_focus() {
-    empty_page(&doc());
-    let _rt = OwnedRuntime::mount("root", view(SingleSelect::default(), "tabs", NONE3)).unwrap();
-    extra(
-        r#"<div data-scope="accordion" data-part="root">
-        <div data-scope="accordion" data-part="item"><button data-scope="accordion" data-part="item-trigger" id="ac1">one</button></div>
-        <div data-scope="accordion" data-part="item"><button data-scope="accordion" data-part="item-trigger" id="ac2">two</button></div>
-        </div>"#,
-    );
-    by("ac1")
-        .dyn_into::<HtmlElement>()
-        .unwrap()
-        .focus()
-        .unwrap();
-    keydown(&by("ac1"), "ArrowDown");
-    assert_eq!(doc().active_element().unwrap().id(), "ac2");
-}
+    fn keydown(el: &Element, key: &str) {
+        let init = KeyboardEventInit::new();
+        init.set_bubbles(true);
+        init.set_cancelable(true);
+        init.set_key(key);
+        let e = KeyboardEvent::new_with_keyboard_event_init_dict("keydown", &init).unwrap();
+        el.dispatch_event(&e).unwrap();
+    }
 
-/// manual 活性化: keynav がフォーカスだけ動かし、click が headless 配線から `Refresher` で反映されること。
-#[cfg(feature = "keynav")]
-#[wasm_bindgen_test]
-fn keynav_tabs_manual_arrow_then_click_selects_and_reflects() {
-    let parts = [("", None), ("", None), ("", None)];
-    empty_page(&doc());
-    let rt = OwnedRuntime::mount("root", view(SingleSelect::default(), "tabs", parts)).unwrap();
-    extra(
-        r#"<div data-scope="tabs" data-part="root">
-        <div data-scope="tabs" data-part="list" role="tablist" data-orientation="horizontal" data-activation-mode="manual" data-loop-focus="true">
-        <button data-scope="tabs" data-part="trigger" data-value="a" id="t-a" role="tab" tabindex="0">A</button>
-        <button data-scope="tabs" data-part="trigger" data-value="b" id="t-b" role="tab" tabindex="-1">B</button>
-        </div></div>"#,
-    );
-    by("t-a")
-        .dyn_into::<HtmlElement>()
-        .unwrap()
-        .focus()
-        .unwrap();
-    keydown(&by("t-a"), "ArrowRight");
-    assert_eq!(doc().active_element().unwrap().id(), "t-b");
-    assert!(!rt.shared_component().borrow().inner.is_selected("b"));
-    click(&by("t-b"));
-    assert!(rt.shared_component().borrow().inner.is_selected("b"));
-    assert_eq!(
-        probe(),
-        format!("{:?}", rt.shared_component().borrow().inner)
-    );
+    #[wasm_bindgen_test]
+    fn keynav_listbox_moves_highlight() {
+        empty_page(&doc());
+        let _rt =
+            OwnedRuntime::mount("root", view(SingleSelect::default(), "tabs", NONE3)).unwrap();
+        extra(
+            r#"<div data-scope="listbox" data-part="content" role="listbox" tabindex="0" id="lb">
+            <div data-scope="listbox" data-part="item" data-value="a" id="lb-a" role="option">A</div>
+            <div data-scope="listbox" data-part="item" data-value="b" id="lb-b" role="option">B</div>
+            </div>"#,
+        );
+        let lb = by("lb");
+        keydown(&lb, "ArrowDown");
+        assert_eq!(
+            lb.get_attribute("aria-activedescendant").as_deref(),
+            Some("lb-a")
+        );
+        keydown(&lb, "ArrowDown");
+        assert_eq!(
+            lb.get_attribute("aria-activedescendant").as_deref(),
+            Some("lb-b")
+        );
+        assert!(by("lb-b").has_attribute("data-highlighted"));
+    }
+
+    #[wasm_bindgen_test]
+    fn keynav_accordion_moves_focus() {
+        empty_page(&doc());
+        let _rt =
+            OwnedRuntime::mount("root", view(SingleSelect::default(), "tabs", NONE3)).unwrap();
+        extra(
+            r#"<div data-scope="accordion" data-part="root">
+            <div data-scope="accordion" data-part="item"><button data-scope="accordion" data-part="item-trigger" id="ac1">one</button></div>
+            <div data-scope="accordion" data-part="item"><button data-scope="accordion" data-part="item-trigger" id="ac2">two</button></div>
+            </div>"#,
+        );
+        by("ac1")
+            .dyn_into::<HtmlElement>()
+            .unwrap()
+            .focus()
+            .unwrap();
+        keydown(&by("ac1"), "ArrowDown");
+        assert_eq!(doc().active_element().unwrap().id(), "ac2");
+    }
+
+    /// manual 活性化: keynav がフォーカスだけ動かし、click が headless 配線から `Refresher` で反映されること。
+    #[wasm_bindgen_test]
+    fn keynav_tabs_manual_arrow_then_click_selects_and_reflects() {
+        let parts = [("", None), ("", None), ("", None)];
+        empty_page(&doc());
+        let rt = OwnedRuntime::mount("root", view(SingleSelect::default(), "tabs", parts)).unwrap();
+        extra(
+            r#"<div data-scope="tabs" data-part="root">
+            <div data-scope="tabs" data-part="list" role="tablist" data-orientation="horizontal" data-activation-mode="manual" data-loop-focus="true">
+            <button data-scope="tabs" data-part="trigger" data-value="a" id="t-a" role="tab" tabindex="0">A</button>
+            <button data-scope="tabs" data-part="trigger" data-value="b" id="t-b" role="tab" tabindex="-1">B</button>
+            </div></div>"#,
+        );
+        by("t-a")
+            .dyn_into::<HtmlElement>()
+            .unwrap()
+            .focus()
+            .unwrap();
+        keydown(&by("t-a"), "ArrowRight");
+        assert_eq!(doc().active_element().unwrap().id(), "t-b");
+        assert!(!rt.shared_component().borrow().inner.is_selected("b"));
+        click(&by("t-b"));
+        assert!(rt.shared_component().borrow().inner.is_selected("b"));
+        assert_eq!(
+            probe(),
+            format!("{:?}", rt.shared_component().borrow().inner)
+        );
+    }
 }
