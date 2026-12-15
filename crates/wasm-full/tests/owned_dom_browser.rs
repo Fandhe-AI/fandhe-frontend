@@ -397,3 +397,138 @@ fn xss_list_failure_still_updates_later_regions_and_strips_attrs() {
     assert_eq!(hdr_root.get_attribute("class").unwrap(), "n3");
     assert!(!hdr_root.has_attribute("onclick"));
 }
+
+#[wasm_bindgen_test]
+fn shared_component_changes_are_reflected_by_refresher() {
+    empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", App::default()).unwrap();
+    {
+        let shared = rt.shared_component();
+        let mut c = shared.borrow_mut();
+        c.update(Act::Inc);
+        c.update(Act::Push("a".into(), "A".into()));
+    }
+    assert_eq!(rt.refresher().refresh(), Ok(true));
+    let hdr = by_id("hdr").first_element_child().unwrap();
+    assert_eq!(hdr.get_attribute("class").unwrap(), "n1");
+    assert_eq!(texts(&by_id("list")), ["A"]);
+    let row = by_id("list").first_element_child().unwrap();
+    rt.shared_component()
+        .borrow_mut()
+        .update(Act::Push("b".into(), "B".into()));
+    assert_eq!(rt.refresher().refresh(), Ok(true));
+    assert_eq!(texts(&by_id("list")), ["A", "B"]);
+    assert!(by_id("list")
+        .first_element_child()
+        .unwrap()
+        .is_same_node(Some(&row)));
+}
+
+#[wasm_bindgen_test]
+fn apply_works_while_the_wiring_holds_the_borrow() {
+    empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", App::default()).unwrap();
+    let shared = rt.shared_component();
+    let r = rt.refresher();
+    let mut state = shared.borrow_mut();
+    assert!(fandhe_frontend_interactive::dispatch(
+        &mut *state,
+        "inc",
+        ""
+    ));
+    assert_eq!(r.apply(&state), Ok(true));
+    assert_eq!(
+        by_id("hdr")
+            .first_element_child()
+            .unwrap()
+            .get_attribute("class")
+            .unwrap(),
+        "n1"
+    );
+    assert!(fandhe_frontend_interactive::dispatch(
+        &mut *state,
+        "inc",
+        ""
+    ));
+    let mut cb = r.on_update();
+    cb(&state, rt.root());
+    assert_eq!(
+        by_id("hdr")
+            .first_element_child()
+            .unwrap()
+            .get_attribute("class")
+            .unwrap(),
+        "n2"
+    );
+}
+
+#[wasm_bindgen_test]
+fn refresh_is_skipped_while_the_component_is_borrowed() {
+    empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", App::default()).unwrap();
+    let shared = rt.shared_component();
+    let r = rt.refresher();
+    {
+        let mut held = shared.borrow_mut();
+        held.update(Act::Inc);
+        assert_eq!(r.refresh(), Ok(false));
+        assert_eq!(
+            by_id("hdr")
+                .first_element_child()
+                .unwrap()
+                .get_attribute("class")
+                .unwrap(),
+            "n0"
+        );
+    }
+    assert_eq!(r.refresh(), Ok(true));
+    assert_eq!(
+        by_id("hdr")
+            .first_element_child()
+            .unwrap()
+            .get_attribute("class")
+            .unwrap(),
+        "n1"
+    );
+}
+
+#[wasm_bindgen_test]
+fn refresher_dispatch_outcomes() {
+    empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", App::default()).unwrap();
+    let r = rt.refresher();
+    assert_eq!(r.dispatch("nope", ""), Ok(DispatchOutcome::UnknownAction));
+    assert_eq!(r.dispatch("inc", ""), Ok(DispatchOutcome::Dispatched));
+    assert_eq!(rt.component().n, 1);
+    let held = rt.shared_component();
+    let _g = held.borrow_mut();
+    assert_eq!(r.dispatch("inc", ""), Ok(DispatchOutcome::Reentrant));
+}
+
+#[wasm_bindgen_test]
+fn retained_values_live_until_runtime_drop() {
+    empty_page(&doc());
+    let mut rt = OwnedRuntime::mount("root", App::default()).unwrap();
+    let rc = std::rc::Rc::new(0u8);
+    rt.retain(rc.clone());
+    assert_eq!(std::rc::Rc::strong_count(&rc), 2);
+    drop(rt);
+    assert_eq!(std::rc::Rc::strong_count(&rc), 1);
+}
+
+#[wasm_bindgen_test]
+fn refresher_works_on_a_hydrated_runtime() {
+    let app = app_with_rows();
+    ssr_page(&doc(), &app);
+    let rt = OwnedRuntime::hydrate("root", app).unwrap();
+    rt.shared_component().borrow_mut().update(Act::Inc);
+    assert_eq!(rt.refresher().refresh(), Ok(true));
+    assert_eq!(
+        by_id("hdr")
+            .first_element_child()
+            .unwrap()
+            .get_attribute("class")
+            .unwrap(),
+        "n3"
+    );
+}

@@ -7,6 +7,7 @@
 //! - 領域: [`Region`] の定数列で宣言する。入れ子・重複は事前検証で `Err`
 //! - ハイドレーション: 部分木全体の等価で 1 回だけ検証し、不一致なら作り直す（fail-closed）
 //! - 安全性: DOM へは検証済みの `BoundValue` だけを書き、HTML の解釈口は持たない
+//! - 配線の受け口: `shared_component`（状態の共有）・`refresher`（反映）・`retain`（配線が持つ値の保持）
 //!
 //! 契約の詳細は `docs/guides/wasm-full-features.md` §15 を参照。
 
@@ -81,12 +82,38 @@ pub fn is_dangerous_attr(name: &str, value: &str) -> bool {
         || (name.eq_ignore_ascii_case("srcset") && !fandhe_frontend_core::is_safe_srcset(value))
 }
 
+/// 配線が持つ値の保持先。drop で保持した値をすべて解放する。
+/// 利用者の入口は `OwnedRuntime::retain` だけなので crate 内に閉じる。
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Default)]
+pub(crate) struct Retained(Vec<Box<dyn std::any::Any>>);
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl Retained {
+    /// 値を保持する。
+    pub(crate) fn push<T: 'static>(&mut self, value: T) {
+        self.0.push(Box::new(value));
+    }
+
+    /// 保持している値の数。
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// 何も保持していなければ `true`。
+    #[cfg(test)]
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
-pub use runtime::OwnedRuntime;
+pub use runtime::{OwnedRuntime, Refresher};
 
 #[cfg(target_arch = "wasm32")]
 mod runtime {
-    use super::{is_dangerous_attr, write_op, OwnedView, Region, WriteOp};
+    use super::{is_dangerous_attr, write_op, OwnedView, Region, Retained, WriteOp};
     use crate::events::{wire_events, ActionRef};
     use crate::DispatchOutcome;
     use fandhe_frontend_core::{Binding, BoundValue};
@@ -107,7 +134,7 @@ mod runtime {
     }
 
     struct Inner<C> {
-        component: RefCell<C>,
+        component: Rc<RefCell<C>>,
         root: Element,
         document: Document,
         containers: Vec<Element>,
@@ -117,6 +144,58 @@ mod runtime {
     /// 所有権モデルのランタイム。[`OwnedView::REGIONS`] の領域だけを所有する。
     pub struct OwnedRuntime<C: OwnedView> {
         inner: Rc<Inner<C>>,
+        retained: Retained,
+    }
+
+    /// 反映の入口。clone 可能で、配線のクロージャへ持たせられる。
+    pub struct Refresher<C: OwnedView> {
+        inner: Rc<Inner<C>>,
+    }
+
+    impl<C: OwnedView> Clone for Refresher<C> {
+        fn clone(&self) -> Self {
+            Self {
+                inner: self.inner.clone(),
+            }
+        }
+    }
+
+    impl<C: OwnedView> Refresher<C> {
+        /// 借用済みの状態 `comp` を全領域へ反映する。配線が状態の借用を握ったまま呼ぶ入口。
+        /// - 前提: `comp` は `shared_component()` と同じ状態
+        /// - 戻り値: 反映したら `true`、反映中の再入で見送ったら `false`（DOM は不変）
+        /// - エラー: DOM 書き込みのどこかが失敗した（他の領域は続けて処理済み）
+        pub fn apply(&self, comp: &C) -> Result<bool, JsValue> {
+            self.inner.apply(comp)
+        }
+
+        /// 共有している状態を借用して反映する。状態が可変借用中なら見送って `false`。
+        pub fn refresh(&self) -> Result<bool, JsValue> {
+            self.inner.refresh_shared()
+        }
+
+        /// action を dispatch して反映する。結果の意味は [`OwnedRuntime::dispatch_action`] と同じ。
+        pub fn dispatch(&self, name: &str, payload: &str) -> Result<DispatchOutcome, JsValue> {
+            {
+                let Ok(mut c) = self.inner.component.try_borrow_mut() else {
+                    return Ok(DispatchOutcome::Reentrant);
+                };
+                if !fandhe_frontend_interactive::dispatch(&mut *c, name, payload) {
+                    return Ok(DispatchOutcome::UnknownAction);
+                }
+            }
+            self.inner
+                .refresh_shared()
+                .map(|_| DispatchOutcome::Dispatched)
+        }
+
+        /// 既存配線の `on_update` 引数へ渡せる反映コールバック。失敗は返し先が無いため捨てる。
+        pub fn on_update(&self) -> impl FnMut(&C, &Element) + 'static {
+            let me = self.clone();
+            move |c, _| {
+                let _ = me.apply(c);
+            }
+        }
     }
 
     fn write(inst: &mut TemplateInstance, b: &Binding, v: Option<&str>) -> Result<(), JsValue> {
@@ -188,10 +267,12 @@ mod runtime {
     impl<C: OwnedView> Inner<C> {
         /// 全領域を前回値と比べて書き、各領域の危険属性を外す。
         /// - 1 領域の失敗で止めず、後ろの領域の更新と全領域の危険属性の除去を必ず行う
+        /// - 戻り値: 領域が反映中（再入）なら何もせず `Ok(false)`
         /// - エラー: 最初に起きた失敗（一覧のキー検証に落ちた領域は DOM を変えない）
-        fn refresh(&self) -> Result<(), JsValue> {
-            let comp = self.component.borrow();
-            let mut states = self.regions.borrow_mut();
+        fn apply(&self, comp: &C) -> Result<bool, JsValue> {
+            let Ok(mut states) = self.regions.try_borrow_mut() else {
+                return Ok(false);
+            };
             let mut first: Option<JsValue> = None;
             for (i, st) in states.iter_mut().enumerate() {
                 match st {
@@ -224,7 +305,15 @@ mod runtime {
                     }
                 }
             }
-            first.map_or(Ok(()), Err)
+            first.map_or(Ok(true), Err)
+        }
+
+        /// 共有状態を借用して反映する。可変借用中なら `Ok(false)`。
+        fn refresh_shared(&self) -> Result<bool, JsValue> {
+            let Ok(comp) = self.component.try_borrow() else {
+                return Ok(false);
+            };
+            self.apply(&comp)
         }
     }
 
@@ -308,19 +397,24 @@ mod runtime {
                 states.push(st);
             }
             let inner = Rc::new(Inner {
-                component: RefCell::new(component),
+                component: Rc::new(RefCell::new(component)),
                 root: root.clone(),
                 document,
                 containers,
                 regions: RefCell::new(states),
             });
-            inner.refresh()?;
-            let handler = inner.clone();
-            // DOM イベント経路は失敗の返し先が無い（危険属性の除去は refresh が失敗時も行う）。
+            inner.refresh_shared()?;
+            let handler = Refresher {
+                inner: inner.clone(),
+            };
+            // DOM イベント経路は失敗の返し先が無い（危険属性の除去は反映が失敗時も行う）。
             wire_events(root, move |a: ActionRef| {
-                let _ = Self::dispatch(&handler, &a.action, &a.payload);
+                let _ = handler.dispatch(&a.action, &a.payload);
             })?;
-            Ok(Self { inner })
+            Ok(Self {
+                inner,
+                retained: Retained::default(),
+            })
         }
 
         fn adopt_single(
@@ -373,22 +467,6 @@ mod runtime {
             Ok(TemplateList::from_adopted(container.clone(), parsed, &keys, rows).ok())
         }
 
-        fn dispatch(
-            inner: &Rc<Inner<C>>,
-            name: &str,
-            payload: &str,
-        ) -> Result<DispatchOutcome, JsValue> {
-            {
-                let Ok(mut c) = inner.component.try_borrow_mut() else {
-                    return Ok(DispatchOutcome::Reentrant);
-                };
-                if !fandhe_frontend_interactive::dispatch(&mut *c, name, payload) {
-                    return Ok(DispatchOutcome::UnknownAction);
-                }
-            }
-            inner.refresh().map(|()| DispatchOutcome::Dispatched)
-        }
-
         /// DOM イベントを経由せず action を dispatch して更新を当てる。
         /// - 戻り値: 借用が取れなければ `Reentrant`、未知 action・不正 payload は `UnknownAction`（状態も DOM も不変）
         /// - エラー: 状態は更新済みで、DOM 更新のどこかが失敗した（他の領域の更新と危険属性の除去は済んでいる）
@@ -397,10 +475,31 @@ mod runtime {
             name: &str,
             payload: &str,
         ) -> Result<DispatchOutcome, JsValue> {
-            Self::dispatch(&self.inner, name, payload)
+            self.refresher().dispatch(name, payload)
+        }
+
+        /// 配線と共有する状態。既存の `wire_*_component` へそのまま渡せる。
+        pub fn shared_component(&self) -> Rc<RefCell<C>> {
+            self.inner.component.clone()
+        }
+
+        /// 反映の入口を取得する。
+        pub fn refresher(&self) -> Refresher<C> {
+            Refresher {
+                inner: self.inner.clone(),
+            }
+        }
+
+        /// 配線が持つ値を runtime と同じ寿命で保持する（drop で解放し、`AnimationLoop` などが止まる）。
+        pub fn retain<T: 'static>(&mut self, value: T) {
+            self.retained.push(value);
         }
 
         /// 状態への共有借用。
+        ///
+        /// # Panics
+        ///
+        /// `shared_component()` の状態が可変借用中（配線や利用者が `borrow_mut` を握ったまま）だと panic する。
         pub fn component(&self) -> Ref<'_, C> {
             self.inner.component.borrow()
         }
@@ -439,6 +538,33 @@ mod tests {
         assert_eq!(write_op(BindKind::Text, None), WriteOp::Set(""));
         assert_eq!(write_op(BindKind::Attr("class"), None), WriteOp::Clear);
         assert_eq!(write_op(BindKind::UrlAttr("href"), None), WriteOp::Clear);
+    }
+
+    #[test]
+    fn retained_keeps_values_until_drop() {
+        let a = std::rc::Rc::new(1u8);
+        let b = std::rc::Rc::new(String::from("x"));
+        let mut r = Retained::default();
+        r.push(a.clone());
+        r.push(b.clone());
+        assert_eq!(
+            (std::rc::Rc::strong_count(&a), std::rc::Rc::strong_count(&b)),
+            (2, 2)
+        );
+        drop(r);
+        assert_eq!(
+            (std::rc::Rc::strong_count(&a), std::rc::Rc::strong_count(&b)),
+            (1, 1)
+        );
+    }
+
+    #[test]
+    fn retained_len_and_is_empty() {
+        let mut r = Retained::default();
+        assert!(r.is_empty());
+        r.push(1u32);
+        assert_eq!(r.len(), 1);
+        assert!(!r.is_empty());
     }
 
     #[test]
