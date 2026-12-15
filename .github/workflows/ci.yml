@@ -963,6 +963,18 @@ jobs:
         if: steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_browser --features owned-dom
 
+      # イシュー #4424: `OwnedRuntime` の一覧フック（crate 内専用）は統合テストから観測できないため、
+      # in-crate のブラウザテストを名前で絞って実行する。フィルタ不一致でも ok になるため件数を確かめる。
+      - name: Run wasm-full owned_list_hooks in-crate browser tests (headless Chrome)
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
+        run: |
+          set -euo pipefail
+          CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --lib -- owned_list_hooks 2>&1 | tee /tmp/owned-list-hooks.log
+          if ! grep -qE 'test result: ok\. 6 passed; 0 failed' /tmp/owned-list-hooks.log; then
+            echo "::error::owned_list_hooks browser tests did not report '6 passed; 0 failed' (filter typo/rename would silently pass 0 tests)." >&2
+            exit 1
+          fi
+
       # TASK-11.4c（#84、親 #81）: read_hydration_attrs（実 DOM からの
       # data-hydrate-* 属性列挙）の実ブラウザ統合テスト（crates/wasm-full/tests/
       # hydration_browser.rs）。runtime_browser ステップと同じ

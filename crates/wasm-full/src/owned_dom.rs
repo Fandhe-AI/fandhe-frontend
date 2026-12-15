@@ -140,6 +140,16 @@ mod runtime {
         document: Document,
         containers: Vec<Element>,
         regions: RefCell<Vec<State>>,
+        #[cfg(all(
+            feature = "owned-dom",
+            any(
+                feature = "layout-animation",
+                feature = "presence",
+                feature = "stagger",
+                feature = "drag-gesture"
+            )
+        ))]
+        motion: crate::owned_list_hooks::MotionPlan,
     }
 
     /// 所有権モデルのランタイム。[`OwnedView::REGIONS`] の領域だけを所有する。
@@ -271,9 +281,80 @@ mod runtime {
         /// - 戻り値: 領域が反映中（再入）なら何もせず `Ok(false)`
         /// - エラー: 最初に起きた失敗（一覧のキー検証に落ちた領域は DOM を変えない）
         fn apply(&self, comp: &C) -> Result<bool, JsValue> {
+            self.apply_with(comp, false)
+        }
+
+        /// `initial` は初回の反映（更新前を空とみなして後段のフックへ伝える）。
+        /// 前段・後段のフックは領域の書き込みの外（前と後）で呼び、書き込みの中身は変えない。
+        #[cfg_attr(
+            not(any(
+                feature = "layout-animation",
+                feature = "presence",
+                feature = "stagger",
+                feature = "drag-gesture"
+            )),
+            allow(unused_variables)
+        )]
+        fn apply_with(&self, comp: &C, initial: bool) -> Result<bool, JsValue> {
             let Ok(mut states) = self.regions.try_borrow_mut() else {
                 return Ok(false);
             };
+            #[cfg(all(
+                feature = "owned-dom",
+                any(
+                    feature = "layout-animation",
+                    feature = "presence",
+                    feature = "stagger",
+                    feature = "drag-gesture"
+                )
+            ))]
+            let track = !self.motion.is_empty();
+            #[cfg(all(
+                feature = "owned-dom",
+                any(
+                    feature = "layout-animation",
+                    feature = "presence",
+                    feature = "stagger",
+                    feature = "drag-gesture"
+                )
+            ))]
+            let mut snapshots: Vec<Option<crate::owned_list_hooks::ListSnapshot>> = Vec::new();
+            #[cfg(all(
+                feature = "owned-dom",
+                any(
+                    feature = "layout-animation",
+                    feature = "presence",
+                    feature = "stagger",
+                    feature = "drag-gesture"
+                )
+            ))]
+            let mut outcomes: Vec<crate::owned_list_hooks::RegionOutcome> = Vec::new();
+            #[cfg(all(
+                feature = "owned-dom",
+                any(
+                    feature = "layout-animation",
+                    feature = "presence",
+                    feature = "stagger",
+                    feature = "drag-gesture"
+                )
+            ))]
+            if track && !initial {
+                snapshots = states
+                    .iter()
+                    .enumerate()
+                    .map(|(i, st)| match st {
+                        State::List(l)
+                            if self.motion.regions.get(i).is_some_and(|r| r.needs_before()) =>
+                        {
+                            Some(crate::owned_list_hooks::ListSnapshot::capture(
+                                l.keys(),
+                                l.rows(),
+                            ))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+            }
             let mut first: Option<JsValue> = None;
             for (i, st) in states.iter_mut().enumerate() {
                 match st {
@@ -283,19 +364,46 @@ mod runtime {
                             keep_first(&mut first, write(inst, binding, v.as_deref()));
                         }
                         keep_first(&mut first, strip_dangerous_attrs(inst.root()));
+                        #[cfg(all(
+                            feature = "owned-dom",
+                            any(
+                                feature = "layout-animation",
+                                feature = "presence",
+                                feature = "stagger",
+                                feature = "drag-gesture"
+                            )
+                        ))]
+                        if track {
+                            outcomes.push(crate::owned_list_hooks::RegionOutcome::NotList);
+                        }
                     }
                     State::List(list) => {
                         let n = comp.row_count(i);
                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
-                        let updated = list
-                            .update(&self.document, &keys, |pos, row| {
-                                for (b, binding) in row.bindings().iter().enumerate() {
-                                    let v = comp.row_value(i, pos, b);
-                                    write(row, binding, v.as_deref())?;
-                                }
-                                Ok(())
-                            })
-                            .map_err(|_| err("owned-dom: list update failed"));
+                        let result = list.update(&self.document, &keys, |pos, row| {
+                            for (b, binding) in row.bindings().iter().enumerate() {
+                                let v = comp.row_value(i, pos, b);
+                                write(row, binding, v.as_deref())?;
+                            }
+                            Ok(())
+                        });
+                        #[cfg(all(
+                            feature = "owned-dom",
+                            any(
+                                feature = "layout-animation",
+                                feature = "presence",
+                                feature = "stagger",
+                                feature = "drag-gesture"
+                            )
+                        ))]
+                        if track {
+                            outcomes.push(if result.is_ok() {
+                                crate::owned_list_hooks::RegionOutcome::Updated
+                            } else {
+                                crate::owned_list_hooks::RegionOutcome::Failed
+                            });
+                        }
+                        let updated = result.map_err(|_| err("owned-dom: list update failed"));
                         keep_first(&mut first, updated);
                         if let Some(c) = self.containers.get(i) {
                             keep_first(&mut first, strip_dangerous_attrs(c));
@@ -306,7 +414,54 @@ mod runtime {
                     }
                 }
             }
+            #[cfg(all(
+                feature = "owned-dom",
+                any(
+                    feature = "layout-animation",
+                    feature = "presence",
+                    feature = "stagger",
+                    feature = "drag-gesture"
+                )
+            ))]
+            if track {
+                self.after_hooks(&states, &outcomes, &snapshots, initial);
+            }
             first.map_or(Ok(true), Err)
+        }
+
+        /// 後段のフック。失敗した領域は対象にしない。
+        /// 装飾なので結果は反映の成否に含めず、`Refresher` は呼ばない（再入になる）。
+        #[cfg(all(
+            feature = "owned-dom",
+            any(
+                feature = "layout-animation",
+                feature = "presence",
+                feature = "stagger",
+                feature = "drag-gesture"
+            )
+        ))]
+        fn after_hooks(
+            &self,
+            states: &[State],
+            outcomes: &[crate::owned_list_hooks::RegionOutcome],
+            snapshots: &[Option<crate::owned_list_hooks::ListSnapshot>],
+            initial: bool,
+        ) {
+            use crate::owned_list_hooks::{after_targets, run_after, ListView};
+            for i in after_targets(outcomes, &self.motion) {
+                if let (Some(State::List(list)), Some(container)) =
+                    (states.get(i), self.containers.get(i))
+                {
+                    let view = ListView {
+                        region: i,
+                        container,
+                        keys: list.keys(),
+                        rows: list.rows(),
+                    };
+                    let snap = snapshots.get(i).and_then(Option::as_ref);
+                    run_after(&view, initial, snap);
+                }
+            }
         }
 
         /// 共有状態を借用して反映する。可変借用中なら `Ok(false)`。
@@ -397,14 +552,38 @@ mod runtime {
                 };
                 states.push(st);
             }
+            #[cfg(all(
+                feature = "owned-dom",
+                any(
+                    feature = "layout-animation",
+                    feature = "presence",
+                    feature = "stagger",
+                    feature = "drag-gesture"
+                )
+            ))]
+            let motion = crate::owned_list_hooks::MotionPlan::build(C::REGIONS, &containers);
             let inner = Rc::new(Inner {
                 component: Rc::new(RefCell::new(component)),
                 root,
                 document,
                 containers,
                 regions: RefCell::new(states),
+                #[cfg(all(
+                    feature = "owned-dom",
+                    any(
+                        feature = "layout-animation",
+                        feature = "presence",
+                        feature = "stagger",
+                        feature = "drag-gesture"
+                    )
+                ))]
+                motion,
             });
-            inner.refresh_shared()?;
+            // 初回の反映は更新前を空とみなす（hydrate は採用済みの行を持つため）。
+            {
+                let comp = inner.component.borrow();
+                inner.apply_with(&comp, true)?;
+            }
             let mut rt = Self {
                 inner,
                 retained: Retained::default(),
