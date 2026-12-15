@@ -109,6 +109,28 @@ fn update_children_rejects_duplicate_keys_without_touching_dom() {
 }
 
 #[wasm_bindgen_test]
+fn first_update_children_failure_keeps_slot_and_template_unset() {
+    const OTHER: Template = template!("li"[text]);
+    let (pg, pi) = (parsed(GROUP), parsed(ITEM));
+    let mut g = pg.instantiate().unwrap();
+    let slot = g.root().first_element_child().unwrap();
+    slot.set_text_content(Some("ssr"));
+    assert!(g
+        .update_children(&doc(), &pi, &["a", "a"], |_, _| Ok(()))
+        .is_err());
+    // 置き場は空にされず、子一覧も作られない。
+    assert_eq!(slot.text_content().as_deref(), Some("ssr"));
+    assert!(g.child_list().is_none());
+    // 雛形は固定されていないので、別の有効な雛形で作り直せる。
+    let po = parsed(OTHER);
+    g.update_children(&doc(), &po, &["a"], |_, c| {
+        c.set(OTHER.bindings()[0].checked("t").unwrap()).map(|_| ())
+    })
+    .unwrap();
+    assert_eq!(g.child_list().unwrap().len(), 1);
+}
+
+#[wasm_bindgen_test]
 fn xss_child_text_is_never_parsed_as_markup() {
     let (pg, pi) = (parsed(GROUP), parsed(ITEM));
     let mut g = pg.instantiate().unwrap();
@@ -196,9 +218,15 @@ fn adopt_nested_keeps_nodes_and_rejects_tampering() {
         .adopt_nested(&changed, &parent, &pi, &["k1", "k2"], &vals)
         .unwrap()
         .is_none());
-    // キーの不正は Err。
+    // キーの不正は Err。DOM が合わなくても `Ok(None)` より先に Err を返し、DOM に触れない。
     let ok = mount(&ssr("g", &rows));
     assert!(pg
         .adopt_nested(&ok, &parent, &pi, &["k", "k"], &vals)
         .is_err());
+    let few = mount(&ssr("g", &rows[..1]));
+    let before = few.outer_html();
+    assert!(pg
+        .adopt_nested(&few, &parent, &pi, &["k", "k"], &vals)
+        .is_err());
+    assert_eq!(few.outer_html(), before);
 }

@@ -170,6 +170,8 @@ impl ParsedTemplate {
         if keys.len() != rows.len() {
             return Err(err("template: key count mismatch"));
         }
+        // DOM の補正より前に検証し、不正なキー列では DOM に触れず `Err` を返す。
+        TemplateList::check_keys(keys).map_err(|e| err(&e.to_string()))?;
         let bindings = self.template.bindings();
         let expected = self.expected_with(values)?;
         let document = root
@@ -431,6 +433,8 @@ impl TemplateInstance {
         self.template
             .nest_check(&child.template)
             .map_err(|_| TemplateListError::Dom(err("template: invalid nesting")))?;
+        // 子一覧の作成（置き場を空にする）より前に検証し、失敗では DOM も雛形も確定させない。
+        TemplateList::check_keys(keys).map_err(TemplateListError::Key)?;
         let list = self
             .child
             .get_or_insert_with(|| TemplateList::new(slot, child.clone()));
