@@ -715,10 +715,11 @@ let list = keyed_list("ul", vec![("aria-live", "polite")], "log", items);
 
 ### 12.2 項目数の上限と超過時の挙動
 
-項目数は 4,096 件（`MAX_KEYED_LIST_ITEMS`）、キー文字列の合計は 262,144 バイト
+項目数は 65,536 件（`MAX_KEYED_LIST_ITEMS`）、キー文字列の合計は 4,194,304 バイト
 （`MAX_KEYED_LIST_KEY_BYTES`）までです。超えると `keyed_list()` が
 `KeyedListError::TooManyItems` または `KeyedListError::KeyBytesExceeded` の `Err`
 を返します。上限は SSR / SSG / CSR の全ターゲットに一律で掛かります。
+`OwnedRuntime` の `Region::List` にも同じ上限が掛かり、超えると `Err` を返して DOM を変えません。
 
 `Component::view` は `Result` を返せないため、`Err` の扱いはアプリ側の責務です。
 
@@ -740,7 +741,7 @@ let list = keyed_list("ul", vec![("aria-live", "polite")], "log", items);
   で返す。ログへキー値や項目の中身を出さない。
 
 上限定数は HashDoS 対策の防御のため、引き上げたり `keyed_list()` を迂回したり
-しないでください。
+しないでください。値の根拠は `MAX_KEYED_LIST_ITEMS` の rustdoc を参照してください。
 
 ## 13. 外部からの action 起動（`Runtime::dispatch_action`）
 

@@ -186,7 +186,7 @@ pub(crate) struct KeyHashCollisionError;
 ///
 /// 素の `HashMap<&str, V, FxBuildHasher>` は同一バケットの候補ごとに `str` を比較する。項目数・キー総バイト数の
 /// 上限は比較回数を拘束するが個々の比較の重さ（共通接頭辞長）は拘束せず、固定初期状態の軽量ハッシャ
-/// （wasm32-unknown-unknown）では 4096 件・64 byte でも比較総量が約 10 億 byte 相当まで劣化し得る。
+/// （wasm32-unknown-unknown）では 65,536 件・64 byte でも比較総量が約 2.7 * 10^11 byte 相当まで劣化し得る。
 /// 本型は `S::hash_one(key)` の `u64` を内側 `HashMap<u64, (&str, V), FxBuildHasher>` のキーにし、スロットが
 /// 埋まっていれば格納済み `&str` と probe を高々 1 回だけ比較する。不一致（64bit 衝突）は [`KeyHashCollisionError`]
 /// で即拒否し、総比較バイト数を `O(総キーバイト数)`（上限は [`crate::keyed::MAX_KEYED_LIST_KEY_BYTES`]）に拘束する。
@@ -194,7 +194,7 @@ pub(crate) struct KeyHashCollisionError;
 /// # 設計上の前提
 ///
 /// - 内側マップの二次衝突は `u64` の等値比較（O(1)）にしか至らないため、追加のハッシャは不要。
-/// - 偶発的な一次衝突の確率は `n^2 / 2 / 2^64`（`n = 4096` で約 `4.5 * 10^-13`）。
+/// - 偶発的な一次衝突の確率は `n^2 / 2 / 2^64`（`n = 65536` で約 `1.2 * 10^-10`）。
 /// - 内側 `HashMap` はイテレートしないため、衝突分布が op 順序・出力バイトに影響しない。
 /// - `S` を型パラメータにするのはテストで定数ハッシャを注入するため（[`Self::with_capacity_and_hasher`]）。
 pub(crate) struct FxStrMap<'a, V, S = FxBuildHasher> {

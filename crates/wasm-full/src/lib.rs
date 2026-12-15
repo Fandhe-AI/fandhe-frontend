@@ -867,7 +867,7 @@ fn commit_keyed_list_result_cache_miss(
 ///
 /// ## 項目数の上限
 ///
-/// 項目数は `fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS`（4,096）、
+/// 項目数は `fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS`、
 /// キー文字列の合計バイト数は `MAX_KEYED_LIST_KEY_BYTES` までで、超えると
 /// `keyed_list()` が `Err` を返す（SSR を含む全ターゲット共通）。
 /// `Component::view` は `Result` を返せないため `Err` の扱いはアプリの責務で、

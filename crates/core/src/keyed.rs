@@ -51,7 +51,14 @@ pub const KEY_ATTR: &str = "data-key";
 /// バイト比較コストの線形拘束（`O(総キーバイト数)`）は `crate::fx_hash::FxStrMap`/`FxStrSet` の一次ハッシュ
 /// 間接化が担い（衝突は [`KeyedListError::KeyHashCollision`] で fail-closed）、本定数はその上でも残る
 /// 操作回数（`get`/`insert` 呼び出し・`Vec` 走査・アロケーション）を有界にする。
-pub const MAX_KEYED_LIST_ITEMS: usize = 4_096;
+///
+/// # 値の根拠（65,536）
+///
+/// - 上限が拘束する操作回数は項目数に対して線形で、比較バイト数は `O(総キーバイト数)` に収まる。
+/// - 64bit 一次ハッシュの衝突確率は `n = 65,536` で約 `1.2 * 10^-10`。衝突しても
+///   [`KeyedListError::KeyHashCollision`] で拒否する fail-closed のまま。
+/// - 10,000 行規模の一覧（JFB 07）に 6 倍以上の余裕を持たせ、上限そのものは撤廃しない。
+pub const MAX_KEYED_LIST_ITEMS: usize = 65_536;
 
 /// keyed list 1 件あたりに許容するキー文字列の合計バイト数
 /// （[`MAX_KEYED_LIST_ITEMS`] と対の追加防御）。
@@ -59,7 +66,8 @@ pub const MAX_KEYED_LIST_ITEMS: usize = 4_096;
 /// ハッシュ計算コストは走査したバイト数に比例するため、項目数の上限
 /// だけでは「少数の巨大なキー文字列」による計算量膨張を防げない。総
 /// バイト数を独立に拘束することで、この経路も塞ぐ。
-pub const MAX_KEYED_LIST_KEY_BYTES: usize = 262_144;
+/// 1 項目あたり 64 バイトの比率（[`MAX_KEYED_LIST_ITEMS`] × 64）で定める。
+pub const MAX_KEYED_LIST_KEY_BYTES: usize = 4_194_304;
 
 /// [`MAX_KEYED_LIST_ITEMS`]/[`MAX_KEYED_LIST_KEY_BYTES`] を強制する共通ゲート。
 ///
@@ -1227,6 +1235,27 @@ mod tests {
             .map(|i| (format!("k{i}"), el("li", vec![], vec![])))
             .collect();
         assert!(keyed_list("ul", vec![], "items", items).is_ok());
+    }
+
+    /// JFB 07 と同じ 10 進の数値キー 10,000 件（10 桁キーを含む）が上限内で受け付けられる。
+    #[test]
+    fn ten_thousand_numeric_keys_are_accepted() {
+        let keys: Vec<String> = (0..10_000u32).map(|i| (u32::MAX - i).to_string()).collect();
+        assert!(keys.iter().all(|k| k.len() <= 10));
+        let items: Vec<(String, Node)> = keys
+            .iter()
+            .map(|k| (k.clone(), el("li", vec![], vec![])))
+            .collect();
+        assert!(keyed_list("ul", vec![], "items", items).is_ok());
+        let new: Vec<String> = keys.iter().rev().cloned().collect();
+        assert!(diff_keys(&keys, &new).is_ok());
+    }
+
+    /// 上限値の関係を固定する（10,000 行以上・1 項目あたり 64 バイト）。
+    #[test]
+    fn limits_keep_documented_ratio() {
+        const { assert!(MAX_KEYED_LIST_ITEMS >= 10_000) };
+        assert_eq!(MAX_KEYED_LIST_KEY_BYTES, MAX_KEYED_LIST_ITEMS * 64);
     }
 
     /// 借用キーが同一の巨大バッファを共有しても、総バイト数の加算が折り返さず

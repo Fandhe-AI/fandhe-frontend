@@ -9,7 +9,8 @@ name = "fandhe-frontend-core"
 # イシュー #4359: hashbrown の値型を揃え重複検査と集合の内側ハッシュ表を共有した（内部実装のみ）、patch バンプ（main の 0.6.0 から 0.6.1）。
 # イシュー #4371: template! マクロと Template/Binding/BindKind を追加（公開 API の追加のみ）、patch バンプ（main の 0.6.1 から 0.6.2）。
 # イシュー #4372: テンプレートの SSR 描画（render_template / HtmlWriter::template / TemplateValueError）を追加（公開 API の追加のみ）、patch バンプ（main の 0.6.2 から 0.6.3）。
-version = "0.6.3"
+# イシュー #4456: keyed 一覧の上限（項目数 4,096 から 65,536、キー合計 262,144 から 4,194,304 バイト）を引き上げた（公開 API 不変、patch バンプ、main の 0.6.3 から 0.6.4）。
+version = "0.6.4"
 edition = "2021"
 description = "fandhe-frontend-core: 描画コア（ノード木 API・既定エスケープレンダラ）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"

@@ -5,7 +5,7 @@
 //! 画面の骨格は `index.html` の静的 HTML で、ランタイムが所有するのは `tbody#tbody` の keyed 一覧だけ。
 //!
 //! 行数が [`MAX_KEYED_LIST_ITEMS`] を超えると一覧の更新は `Err` になり DOM は変わらない。
-//! このため JFB 07（10,000 行）の `runlots` は持たず、`Add` も上限を超えるときは状態を変えない（PROTOCOL §9.4）。
+//! このため `Add` は上限を超えるときは状態を変えない（PROTOCOL §9.4）。
 //! 行の値は束縛点にだけ書かれる。
 
 #![deny(unsafe_code)]
@@ -18,6 +18,10 @@ use std::borrow::Cow;
 
 /// `Run`・`Add` が作る行数。
 const BATCH: usize = 1_000;
+
+/// `RunLots`（JFB 07）が作る行数。
+const LOTS: usize = 10_000;
+const _: () = assert!(LOTS <= MAX_KEYED_LIST_ITEMS);
 
 /// 行テンプレート。束縛の並びは `tests::row_template_shape` が固定する。
 const ROW: Template = template!(
@@ -87,6 +91,8 @@ pub struct Row {
 pub enum Action {
     /// 1,000 行で置き換える。
     Run,
+    /// 10,000 行で置き換える。
+    RunLots,
     /// 1,000 行を末尾に追加する。追加後に [`MAX_KEYED_LIST_ITEMS`] を超えるなら何もしない。
     Add,
     /// 10 行ごとに label 末尾へ ` !!!` を足す。
@@ -169,6 +175,7 @@ impl Component for JfbApp {
     fn update(&mut self, action: Action) {
         match action {
             Action::Run => self.rows = self.build_rows(BATCH),
+            Action::RunLots => self.rows = self.build_rows(LOTS),
             Action::Add => {
                 // 上限を超える状態は DOM に反映されず乖離するため、行も id も作らない。
                 if self.rows.len() + BATCH <= MAX_KEYED_LIST_ITEMS {
@@ -206,6 +213,7 @@ impl Component for JfbApp {
     fn decode_action(name: &str, payload: &str) -> Option<Action> {
         match name {
             "run" => Some(Action::Run),
+            "runlots" => Some(Action::RunLots),
             "add" => Some(Action::Add),
             "update" => Some(Action::Update),
             "clear" => Some(Action::Clear),
@@ -402,33 +410,34 @@ mod tests {
         assert_eq!(app.row_value(0, 1, 0).as_deref(), Some("danger"));
     }
 
-    /// 一覧の上限を超える状態を作る操作を持たない（状態と DOM を乖離させない）。
+    /// `runlots` は 10,000 行を連番で作り、上限内に収まる。
     #[test]
-    fn runlots_is_not_decoded_and_rows_stay_within_keyed_limit() {
-        assert_eq!(JfbApp::decode_action("runlots", ""), None);
+    fn runlots_creates_ten_thousand_sequential_rows() {
+        assert_eq!(JfbApp::decode_action("runlots", ""), Some(Action::RunLots));
         let mut app = JfbApp::new();
-        run(&mut app, "run", "");
-        run(&mut app, "add", "");
-        run(&mut app, "add", "");
-        run(&mut app, "add", "");
-        assert_eq!(app.row_count(0), 4_000);
+        run(&mut app, "runlots", "");
+        assert_eq!(app.row_count(0), 10_000);
         assert!(app.row_count(0) <= MAX_KEYED_LIST_ITEMS);
+        assert!(app.rows().iter().zip(1u32..).all(|(r, id)| r.id == id));
+        run(&mut app, "runlots", "");
+        assert_eq!(app.rows()[0].id, 10_001);
     }
 
     /// 上限を超える `Add` は行も id も進めない。
     #[test]
     fn add_beyond_keyed_limit_leaves_state_unchanged() {
         let mut app = JfbApp::new();
-        run(&mut app, "run", "");
-        for _ in 0..3 {
+        run(&mut app, "runlots", "");
+        while app.rows().len() + BATCH <= MAX_KEYED_LIST_ITEMS {
             run(&mut app, "add", "");
         }
         let before = app.rows().to_vec();
+        let next = app.rows().len() as u32 + 1;
         run(&mut app, "add", "");
         assert_eq!(app.rows(), before.as_slice());
         run(&mut app, "clear", "");
         run(&mut app, "run", "");
-        assert_eq!(app.rows()[0].id, 4_001);
+        assert_eq!(app.rows()[0].id, next);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 [package]
 name = "xtask"
-version = "0.1.1"
+# イシュー #4456: 依存する core の patch バンプへの追随、patch バンプ（main の 0.1.1 から 0.1.2）。
+version = "0.1.2"
 edition = "2021"
 description = "xtask: CI 計測用の開発者ツール（依存グラフ件数・深さ計測 / 上限判定）。配布物には含めない。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"
@@ -20,8 +21,8 @@ publish = false
 # `docs/design/dom-binding-update-design.md` 追補節参照）。`structure.toml` の
 # `[directories.xtask] depends_on` と完全一致させること（fw gate が検証する）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.6.3" }
-fandhe-frontend-interactive = { path = "../interactive", version = "0.3.3" }
-fandhe-frontend-headless-ui = { path = "../headless-ui", version = "0.74.3" }
+fandhe-frontend-core = { path = "../core", version = "0.6.4" }
+fandhe-frontend-interactive = { path = "../interactive", version = "0.3.4" }
+fandhe-frontend-headless-ui = { path = "../headless-ui", version = "0.74.4" }
 
 [dev-dependencies]
