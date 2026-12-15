@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- JFB keyed 用の骨格。DOM 全体は Runtime::mount が #main へ描画する。 -->
+<!-- JFB keyed 用の骨格は静的 HTML。OwnedRuntime::mount が所有するのは tbody#tbody の行だけ。 -->
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -7,7 +7,38 @@
     <link href="/css/currentStyle.css" rel="stylesheet" />
   </head>
   <body>
-    <div id="main"></div>
+    <div id="main">
+      <div class="container">
+        <div class="jumbotron">
+          <div class="row">
+            <div class="col-md-6"><h1>fandhe-keyed</h1></div>
+            <div class="col-md-6">
+              <div class="row">
+              <div class="col-sm-6 smallpad">
+                <button type="button" class="btn btn-primary btn-block" id="run" data-action="run">Create 1,000 rows</button>
+              </div>
+              <div class="col-sm-6 smallpad">
+                <button type="button" class="btn btn-primary btn-block" id="add" data-action="add">Append 1,000 rows</button>
+              </div>
+              <div class="col-sm-6 smallpad">
+                <button type="button" class="btn btn-primary btn-block" id="update" data-action="update">Update every 10th row</button>
+              </div>
+              <div class="col-sm-6 smallpad">
+                <button type="button" class="btn btn-primary btn-block" id="clear" data-action="clear">Clear</button>
+              </div>
+              <div class="col-sm-6 smallpad">
+                <button type="button" class="btn btn-primary btn-block" id="swaprows" data-action="swaprows">Swap Rows</button>
+              </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <table class="table table-hover table-striped test-data">
+          <tbody id="tbody"></tbody>
+        </table>
+        <span class="preloadicon glyphicon glyphicon-remove" aria-hidden="true"></span>
+      </div>
+    </div>
     <script type="module" src="bootstrap.js"></script>
   </body>
 </html>

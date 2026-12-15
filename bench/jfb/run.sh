@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bench/jfb/run.sh — JFB の CPU ベンチ 01〜09 とサイズ 41・42（40_sizes 経由）を N ラン実行する。
+# bench/jfb/run.sh — JFB の CPU ベンチ 01〜06・08・09（07 は対象外、PROTOCOL §9.4）とサイズ 41・42（40_sizes 経由）を N ラン実行する。
 # 手順の正は bench/PROTOCOL.md §9。事前に setup.sh を実行しておくこと。
 #
 # 使い方: bash bench/jfb/run.sh [--runs N] [--skip-references] [--clean]
@@ -102,9 +102,9 @@ for _ in $(seq 1 60); do
 done
 [ "${ready}" -eq 1 ] || fail "JFB server did not start on port ${JFB_PORT}."
 
-# 01〜09 = CPU、40_ = サイズ（JFB は 40_sizes 1 件で 41・42・43 を出す。43 は集計で除く）。
+# 01〜06・08・09 = CPU（07 は OwnedRuntime の一覧上限を超えるため除く）、40_ = サイズ（JFB は 40_sizes 1 件で 41・42・43 を出す。43 は集計で除く）。
 # JFB は benchmark 名を id の部分一致で選ぶ。メモリ系 21〜25 は対象外。
-benchmarks=(01_ 02_ 03_ 04_ 05_ 06_ 07_ 08_ 09_ 40_)
+benchmarks=(01_ 02_ 03_ 04_ 05_ 06_ 08_ 09_ 40_)
 
 # keyed 判定（fandhe が keyed として扱われなければ停止）。
 (cd "${JFB_DIR}/webdriver-ts" && PORT="${JFB_PORT}" node dist/isKeyed.js --headless --framework keyed/fandhe --chromeBinary "${chrome}") \

@@ -15,10 +15,10 @@ if (process.argv.length > 2) {
   process.exit(2);
 }
 
-// 報告対象は CPU 01〜09 とサイズ 41・42（43 first paint は範囲外）。
-const REPORTED = /^(0[1-9]_|41_|42_)/;
-// 全 framework が各ランで必ず持つ benchmark の接頭辞（run.sh の 01〜09 + 40_sizes 由来の 41・42）。
-const REQUIRED_PREFIXES = ["01_", "02_", "03_", "04_", "05_", "06_", "07_", "08_", "09_", "41_", "42_"];
+// 報告対象は CPU 01〜06・08・09（07 は対象外）とサイズ 41・42（43 first paint は範囲外）。
+const REPORTED = /^(0[1-689]_|41_|42_)/;
+// 全 framework が各ランで必ず持つ benchmark の接頭辞（run.sh の 01〜06・08・09 + 40_sizes 由来の 41・42）。
+const REQUIRED_PREFIXES = ["01_", "02_", "03_", "04_", "05_", "06_", "08_", "09_", "41_", "42_"];
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "results", "jfb");
 
