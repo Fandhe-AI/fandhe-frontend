@@ -148,3 +148,25 @@ fn attrs_added_after_create_are_stripped_on_next_dispatch() {
     assert!(!has_dangerous_attr(&root));
     assert_eq!(li.get_attribute("data-ok").as_deref(), Some("1"));
 }
+
+#[wasm_bindgen_test]
+fn payloads_written_through_refresher_stay_text() {
+    for p in PAYLOADS {
+        let root = empty_page(&doc());
+        let rt = OwnedRuntime::mount("root", App::default()).unwrap();
+        let r = rt.refresher();
+        let shared = rt.shared_component();
+        {
+            let mut c = shared.borrow_mut();
+            *c = hostile_app(p);
+        }
+        assert!(r.refresh().is_ok());
+        assert_inert(&root, p);
+        {
+            let c = shared.borrow();
+            assert!(r.apply(&c).is_ok());
+        }
+        assert_inert(&root, p);
+        assert!(!has_dangerous_attr(&root));
+    }
+}
