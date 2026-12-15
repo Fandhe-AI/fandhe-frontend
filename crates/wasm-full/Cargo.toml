@@ -1452,7 +1452,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4412: 依存先 wasm-client 0.11.11 へ追随（内部実装のみ、main の 0.50.1 から 0.50.2）。
 # イシュー #4421: `OwnedRuntime` に View Transition 付きの反映を追加（公開 API の追加のみ、main の 0.50.2 から 0.50.3）。
 # イシュー #4414: `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（内部実装のみ、main の 0.50.3 から 0.50.4）。
-version = "0.50.4"
+# イシュー #4417: `OwnedRuntime` が headless のクリック配線・keynav を自動配線（`wire_headless_component` の自前呼び出しは二重配線になる破壊的変更、main の 0.50.4 から 0.51.0）。
+version = "0.51.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"

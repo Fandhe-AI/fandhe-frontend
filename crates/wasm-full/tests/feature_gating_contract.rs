@@ -427,3 +427,35 @@ fn pin_input_module_and_wiring_calls_are_cfg_gated() {
         "Self::wire_pin_input( は mount/hydrate の 2 箇所のはず"
     );
 }
+
+/// `OwnedRuntime::wire` の headless クリック配線と readonly click guard は常時配線、
+/// `wire_keynav` は `keynav` feature 付きの 1 文であること（旧 `Runtime` と同じ不変条件）。
+#[test]
+fn owned_runtime_wire_keeps_headless_ungated_and_keynav_gated() {
+    let src = fs::read_to_string(crate_root().join("src/owned_dom.rs"))
+        .expect("src/owned_dom.rs must be readable");
+    let lines = meaningful_lines(&src);
+    let prev_of = |needle: &str| -> String {
+        let hits: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, l))| l.trim() == needle)
+            .map(|(k, _)| k)
+            .collect();
+        assert_eq!(hits.len(), 1, "{needle} must appear exactly once");
+        lines[hits[0] - 1].1.trim().to_string()
+    };
+    for ungated in [
+        "crate::headless::wire_headless_component(",
+        "crate::keynav::wire_readonly_click_guard(self.inner.root.clone())?;",
+    ] {
+        assert!(
+            !prev_of(ungated).starts_with("#[cfg("),
+            "{ungated} must not be feature-gated"
+        );
+    }
+    assert_eq!(
+        prev_of("crate::keynav::wire_keynav(self.inner.root.clone())?;"),
+        "#[cfg(feature = \"keynav\")]"
+    );
+}

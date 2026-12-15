@@ -380,7 +380,7 @@ readonly RadioGroup の click capture 保護（`keynav::wire_readonly_click_guar
 
 - `events::wire_events`（`data-action` 委譲）
 - `keynav::wire_readonly_click_guard`（readonly RadioGroup の click capture 保護）
-- `Runtime::wire_headless`（`headless::MAPPING_TABLE` 全行のクリック dispatch）
+- `Runtime::wire_headless`（`headless::MAPPING_TABLE` 全行のクリック dispatch）。`OwnedRuntime` は `headless::wire_headless_component` を同じ条件で配線する
 
 ## 6. gating 対象外の直接利用 API
 
@@ -447,6 +447,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.50.1 | `OwnedRuntime` に配線の受け口（`shared_component`・`refresher`・`retain`）を追加（イシュー #4413）。公開 API の追加のみ |
 | 0.50.3 | `OwnedRuntime`・`Refresher` に `apply_with_view_transition`（`view-transitions`）と `apply_with_view_transition_named`（`view-transition-preset`）を追加（イシュー #4421）。公開 API の追加のみ |
 | 0.50.4 | `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（イシュー #4414）。公開 API・挙動の変更なし |
+| 0.51.0 | `OwnedRuntime` が headless のクリック配線・readonly click guard・keynav（`keynav` feature）を自動で配線する（イシュー #4417）。`wire_headless_component` を `shared_component()` と `on_update()` で自分で呼んでいた場合は削除する（残すと同じルートへ二重登録され、toggle が打ち消し合う） |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -902,6 +903,7 @@ features = ["owned-dom"]
 - イベントは既存の `events::wire_events`（`data-action`・`data-action-input`・`data-action-change` のルート委譲）を使います。配線は `mount`・`hydrate` 共通の 1 か所で行い、両経路へ同じ並びで 1 回だけ入ります。
   `dispatch_action` は `Result<DispatchOutcome, JsValue>` を返します。`Ok` の中身の意味は `Runtime::dispatch_action` と同じです。
   `Err` は状態の更新後に DOM 更新のどこかが失敗したことを表します（一覧のキー重複など）。その場合も他の領域の更新と危険属性の除去は行います。
+- headless 部品のクリックは `headless::wire_headless_component` が配線し、反映は `on_update` 経由の `apply` です。状態に応じて変わる属性（`data-state`・`aria-expanded` など）はテンプレートの束縛点にしてください。束縛点でない属性は更新されません。自分で `wire_headless_component` を呼ぶと二重配線になります。
 - 更新は依存追跡を持たず、毎回すべての束縛点を前回値と比べ、変わったものだけ書きます。
 - 配線の受け口:
   - `shared_component()` は状態を `Rc<RefCell<C>>` で返します。既存の `wire_*_component` へそのまま渡せます。
@@ -924,6 +926,6 @@ features = ["owned-dom"]
 
 - `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
 - `Runtime::rerender` に当たる作り直しの API は持ちません（理由は `docs/design/csr-dom-ownership-model.md` の追補 #4421）。layout-animation との連携は #4426 で扱います。
-- keynav・headless scope・position などの配線は `Runtime` のものです。`OwnedRuntime` が既定で配線するのは `events::wire_events` だけです（配線の受け口は 15.1）。
+- `OwnedRuntime` が配線するのは `events::wire_events`・readonly click guard・headless のクリック・keynav（`keynav` feature）です。他の個別 feature の配線は順次移行中で、未移行のものは `Runtime` のものです（配線の受け口は 15.1）。
 - 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
   （属性の読み出しを伴います）。それ以外の外部付与属性は残ります。
