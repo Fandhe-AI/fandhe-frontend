@@ -448,7 +448,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.50.3 | `OwnedRuntime`・`Refresher` に `apply_with_view_transition`（`view-transitions`）と `apply_with_view_transition_named`（`view-transition-preset`）を追加（イシュー #4421）。公開 API の追加のみ |
 | 0.50.4 | `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（イシュー #4414）。公開 API・挙動の変更なし |
 | 0.51.0 | `OwnedRuntime` が feature `drag-gesture` の配線（`wire_drag_gesture`）と一覧の更新後の付け直しを持つ（イシュー #4430）。既定 on の挙動の追加 |
-| 0.51.1 | `OwnedRuntime` が feature `layout-animation` の一覧の FLIP と shared-layout を動かす（イシュー #4426）。公開 API の変更なし |
+| 0.52.0 | `OwnedRuntime` が feature `layout-animation` の一覧の FLIP と shared-layout を動かす（イシュー #4426）。既定 on の挙動の追加 |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -929,6 +929,7 @@ features = ["owned-dom"]
 - `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
 - `Runtime::rerender` に当たる作り直しの API は持ちません（理由は `docs/design/csr-dom-ownership-model.md` の追補 #4421）。
 - layout-animation は、入れ子の FLIP（外側のリストがサブツリーの動きを持つ方式）を持ちません（領域は入れ子にできません）。opt-in 属性の付け外しは mount 後に反映せず、shared-layout は root 全体ではなく領域の雛形が作る要素だけを対象にします。
+- `OwnedRuntime` の反映は毎回全領域を通るため、FLIP の領域と `style` を束縛する `layout_id` の領域は、反映のたびにキー列と全束縛点の値を読み、前回の成功した反映の値と比べます（値の複製を 1 組保持します）。同じなら行の計測と進行中の FLIP・shared の停止を省くので、別の領域だけが頻繁に変わる構成でも FLIP は再始動せず収束します。代わりに、別の領域の行の増減で押し下げられただけの一覧は FLIP しません（`Runtime` も dirty field に関係する一覧だけを対象にしていました）。
 - keynav・headless scope・position などの配線は `Runtime` のものです。`OwnedRuntime` が既定で配線するのは `events::wire_events` と、feature `drag-gesture` 有効時の `wire_drag_gesture`（mount・hydrate の両方）です（配線の受け口は 15.1）。
 - drag-gesture の付け直しは List 領域だけが対象です。行の挿入は先行して `touch-action: none` を付け、雛形が `style`・`data-fandhe-drag-axis`・`data-fandhe-drag` を束縛するときは更新後に全行のスタイル・軸・`data-fandhe-dragging` を復元します。Single 領域の雛形が束縛を持つ場合、`style` の値が変わっても復元せず、`data-fandhe-drag-axis` の値が変わっても既存の要素の軸を更新せず、`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けません（pointerdown のときに付けます）。
 - 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します

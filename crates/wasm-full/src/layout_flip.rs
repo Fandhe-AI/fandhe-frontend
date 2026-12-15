@@ -440,6 +440,15 @@ mod wiring {
         result
     }
 
+    /// `keys` の行の進行中の FLIP を測らずに止める（`OwnedRuntime` の UA に任せる VT の前段用）。
+    #[cfg(feature = "owned-dom")]
+    pub(crate) fn stop_rows<K: AsRef<str>>(list_element: &Element, keys: &[K]) {
+        let list_id = list_instance_id(list_element);
+        for key in keys {
+            stop_flip(list_id, key.as_ref());
+        }
+    }
+
     /// `before`（[`capture_before`] の結果）と `list_element` の構造変化反映後
     /// の現在の子を突き合わせ、同じ `data-key` が残っている行について Invert・
     /// Play を行う（Last 計測、モジュール doc「4 パス走査」参照）。
@@ -655,4 +664,4 @@ pub use wiring::{
     play_after_reporting,
 };
 #[cfg(all(target_arch = "wasm32", feature = "owned-dom"))]
-pub(crate) use wiring::{capture_before_rows, play_after_rows};
+pub(crate) use wiring::{capture_before_rows, play_after_rows, stop_rows};

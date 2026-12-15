@@ -1454,8 +1454,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4414: `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（内部実装のみ、main の 0.50.3 から 0.50.4）。
 # イシュー #4424: `OwnedRuntime` に一覧の更新前後のフックを追加（内部実装のみ、main の 0.50.4 から 0.50.5）。
 # イシュー #4430: `OwnedRuntime` が drag-gesture を配線する（既定の挙動の追加、main の 0.50.5 から 0.51.0）。
-# イシュー #4426: `OwnedRuntime` が layout-animation（一覧の FLIP と shared-layout）を配線する（公開 API の変更なし、main の 0.51.0 から 0.51.1）。
-version = "0.51.1"
+# イシュー #4426: `OwnedRuntime` が layout-animation（一覧の FLIP と shared-layout）を配線する（既定 on の挙動の追加、main の 0.51.0 から 0.52.0）。
+version = "0.52.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"

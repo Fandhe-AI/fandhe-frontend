@@ -1754,6 +1754,7 @@ mod owned {
 
     /// 上の FLIP の対象外の一覧に行が増えて下の一覧が押し下げられる反映では、
     /// Last を全領域の書き込み後に測るので、下の行の最初の見た目は動かない。
+    /// 下の一覧も同じ反映で内容を変える（入力が前回と同じ一覧は計測しないため）。
     #[wasm_bindgen_test]
     async fn owned_play_after_uses_last_measured_after_all_regions_are_written() {
         let (_root, _g) = page(&[("of-a", false), ("of-b", true)]);
@@ -1768,7 +1769,13 @@ mod owned {
         .unwrap();
         let lower_first = rows("of-b")[0].clone();
         let before_top = lower_first.get_bounding_client_rect().top();
-        assert!(set(&rt, &["u1", "u2", "u3"], &["x", "y"]).unwrap());
+        {
+            let c = rt.shared_component();
+            let mut c = c.borrow_mut();
+            c.a = keys(&["u1", "u2", "u3"]);
+            c.text = keys(&["x!", "y"]);
+        }
+        assert!(rt.refresher().refresh().unwrap());
         let frame0_top = lower_first.get_bounding_client_rect().top();
         assert!(
             (frame0_top - before_top).abs() < 2.0,
@@ -1787,6 +1794,75 @@ mod owned {
         let (_root, _g) = page(&[("of-a", false), ("of-b", true)]);
         let rt = mount(&["p", "q"]);
         assert!(set(&rt, &[], &["d", "d"]).is_err());
+        assert_eq!(transforms("of-b"), ["", ""]);
+    }
+
+    /// UA に任せる View Transition の反映でも、束縛した `style` の書き込みの前に進行中の FLIP を止める
+    /// （行の要素は使い回されるので、止めないと収束時の復元が束縛値を上書きする）。
+    #[cfg(feature = "view-transitions")]
+    #[wasm_bindgen_test]
+    async fn owned_binding_write_survives_old_flip_stop_in_real_view_transition() {
+        let d = web_sys::window().unwrap().document().unwrap();
+        assert!(
+            js_sys::Reflect::get(&d, &"startViewTransition".into())
+                .unwrap()
+                .is_function(),
+            "実 VT の経路を通すには document.startViewTransition が要る"
+        );
+        let (_root, _g) = page(&[("of-s", true)]);
+        let rt = OwnedRuntime::mount(
+            "of-root",
+            Styled {
+                rows: styled(&[("1", PLAIN), ("2", PLAIN)]),
+            },
+        )
+        .unwrap();
+        set_styled(&rt, &[("2", PLAIN), ("1", PLAIN)]);
+        assert!(transforms("of-s").iter().any(|t| !t.is_empty()));
+        rt.shared_component().borrow_mut().rows = styled(&[("2", PLAIN), ("1", SCALED)]);
+        rt.apply_with_view_transition();
+        sleep_ms(3_000).await;
+        assert_eq!(
+            row_by_text("1").get_attribute("style").as_deref(),
+            Some(SCALED),
+            "実 VT の反映で束縛した style が書かれている"
+        );
+        assert_eq!(
+            computed_transform(&row_by_text("1")),
+            "matrix(1.5, 0, 0, 1.5, 0, 0)"
+        );
+    }
+
+    /// FLIP の対象外の一覧だけが変わる反映を繰り返しても、FLIP の一覧の進行中の FLIP を
+    /// 測り直して止めない（再始動し続けず、通常どおり収束する）。
+    #[wasm_bindgen_test]
+    async fn owned_unrelated_region_updates_do_not_restart_flip() {
+        let (_root, _g) = page(&[("of-b", true), ("of-a", false)]);
+        let rt = mount(&["a", "b", "c"]);
+        assert!(set(&rt, &[], &["c", "b", "a"]).unwrap());
+        assert!(transforms("of-b").iter().any(|t| !t.is_empty()));
+        // 一覧 b は変えず、下にある一覧 a だけを 20ms ごとに変える。
+        for n in 0..100 {
+            let a = if n % 2 == 0 { vec!["u"] } else { vec![] };
+            assert!(set(&rt, &a, &["c", "b", "a"]).unwrap());
+            let t = transforms("of-b");
+            if t.iter().all(|t| t.is_empty()) {
+                return;
+            }
+            sleep_ms(20).await;
+        }
+        panic!(
+            "無関係な反映の間も FLIP は収束するはず: {:?}",
+            transforms("of-b")
+        );
+    }
+
+    /// 入力が前回と同じ FLIP の一覧は、別の一覧の行の増減で押し下げられても FLIP しない。
+    #[wasm_bindgen_test]
+    fn owned_unchanged_flip_region_is_not_measured_when_shifted_by_another_region() {
+        let (_root, _g) = page(&[("of-a", false), ("of-b", true)]);
+        let rt = mount(&["x", "y"]);
+        assert!(set(&rt, &["u1", "u2", "u3"], &["x", "y"]).unwrap());
         assert_eq!(transforms("of-b"), ["", ""]);
     }
 }

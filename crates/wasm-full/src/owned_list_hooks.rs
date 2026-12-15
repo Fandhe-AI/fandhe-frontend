@@ -165,6 +165,13 @@ impl RegionPlan {
         need
     }
 
+    /// 入力が前回と同じなら前段の FLIP の計測と停止を省ける領域なら `true`
+    /// （FLIP か、束縛した `style` を守るための shared の停止を行う領域）。
+    #[cfg(feature = "layout-animation")]
+    pub(crate) fn layout_before(&self) -> bool {
+        self.flip || self.layout_style
+    }
+
     /// 後段のフックが要るなら `true`。
     pub(crate) fn needs_after(&self) -> bool {
         !self.is_empty()
@@ -425,9 +432,11 @@ mod dom {
         /// 前段。`lists` は全領域を順に（一覧でない領域は `None`）。`initial` は初回の反映で、
         /// 更新前を空とみなすので控えない。後段を持つ領域はキー列を、前段が要る領域は行の根も控える。
         ///
-        /// layout-animation は初回でなく `ua_vt` でもないときだけ、次の順で行う。
+        /// layout-animation は初回でなく `ua_vt` でもないとき、次の順で行う。
         /// 1. shared の捕捉 2. FLIP の計測と停止（束縛の書き込みより前に止める）
         /// 3. 束縛した `style` を上書きし得る shared と、行自身の shared を止める
+        /// - `unchanged[i]` が真の領域（入力が前回の成功した反映と同じ）は 2・3 を省く
+        /// - `ua_vt` のときは計測せず、全領域で 2・3 の停止だけを行う（同じ要素を使い回すため）
         #[cfg_attr(not(feature = "layout-animation"), allow(unused_variables, unused_mut))]
         pub(crate) fn begin<'a>(
             &self,
@@ -436,6 +445,7 @@ mod dom {
             root: &Element,
             containers: &[Element],
             ua_vt: bool,
+            unchanged: &[bool],
         ) -> ApplyPass<'_> {
             let track = !self.is_empty();
             let mut snapshots: Vec<Option<ListSnapshot>> = if track && !initial {
@@ -453,10 +463,13 @@ mod dom {
                 Vec::new()
             };
             #[cfg(feature = "layout-animation")]
-            let shared = if track && !initial && !ua_vt {
-                self.capture_layout(&mut snapshots, root, containers)
-            } else {
-                None
+            let shared = match (track && !initial, ua_vt) {
+                (true, false) => self.capture_layout(&mut snapshots, root, containers, unchanged),
+                (true, true) => {
+                    self.stop_layout(&snapshots, root, containers, &[]);
+                    None
+                }
+                (false, _) => None,
             };
             ApplyPass {
                 plan: self,
@@ -477,6 +490,7 @@ mod dom {
             snapshots: &mut [Option<ListSnapshot>],
             root: &Element,
             containers: &[Element],
+            unchanged: &[bool],
         ) -> Option<SharedSnapshot> {
             let scopes = self.layout_scopes(containers, |_| true);
             let shared = if scopes.is_empty() {
@@ -490,7 +504,7 @@ mod dom {
                 else {
                     continue;
                 };
-                if plan.flip {
+                if plan.flip && !unchanged.get(i).copied().unwrap_or(false) {
                     let pairs: Vec<(&str, &Element)> = snap
                         .keys
                         .iter()
@@ -501,20 +515,40 @@ mod dom {
                         Some(crate::layout_flip::capture_before_rows(container, &pairs));
                 }
             }
+            self.stop_layout(snapshots, root, containers, unchanged);
+            shared
+        }
+
+        /// 書き込みの前に止める: FLIP（計測済みの領域は停止済み）、束縛した `style` を上書きし得る
+        /// shared、行自身の shared。`unchanged[i]` が真の領域は止めない。
+        #[cfg(feature = "layout-animation")]
+        fn stop_layout(
+            &self,
+            snapshots: &[Option<ListSnapshot>],
+            root: &Element,
+            containers: &[Element],
+            unchanged: &[bool],
+        ) {
             for (i, container) in containers.iter().enumerate() {
                 let Some(plan) = self.regions.get(i) else {
                     continue;
                 };
+                if unchanged.get(i).copied().unwrap_or(false) {
+                    continue;
+                }
+                let snap = snapshots.get(i).and_then(Option::as_ref);
+                if let (true, Some(snap)) = (plan.flip, snap) {
+                    if snap.flip_first.is_none() {
+                        crate::layout_flip::stop_rows(container, &snap.keys);
+                    }
+                }
                 if plan.layout_style {
                     crate::shared_layout::stop_within(root, container);
                 }
-                if plan.flip && plan.layout_id {
-                    if let Some(Some(snap)) = snapshots.get(i) {
-                        crate::shared_layout::stop_elements(root, &snap.rows);
-                    }
+                if let (true, Some(snap)) = (plan.flip && plan.layout_id, snap) {
+                    crate::shared_layout::stop_elements(root, &snap.rows);
                 }
             }
-            shared
         }
 
         /// `layout_id` が立った領域のうち `keep(領域の添字)` が真のコンテナ。
