@@ -869,6 +869,7 @@ mod runtime {
         }
 
         /// 配線と共有する状態。既存の `wire_*_component` へそのまま渡せる。
+        /// ただし `wire_headless_component` など `wire` が配線済みのものへ渡すと二重配線になる。
         pub fn shared_component(&self) -> Rc<RefCell<C>> {
             self.inner.component.clone()
         }
