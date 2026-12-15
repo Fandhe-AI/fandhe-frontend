@@ -30,7 +30,7 @@ fandhe-frontend/
 
 導出できない注意点:
 
-- **`docs/spec/`**: [Fandhe-AI/fandhe-frontend-spec](https://github.com/Fandhe-AI/fandhe-frontend-spec) のサブモジュール。匿名の `cargo install --git` を通すため `.gitmodules` は `update = none`（#3718）で、取得は `git submodule update --init --checkout docs/spec` を使う（`--recurse-submodules` や素の `update --init` はスキップする）。日次 `update-external` の submodule ジョブは wrapper が upstream（`Fandhe-AI/actions`）の `submodule-force-checkout: true` を渡して `update = none` を上書きし、pin を自動更新する（#3738）
+- **`docs/spec/`**: サブモジュール。取得方法と `update = none` の理由は Overview を参照
 - **`docs/internal/`**: docs サイト（`site/nav.toml`）非掲載の内部設計記録。本リポジトリは public であり「サイト非掲載」は「非公開」を意味しない。分離基準の正は `docs/design/docs-site-api-reference-split.md`
 - **`site/`**: ページの登録の正は `site/nav.toml`（旧 URL の互換は `site/redirects.toml`）、ページ数・三方突合は `crates/docs-site/tests/` の契約テストが固定する。Blocks 原稿の「Rust コード」節は `crates/docs-site/src/blocks/<section>/<category>/<snake>.rs` の `// blocks-code:begin`/`:end` 内容との一致を `blocks_code_drift.rs` が固定する。**block 追加時に `CLAUDE.md`・`.claude/rules/ci.md` を編集する追記は行わない**（イシュー #2736。設計判断の索引は `docs/design/docs-site-blocks-section.md` §19）
 - **`crates/cli/templates/`・`crates/cli/embedded-examples/`**: ルートの `templates/`・`examples/` の同梱コピー（正本はルート側。乖離は `tests/template_publish_copy_drift.rs`・`tests/example_publish_copy_drift.rs` が検知）。`templates/app/static/embed.html` と `templates/embed/embed.html` は同一内容、`templates/default/tools/npm-asset-build/` の正本は `tools/npm-asset-build/`
