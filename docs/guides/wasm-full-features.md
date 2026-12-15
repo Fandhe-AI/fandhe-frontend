@@ -445,6 +445,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.49.26 | opt-in feature `owned-dom`（既定 off、イシュー #4377）。`default` 配列・配線群別 feature・dist-server の最小構成は変えない |
 | 0.50.0 | `owned-dom` を `default` に追加（イシュー #4400）。`default-features = false` で使う場合は `features = ["owned-dom"]` を明示する。dist-server の最小構成は変えない |
 | 0.50.1 | `OwnedRuntime` に配線の受け口（`shared_component`・`refresher`・`retain`）を追加（イシュー #4413）。公開 API の追加のみ |
+| 0.50.2 | `OwnedRuntime`・`Refresher` に `apply_with_view_transition`（`view-transitions`）と `apply_with_view_transition_named`（`view-transition-preset`）を追加（イシュー #4421）。公開 API の追加のみ |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -454,7 +455,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.50.1"
+version = "0.50.2"
 default-features = false
 features = [
   "wasm-bindgen-exports",
@@ -886,7 +887,7 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.50.1"
+version = "0.50.2"
 # default-features = false の場合のみ明示する
 features = ["owned-dom"]
 ```
@@ -907,6 +908,7 @@ features = ["owned-dom"]
     何も書かず `Ok(false)` を返すのは、`apply` では反映中の再入のとき、`refresh` では反映中の再入か状態が可変借用中のときです。`apply` は状態の借用を取らないので、状態が可変借用中でも反映します。いずれも panic はしません。
     `on_update()` は既存配線の `on_update` 引数へ渡せるコールバックです。値を返さず、反映の失敗は捨てます。
   - `retain(value)` は配線が持つ値（`AnimationLoop` など）を `OwnedRuntime` と同じ寿命で保持します。`OwnedRuntime` を drop すると解放されます。
+  - `apply_with_view_transition()`（feature `view-transitions`）と `apply_with_view_transition_named(preset)`（feature `view-transition-preset`）は、`OwnedRuntime` と `Refresher` の両方にあります。状態を変えて借用を解放した後に呼びます。状態はコールバックの実行時に読み、差分反映なので既存ノードは作り直されません。非対応のブラウザでは同期で反映します。状態が可変借用中か反映中なら DOM は変えず、失敗は捨てます。
   - 反映の書き込みは既定エスケープと `BoundValue` を経由し、新しい書き込み経路はありません。
 
 ### 15.2 SSR との契約
@@ -920,6 +922,7 @@ features = ["owned-dom"]
 ### 15.3 従来の `Runtime` 経路との違い
 
 - `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
+- `Runtime::rerender` に当たる作り直しの API は持ちません（理由は `docs/design/csr-dom-ownership-model.md` の追補 #4421）。layout-animation との連携は #4426 で扱います。
 - keynav・headless scope・position などの配線は `Runtime` のものです。`OwnedRuntime` が既定で配線するのは `events::wire_events` だけです（配線の受け口は 15.1）。
 - 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
   （属性の読み出しを伴います）。それ以外の外部付与属性は残ります。
