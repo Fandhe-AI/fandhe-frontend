@@ -229,7 +229,10 @@ feature（0.32.0 で追加、イシュー #2519）も `scroll-driver`/`confetti`
 `Runtime::apply_update_for_dirty` の keyed list 構造反映（`Insert`/
 `Move`）直後の `stagger_index::sync_stagger_index` 呼び出しのみをゲート
 し、`stagger_index` モジュール自体・公開関数（`stagger_index_value`）は
-ゲート対象外です。
+ゲート対象外です。`OwnedRuntime` では、一覧の後段のフック（初回と、挿入・
+削除・移動の後）から公開関数 `stagger_index::sync_stagger_index_rows`
+（行の列の位置を書く。キーは受け取らない）を呼び、同じ feature でゲート
+します。
 
 `animation-driver` feature（0.25.0 で追加、イシュー #2403/#2517）も同じく
 別枠です。`fandhe-frontend-animation`（rAF Driver・DOM Target）を optional

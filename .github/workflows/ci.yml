@@ -975,6 +975,17 @@ jobs:
             exit 1
           fi
 
+      # イシュー #4428: stagger の添字の同期（`OwnedRuntime` 版は `owned_stagger_` で絞って件数を確かめる）。
+      - name: Run wasm-full stagger_index OwnedRuntime browser tests (headless Chrome)
+        if: steps.paths.outputs.run != 'false' && steps.check-wasm-full.outputs.exists == 'true'
+        run: |
+          set -euo pipefail
+          CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test stagger_index_browser -- owned_stagger_ 2>&1 | tee "${RUNNER_TEMP}/owned-stagger.log"
+          if ! grep -qE 'test result: ok\. 8 passed; 0 failed' "${RUNNER_TEMP}/owned-stagger.log"; then
+            echo "::error::owned_stagger_ browser tests did not report '8 passed; 0 failed' (filter typo/rename would silently pass 0 tests)." >&2
+            exit 1
+          fi
+
       # TASK-11.4c（#84、親 #81）: read_hydration_attrs（実 DOM からの
       # data-hydrate-* 属性列挙）の実ブラウザ統合テスト（crates/wasm-full/tests/
       # hydration_browser.rs）。runtime_browser ステップと同じ

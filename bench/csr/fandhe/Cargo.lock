@@ -65,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-wasm-full"
-version = "0.50.5"
+version = "0.50.6"
 dependencies = [
  "fandhe-frontend-app",
  "fandhe-frontend-core",
