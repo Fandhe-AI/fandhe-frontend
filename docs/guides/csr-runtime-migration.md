@@ -118,7 +118,7 @@ wasm-client の `wasm-bindgen-exports` と wasm-full の既定のエクスポー
 詳細は [wasm-full feature 選択ガイド](./wasm-full-features.md) の「feature `owned-dom`」を参照してください。
 
 - `Runtime` の keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
-- `OwnedRuntime` が配線するのは `events::wire_events` だけです。keynav・scope・position などの配線は `Runtime` のものです。
+- `OwnedRuntime` は `events::wire_events`・readonly click guard・headless のクリックを常時、keynav・avatar・clipboard・timer・number-input・pin-input・command・signature-pad・questionnaire・message-scroller・data-table・angle-slider・splitter・carousel-motion・drag-gesture・action-keydown と、root だけで DOM を触る配線群（focus-visible・sidebar・chart・count-up・position など）を各 feature が有効なときに既定で配線します（一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md) 15.3）。position の配線時と headless のクリック dispatch 後の再配置は、headless のクリック配線（`headless::wire_headless_component`）が担います。avatar・clipboard は dispatch 後に領域も反映します。drag-gesture の付け直しは List 領域だけが対象です。Single 領域の雛形が束縛を持つ場合、`style` の値が変わっても復元せず、`data-fandhe-drag-axis` の値が変わっても既存の要素の軸を更新せず、`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けません（pointerdown のときに付けます）。`wire_headless_component` など同じ配線を自分で呼んでいたコードは削除してください（二重配線になります）。
 - 領域の入れ子・コンテナ id の重複・ルート外のコンテナは拒否されます。
 - hydrate は SSR 出力と状態が等価でなければ領域を作り直します（fail-closed）。
-- 危険属性（`on*`・危険な URL・不正な `srcset`）の除去は、両経路とも既定で行います。
+- 外部が付けた危険属性（`on*`・危険な URL・不正な `srcset`）の除去は、`OwnedRuntime` では行いません（旧 `Runtime` は従来どおり）。代わりに CSP でインラインのイベントハンドラと `javascript:` URL の実行を禁じてください（`docs/policy/attribute-output-policy.md` §1）。

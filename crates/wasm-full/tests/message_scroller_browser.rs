@@ -2263,3 +2263,88 @@ async fn ancestor_snapshot_resync_prevents_overcorrection_after_inner_growth() {
          （コーディネータ指摘 PR #2312 再指摘、round 8）"
     );
 }
+
+/// `OwnedRuntime` 経由の配線（mount / hydrate）。
+#[cfg(feature = "owned-dom")]
+mod owned {
+    use super::{build_message_scroller, dispatch_click, find_load_more, wait_for, RemoveOnDrop};
+    use fandhe_frontend_core::{render, template, Template};
+    use fandhe_frontend_headless_ui::message_scroller::MessageScrollerStuck as HeadlessStuck;
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+    use wasm_bindgen_test::*;
+    use web_sys::Element;
+
+    const COUNT: Template = template!("p"[text]);
+
+    #[derive(Default)]
+    struct Host(u32);
+
+    impl Component for Host {
+        type Action = ();
+        fn update(&mut self, _: ()) {
+            self.0 += 1;
+        }
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(name: &str, _: &str) -> Option<()> {
+            (name == "message-scroller:load-more").then_some(())
+        }
+    }
+
+    impl OwnedView for Host {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "oms-status",
+            template: COUNT,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Owned(self.0.to_string()))
+        }
+    }
+
+    fn page(id: &str) -> (Element, RemoveOnDrop) {
+        let doc = web_sys::window().unwrap().document().unwrap();
+        let root = doc.create_element("div").unwrap();
+        root.set_id(id);
+        let node =
+            build_message_scroller(&format!("{id}-ms"), HeadlessStuck::Bottom, &[60, 60, 60]);
+        root.set_inner_html(&format!("<div id=\"oms-status\"></div>{}", render(&node)));
+        doc.body().unwrap().append_child(&root).unwrap();
+        (root.clone(), RemoveOnDrop(root))
+    }
+
+    async fn check(root: &Element, rt: &OwnedRuntime<Host>) {
+        let ms = root
+            .query_selector(r#"[data-scope="message-scroller"][data-part="root"]"#)
+            .unwrap()
+            .unwrap();
+        // 配線の初期同期が `data-stuck` を書く。
+        assert!(ms.has_attribute("data-stuck"));
+        dispatch_click(&find_load_more(&ms));
+        wait_for(|| rt.component().0 == 1).await;
+        wait_for(|| {
+            root.query_selector("#oms-status p")
+                .unwrap()
+                .map(|p| p.text_content().unwrap_or_default())
+                == Some("1".into())
+        })
+        .await;
+        assert_eq!(rt.component().0, 1);
+    }
+
+    #[wasm_bindgen_test]
+    async fn mount_wires_message_scroller() {
+        let (root, _g) = page("oms-mount");
+        let rt = OwnedRuntime::mount("oms-mount", Host::default()).unwrap();
+        check(&root, &rt).await;
+    }
+
+    #[wasm_bindgen_test]
+    async fn hydrate_wires_message_scroller() {
+        let (root, _g) = page("oms-hydrate");
+        let rt = OwnedRuntime::hydrate("oms-hydrate", Host::default()).unwrap();
+        check(&root, &rt).await;
+    }
+}

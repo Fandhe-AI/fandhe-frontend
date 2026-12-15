@@ -963,6 +963,18 @@ jobs:
         if: steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_browser --features owned-dom
 
+      # イシュー #4417: `OwnedRuntime` 上の headless クリック配線と keynav の実ブラウザ統合テスト。
+      # 実 DOM の XSS 回帰（data-value のペイロード）を含むため、changed-paths の if を付けず常に実行する。
+      - name: Run wasm-full owned-dom headless browser tests (headless Chrome)
+        if: steps.check-wasm-full.outputs.exists == 'true'
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_headless_browser --features owned-dom
+
+      # イシュー #4462: `OwnedRuntime` の position 配線（配線時の配置・dispatch 後の再配置・global controller）。
+      # `position` は既定 on のため `--features owned-dom` で対象になる（無効構成ではファイルごとコンパイル対象外）。
+      - name: Run wasm-full owned-dom position browser tests (headless Chrome)
+        if: steps.check-wasm-full.outputs.exists == 'true'
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_position_browser --features owned-dom
+
       # イシュー #4424: `OwnedRuntime` の一覧フック（crate 内専用）は統合テストから観測できないため、
       # in-crate のブラウザテストを名前で絞って実行する。フィルタ不一致でも ok になるため件数を確かめる。
       - name: Run wasm-full owned_list_hooks in-crate browser tests (headless Chrome)
@@ -3456,8 +3468,8 @@ jobs:
         run: |
           set -euo pipefail
           cargo test -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports --locked --test feature_gating_contract 2>&1 | tee /tmp/feature-gating-contract.log
-          if ! grep -qE '^test result: ok\. 5 passed; 0 failed' /tmp/feature-gating-contract.log; then
-            echo "::error::feature_gating_contract tests did not report '5 passed; 0 failed'." >&2
+          if ! grep -qE '^test result: ok\. 11 passed; 0 failed' /tmp/feature-gating-contract.log; then
+            echo "::error::feature_gating_contract tests did not report '11 passed; 0 failed'." >&2
             exit 1
           fi
 

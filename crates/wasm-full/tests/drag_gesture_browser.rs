@@ -563,3 +563,145 @@ fn non_primary_pointer_pointerdown_does_not_start_drag() {
         "is_primary() が false の pointerdown はドラッグを開始しないべき"
     );
 }
+
+/// `OwnedRuntime` の mount・hydrate での配線。
+#[cfg(feature = "owned-dom")]
+mod owned_runtime {
+    use super::{custom_property_px, dispatch_key, pointer_event, RemoveOnDrop};
+    use fandhe_frontend_animation::drag::{DRAG_X_PROPERTY, DRAG_Y_PROPERTY};
+    use fandhe_frontend_core::{render_template, template, Template};
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::drag_gesture::{DRAGGING_STATE_ATTR, DRAG_AXIS_ATTR};
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_test::*;
+    use web_sys::Element;
+
+    const ONE: Template = template!(
+        "div"(
+            "data-fandhe-drag" = "",
+            "data-fandhe-drag-axis" = "x",
+            "tabindex" = "0"
+        )[text]
+    );
+    const ROW: Template = template!("li"("data-fandhe-drag" = "", "tabindex" = "0")[text]);
+    const KEYS: [&str; 2] = ["a", "b"];
+
+    struct V;
+
+    impl Component for V {
+        type Action = ();
+        fn update(&mut self, _: ()) {}
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(_: &str, _: &str) -> Option<()> {
+            None
+        }
+    }
+
+    impl OwnedView for V {
+        const REGIONS: &'static [Region] = &[
+            Region::Single {
+                container: "one",
+                template: ONE,
+            },
+            Region::List {
+                container: "list",
+                row: ROW,
+            },
+        ];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Borrowed("s"))
+        }
+        fn row_count(&self, _: usize) -> usize {
+            KEYS.len()
+        }
+        fn row_key(&self, _: usize, row: usize) -> Cow<'_, str> {
+            Cow::Borrowed(KEYS[row])
+        }
+        fn row_value(&self, _: usize, row: usize, _: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Borrowed(KEYS[row]))
+        }
+    }
+
+    fn render(t: &Template, text: &str) -> String {
+        let bv: Vec<_> = t.bindings().iter().map(|b| b.checked(text)).collect();
+        render_template(t, &bv).unwrap()
+    }
+
+    /// `ssr` が真なら採用対象の SSR 出力を入れる。
+    fn page(id: &str, ssr: bool) -> (Element, RemoveOnDrop) {
+        let document = web_sys::window().unwrap().document().unwrap();
+        let root = document.create_element("div").unwrap();
+        root.set_id(id);
+        let one = document.create_element("div").unwrap();
+        one.set_id("one");
+        let list = document.create_element("ul").unwrap();
+        list.set_id("list");
+        if ssr {
+            one.set_inner_html(&render(&ONE, "s"));
+            list.set_inner_html(&KEYS.iter().map(|k| render(&ROW, k)).collect::<String>());
+        }
+        root.append_child(&one).unwrap();
+        root.append_child(&list).unwrap();
+        document.body().unwrap().append_child(&root).unwrap();
+        (root.clone(), RemoveOnDrop(root))
+    }
+
+    fn check(root: &Element) {
+        let single = root.query_selector("#one > div").unwrap().unwrap();
+        let rows = root.query_selector_all("#list > li").unwrap();
+        assert_eq!(rows.length(), 2);
+        let row: Element = rows.get(0).unwrap().dyn_into().unwrap();
+        let other: Element = rows.get(1).unwrap().dyn_into().unwrap();
+
+        // 一度も触れていない要素のカスタムプロパティは未設定のまま。
+        for el in [&single, &row, &other] {
+            assert!(custom_property_px(el, DRAG_X_PROPERTY).is_none());
+        }
+
+        row.dispatch_event(&pointer_event("pointerdown", 1, 100.0, 100.0))
+            .unwrap();
+        assert!(row.has_attribute(DRAGGING_STATE_ATTR));
+        root.dispatch_event(&pointer_event("pointermove", 1, 140.0, 130.0))
+            .unwrap();
+        root.dispatch_event(&pointer_event("pointerup", 1, 140.0, 130.0))
+            .unwrap();
+        assert!(!row.has_attribute(DRAGGING_STATE_ATTR));
+        let x = custom_property_px(&row, DRAG_X_PROPERTY).unwrap_or(0.0);
+        let y = custom_property_px(&row, DRAG_Y_PROPERTY).unwrap_or(0.0);
+        assert!(
+            (x - 40.0).abs() < 0.01 && (y - 30.0).abs() < 0.01,
+            "{x} {y}"
+        );
+        assert!(custom_property_px(&other, DRAG_X_PROPERTY).is_none());
+
+        assert_eq!(single.get_attribute(DRAG_AXIS_ATTR).as_deref(), Some("x"));
+        dispatch_key(&single, "keydown", "ArrowRight");
+        dispatch_key(&single, "keydown", "ArrowDown");
+        assert!(custom_property_px(&single, DRAG_X_PROPERTY).unwrap_or(0.0) > 0.0);
+        assert_eq!(
+            custom_property_px(&single, DRAG_Y_PROPERTY).unwrap_or(0.0),
+            0.0
+        );
+    }
+
+    #[wasm_bindgen_test]
+    fn mount_wires_drag_gesture() {
+        let (root, _g) = page("owned-drag-mount", false);
+        let _rt = OwnedRuntime::mount("owned-drag-mount", V).unwrap();
+        check(&root);
+    }
+
+    #[wasm_bindgen_test]
+    fn hydrate_wires_drag_gesture_on_adopted_nodes() {
+        let (root, _g) = page("owned-drag-hydrate", true);
+        let adopted = root.query_selector("#list > li").unwrap().unwrap();
+        let _rt = OwnedRuntime::hydrate("owned-drag-hydrate", V).unwrap();
+        let after = root.query_selector("#list > li").unwrap().unwrap();
+        assert!(after.is_same_node(Some(&adopted)));
+        check(&root);
+    }
+}

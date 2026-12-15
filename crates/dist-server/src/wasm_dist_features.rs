@@ -6,9 +6,11 @@
 //! 両消費者を走査し、`nested_cargo_feature_args` を呼ぶこと・手書きの `"--features"` が無いことを固定する。
 //! 共有は `#[path]` のソースレベルで行う（`build.rs` は自 lib を `build-dependencies` にできない）。
 //!
-//! 7 件（`wasm-bindgen-exports` / `collapsible` / `dialog` / `popover` / `tooltip` / `position` / `action-keydown`）
+//! 8 件（`wasm-bindgen-exports` / `owned-dom` / `collapsible` / `dialog` / `popover` / `tooltip` / `position` / `action-keydown`）
 //! の判断根拠:
 //!
+//! - `owned-dom` は入口（`entry` の mount/hydrate）が使う `OwnedRuntime` で、`wasm-bindgen-exports` が含意する。
+//!   配布構成が新ランタイムであることを読めるよう明示する。
 //! - REQ-11 のワークロード（カウンター・フォーム入力・動的リスト更新相当）は常時配線の `events::wire_events` と
 //!   束縛点更新で成立し、scope feature を要求しない（理論下限は `wasm-bindgen-exports` のみ）。
 //! - `collapsible`/`dialog`/`popover`/`tooltip` は `crates/wasm-full/src/keynav.rs` に cfg 分岐が無く、keynav off でも
@@ -25,6 +27,7 @@
 /// が機械検証する）。
 pub const WASM_DIST_FEATURES: &[&str] = &[
     "wasm-bindgen-exports",
+    "owned-dom",
     "collapsible",
     "dialog",
     "popover",
@@ -86,7 +89,7 @@ mod tests {
         assert_eq!(args[1], "--features");
         assert_eq!(
             args[2],
-            "wasm-bindgen-exports,collapsible,dialog,popover,tooltip,position,action-keydown"
+            "wasm-bindgen-exports,owned-dom,collapsible,dialog,popover,tooltip,position,action-keydown"
         );
     }
 }

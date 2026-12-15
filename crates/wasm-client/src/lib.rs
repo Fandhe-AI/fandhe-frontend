@@ -90,7 +90,8 @@
 //! `template!` のリテラルからしか作れない。`TemplateInstance::set` が
 //! 受けるのは `fandhe_frontend_core::BoundValue` だけで、`BoundValue` は
 //! `Binding::checked`（URL・`srcset` 検証つき）からしか作れない。実行時の文字列を
-//! 静的部分へ渡す経路は無い。公開シグネチャと sink の行は
+//! 静的部分へ渡す経路は無い。子一覧（`update_children`・`adopt_nested`）も雛形は `ParsedTemplate`、
+//! 子の行の値は `BoundValue` だけで、文字列を HTML として受ける口は増えない。公開シグネチャと sink の行は
 //! `tests/template_runtime_boundary.rs` が完全一致で固定する。
 //!
 //! 両型は wasm32 限定のため、次の doctest は host で見える core の型で境界を示す。

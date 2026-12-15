@@ -11,4 +11,4 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-core"
-version = "0.6.3"
+version = "0.6.4"

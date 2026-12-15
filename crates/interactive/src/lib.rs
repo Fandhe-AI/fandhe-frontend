@@ -22,6 +22,12 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod owned;
+pub use owned::{
+    OWNED_CONTROLS, OWNED_CONTROLS_ID, OWNED_ITEMS_ID, OWNED_ITEMS_TESTID, OWNED_ITEM_ROW,
+    OWNED_ROOT_ID, REGION_CONTROLS, REGION_ITEMS,
+};
+
 use fandhe_frontend_core::{
     bind_attr_token, bind_text, el, keyed::keyed_list, li, text, ul, Node, BIND_ATTR_ATTR,
 };

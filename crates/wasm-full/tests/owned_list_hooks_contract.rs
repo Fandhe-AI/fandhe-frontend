@@ -61,3 +61,28 @@ fn owned_dom_switches_between_the_hooks_and_the_stub_by_the_hooks_cfg() {
     assert_gated(&lines, "use no_hooks::MotionPlan;", 1, NO_HOOKS_CFG);
     assert_gated(&lines, "mod no_hooks {", 1, NO_HOOKS_CFG);
 }
+
+const DRAG_CFG: &str = r#"#[cfg(feature="drag-gesture")]"#;
+
+#[test]
+fn drag_gesture_wiring_is_gated_by_the_drag_gesture_feature() {
+    assert_gated(
+        &read("src/owned_dom.rs"),
+        "crate::drag_gesture::wire_drag_gesture(root.clone())?;",
+        1,
+        DRAG_CFG,
+    );
+    let hooks = read("src/owned_list_hooks.rs");
+    assert_gated(
+        &hooks,
+        "drag_after(view, region, initial, &change);",
+        1,
+        DRAG_CFG,
+    );
+    assert_gated(
+        &hooks,
+        "fn drag_after(view: &ListView<'_>, region: &RegionPlan, initial: bool, change: &ListChange) {",
+        1,
+        DRAG_CFG,
+    );
+}

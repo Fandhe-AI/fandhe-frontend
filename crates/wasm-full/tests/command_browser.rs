@@ -2750,3 +2750,86 @@ fn mousedown_on_item_inside_ancestor_tabindex_panel_prevents_default_when_wired_
          フォーカス維持が妨げられてはならない"
     );
 }
+
+/// `OwnedRuntime` 経路。dispatch 後の反映は `Refresher::on_update` が担う。
+#[cfg(feature = "owned-dom")]
+mod owned {
+    use super::*;
+    use fandhe_frontend_core::{template, Template};
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+
+    const PALETTE: Template = template!("div"("data-scope" = "command", "data-part" = "root")[
+        ("div"("data-scope" = "command", "data-part" = "dialog")[
+            ("input"("data-scope" = "command", "data-part" = "input", "aria-controls" = "cmd-owned-list")[])
+            ("div"("data-scope" = "command", "data-part" = "list", "id" = "cmd-owned-list")[
+                ("div"("data-scope" = "command", "data-part" = "item", "data-value" = "a")["Alpha"])
+                ("div"("data-scope" = "command", "data-part" = "item", "data-value" = "b")["Beta"])
+            ])
+        ])
+        ("p"[text])
+    ]);
+
+    struct Host(Command);
+
+    impl Component for Host {
+        type Action = CommandAction;
+        fn update(&mut self, a: CommandAction) {
+            self.0.update(a);
+        }
+        fn view(&self) -> fandhe_frontend_core::Node {
+            text("")
+        }
+        fn decode_action(name: &str, payload: &str) -> Option<CommandAction> {
+            Command::decode_action(name, payload)
+        }
+    }
+
+    impl OwnedView for Host {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "cmd-owned-c",
+            template: PALETTE,
+        }];
+        fn value(&self, _region: usize, _binding: usize) -> Option<std::borrow::Cow<'_, str>> {
+            Some(Cow::Owned(self.0.selected().unwrap_or("none").to_owned()))
+        }
+    }
+
+    fn run(hydrate: bool, id: &str) {
+        let document = web_sys::window().unwrap().document().unwrap();
+        if let Some(old) = document.get_element_by_id("cmd-owned-c") {
+            old.remove();
+        }
+        let root = create_container(&document, id);
+        let _cleanup = RemoveOnDrop(root.clone());
+        let c = document.create_element("div").unwrap();
+        c.set_id("cmd-owned-c");
+        root.append_child(&c).unwrap();
+        let mut cmd = Command::default();
+        cmd.update(CommandAction::Open);
+        let rt = if hydrate {
+            OwnedRuntime::hydrate(id, Host(cmd)).unwrap()
+        } else {
+            OwnedRuntime::mount(id, Host(cmd)).unwrap()
+        };
+        let sel = || c.query_selector("p").unwrap().unwrap().text_content();
+        assert_eq!(sel().as_deref(), Some("none"));
+        let input = root
+            .query_selector(r#"[data-scope="command"][data-part="input"]"#)
+            .unwrap()
+            .unwrap();
+        input.dispatch_event(&keydown_event("ArrowDown")).unwrap();
+        assert_eq!(rt.component().0.selected(), Some("a"));
+        assert_eq!(sel().as_deref(), Some("a"));
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_mount_wires_command_and_reflects_state() {
+        run(false, "cmd-owned-mount");
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_hydrate_wires_command_and_reflects_state() {
+        run(true, "cmd-owned-hydrate");
+    }
+}
