@@ -452,6 +452,10 @@ const OWNED_WIRE_CALLS: &[(&str, &str)] = &[
         "crate::scroll_driver::wire_scroll_driver(&root)?;",
         "scroll-driver",
     ),
+    (
+        "crate::drag_gesture::wire_drag_gesture(root.clone())?;",
+        "drag-gesture",
+    ),
     ("crate::confetti::wire_confetti(root.clone())?;", "confetti"),
     ("crate::svg_path::wire_svg_path(&root)?;", "svg-path"),
     (
