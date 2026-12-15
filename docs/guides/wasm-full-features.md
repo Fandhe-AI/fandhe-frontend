@@ -380,7 +380,7 @@ readonly RadioGroup の click capture 保護（`keynav::wire_readonly_click_guar
 
 - `events::wire_events`（`data-action` 委譲）
 - `keynav::wire_readonly_click_guard`（readonly RadioGroup の click capture 保護）
-- `Runtime::wire_headless`（`headless::MAPPING_TABLE` 全行のクリック dispatch）
+- `Runtime::wire_headless`（`headless::MAPPING_TABLE` 全行のクリック dispatch）。`OwnedRuntime` は `headless::wire_headless_component` を同じ条件で配線する
 
 ## 6. gating 対象外の直接利用 API
 
@@ -450,6 +450,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.51.0 | `OwnedRuntime` が timer・number-input・pin-input・command を自動配線し、`OwnedView::read_back`（既定 `None`）を追加（イシュー #4418）。`wire_*_component` を手で配線していた利用者は二重配線になるため外す |
 | 0.51.0 | `OwnedRuntime` が angle-slider・splitter・carousel-motion・action-keydown の配線を自動で行う（イシュー #4420）。`wire_*_events` を手で配線していた場合は dispatch が二重になるので外す |
 | 0.51.0 | `OwnedRuntime` が signature-pad・questionnaire・message-scroller・data-table を自動配線する（イシュー #4419）。手で `wire_*` を呼んでいた利用者は外す（二重配線になる） |
+| 0.51.0 | `OwnedRuntime` が headless のクリック配線・readonly click guard・keynav（`keynav` feature）を自動で配線する（イシュー #4417）。`wire_headless_component` を `shared_component()` と `on_update()` で自分で呼んでいた場合は削除する（残すと同じルートへ二重登録され、toggle が打ち消し合う） |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -905,6 +906,7 @@ features = ["owned-dom"]
 - イベントは既存の `events::wire_events`（`data-action`・`data-action-input`・`data-action-change` のルート委譲）を使います。配線は `mount`・`hydrate` 共通の 1 か所で行い、両経路へ同じ並びで 1 回だけ入ります。
   `dispatch_action` は `Result<DispatchOutcome, JsValue>` を返します。`Ok` の中身の意味は `Runtime::dispatch_action` と同じです。
   `Err` は状態の更新後に DOM 更新のどこかが失敗したことを表します（一覧のキー重複など）。その場合も他の領域の更新と危険属性の除去は行います。
+- headless 部品のクリックは `headless::wire_headless_component` が配線し、反映は `on_update` 経由の `apply` です。状態に応じて変わる属性（`data-state`・`aria-expanded` など）はテンプレートの束縛点にしてください。束縛点でない属性は更新されません。自分で `wire_headless_component` を呼ぶと二重配線になります。
 - 更新は依存追跡を持たず、毎回すべての束縛点を前回値と比べ、変わったものだけ書きます。
 - 配線の受け口:
   - `shared_component()` は状態を `Rc<RefCell<C>>` で返します。既存の `wire_*_component` へそのまま渡せます。
