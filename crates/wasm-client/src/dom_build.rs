@@ -16,8 +16,18 @@ use web_sys::Document;
 
 /// Node 木から detached な DOM 部分木を構築する（`RawHtml` を含めば `None`）。
 ///
-/// `fandhe_frontend_wasm_client::build_dom_node` として公開される。`RawHtml` を
-/// `None` として fail-closed に拒否する契約は呼び出し元を問わず不変。
+/// `create_element` / `set_text_content` / `set_attribute` / `append_child` の
+/// 再帰だけで組み立て、`innerHTML` / `insert_adjacent_html` は使わない。
+/// テキスト・属性値は HTML としてパースされないため、既定エスケープと同じく
+/// breakout 系 XSS の経路にならない。
+///
+/// - `Node::RawHtml` を含む部分木は全体を構築失敗（`None`）にする fail-closed。
+///   debug ビルドのみ `console` へ英語固定文言の警告を出す。この契約は
+///   呼び出し元を問わず不変。
+/// - イベントハンドラ属性（`on*`）は書き込まない。
+/// - URL 属性は `render_into`（fandhe-frontend-core）と同一の検証を通し、
+///   危険なスキーム（`javascript:` 等）は書き込まない。`srcset` はカンマ区切りの
+///   候補ごとに検証する（`docs/policy/attribute-output-policy.md`）。
 ///
 /// 祖先の名前空間を持たない単独呼び出し（HTML 名前空間が既定）向けの薄い
 /// ラッパー。祖先の名前空間を引き継ぐ構築は [`build_dom_node_with_namespace`]。

@@ -235,28 +235,6 @@ pub fn take_keyed_list_node(node: &mut Node, field: &str) -> Option<Node> {
         .find_map(|child| take_keyed_list_node(child, field))
 }
 
-/// `fandhe_frontend_core::Node` から実 DOM 要素をプログラム的に構築する
-/// （`create_element`/`set_text_content`/`append_child` の再帰、
-/// `innerHTML`/`insert_adjacent_html` 不使用）。
-///
-/// `Node::RawHtml` を含む部分木は（debug ビルドのみ `console` へ警告したうえで）部分木全体を
-/// 構築失敗として呼び出し元へ伝播する fail-closed（不変条件 4）。属性名・
-/// タグ名は `fandhe_frontend_interactive::AppState::view()` 等
-/// 呼び出し側の `&'static str`/コンパイル時に固定された文字列であることを
-/// 前提とするが、`set_attribute` 自体は DOM 標準 API であり `on*` 属性名を
-/// 渡した場合でも `setAttribute` はイベントハンドラを実行コード化しない
-/// （`element.onclick = ...` とは異なる。属性値は `escape_html` を経由しない
-/// 生文字列だが、`setAttribute`/`set_text_content` は HTML パースを行わない
-/// ため breakout 系 XSS 経路にならない）。
-///
-/// ただし URL スキーム経由の XSS（`href="javascript:..."` 等）は breakout を
-/// 伴わないため上記の理由では防げない。`render_into`（fandhe-frontend-core）・
-/// `binding_dom.rs` と同一の URL 検証（`srcset` のカンマ区切り候補分割検証
-/// を含む）・イベントハンドラ属性ブロックを本経路にも適用する
-/// （イシュー #373。`docs/policy/attribute-output-policy.md`）。
-///
-/// [`apply_keyed_list`]（本モジュール内、keyed list 挿入）に加え、
-/// `fandhe-frontend-wasm-full` の遷移描画（`nav.rs`、イシュー #374）からも
 /// 行プロトタイプの束縛点ハンドル列へ、`item` の各束縛点の値を
 /// [`web_sys::CharacterData::set_data`] で直接書き込む（`innerHTML` は使わない）。
 /// 値を解決できない束縛点があれば `false`（呼び出し元が個別生成へフォールバックする。
