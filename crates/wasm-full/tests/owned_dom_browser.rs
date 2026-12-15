@@ -1941,7 +1941,7 @@ fn nested_hydrate_adopts_and_rebuilds_when_tampered() {
 
 #[wasm_bindgen_test]
 fn nested_invalid_keys_and_limits_leave_the_dom_unchanged() {
-    use fandhe_frontend_core::keyed::MAX_KEYED_LIST_ITEMS;
+    use fandhe_frontend_core::keyed::{MAX_KEYED_LIST_ITEMS, MAX_KEYED_LIST_KEY_BYTES};
     use nested::{group, item};
     nested::empty_page(&doc());
     let rt = OwnedRuntime::mount("root", nested_state()).unwrap();
@@ -1966,6 +1966,18 @@ fn nested_invalid_keys_and_limits_leave_the_dom_unchanged() {
         groups: vec![many("g1"), many("g2")],
     };
     assert!(OwnedRuntime::mount("root", big).is_err());
+    assert_eq!(by_id("ngroups").children().length(), 0);
+    // 子のキーの総バイト数は親をまたいで数え、上限超過は DOM に触れる前に弾く。
+    nested::empty_page(&doc());
+    let long = "k".repeat(MAX_KEYED_LIST_KEY_BYTES / 2 + 1);
+    let wide = nested::Groups {
+        title: "T".into(),
+        groups: vec![
+            group("g1", "g1", vec![item(&long, "t", "/x")]),
+            group("g2", "g2", vec![item(&long, "t", "/x")]),
+        ],
+    };
+    assert!(OwnedRuntime::mount("root", wide).is_err());
     assert_eq!(by_id("ngroups").children().length(), 0);
 }
 

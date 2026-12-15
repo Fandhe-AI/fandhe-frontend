@@ -571,12 +571,9 @@ mod runtime {
             list: &mut TemplateList,
             child: &ParsedTemplate,
         ) -> Result<(), JsValue> {
-            let n = comp.row_count(i);
-            let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
-            let child_keys = collect_child_keys(comp, i, n);
-            if !nested_keys_ok(&keys, &child_keys) {
+            let Some((keys, child_keys)) = collect_nested_keys(comp, i) else {
                 return Err(err("owned-dom: nested list rejected"));
-            }
+            };
             list.update(&self.document, &keys, |pos, row| {
                 for (b, binding) in row.bindings().iter().enumerate() {
                     write(row, binding, comp.row_value(i, pos, b).as_deref())?;
@@ -632,34 +629,43 @@ mod runtime {
         }
     }
 
-    fn collect_child_keys<C: OwnedView>(comp: &C, i: usize, n: usize) -> Vec<Vec<Cow<'_, str>>> {
-        (0..n)
-            .map(|r| {
-                (0..comp.child_row_count(i, r))
-                    .map(|c| comp.child_row_key(i, r, c))
-                    .collect()
-            })
-            .collect()
-    }
-
-    /// 親のキー列・各親の行の子のキー列・総行数と総キーバイト数が上限内か（DOM を見ない）。
-    fn nested_keys_ok(keys: &[Cow<'_, str>], child_keys: &[Vec<Cow<'_, str>>]) -> bool {
+    /// 親と子のキー列を集め、検証する（DOM を見ない）。
+    /// - 戻り値: 親・各親の行の子のキー列が `check_keys` を通り、子の総行数と総キーバイト数が上限内なら `Some`
+    /// - 上限は収集の途中で確かめ、超えた時点で確保をやめて `None` を返す（上限をアロケーションの制限として効かせる）
+    #[allow(clippy::type_complexity)]
+    fn collect_nested_keys<C: OwnedView>(
+        comp: &C,
+        i: usize,
+    ) -> Option<(Vec<Cow<'_, str>>, Vec<Vec<Cow<'_, str>>>)> {
         use fandhe_frontend_core::keyed::{MAX_KEYED_LIST_ITEMS, MAX_KEYED_LIST_KEY_BYTES};
-        if TemplateList::check_keys(keys).is_err() {
-            return false;
+        let n = comp.row_count(i);
+        if n > MAX_KEYED_LIST_ITEMS {
+            return None;
         }
+        let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
+        TemplateList::check_keys(&keys).ok()?;
         let mut total = 0usize;
         let mut bytes = 0usize;
-        for ck in child_keys {
-            if TemplateList::check_keys(ck).is_err() {
-                return false;
+        let mut child_keys = Vec::with_capacity(n);
+        for r in 0..n {
+            let c = comp.child_row_count(i, r);
+            total = total.saturating_add(c);
+            if total > MAX_KEYED_LIST_ITEMS {
+                return None;
             }
-            total = total.saturating_add(ck.len());
-            for k in ck {
+            let mut ck = Vec::with_capacity(c);
+            for cpos in 0..c {
+                let k = comp.child_row_key(i, r, cpos);
                 bytes = bytes.saturating_add(k.len());
+                if bytes > MAX_KEYED_LIST_KEY_BYTES {
+                    return None;
+                }
+                ck.push(k);
             }
+            TemplateList::check_keys(&ck).ok()?;
+            child_keys.push(ck);
         }
-        total <= MAX_KEYED_LIST_ITEMS && bytes <= MAX_KEYED_LIST_KEY_BYTES
+        Some((keys, child_keys))
     }
 
     fn all_elements(container: &Element) -> Option<Vec<Element>> {
@@ -1146,11 +1152,9 @@ mod runtime {
             if els.len() != n {
                 return Ok(None);
             }
-            let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(region, r)).collect();
-            let child_keys = collect_child_keys(comp, region, n);
-            if !nested_keys_ok(&keys, &child_keys) {
+            let Some((keys, child_keys)) = collect_nested_keys(comp, region) else {
                 return Ok(None);
-            }
+            };
             let parsed = ParsedTemplate::new(document, *row)?;
             let cparsed = ParsedTemplate::new(document, *child)?;
             let mut rows = Vec::with_capacity(n);
