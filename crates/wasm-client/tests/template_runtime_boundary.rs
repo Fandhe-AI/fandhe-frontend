@@ -102,7 +102,7 @@ fn the_only_html_parse_entry_is_the_template_html_line() {
         got,
         vec![
             // Text 型を使わなくなっただけで html sink の集合は不変。
-            "use web_sys::{Document, Element, HtmlTemplateElement, Node};",
+            "use web_sys::{Document, Element, HtmlInputElement as InputField, HtmlTemplateElement, Node};",
             "let tpl: HtmlTemplateElement = el",
             "tpl.set_inner_html(template.html());",
             // 行のテンプレート一致の判定（読み取りの比較のみ）。
@@ -123,8 +123,10 @@ fn write_sinks_are_exactly_the_reviewed_set() {
         vec![
             "tpl.set_inner_html(template.html());",
             "(SlotTarget::Text(t), BindKind::Text) => t.set_node_value(Some(next)),",
-            "e.set_attribute(name, next)?",
+            "e.set_attribute(name, next)?;",
             "t.set_node_value(Some(\"\"));",
+            // `input` の `value` 属性束縛だけ live value へ反映する（検証済みの値のみ）。
+            "input.set_value(value.unwrap_or(\"\"));",
         ],
         "write sink set changed"
     );

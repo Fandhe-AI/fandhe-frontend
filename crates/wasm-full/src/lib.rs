@@ -484,6 +484,8 @@ pub mod nav;
 pub mod number_input;
 pub mod overlay;
 #[cfg(feature = "owned-dom")]
+pub mod owned_app_state;
+#[cfg(feature = "owned-dom")]
 pub mod owned_dom;
 #[cfg(all(
     feature = "owned-dom",
