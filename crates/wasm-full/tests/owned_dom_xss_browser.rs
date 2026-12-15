@@ -170,3 +170,40 @@ fn payloads_written_through_refresher_stay_text() {
         assert!(!has_dangerous_attr(&root));
     }
 }
+
+/// View Transition 経由の反映でも、値は文字列のまま書かれ危険属性は付かない。
+#[cfg(feature = "view-transitions")]
+#[wasm_bindgen_test]
+fn payloads_written_through_view_transition_stay_text() {
+    use js_sys::Reflect;
+    use wasm_bindgen::JsValue;
+
+    // `startViewTransition` を非関数にし、同期フォールバックで反映させる。
+    struct Shadow;
+    impl Shadow {
+        fn install() -> Self {
+            Reflect::set(
+                &doc(),
+                &JsValue::from_str("startViewTransition"),
+                &JsValue::from_str("not-a-function"),
+            )
+            .unwrap();
+            Shadow
+        }
+    }
+    impl Drop for Shadow {
+        fn drop(&mut self) {
+            let obj: js_sys::Object = wasm_bindgen::JsCast::unchecked_into(doc());
+            let _ = Reflect::delete_property(&obj, &JsValue::from_str("startViewTransition"));
+        }
+    }
+
+    for p in PAYLOADS {
+        let root = empty_page(&doc());
+        let _shadow = Shadow::install();
+        let rt = OwnedRuntime::mount("root", App::default()).unwrap();
+        *rt.shared_component().borrow_mut() = hostile_app(p);
+        rt.apply_with_view_transition();
+        assert_inert(&root, p);
+    }
+}

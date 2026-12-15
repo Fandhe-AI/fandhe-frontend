@@ -1,5 +1,5 @@
-//! `Runtime::apply_with_view_transition`（feature `view-transitions`）の
-//! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
+//! `Runtime::apply_with_view_transition` と `OwnedRuntime::apply_with_view_transition`
+//! （feature `view-transitions`）の実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `document.startViewTransition` の記録用スタブ（[`ViewTransitionStub`]）・
 //! 機能非対応シャドウ（[`NonFunctionViewTransitionShadow`]）は
@@ -25,6 +25,8 @@
 use fandhe_frontend_core::{el, text, Node};
 use fandhe_frontend_interactive::{Component, DirtyTracked};
 use fandhe_frontend_wasm_client::{BindingSource, BoundValue};
+#[cfg(feature = "owned-dom")]
+use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
 use fandhe_frontend_wasm_full::Runtime;
 use js_sys::{Function, Reflect};
 use std::cell::Cell;
@@ -36,6 +38,10 @@ use wasm_bindgen_test::*;
 use web_sys::{Document, Element};
 
 wasm_bindgen_test_configure!(run_in_browser);
+
+#[cfg(feature = "owned-dom")]
+#[path = "support/owned_dom_app.rs"]
+mod app;
 
 /// `nav_browser.rs::create_placeholder` と同じ意図（テスト間の document
 /// 汚染を避けるための一意 id 付きプレースホルダ）。
@@ -385,4 +391,100 @@ async fn apply_with_view_transition_reflects_latest_state_when_callback_is_delay
         "遅延した update コールバック実行後も、呼び出し後に割り込んだ最新の \
          状態（race）が反映されること（after へ巻き戻らないこと）"
     );
+}
+
+#[cfg(feature = "owned-dom")]
+fn hdr_text(document: &Document) -> Option<String> {
+    document
+        .query_selector("#hdr span")
+        .ok()
+        .flatten()
+        .and_then(|el| el.text_content())
+}
+
+#[cfg(feature = "owned-dom")]
+fn set_n(rt: &OwnedRuntime<app::App>, n: u32) {
+    rt.shared_component().borrow_mut().n = n;
+}
+
+/// `OwnedRuntime` 版の検証 A: スタブが 1 回呼ばれ、コールバック後に差分反映され、
+/// ルート要素は作り直されない。
+#[cfg(feature = "owned-dom")]
+#[wasm_bindgen_test]
+async fn owned_apply_with_view_transition_diffs_in_callback() {
+    let document = web_sys::window().unwrap().document().unwrap();
+    app::empty_page(&document);
+    let stub = ViewTransitionStub::install(&document);
+    let rt = OwnedRuntime::mount("root", app::App::default()).expect("mount must succeed");
+    let hdr_before = document
+        .get_element_by_id("hdr")
+        .unwrap()
+        .first_element_child();
+
+    set_n(&rt, 7);
+    rt.apply_with_view_transition();
+
+    assert_eq!(stub.calls(), 1);
+    assert!(
+        wait_until(|| hdr_text(&document).as_deref() == Some("7"), 60).await,
+        "コールバック後に新しい状態へ反映されること"
+    );
+    let hdr_after = document
+        .get_element_by_id("hdr")
+        .unwrap()
+        .first_element_child();
+    assert!(
+        hdr_before.unwrap().is_same_node(hdr_after.as_deref()),
+        "差分反映のため既存ノードが保たれること"
+    );
+}
+
+/// `OwnedRuntime` 版の検証 B: 非対応（`startViewTransition` が非関数）なら同期で反映する。
+#[cfg(feature = "owned-dom")]
+#[wasm_bindgen_test]
+fn owned_apply_with_view_transition_falls_back_synchronously_when_unsupported() {
+    let document = web_sys::window().unwrap().document().unwrap();
+    app::empty_page(&document);
+    let _shadow = NonFunctionViewTransitionShadow::install(&document);
+    let rt = OwnedRuntime::mount("root", app::App::default()).expect("mount must succeed");
+
+    set_n(&rt, 3);
+    rt.apply_with_view_transition();
+
+    assert_eq!(hdr_text(&document).as_deref(), Some("3"));
+}
+
+/// `OwnedRuntime` 版の検証 C: コールバックが遅れる間に状態が変わっても最新を反映する。
+#[cfg(feature = "owned-dom")]
+#[wasm_bindgen_test]
+async fn owned_apply_with_view_transition_reflects_latest_state_when_callback_is_delayed() {
+    let document = web_sys::window().unwrap().document().unwrap();
+    app::empty_page(&document);
+    let _stub = ViewTransitionStub::install(&document);
+    let rt = OwnedRuntime::mount("root", app::App::default()).expect("mount must succeed");
+
+    set_n(&rt, 5);
+    rt.apply_with_view_transition();
+    set_n(&rt, 9);
+
+    assert!(
+        wait_until(|| hdr_text(&document).as_deref() == Some("9"), 60).await,
+        "遅延したコールバック後も最新の状態（9）が反映されること"
+    );
+}
+
+/// `Refresher` の clone からも View Transition 付きで反映できる。
+#[cfg(feature = "owned-dom")]
+#[wasm_bindgen_test]
+async fn owned_refresher_apply_with_view_transition() {
+    let document = web_sys::window().unwrap().document().unwrap();
+    app::empty_page(&document);
+    let _stub = ViewTransitionStub::install(&document);
+    let rt = OwnedRuntime::mount("root", app::App::default()).expect("mount must succeed");
+    let refresher = rt.refresher().clone();
+
+    set_n(&rt, 4);
+    refresher.apply_with_view_transition();
+
+    assert!(wait_until(|| hdr_text(&document).as_deref() == Some("4"), 60).await);
 }
