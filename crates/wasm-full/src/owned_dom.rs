@@ -124,6 +124,74 @@ mod runtime {
     use std::rc::Rc;
     use wasm_bindgen::JsValue;
     use web_sys::{Document, Element};
+    // 一覧フックの feature が無いときは中身の無いスタブ（`no_hooks`）に差し替え、呼び出し側に cfg を置かない。
+    #[cfg(all(
+        feature = "owned-dom",
+        any(
+            feature = "layout-animation",
+            feature = "presence",
+            feature = "stagger",
+            feature = "drag-gesture"
+        )
+    ))]
+    use crate::owned_list_hooks::MotionPlan;
+    #[cfg(not(all(
+        feature = "owned-dom",
+        any(
+            feature = "layout-animation",
+            feature = "presence",
+            feature = "stagger",
+            feature = "drag-gesture"
+        )
+    )))]
+    use no_hooks::MotionPlan;
+
+    /// 一覧フックの feature が無いときの `MotionPlan` と `ApplyPass` の代わり。何も持たず何もしない。
+    #[cfg(not(all(
+        feature = "owned-dom",
+        any(
+            feature = "layout-animation",
+            feature = "presence",
+            feature = "stagger",
+            feature = "drag-gesture"
+        )
+    )))]
+    mod no_hooks {
+        use fandhe_frontend_wasm_client::TemplateList;
+        use web_sys::Element;
+
+        pub(super) struct MotionPlan;
+        pub(super) struct ApplyPass;
+
+        impl MotionPlan {
+            #[inline(always)]
+            pub(super) fn build(_: &[super::Region], _: &[Element]) -> Self {
+                Self
+            }
+
+            #[inline(always)]
+            pub(super) fn begin<'a>(
+                &self,
+                _: impl Iterator<Item = Option<&'a TemplateList>>,
+                _: bool,
+            ) -> ApplyPass {
+                ApplyPass
+            }
+        }
+
+        impl ApplyPass {
+            #[inline(always)]
+            pub(super) fn record(&mut self, _: Option<bool>) {}
+
+            #[inline(always)]
+            pub(super) fn finish<'a>(
+                self,
+                _: impl Iterator<Item = Option<&'a TemplateList>>,
+                _: &[Element],
+            ) {
+            }
+        }
+    }
 
     fn err(msg: &str) -> JsValue {
         JsValue::from_str(msg)
@@ -134,22 +202,22 @@ mod runtime {
         List(TemplateList),
     }
 
+    impl State {
+        fn as_list(&self) -> Option<&TemplateList> {
+            match self {
+                State::List(l) => Some(l),
+                State::Single(_) => None,
+            }
+        }
+    }
+
     struct Inner<C> {
         component: Rc<RefCell<C>>,
         root: Element,
         document: Document,
         containers: Vec<Element>,
         regions: RefCell<Vec<State>>,
-        #[cfg(all(
-            feature = "owned-dom",
-            any(
-                feature = "layout-animation",
-                feature = "presence",
-                feature = "stagger",
-                feature = "drag-gesture"
-            )
-        ))]
-        motion: crate::owned_list_hooks::MotionPlan,
+        motion: MotionPlan,
     }
 
     /// 所有権モデルのランタイム。[`OwnedView::REGIONS`] の領域だけを所有する。
@@ -286,74 +354,13 @@ mod runtime {
 
         /// `initial` は初回の反映（更新前を空とみなして後段のフックへ伝える）。
         /// 前段・後段のフックは領域の書き込みの外（前と後）で呼び、書き込みの中身は変えない。
-        #[cfg_attr(
-            not(any(
-                feature = "layout-animation",
-                feature = "presence",
-                feature = "stagger",
-                feature = "drag-gesture"
-            )),
-            allow(unused_variables)
-        )]
         fn apply_with(&self, comp: &C, initial: bool) -> Result<bool, JsValue> {
             let Ok(mut states) = self.regions.try_borrow_mut() else {
                 return Ok(false);
             };
-            #[cfg(all(
-                feature = "owned-dom",
-                any(
-                    feature = "layout-animation",
-                    feature = "presence",
-                    feature = "stagger",
-                    feature = "drag-gesture"
-                )
-            ))]
-            let track = !self.motion.is_empty();
-            #[cfg(all(
-                feature = "owned-dom",
-                any(
-                    feature = "layout-animation",
-                    feature = "presence",
-                    feature = "stagger",
-                    feature = "drag-gesture"
-                )
-            ))]
-            let mut snapshots: Vec<Option<crate::owned_list_hooks::ListSnapshot>> = Vec::new();
-            #[cfg(all(
-                feature = "owned-dom",
-                any(
-                    feature = "layout-animation",
-                    feature = "presence",
-                    feature = "stagger",
-                    feature = "drag-gesture"
-                )
-            ))]
-            let mut outcomes: Vec<crate::owned_list_hooks::RegionOutcome> = Vec::new();
-            #[cfg(all(
-                feature = "owned-dom",
-                any(
-                    feature = "layout-animation",
-                    feature = "presence",
-                    feature = "stagger",
-                    feature = "drag-gesture"
-                )
-            ))]
-            if track && !initial {
-                snapshots = states
-                    .iter()
-                    .enumerate()
-                    .map(|(i, st)| match (st, self.motion.regions.get(i)) {
-                        // 後段を持つ領域はキー列を必ず控え、行の根は前段が要る領域だけ控える。
-                        (State::List(l), Some(r)) if r.needs_after() => {
-                            Some(crate::owned_list_hooks::ListSnapshot::capture(
-                                l.keys(),
-                                r.needs_before().then(|| l.rows()),
-                            ))
-                        }
-                        _ => None,
-                    })
-                    .collect();
-            }
+            let mut pass = self
+                .motion
+                .begin(states.iter().map(State::as_list), initial);
             let mut first: Option<JsValue> = None;
             for (i, st) in states.iter_mut().enumerate() {
                 match st {
@@ -363,18 +370,7 @@ mod runtime {
                             keep_first(&mut first, write(inst, binding, v.as_deref()));
                         }
                         keep_first(&mut first, strip_dangerous_attrs(inst.root()));
-                        #[cfg(all(
-                            feature = "owned-dom",
-                            any(
-                                feature = "layout-animation",
-                                feature = "presence",
-                                feature = "stagger",
-                                feature = "drag-gesture"
-                            )
-                        ))]
-                        if track {
-                            outcomes.push(crate::owned_list_hooks::RegionOutcome::NotList);
-                        }
+                        pass.record(None);
                     }
                     State::List(list) => {
                         let n = comp.row_count(i);
@@ -386,22 +382,7 @@ mod runtime {
                             }
                             Ok(())
                         });
-                        #[cfg(all(
-                            feature = "owned-dom",
-                            any(
-                                feature = "layout-animation",
-                                feature = "presence",
-                                feature = "stagger",
-                                feature = "drag-gesture"
-                            )
-                        ))]
-                        if track {
-                            outcomes.push(if result.is_ok() {
-                                crate::owned_list_hooks::RegionOutcome::Updated
-                            } else {
-                                crate::owned_list_hooks::RegionOutcome::Failed
-                            });
-                        }
+                        pass.record(Some(result.is_ok()));
                         let updated = result.map_err(|_| err("owned-dom: list update failed"));
                         keep_first(&mut first, updated);
                         if let Some(c) = self.containers.get(i) {
@@ -413,54 +394,9 @@ mod runtime {
                     }
                 }
             }
-            #[cfg(all(
-                feature = "owned-dom",
-                any(
-                    feature = "layout-animation",
-                    feature = "presence",
-                    feature = "stagger",
-                    feature = "drag-gesture"
-                )
-            ))]
-            if track {
-                self.after_hooks(&states, &outcomes, &snapshots, initial);
-            }
+            // 後段は装飾なので結果は反映の成否に含めず、`Refresher` は呼ばない（再入になる）。
+            pass.finish(states.iter().map(State::as_list), &self.containers);
             first.map_or(Ok(true), Err)
-        }
-
-        /// 後段のフック。失敗した領域は対象にしない。
-        /// 装飾なので結果は反映の成否に含めず、`Refresher` は呼ばない（再入になる）。
-        #[cfg(all(
-            feature = "owned-dom",
-            any(
-                feature = "layout-animation",
-                feature = "presence",
-                feature = "stagger",
-                feature = "drag-gesture"
-            )
-        ))]
-        fn after_hooks(
-            &self,
-            states: &[State],
-            outcomes: &[crate::owned_list_hooks::RegionOutcome],
-            snapshots: &[Option<crate::owned_list_hooks::ListSnapshot>],
-            initial: bool,
-        ) {
-            use crate::owned_list_hooks::{after_targets, run_after, ListView};
-            for i in after_targets(outcomes, &self.motion) {
-                if let (Some(State::List(list)), Some(container)) =
-                    (states.get(i), self.containers.get(i))
-                {
-                    let view = ListView {
-                        region: i,
-                        container,
-                        keys: list.keys(),
-                        rows: list.rows(),
-                    };
-                    let snap = snapshots.get(i).and_then(Option::as_ref);
-                    run_after(&view, initial, snap);
-                }
-            }
         }
 
         /// 共有状態を借用して反映する。可変借用中なら `Ok(false)`。
@@ -551,31 +487,13 @@ mod runtime {
                 };
                 states.push(st);
             }
-            #[cfg(all(
-                feature = "owned-dom",
-                any(
-                    feature = "layout-animation",
-                    feature = "presence",
-                    feature = "stagger",
-                    feature = "drag-gesture"
-                )
-            ))]
-            let motion = crate::owned_list_hooks::MotionPlan::build(C::REGIONS, &containers);
+            let motion = MotionPlan::build(C::REGIONS, &containers);
             let inner = Rc::new(Inner {
                 component: Rc::new(RefCell::new(component)),
                 root,
                 document,
                 containers,
                 regions: RefCell::new(states),
-                #[cfg(all(
-                    feature = "owned-dom",
-                    any(
-                        feature = "layout-animation",
-                        feature = "presence",
-                        feature = "stagger",
-                        feature = "drag-gesture"
-                    )
-                ))]
                 motion,
             });
             // 初回の反映は更新前を空とみなす（hydrate は採用済みの行を持つため）。

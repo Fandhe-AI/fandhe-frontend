@@ -1,8 +1,8 @@
 //! `OwnedRuntime` の一覧の更新前後のフック（crate 内専用）。
 //!
 //! 行は DOM に目印を出さず、`TemplateList` のキー列とハンドル表で識別する。反映（`Inner::apply`）は
-//! 全領域の更新の前に [`ListSnapshot`] を控え（前段）、後に [`ListChange`] を計算して渡す（後段）。
-//! 後段のフックを持つ領域は 2 回目以降の反映で必ずキー列を控え、全行を挿入として扱うのは初回だけにする。
+//! `MotionPlan::begin` で全領域の更新の前に `ListSnapshot` を控え（前段）、`ApplyPass::finish` で
+//! 更新の後に [`ListChange`] を計算して渡す（後段）。全行を挿入として扱うのは初回だけにする。
 //! 利用者には公開せず、順序は固定する。
 //!
 //! - 要否: mount 時に 1 回だけ [`MotionPlan`] を作る。opt-in の属性を後から付け外しても反映しない
@@ -10,9 +10,7 @@
 //! - 後段は装飾なので失敗しても反映の結果にしない。後段から `Refresher` を呼ばない（再入になる）
 //! - 雛形は `Template` の公開情報（束縛の属性名と `html()` の開始タグ）だけで調べる。偽陽性は
 //!   その領域でフックが動く費用だけで、偽陰性は配線が効かない不具合なので偽陽性側へ倒す
-//! - 呼び出し順の契約（各配線は後続イシューでこの順に足す）
-//!   - 前段: shared-layout の捕捉 → FLIP の計測と停止 → presence の撮影 → shared-layout の停止
-//!   - 後段: stagger → presence のゴースト → drag → FLIP の再生 → shared-layout の再生
+//! - 前段・後段の呼び出し順の契約は `docs/design/csr-dom-ownership-model.md` の追補に従う
 //! - 対象は List 領域だけ。shared-layout を Single 領域へ広げるかは #4426 で判断する
 use fandhe_frontend_core::{BindKind, Template};
 use std::collections::{HashMap, HashSet};
@@ -300,13 +298,10 @@ pub(crate) fn html_has_attr(html: &str, name: &str) -> bool {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) use dom::*;
-
-#[cfg(target_arch = "wasm32")]
 mod dom {
-    use super::{ContainerOptIn, ListChange, MotionPlan, RegionPlan};
+    use super::{after_targets, ContainerOptIn, ListChange, MotionPlan, RegionOutcome, RegionPlan};
     use crate::owned_dom::Region;
-    use fandhe_frontend_wasm_client::TemplateInstance;
+    use fandhe_frontend_wasm_client::{TemplateInstance, TemplateList};
     use web_sys::Element;
 
     /// 後段へ渡す一覧の見え方。
@@ -372,6 +367,92 @@ mod dom {
                 })
                 .collect();
             Self { regions }
+        }
+    }
+
+    /// 1 回の反映の前段の控えと各領域の結果。[`MotionPlan::begin`] で作り [`ApplyPass::finish`] で
+    /// 後段を呼ぶ。フックが要らない反映では何も控えず、各メソッドは何もしない。
+    pub(crate) struct ApplyPass<'p> {
+        plan: &'p MotionPlan,
+        track: bool,
+        initial: bool,
+        snapshots: Vec<Option<ListSnapshot>>,
+        outcomes: Vec<RegionOutcome>,
+    }
+
+    impl MotionPlan {
+        /// 前段。`lists` は全領域を順に（一覧でない領域は `None`）。`initial` は初回の反映で、
+        /// 更新前を空とみなすので控えない。後段を持つ領域はキー列を、前段が要る領域は行の根も控える。
+        pub(crate) fn begin<'a>(
+            &self,
+            lists: impl Iterator<Item = Option<&'a TemplateList>>,
+            initial: bool,
+        ) -> ApplyPass<'_> {
+            let track = !self.is_empty();
+            let snapshots = if track && !initial {
+                lists
+                    .zip(self.regions.iter())
+                    .map(|(l, r)| match l {
+                        Some(l) if r.needs_after() => Some(ListSnapshot::capture(
+                            l.keys(),
+                            r.needs_before().then(|| l.rows()),
+                        )),
+                        _ => None,
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            ApplyPass {
+                plan: self,
+                track,
+                initial,
+                snapshots,
+                outcomes: Vec::new(),
+            }
+        }
+    }
+
+    impl ApplyPass<'_> {
+        /// 領域の更新結果を領域の順に記録する。`None` は一覧でない領域、`Some(ok)` は一覧の更新の成否。
+        pub(crate) fn record(&mut self, list_ok: Option<bool>) {
+            if self.track {
+                self.outcomes.push(match list_ok {
+                    None => RegionOutcome::NotList,
+                    Some(true) => RegionOutcome::Updated,
+                    Some(false) => RegionOutcome::Failed,
+                });
+            }
+        }
+
+        /// 後段。失敗した領域は対象にしない。`lists` と `containers` は全領域を順に。
+        pub(crate) fn finish<'a>(
+            self,
+            lists: impl Iterator<Item = Option<&'a TemplateList>>,
+            containers: &[Element],
+        ) {
+            if !self.track {
+                return;
+            }
+            let targets = after_targets(&self.outcomes, self.plan);
+            for (i, list) in lists.enumerate() {
+                if !targets.contains(&i) {
+                    continue;
+                }
+                if let (Some(list), Some(container)) = (list, containers.get(i)) {
+                    let view = ListView {
+                        region: i,
+                        container,
+                        keys: list.keys(),
+                        rows: list.rows(),
+                    };
+                    run_after(
+                        &view,
+                        self.initial,
+                        self.snapshots.get(i).and_then(Option::as_ref),
+                    );
+                }
+            }
         }
     }
 
@@ -599,7 +680,7 @@ mod tests {
     any(feature = "layout-animation", feature = "presence")
 ))]
 mod browser_tests {
-    use super::record::{take, HookCall};
+    use super::dom::record::{take, HookCall};
     use crate::owned_dom::{OwnedRuntime, OwnedView, Region};
     use fandhe_frontend_core::{template, Template};
     use fandhe_frontend_interactive::Component;

@@ -3711,6 +3711,6 @@ gzip / Brotli の bytes。合計は bootstrap を含む。
 ## 40. 一覧の更新前後のフックの費用（#4424）
 
 - 変更: `OwnedRuntime` の反映に、全領域の更新の前後で呼ぶ crate 内専用のフックを足した。要否は mount 時に 1 回だけ作る表（`MotionPlan`）で決め、opt-in の無い領域では更新ごとの DOM 呼び出しと割り当てを足さない（`Vec::new()` の空の控えと `is_empty` の判定だけ）。
-- feature を切った構成: `layout-animation`・`presence`・`stagger`・`drag-gesture` のすべてが無効ならモジュールも呼び出しも `cfg` で入らない。契約は `crates/wasm-full/tests/owned_list_hooks_contract.rs` が固定する。
+- feature を切った構成: `layout-animation`・`presence`・`stagger`・`drag-gesture` のすべてが無効ならモジュールは `cfg` で入らず、呼び出しは中身の無いスタブ（`owned_dom` の `no_hooks`、フィールドを持たない型と空の `#[inline(always)]` メソッド）になる。契約は `crates/wasm-full/tests/owned_list_hooks_contract.rs` が固定する。
 - 計測: wasm の raw・gzip・sha256 の比較と、feature 有効・opt-in なしでの create / update / clear の前後比較は未検証（手元の wasm-bindgen-cli が Cargo.lock の版と一致せず `bench/csr/fandhe/build.sh` が使えない。Mac mini でも未実施）。
 - 手順: `bash bench/csr/fandhe/build.sh` を `origin/main` と本変更で行い wasm の sha256 が一致することを確かめる。feature を足す構成は追跡ファイルを変えない一時コピーで 4 つを足してビルドし、`node bench/csr/run_csr.mjs --framework fandhe` を交互に走らせる。

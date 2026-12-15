@@ -1,4 +1,5 @@
-//! `OwnedRuntime` の一覧フックを囲む cfg が、宣言と呼び出しのすべてで同一の式であることの契約。
+//! `OwnedRuntime` の一覧フックを囲む cfg が、宣言と差し替えのすべてで同一の式であることの契約。
+//! feature が無いとき、モジュールは入らず、`owned_dom` は中身の無いスタブ（`no_hooks`）を使う。
 //!
 //! 走査ではなく、期待する行（アンカー）ごとに直前の属性を完全一致で比べる。
 //! 属性は rustfmt の折り返しに依存しないよう空白を除いて比較する。
@@ -7,6 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 
 const HOOKS_CFG: &str = r#"#[cfg(all(feature="owned-dom",any(feature="layout-animation",feature="presence",feature="stagger",feature="drag-gesture")))]"#;
+const NO_HOOKS_CFG: &str = r#"#[cfg(not(all(feature="owned-dom",any(feature="layout-animation",feature="presence",feature="stagger",feature="drag-gesture"))))]"#;
 
 fn read(rel: &str) -> Vec<String> {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);
@@ -17,9 +19,9 @@ fn read(rel: &str) -> Vec<String> {
         .collect()
 }
 
-/// `anchor` の行（trim 後に前方一致）ごとに、直前の `#[cfg(` から始まる属性が `HOOKS_CFG` と一致する。
+/// `anchor` の行（trim 後に完全一致）ごとに、直前の `#[cfg(` から始まる属性が `cfg` と一致する。
 /// 一致する行の数が `expected_count` であることも確かめる。
-fn assert_gated(lines: &[String], anchor: &str, expected_count: usize) {
+fn assert_gated(lines: &[String], anchor: &str, expected_count: usize, cfg: &str) {
     let idx: Vec<usize> = lines
         .iter()
         .enumerate()
@@ -37,39 +39,25 @@ fn assert_gated(lines: &[String], anchor: &str, expected_count: usize) {
             .flat_map(|l| l.chars())
             .filter(|c| !c.is_whitespace())
             .collect();
-        assert_eq!(attr, HOOKS_CFG, "cfg before: {anchor}");
+        assert_eq!(attr, cfg, "cfg before: {anchor}");
     }
 }
 
 #[test]
 fn lib_declares_the_hooks_module_under_the_hooks_cfg() {
     let lines = read("src/lib.rs");
-    assert_gated(&lines, "pub(crate) mod owned_list_hooks;", 1);
+    assert_gated(&lines, "pub(crate) mod owned_list_hooks;", 1, HOOKS_CFG);
 }
 
 #[test]
-fn owned_dom_gates_every_hook_site_with_the_hooks_cfg() {
+fn owned_dom_switches_between_the_hooks_and_the_stub_by_the_hooks_cfg() {
     let lines = read("src/owned_dom.rs");
-    for (anchor, n) in [
-        ("motion: crate::owned_list_hooks::MotionPlan,", 1),
-        ("let track = !self.motion.is_empty();", 1),
-        (
-            "let mut snapshots: Vec<Option<crate::owned_list_hooks::ListSnapshot>> = Vec::new();",
-            1,
-        ),
-        (
-            "let mut outcomes: Vec<crate::owned_list_hooks::RegionOutcome> = Vec::new();",
-            1,
-        ),
-        ("if track && !initial {", 1),
-        ("if track {", 3),
-        ("fn after_hooks(", 1),
-        (
-            "let motion = crate::owned_list_hooks::MotionPlan::build(C::REGIONS, &containers);",
-            1,
-        ),
-        ("motion,", 1),
-    ] {
-        assert_gated(&lines, anchor, n);
-    }
+    assert_gated(
+        &lines,
+        "use crate::owned_list_hooks::MotionPlan;",
+        1,
+        HOOKS_CFG,
+    );
+    assert_gated(&lines, "use no_hooks::MotionPlan;", 1, NO_HOOKS_CFG);
+    assert_gated(&lines, "mod no_hooks {", 1, NO_HOOKS_CFG);
 }
