@@ -1981,6 +1981,83 @@ fn nested_invalid_keys_and_limits_leave_the_dom_unchanged() {
     assert_eq!(by_id("ngroups").children().length(), 0);
 }
 
+/// FLIP に opt-in した NestedList でも、上限超過の入力は値を読む（所有化する）前に弾く。
+#[cfg(feature = "layout-animation")]
+#[wasm_bindgen_test]
+fn nested_limits_reject_before_layout_snapshot() {
+    use fandhe_frontend_core::keyed::MAX_KEYED_LIST_KEY_BYTES;
+    use nested::{group, item};
+    use std::cell::Cell;
+    use std::rc::Rc;
+    struct Counting {
+        inner: nested::Groups,
+        reads: Rc<Cell<usize>>,
+    }
+    impl Component for Counting {
+        type Action = nested::Act;
+        fn update(&mut self, a: nested::Act) {
+            self.inner.update(a)
+        }
+        fn view(&self) -> fandhe_frontend_core::Node {
+            self.inner.view()
+        }
+        fn decode_action(n: &str, p: &str) -> Option<nested::Act> {
+            nested::Groups::decode_action(n, p)
+        }
+    }
+    impl OwnedView for Counting {
+        const REGIONS: &'static [Region] = nested::Groups::REGIONS;
+        fn value(&self, r: usize, b: usize) -> Option<Cow<'_, str>> {
+            self.inner.value(r, b)
+        }
+        fn row_count(&self, r: usize) -> usize {
+            self.inner.row_count(r)
+        }
+        fn row_key(&self, r: usize, row: usize) -> Cow<'_, str> {
+            self.inner.row_key(r, row)
+        }
+        fn row_value(&self, r: usize, row: usize, b: usize) -> Option<Cow<'_, str>> {
+            self.reads.set(self.reads.get() + 1);
+            self.inner.row_value(r, row, b)
+        }
+        fn child_row_count(&self, r: usize, row: usize) -> usize {
+            self.inner.child_row_count(r, row)
+        }
+        fn child_row_key(&self, r: usize, row: usize, c: usize) -> Cow<'_, str> {
+            self.inner.child_row_key(r, row, c)
+        }
+        fn child_row_value(
+            &self,
+            r: usize,
+            row: usize,
+            c: usize,
+            b: usize,
+        ) -> Option<Cow<'_, str>> {
+            self.reads.set(self.reads.get() + 1);
+            self.inner.child_row_value(r, row, c, b)
+        }
+    }
+    nested::empty_page(&doc());
+    by_id("ngroups")
+        .set_attribute("data-fandhe-flip-auto", "")
+        .unwrap();
+    let long = "k".repeat(MAX_KEYED_LIST_KEY_BYTES / 2 + 1);
+    let reads = Rc::new(Cell::new(0));
+    let wide = Counting {
+        inner: nested::Groups {
+            title: "T".into(),
+            groups: vec![
+                group("g1", "g1", vec![item(&long, "t", "/x")]),
+                group("g2", "g2", vec![item(&long, "t", "/x")]),
+            ],
+        },
+        reads: reads.clone(),
+    };
+    assert!(OwnedRuntime::mount("root", wide).is_err());
+    assert_eq!(by_id("ngroups").children().length(), 0);
+    assert_eq!(reads.get(), 0);
+}
+
 #[wasm_bindgen_test]
 fn nested_invalid_template_pair_fails_before_touching_the_dom() {
     use fandhe_frontend_core::template;

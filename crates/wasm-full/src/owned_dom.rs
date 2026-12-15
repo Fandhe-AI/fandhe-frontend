@@ -284,9 +284,12 @@ mod runtime {
 
     #[cfg(feature = "layout-animation")]
     impl LayoutInputs {
-        fn read<C: OwnedView>(comp: &C, i: usize, region: &Region) -> Self {
+        /// 領域の入力を所有化して控える。
+        /// - 戻り値: NestedList 領域が `collect_nested_keys` の上限・キー検証に落ちたら `None`
+        ///   （上限超過の入力を所有化しない。`apply_nested` と同じ検証を共有する）
+        fn read<C: OwnedView>(comp: &C, i: usize, region: &Region) -> Option<Self> {
             let own = |v: Option<Cow<'_, str>>| v.map(Cow::into_owned);
-            match region {
+            Some(match region {
                 Region::Single { template, .. } => Self {
                     keys: Vec::new(),
                     values: (0..template.bindings().len())
@@ -306,18 +309,17 @@ mod runtime {
                 }
                 // 子の行のキーと値も入力に含める（子だけが変わった反映を「変化なし」と見なさない）。
                 Region::NestedList { row, child, .. } => {
-                    let n = comp.row_count(i);
+                    let (parents, children) = collect_nested_keys(comp, i)?;
                     let mut keys = Vec::new();
                     let mut values = Vec::new();
-                    for r in 0..n {
-                        keys.push(comp.row_key(i, r).into_owned());
+                    for (r, (key, ck)) in parents.iter().zip(&children).enumerate() {
+                        keys.push(key.to_string());
                         values.extend(
                             (0..row.bindings().len()).map(|b| own(comp.row_value(i, r, b))),
                         );
-                        let c = comp.child_row_count(i, r);
-                        keys.push(c.to_string());
-                        for cpos in 0..c {
-                            keys.push(comp.child_row_key(i, r, cpos).into_owned());
+                        keys.push(ck.len().to_string());
+                        for (cpos, ckey) in ck.iter().enumerate() {
+                            keys.push(ckey.to_string());
                             values.extend(
                                 (0..child.bindings().len())
                                     .map(|b| own(comp.child_row_value(i, r, cpos, b))),
@@ -326,7 +328,7 @@ mod runtime {
                     }
                     Self { keys, values }
                 }
-            }
+            })
         }
     }
 
@@ -604,7 +606,11 @@ mod runtime {
                 .iter()
                 .zip(&self.motion.regions)
                 .enumerate()
-                .map(|(i, (r, p))| p.layout_before().then(|| LayoutInputs::read(comp, i, r)))
+                .map(|(i, (r, p))| {
+                    p.layout_before()
+                        .then(|| LayoutInputs::read(comp, i, r))
+                        .flatten()
+                })
                 .collect();
             let seen = self.layout_seen.try_borrow();
             let unchanged = inputs
