@@ -2,6 +2,7 @@
 //!
 //! - `impl OwnedView for AppState`: 雛形と値の対応は `fandhe-frontend-interactive` の `owned_*` を使う
 //! - [`mount_app_state`]（wasm32）: CSR の骨格（ルートと 2 つのコンテナ）を作ってから `mount` する
+//! - [`hydrate_app_state`]（wasm32）: `data-hydrate-*` から状態を復元し、骨格を確かめてから `OwnedRuntime::hydrate` で採用する
 //!
 //! SSR の出力は `AppState::write_owned_for_hydration`。骨格は定数名・定数値の `set_attribute` だけで
 //! 作り、HTML のパースは使わない。
@@ -42,7 +43,7 @@ impl OwnedView for AppState {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use wiring::{ensure_app_state_skeleton, mount_app_state};
+pub use wiring::{ensure_app_state_skeleton, hydrate_app_state, mount_app_state};
 
 #[cfg(target_arch = "wasm32")]
 mod wiring {
@@ -124,6 +125,32 @@ mod wiring {
             .ok_or_else(|| JsValue::from_str("owned-app-state: root not found"))?;
         ensure_app_state_skeleton(&document, &root)?;
         OwnedRuntime::mount(root_id, state)
+    }
+
+    /// `data-hydrate-*` から状態を復元して `OwnedRuntime::hydrate` で採用する。
+    ///
+    /// - 属性は `root` 自身、無ければ配下の `#interactive-root` から読む（骨格の生成より前に読む）
+    /// - 復元に失敗したときは `fallback` を使う（改ざん入力は信頼しない）
+    /// - DOM と状態が一致しない領域は `OwnedRuntime` が作り直す
+    pub fn hydrate_app_state(
+        root_id: &str,
+        fallback: AppState,
+    ) -> Result<OwnedRuntime<AppState>, JsValue> {
+        let document = web_sys::window()
+            .and_then(|w| w.document())
+            .ok_or_else(|| JsValue::from_str("owned-app-state: no document"))?;
+        let root = document
+            .get_element_by_id(root_id)
+            .ok_or_else(|| JsValue::from_str("owned-app-state: root not found"))?;
+        let mut attrs = crate::hydration::read_hydration_attrs(&root);
+        if attrs.is_empty() {
+            if let Ok(Some(inner)) = root.query_selector(&format!("#{OWNED_ROOT_ID}")) {
+                attrs = crate::hydration::read_hydration_attrs(&inner);
+            }
+        }
+        let state = crate::hydration::restore_state::<AppState>(&attrs).unwrap_or(fallback);
+        ensure_app_state_skeleton(&document, &root)?;
+        OwnedRuntime::hydrate(root_id, state)
     }
 }
 
