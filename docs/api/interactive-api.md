@@ -315,4 +315,3 @@ impl fandhe_frontend_interactive::Component for CounterUi {
 - 名前: `OWNED_ROOT_ID`・`OWNED_CONTROLS_ID`・`OWNED_ITEMS_ID`・`OWNED_ITEMS_TESTID`・`REGION_CONTROLS`・`REGION_ITEMS`・`HYDRATE_ATTR_NAMES`。
 - 値の対応: `AppState::owned_value` / `owned_row_count` / `owned_row_key` / `owned_row_value`。SSR と `OwnedView` が同じ関数を使う。空の下書きも `Some("")` を返す。
 - SSR: `AppState::write_owned_for_hydration(&mut HtmlWriter)`。動的な値は `BoundValue` だけで、`raw_html` は使わない。`Err` のときは出力全体を捨てる。
-
