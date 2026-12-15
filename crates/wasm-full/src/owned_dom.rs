@@ -3,7 +3,7 @@
 //! コンパイル時テンプレート（`fandhe_frontend_core::template!`）から DOM を実体化し、束縛点へ
 //! 直接書く。更新は前回値との比較（一覧は前回のキー列との差分）で、依存追跡は持たない。
 //! 配線は `mount`・`hydrate` 共通の `OwnedRuntime::wire` 1 か所で行う（イベントのルート委譲、
-//! readonly click guard、root だけで DOM を触る配線群、avatar・clipboard）。
+//! readonly click guard、headless のクリック、各 feature の部品配線。並びは旧 `Runtime` と同じ）。
 //!
 //! - 領域: [`Region`] の定数列で宣言する。入れ子・重複は事前検証で `Err`
 //! - ハイドレーション: 部分木全体の等価で 1 回だけ検証し、不一致なら作り直す（fail-closed）
@@ -760,7 +760,7 @@ mod runtime {
         }
 
         /// SignaturePad のポインタ入力を配線し、`add-stroke` の反映を `Refresher` で行う。
-        /// 制限: #4417 まで `wire_headless` を配線しないため ClearTrigger は働かない。
+        /// ClearTrigger は headless のクリック配線が dispatch する。
         /// 線（svg）は `template!` が svg を持てないため描画しない。
         #[cfg(feature = "signature-pad")]
         fn wire_signature_pad(&self) -> Result<(), JsValue> {
