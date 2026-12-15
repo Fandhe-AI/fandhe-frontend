@@ -553,4 +553,96 @@ mod owned {
         assert_eq!(texts(&live(&list)), ["b"]);
         assert_eq!(ghosts(&list).len(), 1);
     }
+
+    const DRAFT_ROW: Template = template!(
+        "li" [
+            ("span" [ text ])
+            ("input" ("type" = "text", "id" = "draft-input") [])
+        ]
+    );
+
+    /// 行にレガシー経路の `id="draft-input"` を持つ一覧。`set_draft` の回数を数える。
+    struct D {
+        keys: Vec<String>,
+        drafts: usize,
+    }
+
+    impl Component for D {
+        type Action = ();
+        fn update(&mut self, _: ()) {
+            self.drafts += 1;
+        }
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(name: &str, _: &str) -> Option<()> {
+            (name == "set_draft").then_some(())
+        }
+    }
+
+    impl OwnedView for D {
+        const REGIONS: &'static [Region] = &[Region::List {
+            container: "list",
+            row: DRAFT_ROW,
+        }];
+        fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
+            None
+        }
+        fn row_count(&self, _: usize) -> usize {
+            self.keys.len()
+        }
+        fn row_key(&self, _: usize, row: usize) -> Cow<'_, str> {
+            Cow::Borrowed(&self.keys[row])
+        }
+        fn row_value(&self, _: usize, row: usize, _: usize) -> Option<Cow<'_, str>> {
+            Some(Cow::Borrowed(&self.keys[row]))
+        }
+    }
+
+    fn dispatch_input(el: &Element) {
+        let ev = web_sys::Event::new_with_event_init_dict("input", &{
+            let init = web_sys::EventInit::new();
+            init.set_bubbles(true);
+            init
+        })
+        .unwrap();
+        el.dispatch_event(&ev).unwrap();
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_presence_ghost_does_not_dispatch_legacy_draft_input() {
+        let document = doc();
+        ensure_exit_animation_stylesheet(&document);
+        let root = create_placeholder(&document, "owned-presence-9");
+        let _g = RemoveOnDrop(root.clone());
+        let list = document.create_element("ul").unwrap();
+        list.set_id("list");
+        list.set_attribute(PRESENCE_AUTO_ATTR, "").unwrap();
+        root.append_child(&list).unwrap();
+        let start = D {
+            keys: vec!["a".into(), "b".into()],
+            drafts: 0,
+        };
+        let rt = OwnedRuntime::mount("owned-presence-9", start).expect("mount must succeed");
+        let removed = list.query_selector_all("li").unwrap().get(1).unwrap();
+        let removed: Element = removed.dyn_into().unwrap();
+
+        // 生きている行ではレガシー経路が働くこと（以降の検査の前提）。
+        dispatch_input(&live(&list)[0].query_selector("input").unwrap().unwrap());
+        assert_eq!(rt.shared_component().borrow().drafts, 1);
+
+        rt.shared_component().borrow_mut().keys = vec!["a".into()];
+        rt.refresher().refresh().unwrap();
+        let ghosts = ghosts(&list);
+        assert_eq!(ghosts.len(), 1);
+        assert!(ghosts[0].is_same_node(Some(&removed)));
+        let ghost_input = ghosts[0].query_selector("#draft-input").unwrap().unwrap();
+
+        dispatch_input(&ghost_input);
+        assert_eq!(
+            rt.shared_component().borrow().drafts,
+            1,
+            "退場ゴーストからの input は set_draft を発火しないこと"
+        );
+    }
 }
