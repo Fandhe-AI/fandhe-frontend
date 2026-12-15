@@ -14,6 +14,8 @@
 use fandhe_frontend_core::Node;
 use web_sys::Document;
 
+/// Node 木から detached な DOM 部分木を構築する（`RawHtml` を含めば `None`）。
+///
 /// `fandhe_frontend_wasm_client::build_dom_node` として公開される。`RawHtml` を
 /// `None` として fail-closed に拒否する契約は呼び出し元を問わず不変。
 ///

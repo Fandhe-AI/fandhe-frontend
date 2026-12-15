@@ -91,7 +91,7 @@ pub fn collect_keyed_list_nodes(node: &Node) -> Vec<(String, Node)> {
 /// `Runtime::mount`/`Runtime::hydrate` は `dom::mount_initial`
 /// （`root.set_inner_html(render_component_html(component))`）で
 /// [`fandhe_frontend_core::render`] の出力から実 DOM を構築する。`render`
-/// は本モジュールの `sync_attrs`/`build_dom_node_with_namespace` と同じ
+/// は本モジュールの `sync_attrs` と `crate::dom_build::build_dom_node_with_namespace` と同じ
 /// 述語（危険 URL スキーム・イベントハンドラ属性・不正 `srcset` の書き込み
 /// skip、`fandhe_frontend_core::lib.rs` の `render` 実装参照）を適用する
 /// ため、`component.view()` に検証拒否対象の属性が含まれていれば実 DOM
