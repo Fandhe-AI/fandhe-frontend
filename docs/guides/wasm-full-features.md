@@ -380,7 +380,7 @@ readonly RadioGroup の click capture 保護（`keynav::wire_readonly_click_guar
 
 - `events::wire_events`（`data-action` 委譲）
 - `keynav::wire_readonly_click_guard`（readonly RadioGroup の click capture 保護）
-- `Runtime::wire_headless`（`headless::MAPPING_TABLE` 全行のクリック dispatch）
+- `Runtime::wire_headless`（`headless::MAPPING_TABLE` 全行のクリック dispatch）。`OwnedRuntime` は `headless::wire_headless_component` を同じ条件で配線する
 
 ## 6. gating 対象外の直接利用 API
 
@@ -448,6 +448,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.50.3 | `OwnedRuntime`・`Refresher` に `apply_with_view_transition`（`view-transitions`）と `apply_with_view_transition_named`（`view-transition-preset`）を追加（イシュー #4421）。公開 API の追加のみ |
 | 0.50.4 | `OwnedRuntime` の `mount`・`hydrate` の配線を共通の並びへまとめる（イシュー #4414）。公開 API・挙動の変更なし |
 | 0.51.0 | `OwnedRuntime` が feature `drag-gesture` の配線（`wire_drag_gesture`）と一覧の更新後の付け直しを持つ（イシュー #4430）。既定 on の挙動の追加 |
+| 0.52.0 | `OwnedRuntime` が旧 `Runtime` の配線を自動で行う（イシュー #4415・#4417・#4418・#4419・#4420）。headless のクリック・readonly click guard・keynav（#4417）、avatar・clipboard と root だけで DOM を触る配線群（#4415）、timer・number-input・pin-input・command（#4418。`OwnedView::read_back`〔既定 `None`〕を追加）、signature-pad・questionnaire・message-scroller・data-table（#4419）、angle-slider・splitter・carousel-motion・action-keydown（#4420）。同じ配線（`wire_headless_component`・`wire_*_component`・`wire_*_events`）を自分で呼んでいた場合は外す（残すと同じルートへ二重登録され、dispatch が 2 回走って toggle が打ち消し合う） |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -457,7 +458,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.50.3"
+version = "0.52.0"
 default-features = false
 features = [
   "wasm-bindgen-exports",
@@ -889,7 +890,7 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.50.3"
+version = "0.52.0"
 # default-features = false の場合のみ明示する
 features = ["owned-dom"]
 ```
@@ -903,15 +904,25 @@ features = ["owned-dom"]
 - イベントは既存の `events::wire_events`（`data-action`・`data-action-input`・`data-action-change` のルート委譲）を使います。配線は `mount`・`hydrate` 共通の 1 か所で行い、両経路へ同じ並びで 1 回だけ入ります。
   `dispatch_action` は `Result<DispatchOutcome, JsValue>` を返します。`Ok` の中身の意味は `Runtime::dispatch_action` と同じです。
   `Err` は状態の更新後に DOM 更新のどこかが失敗したことを表します（一覧のキー重複など）。その場合も他の領域の更新と危険属性の除去は行います。
+- headless 部品のクリックは `headless::wire_headless_component` が配線し、反映は `on_update` 経由の `apply` です。状態に応じて変わる属性（`data-state`・`aria-expanded` など）はテンプレートの束縛点にしてください。束縛点でない属性は更新されません。自分で `wire_headless_component` を呼ぶと二重配線になります。
 - 更新は依存追跡を持たず、毎回すべての束縛点を前回値と比べ、変わったものだけ書きます。
 - 配線の受け口:
-  - `shared_component()` は状態を `Rc<RefCell<C>>` で返します。既存の `wire_*_component` へそのまま渡せます。
+  - `shared_component()` は状態を `Rc<RefCell<C>>` で返します。既存の `wire_*_component` へそのまま渡せます。ただし下の自動配線に含まれるもの（`wire_headless_component` など）へ渡すと二重配線になります。
   - `refresher()` は clone できる反映の入口です。`apply(&C)` は配線が状態の借用を握ったまま呼び、`refresh()` は借用を解放した後に呼び、`dispatch(name, payload)` は action を dispatch して反映します。
     何も書かず `Ok(false)` を返すのは、`apply` では反映中の再入のとき、`refresh` では反映中の再入か状態が可変借用中のときです。`apply` は状態の借用を取らないので、状態が可変借用中でも反映します。いずれも panic はしません。
     `on_update()` は既存配線の `on_update` 引数へ渡せるコールバックです。値を返さず、反映の失敗は捨てます。
   - `retain(value)` は配線が持つ値（`AnimationLoop` など）を `OwnedRuntime` と同じ寿命で保持します。`OwnedRuntime` を drop すると解放されます。
   - `apply_with_view_transition()`（feature `view-transitions`）と `apply_with_view_transition_named(preset)`（feature `view-transition-preset`）は、`OwnedRuntime` と `Refresher` の両方にあります。状態を変えて借用を解放した後に呼びます。状態はコールバックの実行時に読み、差分反映なので既存ノードは作り直されません。非対応のブラウザでは同期で反映します。状態が可変借用中か反映中なら DOM は変えず、失敗は捨てます。
   - 反映の書き込みは既定エスケープと `BoundValue` を経由し、新しい書き込み経路はありません。
+- 自動配線: `mount`・`hydrate` は共通の `wire()` で、有効な feature の配線を `Cargo.toml` の `default` 配列の順に 1 回ずつ入れます（action-keydown だけは最後）。反映は `Refresher` が担います。配線の一覧は 15.3 にあります。
+  - 同じ配線（`wire_headless_component`・`wire_*_component`・`wire_*_events`）を手で呼んでいる場合は外してください。残すと dispatch が 2 回走ります。
+  - 配線が自分で DOM へ書く属性は雛形の束縛点にしないでください。束縛点は前回書いた値と比べるだけで DOM を読まないため、表示が古いまま残ります。該当するのは timer・number-input・pin-input・command の `data-state`・`hidden`・`data-selected`・桁の `value`、questionnaire・message-scroller・data-table の `data-step`・`aria-sort`・`data-sort`・`data-stuck`、carousel のインライン `style` と dragging 属性などです。headless のクリック配線は DOM を書かないため、逆に状態で変わる属性を束縛点にします（上記）。
+  - timer は `OwnedRuntime` の root 要素自身を Timer Root（`data-scope="timer" data-part="root"`）にしたときだけ働きます。
+  - pin-input の桁の値とフォーカスは、`OwnedView::read_back` が返す予約 field（`pin-input.<n>.focused`・`pin-input.<n>.digit.<i>`、`pin_input::parse_field`・`bound_value_for` へ委譲）から書き戻します。既定の `None` は DOM を書きません。値は OTP を含むため、表示用の束縛には使いません。
+  - action-keydown は最後に登録し、部品専用の keydown が `preventDefault` したキーを譲ります。overlay・sidebar・command が消費する keydown では汎用の action を出さず、この排他は `Runtime` と同じです。
+  - angle-slider と splitter の値を DOM に出すには、`OwnedView` の束縛点に `aria-valuenow` などを持たせます。
+  - signature-pad: ポインタ入力を受けて `add-stroke` を反映します。ClearTrigger は headless のクリック配線が dispatch します。線（svg）は `template!` が svg を持てないため `OwnedRuntime` では描画しません（制限）。
+  - questionnaire・message-scroller・data-table: 部品の通知（`questionnaire:*`・`message-scroller:load-more`・`data-table:*`）を `dispatch` で反映します。message-scroller と data-table は、配線の時点で DOM に存在するインスタンスだけが対象です。
 
 ### 15.2 SSR との契約
 
@@ -932,7 +943,7 @@ features = ["owned-dom"]
 
 - `Runtime` が持つ keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
 - `Runtime::rerender` に当たる作り直しの API は持ちません（理由は `docs/design/csr-dom-ownership-model.md` の追補 #4421）。layout-animation との連携は #4426 で扱います。
-- keynav・headless scope・position などの配線は `Runtime` のものです。`OwnedRuntime` が既定で配線するのは `events::wire_events` と、feature `drag-gesture` 有効時の `wire_drag_gesture`（mount・hydrate の両方）です（配線の受け口は 15.1）。
+- `OwnedRuntime` が既定で配線するのは次のとおりです（並びは `Runtime` と同じ。配線の受け口と自動配線の注意は 15.1）。常時: `events::wire_events`・readonly click guard・headless のクリック（`headless::wire_headless_component`）。各 feature が有効なとき: keynav・focus-visible・avatar・clipboard・timer・angle-slider・splitter・signature-pad・number-input・pin-input・command・sidebar・chart・chart-range・questionnaire・message-scroller・data-table・in-view・gesture・scroll-driver・drag-gesture・confetti・svg-path・hold-to-confirm・add-to-basket・magnetic・ticker・carousel-motion・text-animation・cursor・count-up・position・action-keydown（最後）。position は配線時の再配置のみで、avatar・clipboard は dispatch 後に領域も反映します。position の dispatch 後の再配置は `Runtime` のものです。手で同じ配線を足している場合は二重になるので外してください。
 - drag-gesture の付け直しは List 領域だけが対象です。行の挿入は先行して `touch-action: none` を付け、雛形が `style`・`data-fandhe-drag-axis`・`data-fandhe-drag` を束縛するときは更新後に全行のスタイル・軸・`data-fandhe-dragging` を復元します。Single 領域の雛形が束縛を持つ場合、`style` の値が変わっても復元せず、`data-fandhe-drag-axis` の値が変わっても既存の要素の軸を更新せず、`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けません（pointerdown のときに付けます）。
 - 危険属性の除去は両経路とも既定で行います（REQ-1）。`OwnedRuntime` は更新のたびに、一覧のコンテナ・各行のルート・Single のルートの 3 種の要素から、`on*`・危険な URL・不正な `srcset` の属性だけを外します
   （属性の読み出しを伴います）。それ以外の外部付与属性は残ります。

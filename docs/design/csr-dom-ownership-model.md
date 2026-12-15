@@ -467,3 +467,20 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 
 - 確信度は中。フックの費用と、ゴーストの末尾挿入による見た目への影響は未計測である【推測】。
 - 見直す条件: #4424 の計測で feature 有効・opt-in なしの更新に差が出た場合は要否表の作り方を見直す。#4425 でゴーストの後ろへの挿入や一括消去で退場が切れることが利用上の問題になった場合は案 iii を再検討する。利用者が自分で定義したアニメーションのためにフックを求めた場合は公開 API（案 b）を再検討する。
+
+- #4420 完了: `OwnedRuntime::wire` に angle-slider・splitter・carousel-motion・action-keydown を足した（wasm-full 0.52.0）。いずれも `Refresher::dispatch` へ渡し、action-keydown は最後に登録する（契約テストが固定）。overlay・sidebar・command との排他は `keydown_claim` の登録簿のまま引き継ぐ。
+
+## 追補: #4418 の決定（timer・number-input・pin-input・command の配線）
+
+- 4 件は `OwnedRuntime::wire` から、`Refresher`（dispatch 後の反映）を使って配線する。
+- pin-input の読み戻しは `OwnedView::read_back`（既定 `None`、fail-closed）で行う。`C` に `BindingSource` の境界を足さない。足すと既定 on の feature で既存の `OwnedView` 実装が壊れ、feature の加算性も失うため。`BindingSource` は旧 `Runtime` と共に削除される予定で、新しい経路をそれに依存させない。
+- 配線は `Cargo.toml` の `default` 配列の順に並べる。
+- 各配線が DOM へ直接書く属性（`data-state`・`hidden`・桁の `value` など）は、雛形の束縛点にしない。`OwnedRuntime` は前回値との比較だけで書き DOM を読まないため、束縛すると表示が古いまま残る。
+
+## 追補: #4419 の決定
+
+- signature-pad・questionnaire・message-scroller・data-table は、`OwnedRuntime::wire` が `Refresher` で配線する。部品の通知は `dispatch`、signature-pad は `on_update()` で反映する。呼び出しは `Cargo.toml` の `default` 配列の順に、各 feature で囲む。
+- 配線が DOM へ直接書く属性は雛形の束縛点にしない。束縛点は前回書いた値と比べるため、直接書いた値と食い違うと表示が古いまま残る。
+- 制限: `template!` は svg を禁止タグにしているため、`OwnedRuntime` は SignaturePad の線（svg の `path`）を描画できない。配線とストロークの状態は動く。
+- SignaturePad の ClearTrigger は、#4417 で `OwnedRuntime::wire` に入った headless のクリック配線（`wire_headless_component`）が dispatch する。
+- 見直す条件: 旧 `Runtime` を削除する前に、svg の名前空間への対応か代替の描画手段が決まっていること。

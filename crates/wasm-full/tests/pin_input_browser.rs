@@ -1007,3 +1007,104 @@ fn rfc8628_user_code_entry_scenario() {
     assert_eq!(runtime.component().pin.value(), "WDJBMJHT");
     assert_dom_matches_state(&runtime, &root);
 }
+
+/// `OwnedRuntime` 経路。読み戻しは `OwnedView::read_back` が担う。
+#[cfg(feature = "owned-dom")]
+mod owned {
+    use super::*;
+    use fandhe_frontend_core::{template, Template};
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
+
+    const DIGITS: Template = template!("div"("data-scope" = "pin-input", "data-part" = "root")[("div"("data-scope" = "pin-input", "data-part" = "control")[
+        ("input"("data-scope" = "pin-input", "data-part" = "input", "data-index" = "0", "maxlength" = "1")[])
+        ("input"("data-scope" = "pin-input", "data-part" = "input", "data-index" = "1", "maxlength" = "1")[])
+        ("input"("data-scope" = "pin-input", "data-part" = "input", "data-index" = "2", "maxlength" = "1")[])
+        ("input"("data-scope" = "pin-input", "data-part" = "input", "data-index" = "3", "maxlength" = "1")[])
+    ])]);
+
+    struct OwnedPin {
+        pin: PinInput,
+        readback: bool,
+    }
+
+    impl OwnedPin {
+        fn new(readback: bool) -> Self {
+            Self {
+                pin: PinInput::new(4, PinInputKind::Numeric),
+                readback,
+            }
+        }
+    }
+
+    impl Component for OwnedPin {
+        type Action = PinInputAction;
+        fn update(&mut self, a: PinInputAction) {
+            self.pin.update(a);
+        }
+        fn view(&self) -> Node {
+            fandhe_frontend_core::text("")
+        }
+        fn decode_action(name: &str, payload: &str) -> Option<PinInputAction> {
+            PinInput::decode_action(name, payload)
+        }
+    }
+
+    impl OwnedView for OwnedPin {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "pin-c",
+            template: DIGITS,
+        }];
+        fn value(&self, _region: usize, _binding: usize) -> Option<Cow<'_, str>> {
+            None
+        }
+        fn read_back(&self, field: &str) -> Option<BoundValue> {
+            if !self.readback {
+                return None;
+            }
+            let (ordinal, f) = parse_field(field)?;
+            (ordinal == 0).then(|| bound_value_for(&self.pin, f))
+        }
+    }
+
+    fn page(id: &str) -> (Element, RemoveOnDrop) {
+        if let Some(old) = document().get_element_by_id("pin-c") {
+            old.remove();
+        }
+        let root = create_placeholder(id);
+        let container = document().create_element("div").unwrap();
+        container.set_id("pin-c");
+        root.append_child(&container).unwrap();
+        (root.clone(), RemoveOnDrop(root))
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_mount_wires_pin_input_and_reads_state_back() {
+        let (root, _g) = page("pin-owned-mount");
+        let rt = OwnedRuntime::mount("pin-owned-mount", OwnedPin::new(true)).unwrap();
+        type_into(&root, 0, "5");
+        assert_eq!(rt.component().pin.digit(0), "5");
+        assert_eq!(active_digit(&root).as_deref(), Some("1"));
+        type_into(&root, 1, "x");
+        assert_eq!(rt.component().pin.digit(1), "");
+        assert_eq!(digit(&root, 1).value(), "");
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_hydrate_wires_pin_input() {
+        let (root, _g) = page("pin-owned-hydrate");
+        let rt = OwnedRuntime::hydrate("pin-owned-hydrate", OwnedPin::new(true)).unwrap();
+        type_into(&root, 0, "5");
+        assert_eq!(rt.component().pin.digit(0), "5");
+        assert_eq!(active_digit(&root).as_deref(), Some("1"));
+    }
+
+    #[wasm_bindgen_test]
+    fn owned_default_read_back_leaves_dom_focus_untouched() {
+        let (root, _g) = page("pin-owned-noreadback");
+        let rt = OwnedRuntime::mount("pin-owned-noreadback", OwnedPin::new(false)).unwrap();
+        type_into(&root, 0, "5");
+        assert_eq!(rt.component().pin.digit(0), "5");
+        assert_eq!(active_digit(&root).as_deref(), Some("0"));
+    }
+}
