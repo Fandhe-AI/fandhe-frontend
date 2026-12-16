@@ -3714,3 +3714,45 @@ gzip / Brotli の bytes。合計は bootstrap を含む。
 - feature を切った構成: `layout-animation`・`presence`・`stagger`・`drag-gesture` のすべてが無効ならモジュールは `cfg` で入らず、呼び出しは中身の無いスタブ（`owned_dom` の `no_hooks`、フィールドを持たない型と空の `#[inline(always)]` メソッド）になる。契約は `crates/wasm-full/tests/owned_list_hooks_contract.rs` が固定する。
 - 計測: wasm の raw・gzip・sha256 の比較と、feature 有効・opt-in なしでの create / update / clear の前後比較は未検証（手元の wasm-bindgen-cli が Cargo.lock の版と一致せず `bench/csr/fandhe/build.sh` が使えない。Mac mini でも未実施）。
 - 手順: `bash bench/csr/fandhe/build.sh` を `origin/main` と本変更で行い wasm の sha256 が一致することを確かめる。feature を足す構成は追跡ファイルを変えない一時コピーで 4 つを足してビルドし、`node bench/csr/run_csr.mjs --framework fandhe` を交互に走らせる。
+
+## 41. 旧経路を削除した後の配布サイズと CSR の Mac mini 再計測（#4443）
+
+Phase 12（#4411）で旧 `Runtime`（#4478）・旧 keyed 照合経路（#4479）・bench の比較構成 `fandhe-legacy`（#4480）を削除し、テンプレート・examples（#4481）と文書（#4482）を追随させた。その後の main で、配布 wasm のサイズと CSR の速さが削除の前後で悪化していないかを Mac mini で測り直す。製品コード（`crates/*`）・`templates/`・`bench/` は変えていない。§1〜§40 の数値は書き換えていない。§39 の「旧 keyed 照合経路を残す」決定は、#4411（ユーザー判断 2026-12-15）で削除へ置き換わった。
+
+### 41.1 判定ルール（計測前に固定）
+
+計測の前に本節を確定する。計測後に基準は変えない。
+
+**(A) 配布サイズ**
+
+- 判定に使う値は、dist-server の `OUT_DIR/wasm-assets/` にある配布 `.wasm` 1 ファイルの gzip（zlib level 9。`bench/payload/measure.mjs` と同じ設定）
+- 合格は、after が before より厳密に小さいこと
+- before は `f2e789caa`（wasm-full 0.50.0。配布 wasm の入口は旧 `Runtime`）。after は計測コミット（sha は §41.2 に記す）
+- 条件は、両者を同じ機械・同じ展開パス・同じ rustc で、wasm-bindgen-cli 0.2.128 と wasm-opt 116 を使い、新しい展開で順にビルドすること。`wasm-opt -Os` が実際にかかったことをビルドログで確かめる
+- 参考値（判定に使わない）は、glue JS と合計の gzip、Brotli（q11・lgwin22）、dist-server 自身の事前圧縮
+
+**(B) CSR の速さ**
+
+- 対象系列は `create_ms`・`update_op_ms`・`clear_ms`・`create_op_ms`・`clear_op_ms`
+- 合格は、どの系列も p50 の中央値が §38 の新 API の値から +5% 以内であること。p50 は 0.1 ms 刻みなので、3 桁に丸めて比較した実際の上限は次のとおり
+
+| 系列 | §38 の新 API の p50 | 合格上限 |
+|---|---|---|
+| create_ms | 6.900 | 7.200（+5% は 7.245） |
+| update_op_ms | 0.200 | 0.200 |
+| clear_ms | 0.600 | 0.600 |
+| create_op_ms | 1.400 | 1.400 |
+| clear_op_ms | 0.600 | 0.600 |
+
+**(C) 正しさ**: `rows_ok`・`escape_ok` が全ランで真であること。
+
+**取り方**
+
+- p50 は 5 ランの `p50_ms` の下側中央値（PROTOCOL §7）。`mean_ms` の中央値も併記し、p50 と食い違えば両方を書く。判定は p50 で行う
+- 1 ラン = 1 プロセス、25 反復
+- やり直してよいのは基盤要因の無効ラン（ブラウザ起動失敗・version 不一致・プロセス異常終了）だけ。結果が不利・境界上であることを理由にやり直さない
+- 静かさの規則は §35.3 と同じ（1 分 load average が 3 未満で CPU 20% 以上のプロセスが無い状態が 30 秒おきに 3 回続くまで待つ。1 時点の待ちの上限は 60 分）
+
+**比較の性質**: `fandhe-legacy` を削除したため、CSR は §38 と別セッションの値との比較になる。§38 からの環境の差は制約として記録し、基準は変えない。
+
+**未達時の扱い**: 基準を満たさないものがあっても旧経路は戻さない（ユーザー判断 2026-12-15）。原因の見立てと、追加の高速化 issue の候補を書くだけにし、起票は承認を得てから行う。
