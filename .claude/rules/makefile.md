@@ -7,13 +7,13 @@ paths:
 # Makefile / scripts 編集ルール
 
 詳細は make skill（`.claude/skills/make`）を参照する。本ルールはこのリポジトリ固有の要点のみ記す。
-`tools/hooks/**`（lefthook から呼ばれるフックスクリプト）は `git-hooks.md`、`tools/ci/**` は `ci.md` の担当であり、本ルールの対象外。
+`tools/hooks/**`（lefthook から呼ばれるフックスクリプト）は `git-hooks.md`、`tools/ci/**` は `ci.md`（個別の項目は `ci.md` の索引にある分割先）の担当であり、本ルールの対象外。
 
 ## 基本方針
 
 - Makefile は**薄い入口**とする。レシピは `@scripts/<name>.sh` か、言語ネイティブの 1 行コマンド（`cargo build --workspace --locked`・`docker compose ...` 等）の呼び出しだけにする
 - 複数行・`if` / `for`・環境変数の検証・複数コマンドの連結は `scripts/*.sh` に移す。Makefile にシェルの継続行（`\`）や `$$VAR` を増やさない
-- チェック内容やバージョン pin を Makefile に二重定義しない（正は `tools/ci/ensure-gate-tools.sh`・`fw gate`・`ci.md`）
+- チェック内容やバージョン pin を Makefile に二重定義しない（正は `tools/ci/ensure-gate-tools.sh`・`fw gate`・`ci.md`・`ci-gate.md`）
 - 中身の無いターゲット（`@true` 等）は置かない。GNU Make 3.81（macOS 標準）互換を保ち、`.ONESHELL`・`.RECIPEPREFIX` 等 3.82+ 専用機能は使わない
 
 ## ターゲットの追加・改名・削除の手順

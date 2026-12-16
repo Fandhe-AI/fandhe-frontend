@@ -32,9 +32,9 @@ fandhe-frontend/
 
 - **`docs/spec/`**: サブモジュール。取得方法と `update = none` の理由は Overview を参照
 - **`docs/internal/`**: docs サイト（`site/nav.toml`）非掲載の内部設計記録。本リポジトリは public であり「サイト非掲載」は「非公開」を意味しない。分離基準の正は `docs/design/docs-site-api-reference-split.md`
-- **`site/`**: ページの登録の正は `site/nav.toml`（旧 URL の互換は `site/redirects.toml`）、ページ数・三方突合は `crates/docs-site/tests/` の契約テストが固定する。Blocks 原稿の「Rust コード」節は `crates/docs-site/src/blocks/<section>/<category>/<snake>.rs` の `// blocks-code:begin`/`:end` 内容との一致を `blocks_code_drift.rs` が固定する。**block 追加時に `CLAUDE.md`・`.claude/rules/ci.md` を編集する追記は行わない**（イシュー #2736。設計判断の索引は `docs/design/docs-site-blocks-section.md` §19）
+- **`site/`**: ページの登録の正は `site/nav.toml`（旧 URL の互換は `site/redirects.toml`）、ページ数・三方突合は `crates/docs-site/tests/` の契約テストが固定する。Blocks 原稿の「Rust コード」節は `crates/docs-site/src/blocks/<section>/<category>/<snake>.rs` の `// blocks-code:begin`/`:end` 内容との一致を `blocks_code_drift.rs` が固定する。**block 追加時に `CLAUDE.md`・`.claude/rules/ci.md`・`.claude/rules/ci-docs-site.md` を編集する追記は行わない**（イシュー #2736。設計判断の索引は `docs/design/docs-site-blocks-section.md` §19）
 - **`crates/cli/templates/`・`crates/cli/embedded-examples/`**: ルートの `templates/`・`examples/` の同梱コピー（正本はルート側。乖離は `tests/template_publish_copy_drift.rs`・`tests/example_publish_copy_drift.rs` が検知）。`templates/app/static/embed.html` と `templates/embed/embed.html` は同一内容、`templates/default/tools/npm-asset-build/` の正本は `tools/npm-asset-build/`
-- **`.github/required-status-checks.json`**: ruleset `main-protection` の必須チェックの正のマニフェスト。`gh api rulesets/<id>` の出力から生成し、手書きしない（整合は `crates/xtask/tests/workflow_required_checks_manifest.rs` と `xtask check-ruleset-sync`。`.claude/rules/ci.md` §「`ci-complete` 集約ジョブと ruleset 必須チェック」）
+- **`.github/required-status-checks.json`**: ruleset `main-protection` の必須チェックの正のマニフェスト。`gh api rulesets/<id>` の出力から生成し、手書きしない（整合は `crates/xtask/tests/workflow_required_checks_manifest.rs` と `xtask check-ruleset-sync`。`.claude/rules/ci-required-checks.md` §「`ci-complete` 集約ジョブと ruleset 必須チェック」）
 - **`tools/ci/`**: crates.io 公開の検査本体は `release.yml` が呼ぶ `Fandhe-AI/actions` の `crates-release.yml`（`@latest`）にあり、本リポジトリには置かない（Fandhe-AI/actions#411）
 - **`bench/`**: 各比較・スパイクは独立 workspace（`--locked`・root の依存グラフへ入れない）。製品コードは不変で、npm 依存は `--ignore-scripts` + lockfile 固定・CI 非常設（REQ-12）。入口は `make bench-cross`、手順は各 README と `bench/PROTOCOL.md`
 - **UI 3 層**: `headless-ui`（anatomy・WAI-ARIA）/ `pre-styled-ui`（スタイル済み）/ `wireframe-ui`（blocks.pm 参照のローファイ・SSR 専用・非インタラクティブ）。`wireframe-ui` は `core` のみに依存する独立した第 3 層で、実在ブランドのロゴ・商標を模した SVG は持ち込まない（規約は `docs/design/wireframe-ui-architecture.md`）
@@ -97,12 +97,14 @@ main セッションは**指揮・統合・ユーザー対話に専念**し、�
 | `security.md` | OWASP Top 10・秘密情報混入防止・サプライチェーン対策 |
 | `japanese-style.md` | 日本語出力スタイル |
 | `conventional-commits.md` | Conventional Commits 詳細規約（scope 一覧含む） |
-| `code-comment-style.md` | コメント規約（役割・契約・理由を短く。経緯は書かない） |
+| `code-comment-style.md` | コメント規約（役割・契約・理由を短く。経緯は書かない。frontmatter の `paths` によりソースコードを読んだときだけ読み込まれる） |
 | `out-of-scope-tracking.md` | 実装対象外の追跡規約（スコープ外事項を Issue 化して放置しない） |
 | `git-hooks.md` | Git hooks（lefthook）編集ルール（pre-commit は staged 限定で 1 秒未満・CI と重複する重い検査はフックに置かない。frontmatter の `paths` により `lefthook.yml`・`tools/hooks/**`・`.claude/settings.json` を読んだときだけ読み込まれる） |
 | `makefile.md` | Makefile / scripts 編集ルール（Makefile は薄い入口・レシピは `scripts/*.sh` か言語ネイティブ 1 行・ターゲット追加時の `.PHONY` / `## ` / `scripts/help.sh` 同期。frontmatter の `paths` により `Makefile`・`scripts/**` を読んだときだけ読み込まれる） |
 | `specialist-delegation.md` | スペシャリスト委譲規約（専門領域の相談は `.claude/agents/specialists/` の該当 agent へ委譲し、main は統合・報告のみ） |
-| `ci.md` | CI 規約（ワークフロー編集ガイド・runner 方針・キャッシュ方針・ツール前提。frontmatter の `paths` により `.github/**`・`crates/**`・`site/**` 等を読んだときだけ読み込まれる） |
+| `ci.md` | CI 規約（runner 方針・一時領域・ツール前提の原則・YAML の規約と、分割先の索引。frontmatter の `paths` により `.github/**`・`tools/ci/**` 等を読んだときだけ読み込まれる） |
+| `ci-workflow-guide.md`・`ci-required-checks.md`・`ci-docs-site.md`・`ci-gate.md`・`ci-examples-templates.md`・`ci-release.md`・`ci-wasm-dist.md` | `ci.md` から主題別に分けた CI 規約（索引は `ci.md`。各 `paths` は対象のワークフロー・クレート・テストを読んだときだけ読み込まれる） |
+| `context-budget.md` | context 予算規約（常時ロードの予算・書き足すときの原則・読み方と出力の扱い） |
 
 ## Current Skills
 
