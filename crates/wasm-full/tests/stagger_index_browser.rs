@@ -1,24 +1,26 @@
 //! `stagger_index::sync_stagger_index`（イシュー #2397）の実ブラウザ
 //! 統合テスト（`wasm-pack test --headless --chrome`）。
 //!
-//! `keyed_update_browser.rs` と同じ理由（製品コンポーネント
-//! `interactive::AppState` では検証したい keyed list 操作を直接誘発
-//! できない）で、本ファイル専用の最小 component（[`ListState`]）を使い、
-//! `Runtime::apply_update_for_dirty` の keyed list 構造反映（`Insert`/
-//! `Move`/`Remove`）経由で各行要素の `--fandhe-motion-stagger-index` が
-//! 0 始まりの DOM 順位置へ再同期されることを固定する。
+//! 本ファイル専用の最小 component を `OwnedRuntime` へ載せ、一覧の構造の
+//! 変化の後に各行要素の `--fandhe-motion-stagger-index` が 0 始まりの DOM 順
+//! 位置へ再同期されることを固定する。検証は feature `stagger` が有効な構成に
+//! 限る（無効構成では本ファイルは空になる）。
 
 #![cfg(target_arch = "wasm32")]
 
+#[cfg(feature = "stagger")]
 use fandhe_frontend_wasm_full::stagger_index::{STAGGER_AUTO_FIRST_ATTR, STAGGER_INDEX_VAR};
 use wasm_bindgen_test::*;
+#[cfg(feature = "stagger")]
 use web_sys::Element;
 
 wasm_bindgen_test_configure!(run_in_browser);
 
-/// `keyed_update_browser.rs::RemoveOnDrop` と同じ意図。
+/// テストが作った要素を drop 時に DOM から外す。
+#[cfg(feature = "stagger")]
 struct RemoveOnDrop(Element);
 
+#[cfg(feature = "stagger")]
 impl Drop for RemoveOnDrop {
     fn drop(&mut self) {
         self.0.remove();
