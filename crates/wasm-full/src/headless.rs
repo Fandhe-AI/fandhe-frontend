@@ -960,7 +960,7 @@ pub use wiring::{wire_headless_events, wire_headless_events_scoped};
 /// `fandhe_frontend_interactive::dispatch` へ渡し、成功時のみ
 /// `on_update(&C, &Element)` を呼ぶ。DOM への `data-state` 反映（再描画）は
 /// 呼び出し側の責務であり、本関数は関知しない
-/// （`crate::Runtime::wire` と同じ「配線は状態更新・再描画に結合しない」
+/// （`crate::OwnedRuntime::wire` と同じ「配線は状態更新・再描画に結合しない」
 /// 方針。束縛点更新との統合はスコープ外、モジュール doc 参照）。
 ///
 /// `try_borrow_mut` が失敗する場合（イベントハンドラ内からの再入等）は

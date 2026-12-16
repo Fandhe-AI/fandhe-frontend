@@ -21,9 +21,9 @@
 //! opt-in マーカーの値は空文字列のみで、DOM から取得した動的文字列を
 //! セレクタ・プロパティ名へ混ぜない（REQ-1・security.md A03）。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_gesture` の直後で `Self::wire_scroll_driver` を呼ぶ（feature
 //! `scroll-driver`、既定 on）。`dispatch` チャネルを持たない属性専用配線の
 //! ため（`Self::wire_sidebar`/`Self::wire_in_view` と同型）、
@@ -145,7 +145,7 @@ mod wiring {
     }
 
     /// 実ブラウザ検出（[`Env::detect`]）で候補要素へ配線する
-    /// （[`crate::lib::Runtime::wire_scroll_driver`] から呼ばれる）。
+    /// （[`crate::owned_dom::OwnedRuntime::wire_scroll_driver`] から呼ばれる）。
     ///
     /// # Errors
     ///

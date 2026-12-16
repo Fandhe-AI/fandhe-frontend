@@ -971,11 +971,9 @@ async fn external_index_write_during_settle_stops_stale_spring() {
 
 // ---- OwnedRuntime（イシュー #4420）----
 
-#[cfg(feature = "owned-dom")]
 #[path = "support/owned_dom_app.rs"]
 mod owned_app;
 
-#[cfg(feature = "owned-dom")]
 mod owned {
     use super::owned_app::{empty_page, ssr_page, App};
     use super::{

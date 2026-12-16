@@ -11,28 +11,28 @@
 //!
 //! # 計測シナリオ（製品経路、TASK-11.5b で確定）
 //!
-//! `Runtime::mount`/`Runtime::hydrate`（TASK-11.2d、TASK-11.4b）がマージ済みの
+//! `OwnedRuntime::mount`/`OwnedRuntime::hydrate`（TASK-11.2d、TASK-11.4b）がマージ済みの
 //! ため、本ハーネスは PoC-5 相当の近似ではなく
-//! `fandhe_frontend_wasm_full::Runtime` を直接経由する製品経路を計測する
+//! `fandhe_frontend_wasm_full::OwnedRuntime` を直接経由する製品経路を計測する
 //! （`docs/design/wasm-full-architecture.md` 第 3.2 節）。
 //!
 //! - `initial_load`: SSR 済み HTML（[`fandhe_frontend_interactive::render_for_hydration`] →
 //!   [`fandhe_frontend_core::render`]、既定エスケープ済み）の `set_inner_html` 反映（サーバー
-//!   側責務相当・計測対象外）ののち、[`fandhe_frontend_wasm_full::Runtime::hydrate`] 呼び出し
+//!   側責務相当・計測対象外）ののち、[`fandhe_frontend_wasm_full::owned_dom::OwnedRuntime::hydrate`] 呼び出し
 //!   完了までの経過時間を計測する。これは状態復元・イベント配線という
-//!   クライアント側責務そのものであり、[`Runtime::hydrate`] 内部処理と一致する
-//!   （`wasm-full/src/lib.rs::Runtime::hydrate` 参照）。有界サンプル数
+//!   クライアント側責務そのものであり、[`OwnedRuntime::hydrate`] 内部処理と一致する
+//!   （`hydrate_app_state` 参照）。有界サンプル数
 //!   （[`INITIAL_LOAD_SAMPLES`]）で統計値（mean/p95/max）を算出する。
-//! - `dom_update`: [`fandhe_frontend_wasm_full::Runtime::mount`] 済み DOM の
+//! - `dom_update`: [`fandhe_frontend_wasm_full::owned_dom::OwnedRuntime::mount`] 済み DOM の
 //!   `[data-testid='inc-btn']` へ合成 `click` イベント（`bubbles: true`）を
-//!   発火し、その同期実行（イベント委譲 → `dispatch` → 条件付き `dom::paint`）の
-//!   所要時間を 1 操作として計測する（`tests/runtime_browser.rs` の合成イベント
+//!   発火し、その同期実行（イベント委譲 → `dispatch` → 差分反映）の
+//!   所要時間を 1 操作として計測する（合成イベント
 //!   パターンを踏襲）。固定サンプル数 [`DOM_UPDATE_SAMPLES`] を維持する。
 //!
 //! # 不変条件（REQ-1、`docs/design/wasm-full-architecture.md` 第 7 節・不変条件 1 継承）
 //!
 //! `set_inner_html` へ渡す文字列は [`fandhe_frontend_core::render`] の既定エスケープ済み
-//! 出力のみとする（`Runtime::mount`/`hydrate` 内部の `dom::paint` が担保）。
+//! 出力のみとする（`OwnedRuntime::mount`/`hydrate` は SSR 出力の再利用・差分描画のみで担保）。
 //! 本ハーネス自身も `format!` 等による HTML 文字列直接組み立て・
 //! `fandhe_frontend_core::raw_html()` の呼び出しは一切行わない。
 //!
@@ -61,7 +61,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use fandhe_frontend_interactive::AppState;
-use fandhe_frontend_wasm_full::Runtime;
+use fandhe_frontend_wasm_full::owned_app_state::{hydrate_app_state, mount_app_state};
 use wasm_bindgen_test::*;
 use web_sys::{Document, Element, Event, EventInit};
 
@@ -86,14 +86,14 @@ const FRAME_OVERAGE_RATIO_BUDGET: f64 = 0.05;
 /// `dom_update` シナリオの固定サンプル数。
 ///
 /// 計測ループを有界にすることで無制限のメモリ・リスナー蓄積を作らない
-/// （`.claude/rules/security.md` A04 相当）。`Runtime::mount` は 1 回のみ呼び、
+/// （`.claude/rules/security.md` A04 相当）。`OwnedRuntime::mount` は 1 回のみ呼び、
 /// イベント委譲リスナーも 1 回のみ登録される（`events.rs` 契約）ため、
 /// このループ自体はリスナーを追加蓄積しない。
 const DOM_UPDATE_SAMPLES: usize = 100;
 
 /// `initial_load` シナリオの固定サンプル数。
 ///
-/// `Runtime::hydrate` をサンプル数分だけ呼ぶため、`wire_events` が
+/// `OwnedRuntime::hydrate` をサンプル数分だけ呼ぶため、`wire_events` が
 /// マウントのたびに新規リスナーを `Closure::forget` する
 /// （`wasm-full/src/events.rs` 契約）。蓄積はこの定数で有界にする
 /// （A04、ファイル冒頭 `//!` 参照）。サンプルごとに前回のコンテナを
@@ -185,7 +185,7 @@ fn now_ms() -> f64 {
 /// 呼び出しごとに一意な id を振ることで、同一テストバイナリ内の複数テスト
 /// ケース・複数サンプルが要素を奪い合わないようにする
 /// （`wasm-pack test --headless` は本ファイル内の全テスト関数を同一ページ上で
-/// 順に実行し、ページリロードを行わない。`tests/runtime_browser.rs` と同じ
+/// 順に実行し、ページリロードを行わない。他の browser テストと同じ
 /// 前提）。
 fn create_scenario_container(document: &Document, id: &str) -> Element {
     let container = document
@@ -202,7 +202,7 @@ fn create_scenario_container(document: &Document, id: &str) -> Element {
 
 /// テスト内で生成したコンテナ要素を、スコープを抜ける際（`expect` 等からの
 /// panic による巻き戻し経由も含む）に確実に DOM から除去するための RAII
-/// ガード（`tests/runtime_browser.rs::RemoveOnDrop` と同じ意図・同じ実装）。
+/// ガード。
 ///
 /// `run_initial_load`/`setup_dom_update_scenario` は `hydrate`/`mount` の
 /// `expect` が失敗しうる。手動の `remove()` 呼び出しのみに頼ると panic 時に
@@ -221,9 +221,9 @@ impl Drop for RemoveOnDrop {
 
 /// 合成 `click` イベントを生成する（`bubbles: true`）。
 ///
-/// `Runtime::mount`/`hydrate` はリスナーをルート要素へ登録するため、子要素上で
+/// `OwnedRuntime::mount`/`hydrate` はリスナーをルート要素へ登録するため、子要素上で
 /// 発火したイベントがバブリングでルートまで届く必要がある
-/// （`tests/runtime_browser.rs::bubbling_event` と同じ意図）。
+/// （イベントは bubbles 付きで dispatch する）。
 fn bubbling_click_event() -> Event {
     let init = EventInit::new();
     init.set_bubbles(true);
@@ -231,16 +231,16 @@ fn bubbling_click_event() -> Event {
 }
 
 /// `initial_load` シナリオ 1 回分: SSR 済み HTML の `set_inner_html` 反映
-/// （サーバー側責務相当・計測対象外）ののち、[`Runtime::hydrate`] 呼び出し
+/// （サーバー側責務相当・計測対象外）ののち、[`OwnedRuntime::hydrate`] 呼び出し
 /// 完了までの経過時間（ミリ秒）を計測する。
 ///
-/// `wrapper_id` は呼び出しごとに一意な値を渡すこと。[`Runtime::hydrate`] が
+/// `wrapper_id` は呼び出しごとに一意な値を渡すこと。[`OwnedRuntime::hydrate`] が
 /// 読み取る `root_id`（`"interactive-root"`、[`fandhe_frontend_interactive::AppState::view`]
 /// 固定値）は SSR 出力のルート要素自身が持つため、サンプル間で前回の
 /// `wrapper` を除去してから次サンプルを実行しないと
 /// `document.get_element_by_id("interactive-root")` が過去サンプルの残留要素に
 /// ヒットしうる。この後始末は [`RemoveOnDrop`] ガードで行うため、
-/// `Runtime::hydrate` の `expect` が panic した場合でもスコープを抜ける際に
+/// `OwnedRuntime::hydrate` の `expect` が panic した場合でもスコープを抜ける際に
 /// 確実に実行される（成功パスのみで `remove()` する場合に生じる panic-safety
 /// 上の問題を回避する）。本関数はその後始末まで含めて 1 サンプル分の責務と
 /// する。
@@ -263,11 +263,11 @@ fn run_initial_load(document: &Document, wrapper_id: &str) -> f64 {
 
     // クライアント側責務（計測対象）: 状態復元（`data-hydrate-*` 属性からの
     // `Hydrate::from_hydration_attrs` 相当）＋イベント配線までを一括して行う
-    // `Runtime::hydrate` 呼び出し完了までの経過時間。これは
+    // `OwnedRuntime::hydrate` 呼び出し完了までの経過時間。これは
     // 「描画→状態復元→イベント配線」という製品経路そのものである
-    // （`wasm-full/src/lib.rs::Runtime::hydrate` 参照）。
+    // （`hydrate_app_state` 参照）。
     let start = now_ms();
-    let _runtime = Runtime::hydrate("interactive-root", AppState::new())
+    let _runtime = hydrate_app_state("interactive-root", AppState::new())
         .expect("hydrate must succeed for well-formed SSR output");
 
     now_ms() - start
@@ -286,34 +286,35 @@ fn run_initial_load_samples() -> Vec<f64> {
         .collect()
 }
 
-/// `dom_update` シナリオ用に [`Runtime::mount`] 済みの DOM を用意し、
+/// `dom_update` シナリオ用に [`OwnedRuntime::mount`] 済みの DOM を用意し、
 /// `[data-testid='inc-btn']` 要素を返す。
 ///
-/// `root_id` は呼び出しごとに一意な値を渡すこと（`Runtime::mount` は
-/// `root_id` 要素自身へ描画するため、`tests/runtime_browser.rs` の
-/// `create_placeholder` と同じ前提）。戻り値のコンテナは呼び出し元が
+/// `root_id` は呼び出しごとに一意な値を渡すこと（`OwnedRuntime::mount` は
+/// `root_id` 要素自身へ描画するため）。戻り値のコンテナは呼び出し元が
 /// [`RemoveOnDrop`] で包み、用途終了後（後続のイベント発火が panic した
 /// 場合も含む）に確実に除去すること。
 ///
-/// `Runtime::mount` の `expect` がこの関数内で panic した場合に備え、
+/// `OwnedRuntime::mount` の `expect` がこの関数内で panic した場合に備え、
 /// コンテナ生成直後から一時的に [`RemoveOnDrop`] で保護する。`mount` 成功後は
 /// 後始末の責務を呼び出し元へ引き継ぐため、ここでは `mem::forget` によって
 /// 早期の除去を防ぐ（二重 `remove()` を避ける）。
 fn setup_dom_update_scenario(document: &Document, root_id: &str) -> Element {
     let placeholder = create_scenario_container(document, root_id);
     let cleanup = RemoveOnDrop(placeholder.clone());
-    let _runtime = Runtime::mount(root_id, AppState::new()).expect("mount must succeed");
+    let runtime = mount_app_state(root_id, AppState::new()).expect("mount must succeed");
+    // 配線は runtime の drop で外れるため、計測が終わるまで保持する（ページ単位で回収される）。
+    std::mem::forget(runtime);
     std::mem::forget(cleanup);
     placeholder
 }
 
 /// `placeholder` 配下の増加ボタンを再取得して合成 `click` を発火し、その
-/// 同期実行（イベント委譲 → `dispatch` → 条件付き `dom::paint`）の所要時間
+/// 同期実行（イベント委譲 → `dispatch` → 差分反映）の所要時間
 /// （ミリ秒）を計測する。
 ///
-/// `Runtime::mount`/`hydrate` の `on_action` は dispatch 成功かつ再描画対象
+/// `OwnedRuntime::mount`/`hydrate` の `on_action` は dispatch 成功かつ再描画対象
 /// （`increment` アクション）の場合に `dom::paint` で `set_inner_html` を
-/// 呼び直す（`wasm-full/src/lib.rs::Runtime::wire` 参照）ため、直前の
+/// 呼び直す（`OwnedRuntime::wire` 参照）ため、直前の
 /// ボタン要素参照は次回発火前に無効化されうる。毎回 `query_selector` で
 /// 再取得することで、テスト実行順序・再描画有無に依存しない自己完結な
 /// 計測にする（クエリ自体は計測区間の外側で行う）。

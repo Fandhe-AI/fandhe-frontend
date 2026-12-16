@@ -5,7 +5,7 @@
 //! 兄弟 `tooltip-layer`/`tooltip` に対し、`pointermove`/タッチ `pointerdown`/`focusin`+矢印キーで
 //! 指された hit-area を判定し、`tooltip` の `hidden`・`data-active`・位置
 //! （`--fandhe-chart-tooltip-x/y`）を切り替える。**文字列生成・値の整形はしない**（REQ-1）。
-//! 属性専用配線で `dispatch` を持たず、`Runtime::mount`/`Runtime::hydrate` が自動配線する。
+//! 属性専用配線で `dispatch` を持たず、`OwnedRuntime::mount`/`hydrate` が自動配線する。
 //!
 //! - 2 層: 純粋ロジック（[`hit_area_next_index`] 等）は web-sys 非依存、配線層 `wiring` だけ wasm32 ゲート。
 //! - ロケータ（fail-closed）: hit-area は target の静的セレクタ `closest`、svg は `closest("svg")`、
@@ -225,7 +225,7 @@ pub(crate) mod wiring {
 
     /// `event.target()` が属する `<svg>`（`root` 配下のものに限る）を
     /// 返す。`handle_pointerout`/`handle_pointercancel` が「イベントが実際に発生した
-    /// チャート」を特定するために使う。[`hover_active_svg`] が返す「Runtime 内のどこかで
+    /// チャート」を特定するために使う。[`hover_active_svg`] が返す「OwnedRuntime 内のどこかで
     /// hover 中のセッション」をそのまま閉じると、あるチャートの sticky（タッチ）セッション中の
     /// `pointerout`/`pointercancel` で無関係な別チャートの hover セッションまで閉じてしまう。
     fn event_origin_svg(root: &Element, event: &Event) -> Option<Element> {
@@ -328,7 +328,7 @@ pub(crate) mod wiring {
     }
 
     /// 各イベント閉包が共有するセッション状態のハンドル。
-    /// 同じ `Runtime` 配下で同時に開き得る複数チャート分のセッションを保持するハンドル。
+    /// 同じ `OwnedRuntime` 配下で同時に開き得る複数チャート分のセッションを保持するハンドル。
     /// 単一保持だと、あるチャートへフォーカスしたまま別チャートをホバーしたとき
     /// `begin_or_update_session` の svg 不一致分岐がフォーカス側を破棄し、hover と focus を
     /// 独立した表示継続理由とするモジュール契約に反する。`svg` をキーに 1 チャート 1 エントリで
@@ -619,7 +619,7 @@ pub(crate) mod wiring {
         let Some(target) = event_target_element(event) else {
             return;
         };
-        // sticky 判定はイベント対象が属するチャートに限定する。Runtime
+        // sticky 判定はイベント対象が属するチャートに限定する。OwnedRuntime
         // 全体のいずれかのセッションが sticky というだけで無視すると、
         // タッチ対応 PC でチャート A をタップ後にマウスで別チャート B へ移動しても、
         // B の pointermove が無視されツールチップが開かなくなる。対象が属する svg が無い
@@ -960,8 +960,8 @@ pub(crate) mod wiring {
         }
     }
 
-    /// `svg` が `root` 配下から失われたセッション（[`crate::Runtime::
-    /// rerender_subtree`] が古い `<svg>`/layer ごと差し替えた場合）を
+    /// `svg` が `root` 配下から失われたセッション（[`crate::OwnedRuntime::
+    /// apply`] が古い `<svg>`/layer ごと差し替えた場合）を
     /// すべて破棄する（他チャートのセッションは残す）。復元先の要素が
     /// 既に DOM から切り離されているため [`close_session`] の属性復元
     /// （no-op）は経由せず直接ハンドルから取り除く（sticky セッション中に再描画で SVG が
@@ -972,7 +972,7 @@ pub(crate) mod wiring {
             .retain(|session| root.contains(Some(&session.svg)));
     }
 
-    /// 再描画（[`crate::Runtime::rerender_subtree`] による `root` 配下の
+    /// 再描画（[`crate::OwnedRuntime::apply`] による `root` 配下の
     /// 丸ごと差し替え）で hit-area が SSR 値（`pointer-events="none"
     /// tabindex="-1"`）へ戻るため、`MutationObserver`（`childList`/
     /// `subtree` のみを監視し `attributes` は監視しない＝自己発火ループを
@@ -1000,9 +1000,9 @@ pub(crate) mod wiring {
     /// `root` 配下の chart hit-area へ pointermove/pointerdown/pointerout/
     /// pointercancel/keydown/focusin/focusout の配線と、構造再描画時の
     /// 冪等な再エンハンス用 `MutationObserver`（[`wire_rerender_observer`]）
-    /// を 1 回だけ登録する（マウント時 1 回契約、`crate::Runtime::wire_chart`
+    /// を 1 回だけ登録する（マウント時 1 回契約、`crate::OwnedRuntime::wire_chart`
     /// から呼ばれる）。マウント時点で `root` 配下に hit-area が無くても登録を省略しない
-    /// （初期表示にチャートが無く、後から `rerender_subtree` で追加されるアプリでも
+    /// （初期表示にチャートが無く、後から `apply` で追加されるアプリでも
     /// `MutationObserver` で配線されるように）。リスナーは `closest_hit_area` 判定で
     /// no-op になるため、チャートを使わないアプリでも実害はない。
     ///

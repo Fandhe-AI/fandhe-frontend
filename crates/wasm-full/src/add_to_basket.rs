@@ -9,7 +9,7 @@
 //!   REQ-1 既定エスケープの外側の注入経路になり得るため。アイコンのクロスフェードは CSS 切替
 //!   （`crate::button_motion` 側の責務）、カート追加ロジックは `events.rs` の `data-action` 委譲で
 //!   利用者側が担う。
-//! - 配線: `Runtime::mount`/`Runtime::hydrate` が `Self::wire_hold_to_confirm` の直後で
+//! - 配線: `OwnedRuntime::mount`/`hydrate` が `Self::wire_hold_to_confirm` の直後で
 //!   `Self::wire_add_to_basket` を呼ぶ（feature `add-to-basket`、既定 on）。`dispatch` を持たない
 //!   属性専用で、click は bubble 登録のため `data-action` ハンドラも通常どおり動く。
 //!
@@ -172,7 +172,7 @@ mod wiring {
     }
 
     /// `root` 配下の add-to-basket 候補へ配線する
-    /// （[`crate::lib::Runtime::mount`]/[`crate::lib::Runtime::hydrate`]
+    /// （[`crate::owned_dom::OwnedRuntime::mount`]/[`crate::owned_dom::OwnedRuntime::hydrate`]
     /// から呼ばれる）。`window` が取得できない環境では配線をスキップし
     /// `Ok(())` を返す（fail-closed、`headless_clipboard.rs` と同型）。
     ///

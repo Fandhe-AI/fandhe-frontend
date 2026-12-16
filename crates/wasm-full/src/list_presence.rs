@@ -22,7 +22,7 @@
 //! 差分アルゴリズムが読む識別子）・`data-bind-*`（束縛点）・`data-action`
 //! （イベント委譲）を [`strip_selector`] で剥がす。これにより:
 //!
-//! - `Runtime::apply_update_for_dirty` の次回コミットで `dom_item_keys`/
+//! - `OwnedRuntime::apply` の次回コミットで `dom_item_keys`/
 //!   `ensure_children_cache` がゴーストを「現在の keyed 行」と誤認しない
 //!   （`data-key` 無し要素は無視される既存契約）。
 //! - `layout_flip::flip_lists_containing`/`capture_before` がゴーストを
@@ -62,7 +62,7 @@ pub const STRIPPED_ATTRS: &[&str] = &[
     // （`events::ACTION_INPUT_ATTR`/`ACTION_CHANGE_ATTR`）は別属性のため
     // 別途剥がす。ゴースト内の `input`/`select` はフォーム送信からは
     // `disable_form_controls` （`presence.rs`）で除外済みだが、剥がさないと
-    // イベント委譲経由で `Runtime`/`interactive` の action ディスパッチへ
+    // イベント委譲経由で `OwnedRuntime`/`interactive` の action ディスパッチへ
     // 入力操作が届く。
     crate::events::ACTION_INPUT_ATTR,
     crate::events::ACTION_CHANGE_ATTR,

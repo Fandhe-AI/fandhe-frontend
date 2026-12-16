@@ -8140,7 +8140,7 @@ pub(crate) mod wiring {
 
         // マウント時に 1 回だけ tabs indicator（イシュー #2211）の初期位置
         // を実測して同期する（SSR は `0px` 初期値のみを出力するため）。
-        // `Runtime::mount`/`hydrate` 経由のアプリは必ず `wire_keynav` を
+        // `OwnedRuntime::mount`/`hydrate` 経由のアプリは必ず `wire_keynav` を
         // 呼ぶため、この初期同期が確実に届く
         // （`crate::tabs_indicator` モジュール doc「`crate::keynav`」
         // 節参照）。
@@ -8509,7 +8509,7 @@ pub(crate) mod wiring {
     ///
     /// 本関数は `Self::wire`（`lib.rs`、`events::wire_events` の bubble
     /// リスナー登録）より先に発火する capture フェーズリスナーとして、
-    /// この保護部分のみを複製し、`Runtime::mount`/`hydrate` から
+    /// この保護部分のみを複製し、`OwnedRuntime::mount`/`hydrate` から
     /// `keynav` feature に関わらず無条件に呼び出す（`wire_keynav` 有効時
     /// は同種の判定が二重登録されるが、`stop_propagation`/
     /// `prevent_default` は冪等であり実害はない）。TreeView 復元

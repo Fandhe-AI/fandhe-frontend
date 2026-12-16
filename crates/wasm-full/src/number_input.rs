@@ -47,7 +47,7 @@
 //!
 //! # 複数インスタンスの識別
 //!
-//! `Runtime::mount`/`Runtime::hydrate`（`crate::lib::Runtime`）はアプリ全体の
+//! `OwnedRuntime::mount`/`hydrate`（`crate::owned_dom::OwnedRuntime`）はアプリ全体の
 //! root へ 1 回だけ本モジュールの keydown リスナーを登録するため、同一
 //! root 配下に複数の NumberInput（例: 数量と価格）がある場合、アプリの
 //! 単一 `Component::decode_action` は dispatch された `(action, payload)`
@@ -420,7 +420,7 @@ mod wiring {
     /// `start` から祖先方向を辿り、`data-readonly` を持つ要素が 1 つでも
     /// あれば `true` を返す。探索は最寄りの NumberInput Root
     /// （`data-scope="number-input"` `data-part="root"`）で打ち切り、
-    /// `root`（配線登録時のルート、Runtime root まで及び得る）までは
+    /// `root`（配線登録時のルート、OwnedRuntime root まで及び得る）までは
     /// 辿らない。
     ///
     /// `headless-ui` の `readonly` は同一 NumberInput インスタンス限定の
@@ -779,7 +779,7 @@ mod wiring {
     /// `on_update` を呼ぶ利便関数（`crate::headless::wire_headless_component`/
     /// `headless_signature_pad::wire_signature_pad_component` と同型）。
     ///
-    /// `on_update` は呼び出し側（`crate::lib::Runtime::wire_number_input`）が
+    /// `on_update` は呼び出し側（`crate::owned_dom::OwnedRuntime::wire_number_input`）が
     /// 束縛点更新（`BindingTable::apply_dirty`・keyed list 差し替え）を渡す
     /// 想定であり、本関数自体は DOM 反映を行わない。
     ///

@@ -7,7 +7,7 @@
 //! feature 配下、#2384）と同一のカスタムプロパティ名を書く。SSR/初期描画
 //! 時の書き出しは呼び出し側アプリ/pre-styled-ui の責務
 //! （`recipe::stagger_index_style`）であり、本モジュールは**動的更新**
-//! （`Runtime::apply_update_for_dirty` の keyed list 構造反映後）にのみ
+//! （`OwnedRuntime::apply` の keyed list 構造反映後）にのみ
 //! 関与する。`content_height.rs` と同型の 2 層構成: 純粋層
 //! （[`stagger_index_value`]）は native `cargo test` で検証可能、配線層
 //! （`wiring::sync_stagger_index`）のみ `#[cfg(target_arch = "wasm32")]`。
@@ -139,7 +139,7 @@ mod wiring {
     /// （`Center`/`Last` 起点をアプリが管理するリスト）は no-op で
     /// 抜ける（モジュール冒頭 doc「対象リストの明示的オプトイン」参照）。
     ///
-    /// `Runtime::apply_update_for_dirty` の keyed list 構造反映直後に
+    /// `OwnedRuntime::apply` の keyed list 構造反映直後に
     /// 呼ばれる（`Insert`/`Move` を含むあらゆる構造変化コミット後に呼ぶ）。
     /// 全行を DOM 順に走査するが、書き込むのは
     /// [`STAGGER_INDEX_VAR`] を**まだ持たない行のみ**（下記「既存行の

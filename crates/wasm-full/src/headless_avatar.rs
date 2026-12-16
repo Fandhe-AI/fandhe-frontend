@@ -8,13 +8,13 @@
 //! rustdoc「スコープ外」節が明記するとおり本クレート（wasm 層）の責務で
 //! あり、本モジュールがそのグルーを実装する。
 //!
-//! # Runtime への統合（イシュー #711）
+//! # OwnedRuntime への統合（イシュー #711）
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` 双方（`crate::lib` 参照）が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` 双方（`crate::lib` 参照）が
 //! `keynav::wire_keynav` の直後に本モジュールの配線を標準経路として
 //! 組み込むため、アプリ側の手動配線を要さずに Avatar の
 //! `ImageStatus`／`data-state` が更新される。`events`/`keynav` と同じ
-//! 「マウント時 1 回」契約は維持される（`Runtime::wire_avatar` 参照）。
+//! 「マウント時 1 回」契約は維持される（`OwnedRuntime::wire_avatar` 参照）。
 //!
 //! # `events.rs`/`keynav.rs`/`overlay.rs` との責務分離
 //!
@@ -518,7 +518,7 @@ mod wiring {
     /// 具象 `Component`）へ dispatch し、成功時のみ `on_update` を呼ぶ。
     ///
     /// `try_borrow_mut` 失敗（再入）は no-op とする（panic 回避、
-    /// `crate::lib::Runtime::wire` と同じ方針）。DOM 更新は呼び出し側が
+    /// `crate::owned_dom::OwnedRuntime::wire` と同じ方針）。DOM 更新は呼び出し側が
     /// `on_update` 内で（例えば [`apply_avatar_visibility`] を使って）行う
     /// 責務とし、本関数自体は `fandhe_frontend_interactive::dispatch` への橋渡し
     /// のみに専念する。

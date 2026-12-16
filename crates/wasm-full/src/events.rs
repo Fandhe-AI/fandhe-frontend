@@ -4,8 +4,8 @@
 //! イベント処理・DOM 更新を JS グルーへ漏らさず safe Rust の範囲に閉じ込める
 //! ことが目的である。本モジュールはその「イベント処理」区画を担当し、
 //! DOM 更新とは責務を分離する。`mount()`/`hydrate()` の既定実装化は
-//! `wasm-full/src/lib.rs` の `Runtime` が `wire_events` を呼び出す形で統合する
-//! （本モジュール自体は `Runtime` に依存しない）。
+//! `wasm-full/src/lib.rs` の `OwnedRuntime` が `wire_events` を呼び出す形で統合する
+//! （本モジュール自体は `OwnedRuntime` に依存しない）。
 //!
 //! # 設計（PoC-5 `wasm-runtime-split/wasm-full/src/lib.rs` の一般化）
 //!
@@ -903,10 +903,7 @@ pub(crate) fn rebase_composed_dispatched_value(target: &web_sys::EventTarget, ne
 /// 付ける目印。委譲リスナーは target がこの目印の内側なら何も dispatch しない。ゴーストは
 /// `id` を残すため、属性を剥がすだけではレガシー経路（`id="draft-input"`）を止められない。
 #[cfg(target_arch = "wasm32")]
-#[cfg_attr(
-    not(all(feature = "presence", feature = "owned-dom")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(feature = "presence"), allow(dead_code))]
 pub(crate) const EXIT_GHOST_ATTR: &str = "data-exit-ghost";
 
 #[cfg(target_arch = "wasm32")]
@@ -1456,7 +1453,7 @@ mod wiring {
 
     /// 汎用 keydown 配線。root に keydown の委譲リスナーを 1 つだけ登録する。
     ///
-    /// `Runtime::wire_keydown` が `Self::wire` の閉包（dispatch -> dirty 検査 -> 差分更新）を
+    /// `OwnedRuntime::wire_keydown` が `Self::wire` の閉包（dispatch -> dirty 検査 -> 差分更新）を
     /// `on_action` として渡して呼ぶ。属性解釈・キー照合・IME 除外は純粋ロジック層
     /// （[`action_from_keydown`]）が担い、本関数は DOM の読み取りと `preventDefault()` だけを行う。
     ///

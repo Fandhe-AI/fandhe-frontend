@@ -10,7 +10,7 @@
 //! 3. スクロールを戻すと（`data-in-view-once` なし要素は）再び外れること
 //! 4. `data-in-view-once="true"` の要素は一度可視域へ入った後スクロールを
 //!    戻しても `data-in-view` が残ること（`unobserve` 済みの回帰固定）
-//! 5. `Runtime::mount` 経由（`in-view` feature 既定 on）でも同じ挙動になること
+//! 5. `OwnedRuntime::mount` 経由でも同じ挙動になること
 //!
 //! 決定性を優先し、ブラウザ既定ビューポートに依存しない固定サイズの
 //! スクロールコンテナ方式を採る
@@ -388,72 +388,39 @@ async fn dynamically_added_element_is_observed_after_wiring() {
     );
 }
 
-/// `Runtime::mount` 経由（`in-view` feature 既定 on）でも
-/// `Self::wire_in_view` が呼ばれ、同じ挙動になることを固定する
+/// `OwnedRuntime::mount` 経由でも `wire_in_view` が呼ばれ、同じ挙動になることを固定する
 /// （配線群統合の回帰）。
 mod runtime_integration {
     use super::wait_for;
-    use fandhe_frontend_core::{el, Node};
-    use fandhe_frontend_interactive::{Component, DirtyTracked, Hydrate, HydrateError};
-    use fandhe_frontend_wasm_client::{BindingSource, BoundValue};
-    use fandhe_frontend_wasm_full::Runtime;
+    use fandhe_frontend_core::template;
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
     use wasm_bindgen_test::*;
 
-    /// `Runtime::mount` の型境界（`Component` + `DirtyTracked` +
-    /// `BindingSource` + `'static`）を満たすだけの、状態を持たない
-    /// 最小ホスト。`in_view` は `dispatch` チャネルを使わない属性専用配線
-    /// のため、本ホストは常に no-op を返す。
+    /// 領域を 1 つだけ持つ、状態を持たない最小ホスト。`in_view` は属性専用配線のため
+    /// `dispatch` を使わない。
     #[derive(Default)]
     struct EmptyHost;
 
     impl Component for EmptyHost {
         type Action = ();
         fn update(&mut self, _action: ()) {}
-        fn view(&self) -> Node {
-            el(
-                "div",
-                vec![
-                    ("id", "mount-in-view-scroll-container"),
-                    ("style", "height:100px;overflow-y:auto"),
-                ],
-                vec![
-                    el("div", vec![("style", "height:300px")], vec![]),
-                    el(
-                        "div",
-                        vec![
-                            ("id", "mount-in-view-target"),
-                            ("data-in-view", ""),
-                            ("style", "height:20px"),
-                        ],
-                        vec![],
-                    ),
-                    el("div", vec![("style", "height:300px")], vec![]),
-                ],
-            )
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
         }
         fn decode_action(_name: &str, _payload: &str) -> Option<()> {
             None
         }
     }
 
-    impl DirtyTracked for EmptyHost {
-        fn dirty_fields(&self) -> &[&'static str] {
-            &[]
-        }
-    }
-
-    impl BindingSource for EmptyHost {
-        fn bound_value(&self, _field: &str) -> Option<BoundValue> {
+    impl OwnedView for EmptyHost {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "mount-in-view-slot",
+            template: template!("div"["x"]),
+        }];
+        fn value(&self, _region: usize, _binding: usize) -> Option<Cow<'_, str>> {
             None
-        }
-    }
-
-    impl Hydrate for EmptyHost {
-        fn hydration_attrs(&self) -> Vec<(String, String)> {
-            Vec::new()
-        }
-        fn from_hydration_attrs(_attrs: &[(String, String)]) -> Result<Self, HydrateError> {
-            Ok(Self)
         }
     }
 
@@ -466,19 +433,23 @@ mod runtime_integration {
             .create_element("div")
             .expect("create_element must not fail for a plain div");
         root.set_id(root_id);
+        root.set_inner_html(
+            "<div id=\"mount-in-view-slot\"></div>\
+             <div id=\"mount-in-view-scroll-container\" style=\"height:100px;overflow-y:auto\">\
+             <div style=\"height:300px\"></div>\
+             <div id=\"mount-in-view-target\" data-in-view=\"\" style=\"height:20px\"></div>\
+             <div style=\"height:300px\"></div></div>",
+        );
         document
             .body()
             .expect("document body must exist in browser test environment")
             .append_child(&root)
             .expect("append_child must not fail for a detached div");
 
-        let _runtime = Runtime::mount(root_id, EmptyHost).expect("mount must succeed");
+        let _runtime = OwnedRuntime::mount(root_id, EmptyHost).expect("mount must succeed");
         let target = document
             .get_element_by_id("mount-in-view-target")
             .expect("target element must exist after mount");
-        // `Runtime::mount` は `root` の子要素へ `EmptyHost::view()` を挿入する
-        // ため、実際にスクロール可能なのは `root` 自身ではなく
-        // `overflow-y:auto` を持つこの子要素。
         let scroll_container = document
             .get_element_by_id("mount-in-view-scroll-container")
             .expect("scroll container element must exist after mount");

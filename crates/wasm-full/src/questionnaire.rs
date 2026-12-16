@@ -32,8 +32,8 @@
 //! **リスナー登録先（`root`）は任意の祖先でよい**（インスタンスは click
 //! 位置から解決するため）。[`crate::headless_timer`] が「`root` 自身が
 //! Timer root でなければ no-op」という制約を持つのと対照的であり、
-//! `Runtime::mount`（`set_inner_html` で子として流し込む構成）と
-//! `Runtime::hydrate` の双方で機能する。
+//! `OwnedRuntime::mount`（`set_inner_html` で子として流し込む構成）と
+//! `OwnedRuntime::hydrate` の双方で機能する。
 //!
 //! 同一 `root` 配下の複数インスタンス・入れ子インスタンスは「click 位置
 //! から最寄りの questionnaire root」で分離する（`closest_matching`）。
@@ -105,11 +105,11 @@
 //! を active にする契約とする。`"goto"`（任意 step への直接移動）の DOM
 //! 配線は本モジュールのスコープ外（trigger パーツが無い）。
 //!
-//! # `Runtime` への統合
+//! # `OwnedRuntime` への統合
 //!
-//! `wire_questionnaire_events` は `crate::Runtime::mount`/
-//! `Runtime::hydrate` の双方から `Self::wire_chart` の直後に組み込まれる
-//! （`crate::Runtime::wire_questionnaire` 参照）。
+//! `wire_questionnaire_events` は `crate::OwnedRuntime::mount`/
+//! `OwnedRuntime::hydrate` の双方から `Self::wire_chart` の直後に組み込まれる
+//! （`crate::OwnedRuntime::wire_questionnaire` 参照）。
 //!
 //! # fail-closed 契約（改ざん・欠損入力）
 //!

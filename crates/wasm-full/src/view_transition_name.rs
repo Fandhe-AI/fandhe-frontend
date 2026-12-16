@@ -11,7 +11,7 @@
 //! 純粋層（native `cargo test` で検証可能）+ 配線層
 //! （`#[cfg(target_arch = "wasm32")]`）の 2 層構成。
 //!
-//! `Runtime::mount`/`hydrate`・`apply_update_for_dirty` からの自動呼び出しは
+//! `OwnedRuntime::mount`/`hydrate`・`apply` からの自動呼び出しは
 //! **持たない**（`stagger_index` と異なり DOM 順位置ではなく呼び出し側の
 //! 業務キーに基づく値のため、いつ・どの要素に割り当てるかはアプリ側が
 //! 決める）。呼び出し側（アプリのイベントハンドラ・keyed_list 行構築後の

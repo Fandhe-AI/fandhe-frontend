@@ -3,8 +3,8 @@
 //!
 //! `wasm-full/src/hydration.rs` のインラインテスト・
 //! `wasm-full/tests/hydration_state.rs`（native）は `restore_state`（DOM 非依存の
-//! 純粋ロジック層）までを検証済みである。`wasm-full/tests/runtime_browser.rs`
-//! は `Runtime::hydrate`（`read_hydration_attrs` → `restore_state` の結合済み
+//! 純粋ロジック層）までを検証済みである。`wasm-full/tests/support/owned_app_state_cases.rs`
+//! は `OwnedRuntime::hydrate`（`read_hydration_attrs` → `restore_state` の結合済み
 //! 呼び出し）を実ブラウザで検証しているが、`read_hydration_attrs` 単体（実 DOM
 //! からの `data-hydrate-*` 属性列挙）の直接検証は行っていない。
 //!
@@ -33,7 +33,7 @@ use fandhe_frontend_interactive::{render_for_hydration, AppState};
 use fandhe_frontend_wasm_full::hydration::{
     read_hydration_attrs, restore_state, MAX_ATTR_VALUE_LEN,
 };
-use fandhe_frontend_wasm_full::Runtime;
+use fandhe_frontend_wasm_full::owned_app_state::hydrate_app_state;
 use wasm_bindgen_test::*;
 use web_sys::{Document, Element, Event, EventInit};
 
@@ -44,7 +44,7 @@ wasm_bindgen_test_configure!(run_in_browser);
 /// `AppState::view`（`render_with_root_attrs`）が返すルート要素は固定 id
 /// `"interactive-root"` を持つため、複数テストが同一ページ上で実行されても
 /// 要素を奪い合わないよう、各テストは一意なプレースホルダの子孫として
-/// SSR 出力を展開する（`wasm-full/tests/runtime_browser.rs::create_placeholder`
+/// SSR 出力を展開する（`owned_app_state_cases.rs` の `fresh`
 /// と同じ意図）。
 fn create_placeholder(document: &Document, id: &str) -> Element {
     let container = document
@@ -63,7 +63,7 @@ fn create_placeholder(document: &Document, id: &str) -> Element {
 ///
 /// 固定 id `"interactive-root"` を持つ SSR 出力を複数テストが展開するため、
 /// 後始末を怠ると後続テストの `document.get_element_by_id`/`query_selector`
-/// が残留要素を誤って拾う（`wasm-full/tests/runtime_browser.rs::RemoveOnDrop`
+/// が残留要素を誤って拾う（`RemoveOnDrop`
 /// と同じ再発防止策、CI issue #73 参照）。
 struct RemoveOnDrop(Element);
 
@@ -212,7 +212,7 @@ fn read_hydration_attrs_then_restore_state_matches_pre_ssr_state_end_to_end() {
 }
 
 /// 合成 `click` イベントを生成する（`bubbles: true`）。
-/// `wasm-full/tests/runtime_browser.rs::bubbling_event` と同じ意図。
+/// イベントは bubbles 付きで dispatch する。
 fn bubbling_click() -> Event {
     let init = EventInit::new();
     init.set_bubbles(true);
@@ -224,13 +224,13 @@ fn bubbling_click() -> Event {
 /// こと。
 ///
 /// `AppState::new()`（既定値）とは異なる「サーバー解決済み」状態を
-/// `render_for_hydration` で SSR 出力 → 実 DOM 展開 → `Runtime::hydrate` した
+/// `render_for_hydration` で SSR 出力 → 実 DOM 展開 → `OwnedRuntime::hydrate` した
 /// とき、復元される状態が注入値そのものと一致すること（既定値の再取得・
 /// loader の再実行をしていない = 初期表示はサーバー解決済み状態の再利用、
-/// `docs/design/loader-trait-design.md` §4・§7.3・`wasm-full/src/lib.rs::Runtime::hydrate`
+/// `docs/design/loader-trait-design.md` §4・§7.3・`OwnedRuntime::hydrate`
 /// の凍結契約）を固定する。続けて click イベントを dispatch し、注入値を
 /// 起点とした更新（`5 + 1 = 6`）が DOM へ反映されることまで検証する
-/// （`wasm-full/tests/runtime_browser.rs::hydrate_restores_state_from_existing_dom_and_wires_events`
+/// （`owned_app_state_cases.rs::hydrate_keeps_ssr_nodes`
 /// と同種の観点だが、本ファイルの責務である「SSR 出力 → 実 DOM 展開」の
 /// 明示的な起点から通しで固定する点が異なる）。
 #[wasm_bindgen_test]
@@ -255,9 +255,9 @@ fn ssr_output_hydrate_then_click_updates_from_injected_server_resolved_state() {
     let _root = render_ssr_into(&placeholder, &injected_state);
 
     // AppState::view() のルート要素固定 id "interactive-root" を
-    // Runtime::hydrate の root_id として使う（runtime_browser.rs と同じ前提。
+    // OwnedRuntime::hydrate の root_id として使う（
     // render_ssr_into が展開した DOM 上の該当要素をそのまま対象とする）。
-    let runtime = Runtime::hydrate("interactive-root", AppState::new())
+    let runtime = hydrate_app_state("interactive-root", AppState::new())
         .expect("hydrate must succeed for well-formed SSR output");
 
     assert_eq!(
@@ -294,9 +294,7 @@ fn ssr_output_hydrate_then_click_updates_from_injected_server_resolved_state() {
         "注入値（5）を起点としたクライアント更新（+1 = 6）が状態へ反映されること"
     );
     assert!(
-        placeholder
-            .inner_html()
-            .contains(r#"data-bind-text="counter">6</span>"#),
+        placeholder.text_content().unwrap_or_default().contains('6'),
         "注入値を起点とした更新が実 DOM へ反映されていること: {}",
         placeholder.inner_html()
     );

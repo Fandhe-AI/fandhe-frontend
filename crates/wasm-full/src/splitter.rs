@@ -19,8 +19,8 @@
 //! で dispatch 依頼のみを行い、`aria-valuenow`・パネルサイズの双方が同時に
 //! 再生成される再描画へ DOM 反映を委ねる（`crate::angle_slider` の Thumb
 //! 回転・`aria-valuenow` 更新と同じ責務分離、`angle_slider.rs` モジュール doc
-//! 参照）。この委譲先は `crate::lib::Runtime::wire_splitter` が
-//! `crate::lib::Runtime::wire` の返す閉包をそのまま `on_action` として
+//! 参照）。この委譲先は `crate::owned_dom::OwnedRuntime::wire_splitter` が
+//! `crate::owned_dom::OwnedRuntime::wire` の返す閉包をそのまま `on_action` として
 //! `wire_splitter_events` へ渡すことで実装されている
 //! （`wire_angle_slider` と同型）。ただし `aria-valuenow` 等の属性自体が
 //! dispatch 後に更新されるにはアプリ側が `bind_attr_tokens` で
@@ -177,7 +177,7 @@ mod wiring {
     /// 参照）。
     ///
     /// `on_action` は `"increment"`/`"decrement"`/`"home"`/`"end"` の
-    /// dispatch 依頼を呼び出し側（`crate::lib::Runtime::wire_splitter`）へ
+    /// dispatch 依頼を呼び出し側（`crate::owned_dom::OwnedRuntime::wire_splitter`）へ
     /// 渡すのみで、状態更新・DOM 反映は行わない
     /// （`angle_slider::wire_angle_slider_events` と同じ責務分離）。
     ///
@@ -282,7 +282,7 @@ mod wiring {
 
     /// 再描画をまたいで同じ resize-trigger を再解決するための識別子。
     ///
-    /// 構造フォールバック（[`crate::Runtime::rerender_subtree`]）は
+    /// 構造フォールバック（[`crate::OwnedRuntime::apply`]）は
     /// `state.view()` から DOM を作り直すため、要素参照も要素の同一性も
     /// 再描画をまたいで保持できない。Splitter Root の `id` と document
     /// 順序（trigger index）の組は、(1) 再解決時に

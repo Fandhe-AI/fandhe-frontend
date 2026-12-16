@@ -16,9 +16,9 @@
 //! 4. `prefers-reduced-motion: reduce` 時は配線自体を行わない（`magnetic`
 //!    と同じ「wire 時に検出し、reduced なら配線しない」方針）
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_magnetic` の直後で `Self::wire_count_up` を呼ぶ（feature
 //! `count-up`、既定 on）。`dispatch` チャネルを持たない属性専用配線のため
 //! （`Self::wire_magnetic`/`Self::wire_hold_to_confirm` と同型）、
@@ -575,7 +575,7 @@ mod wiring {
     }
 
     /// `root` 配下の `[data-fandhe-count-up]` 要素へ配線をマウント時に 1 回
-    /// だけ登録する（[`crate::lib::Runtime::wire_count_up`] から呼ばれる）。
+    /// だけ登録する（[`crate::owned_dom::OwnedRuntime::wire_count_up`] から呼ばれる）。
     /// `prefers-reduced-motion: reduce` の場合は何もしない（モジュール doc
     /// 「Reduced motion」節参照。SSR の最終値がそのまま残る）。
     ///

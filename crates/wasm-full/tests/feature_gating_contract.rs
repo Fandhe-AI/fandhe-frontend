@@ -23,13 +23,10 @@
 //!    定義され、かつ `default` 配列に列挙されていること（既定は全 on の
 //!    不変条件、`.claude/rules/coding-rust.md` #638 系の semver 方針とも
 //!    整合）。
-//! 4. `lib.rs` の `keynav::wire_readonly_click_guard(root.clone())?;` 呼び
-//!    出しが `mount`/`hydrate` で 2 回現れ、いずれも直前行が
-//!    `#[cfg(` で始まらないこと（readonly RadioGroup の click capture
-//!    保護がいかなる feature にも依存しない常時配線であるという
-//!    不変条件を後退させない、イシュー #2333）。`keynav.rs` の
-//!    `pub fn wire_readonly_click_guard` 定義自体にも `#[cfg(feature`
-//!    が付与されていないこと。
+//! 4. `keynav.rs` の `pub fn wire_readonly_click_guard` 定義に `#[cfg(feature`
+//!    が付与されていないこと（readonly RadioGroup の click capture 保護が
+//!    いかなる feature にも依存しない常時配線であるという不変条件、イシュー #2333）。
+//!    `owned_dom.rs` の呼び出し側は `owned_runtime_wire_calls_are_cfg_gated` が固定する。
 
 use std::fs;
 use std::path::PathBuf;
@@ -320,46 +317,6 @@ fn scope_features_referenced_in_source_are_declared_and_defaulted_in_cargo_toml(
 
 #[test]
 fn readonly_click_guard_wiring_is_never_feature_gated() {
-    let lib_path = crate_root().join("src/lib.rs");
-    let lib_src = fs::read_to_string(&lib_path).expect("src/lib.rs must be readable");
-    let lines: Vec<&str> = lib_src.lines().collect();
-
-    let mut call_sites = 0usize;
-    for (idx, line) in lines.iter().enumerate() {
-        if line.trim() == "keynav::wire_readonly_click_guard(root.clone())?;" {
-            call_sites += 1;
-            // 直前の非空行が `#[cfg(` で始まっていないこと（コメント行は
-            // 許容: readonly click guard の呼び出し直前には既存の
-            // 説明コメントが置かれている）。
-            let mut back = idx;
-            let prev = loop {
-                if back == 0 {
-                    break None;
-                }
-                back -= 1;
-                let candidate = lines[back].trim();
-                if candidate.is_empty() {
-                    continue;
-                }
-                break Some(candidate);
-            };
-            if let Some(prev_line) = prev {
-                assert!(
-                    !prev_line.starts_with("#[cfg("),
-                    "feature_gating_contract: lib.rs の \
-                     wire_readonly_click_guard 呼び出しの直前行が \
-                     #[cfg(...)] になっている（イシュー #2333 の常時配線 \
-                     不変条件への違反、直前行: \"{prev_line}\"）"
-                );
-            }
-        }
-    }
-    assert_eq!(
-        call_sites, 2,
-        "feature_gating_contract: wire_readonly_click_guard の呼び出しが \
-         mount/hydrate の 2 箇所から想定外の件数になった"
-    );
-
     let keynav_path = crate_root().join("src/keynav.rs");
     let keynav_src = fs::read_to_string(&keynav_path).expect("src/keynav.rs must be readable");
     let keynav_lines: Vec<&str> = keynav_src.lines().collect();
@@ -391,41 +348,34 @@ fn readonly_click_guard_wiring_is_never_feature_gated() {
     }
 }
 
-/// イシュー #3834: `pin_input` モジュール宣言と `Runtime::wire_pin_input` の
-/// 3 箇所は、直前の意味のある行が `#[cfg(feature = "pin-input")]` でなければならない
+/// イシュー #3834: `pin_input` のモジュール宣言と `OwnedRuntime::wire` の呼び出しは、
+/// 直前の意味のある行が `#[cfg(feature = "pin-input")]` でなければならない
 /// （feature off のビルドへ配線コードを含めない）。
 #[test]
 fn pin_input_module_and_wiring_calls_are_cfg_gated() {
-    let src = fs::read_to_string(crate_root().join("src/lib.rs")).expect("lib.rs readable");
-    let lines = meaningful_lines(&src);
-    let mut module_sites = 0usize;
-    let mut call_sites = 0usize;
-    for (pos, (_, line)) in lines.iter().enumerate() {
-        let trimmed = line.trim();
-        let is_module = trimmed == "pub mod pin_input;";
-        let is_call = trimmed == "Self::wire_pin_input(";
-        if !(is_module || is_call) {
-            continue;
+    for (file, needle, count) in [
+        ("src/lib.rs", "pub mod pin_input;", 1usize),
+        ("src/owned_dom.rs", "self.wire_pin_input()?;", 1usize),
+    ] {
+        let src = fs::read_to_string(crate_root().join(file)).expect("source readable");
+        let lines = meaningful_lines(&src);
+        let mut sites = 0usize;
+        for (pos, (_, line)) in lines.iter().enumerate() {
+            if line.trim() != needle {
+                continue;
+            }
+            sites += 1;
+            let prev = pos
+                .checked_sub(1)
+                .map(|p| lines[p].1.trim())
+                .expect("a gate line must precede");
+            assert_eq!(
+                prev, "#[cfg(feature = \"pin-input\")]",
+                "feature_gating_contract: pin-input の配線が feature でゲートされていない"
+            );
         }
-        if is_module {
-            module_sites += 1;
-        } else {
-            call_sites += 1;
-        }
-        let prev = pos
-            .checked_sub(1)
-            .map(|p| lines[p].1.trim())
-            .expect("a gate line must precede");
-        assert_eq!(
-            prev, "#[cfg(feature = \"pin-input\")]",
-            "feature_gating_contract: pin-input の配線が feature でゲートされていない"
-        );
+        assert_eq!(sites, count, "{file} の `{needle}` は {count} 箇所のはず");
     }
-    assert_eq!(module_sites, 1, "pub mod pin_input; は 1 箇所のはず");
-    assert_eq!(
-        call_sites, 2,
-        "Self::wire_pin_input( は mount/hydrate の 2 箇所のはず"
-    );
 }
 
 /// `OwnedRuntime::wire` の配線呼び出し（行の完全一致）と、直前に置く cfg 行の対応。

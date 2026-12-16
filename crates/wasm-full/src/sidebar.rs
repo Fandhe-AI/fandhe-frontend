@@ -16,7 +16,7 @@
 //! trigger/rail のクリック開閉自体は `data-scope`/`data-part` から
 //! 文字列アクションへの静的マッピング表（`crate::headless::MAPPING_TABLE`）
 //! へ `(sidebar, trigger)`/`(sidebar, rail)` → `"toggle"` の 2 行を追加
-//! することで解決可能になる。**ただし** `Runtime::mount`/`Runtime::hydrate`
+//! することで解決可能になる。**ただし** `OwnedRuntime::mount`/`hydrate`
 //! はこのマッピングを自動では配線しない
 //! （`crate::headless::wire_headless_events` を呼ぶのはアプリ自身の
 //! 責務であり、`Self::wire`/`events::wire_events`〔`data-action` 属性
@@ -24,7 +24,7 @@
 //! 実際に dispatch へ到達させるには、アプリが `wiring::wire_sidebar_dispatch` を自身の
 //! `Rc<RefCell<Sidebar>>` インスタンスとともに呼ぶ必要がある
 //! （`crate::headless_select::wire_select_value_text` と同型のオプトイン
-//! API、`wiring::wire_sidebar_dispatch` doc「なぜ `Runtime<C>` へ自動
+//! API、`wiring::wire_sidebar_dispatch` doc「なぜ `OwnedRuntime<C>` へ自動
 //! 配線しないか」参照）。本モジュール自身が配線するのはそれ以外
 //! （キーボードショートカット・モバイル判定・tooltip）である。
 //!
@@ -44,8 +44,8 @@
 //! セレクタのみで見た目（drawer 表示への切替）を制御する設計であり、
 //! 実行時に `data-mobile` を付け外しできる主体は本モジュールだけである。
 //! `provider`/`root` の `data-mobile` は headless の静的 `SidebarProps.mobile`
-//! から SSR 時に描画されるため、`Runtime` の構造フォールバック
-//! （`rerender_subtree`）で wasm が書いた属性が再描画のたびに消える。本
+//! から SSR 時に描画されるため、`OwnedRuntime` の構造フォールバック
+//! （`apply`）で wasm が書いた属性が再描画のたびに消える。本
 //! モジュールは `MutationObserver`（`childList: true, subtree: true` の
 //! みを監視し `attributes` は監視しない＝自己発火ループを構造的に回避する）
 //! で再適用する。
@@ -69,7 +69,7 @@
 //! [`crate::keynav`] モジュール doc の原則（状態を複製せず DOM 属性を単一
 //! 情報源にし、「決定」は対象要素へ `HtmlElement::click()` を合成して
 //! 既存の click → dispatch 経路へ委譲する）を踏襲する。
-//! `wiring::wire_sidebar_events`（本番経路、`Runtime::wire_sidebar` が
+//! `wiring::wire_sidebar_events`（本番経路、`OwnedRuntime::wire_sidebar` が
 //! 呼ぶ）自体は `dispatch` チャネル（`on_action` コールバック）を一切
 //! 持たず、Cmd/Ctrl+B・Escape（モバイル drawer 閉鎖）・外側クリック（同）
 //! はいずれも trigger（無ければ rail）へ click を合成するのみである。
@@ -562,7 +562,7 @@ mod wiring {
     ///
     /// 公開 API
     /// （[`wire_sidebar_dispatch`]）は `root` 同士の包含関係を
-    /// 禁止していないため、[`Runtime`](crate::runtime::Runtime) が自動
+    /// 禁止していないため、[`OwnedRuntime`](crate::owned_dom::OwnedRuntime) が自動
     /// 配線する親 `root` と、アプリが個別に
     /// `wire_sidebar_events_with_query` を呼んで配線する子 `root` の双方が
     /// [`REGISTERED_POINTERDOWN_ROOTS`]/[`REGISTERED_KEYDOWN_ROOTS`] に
@@ -631,7 +631,7 @@ mod wiring {
     ///
     /// document キーボード/ポインタ委譲ハンドラ・`wire_mobile` の遷移
     /// エッジ判定が [`find_first`]（`PROVIDER_SELECTOR` の最初の 1 件のみ）
-    /// に依存すると、同一 `root`（`Runtime` の mount root）配下に複数の
+    /// に依存すると、同一 `root`（`OwnedRuntime` の mount root）配下に複数の
     /// `Sidebar` `provider` が並存する構成（例: 左右 2 枚のサイドバーを
     /// 同一画面に配線するアプリ）でモバイル進入時の折りたたみ・
     /// Escape・外側クリックの各制御が**先頭の provider にしか適用され
@@ -1779,7 +1779,7 @@ mod wiring {
     }
 
     /// [`DEFAULT_MOBILE_MEDIA_QUERY`] を用いて [`wire_sidebar_events_with_query`]
-    /// を呼ぶ薄いラッパー。`Runtime::mount`/`Runtime::hydrate` から呼ばれる
+    /// を呼ぶ薄いラッパー。`OwnedRuntime::mount`/`hydrate` から呼ばれる
     /// 本番経路はこちらを使う。
     ///
     /// # Errors
@@ -1851,7 +1851,7 @@ mod wiring {
         // モバイル判定機能の失敗は他機能を止めない（モジュール doc
         // 「セキュリティ不変条件」参照）。エラー自体は握りつぶさず、
         // console へは出さないが戻り値としては伝播しない設計上の判断
-        // （呼び出し側 `Runtime::mount`/`Runtime::hydrate` は `?` で
+        // （呼び出し側 `OwnedRuntime::mount`/`hydrate` は `?` で
         // 即座に他配線を止めてしまうため、ここで吸収する）。
         let _ = wire_mobile(&root, query, hover_state, collapse_pending);
 
@@ -1864,10 +1864,10 @@ mod wiring {
     /// `(sidebar, trigger)`/`(sidebar, rail)` → `"toggle"` の 2 行だけでは、
     /// `root` へ [`crate::headless::wire_headless_events`] を実際に登録する
     /// 呼び出しが無い限り trigger/rail のクリックは dispatch へ到達しない
-    /// （`Runtime::wire_sidebar`〔`crates/wasm-full/src/lib.rs`〕も
+    /// （`OwnedRuntime::wire_sidebar`〔`crates/wasm-full/src/lib.rs`〕も
     /// `Self::wire`/`events::wire_events` もこの経路を持たない）。
     ///
-    /// # なぜ `Runtime<C>` へ自動配線しないか
+    /// # なぜ `OwnedRuntime<C>` へ自動配線しないか
     ///
     /// `crate::headless::wire_headless_events`/`action_from_parts` は
     /// `root` 配下の**すべての** `MAPPING_TABLE` 行（`collapsible`/
@@ -1878,7 +1878,7 @@ mod wiring {
     /// 配下に複数の headless-ui 部品（例: Sidebar と Collapsible が
     /// 両方とも `"toggle"` を dispatch する）が同居する場合に「どの部品の
     /// クリックか」を判別する手段が失われる（本質的な曖昧性であり、
-    /// `docs/design/wasm-full-architecture.md` §12.7 が `Runtime<C>` への
+    /// `docs/design/wasm-full-architecture.md` §12.7 が `OwnedRuntime<C>` への
     /// 自動統合を明示的にスコープ外としている理由）。このため本 API は
     /// `crate::headless_select::wire_select_value_text`/
     /// `crate::headless_signature_pad` と同型の**オプトイン**設計とし、
@@ -1901,7 +1901,7 @@ mod wiring {
     /// `crate::headless::wire_headless_events_scoped` の `predicate` は
     /// 解決された part の `(scope, part)` のみを見て、DOM 上のどの
     /// provider（＝どの Sidebar インスタンス）がクリックされたかを判別
-    /// する情報を持たない。`Runtime` の単一 mount root のように**複数**
+    /// する情報を持たない。`OwnedRuntime` の単一 mount root のように**複数**
     /// の Sidebar `provider` を含む共有 root を渡して本関数を 2 回
     /// （左右それぞれの `component` に対して）呼ぶと、一方の trigger
     /// クリックが両方の登録へ届き、無関係なサイドバーまで連動して
@@ -2007,7 +2007,7 @@ mod wiring {
 
         // `wire_mobile`（`wire_sidebar_events`/`wire_sidebar_events_with_query`
         // 経由、
-        // `Runtime::mount`/`Runtime::hydrate` から自動実行）の初回
+        // `OwnedRuntime::mount`/`hydrate` から自動実行）の初回
         // `apply_mobile_state` 呼び出しは、本関数（アプリが個別に呼ぶ
         // オプトイン API）による dispatch 登録より**先**に走り得る。
         // その初回呼び出しがモバイル進入時の折りたたみとして合成する

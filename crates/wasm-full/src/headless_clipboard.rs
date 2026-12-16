@@ -8,11 +8,11 @@
 //! rustdoc「スコープ外」節が明記するとおり本クレート（wasm 層）の責務で
 //! あり、本モジュールがその配線を実装する。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `wire_clipboard_events` は `crate::lib::Runtime::mount`/`Runtime::hydrate`
+//! `wire_clipboard_events` は `crate::owned_dom::OwnedRuntime::mount`/`hydrate`
 //! の双方から `headless_avatar::wire_avatar` の直後に組み込まれ
-//! （`crate::lib::Runtime::wire_clipboard` 参照）、`events`/`keynav`/
+//! （`crate::owned_dom::OwnedRuntime::wire_clipboard` 参照）、`events`/`keynav`/
 //! `headless_avatar` と同じ「マウント時 1 回」契約を維持する。
 //!
 //! # `events.rs`/`headless_avatar.rs` との責務分離
@@ -55,7 +55,7 @@
 //!
 //! # アクション名の `"clipboard:"` 名前空間
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate`（`crate::lib` 参照）は
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate`（`crate::lib` 参照）は
 //! マウントされたページのルート状態機械 `C` の型に関わらず、本モジュールの
 //! `wire_clipboard_events` を無条件に配線する。裸の `"reset"` を dispatch
 //! すると、`C` が `Clipboard` 以外（独自 `AppState` のカウンタリセット・
@@ -370,7 +370,7 @@ mod wiring {
     /// フェーズで登録する）。
     ///
     /// `on_action` は `"copy"`/`"reset"` の dispatch 依頼を呼び出し側
-    /// （`crate::lib::Runtime::wire_clipboard`）へ渡すのみで、状態更新・DOM
+    /// （`crate::owned_dom::OwnedRuntime::wire_clipboard`）へ渡すのみで、状態更新・DOM
     /// 反映は行わない（`crate::headless_avatar::wire_avatar_events` と同じ
     /// 責務分離）。`window` が取得できない環境（テストランナー等）では
     /// 配線をスキップし `Ok(())` を返す（fail-closed、動作しないのは

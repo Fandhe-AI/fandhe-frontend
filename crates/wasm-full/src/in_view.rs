@@ -18,9 +18,9 @@
 //! （DOM 非依存の純粋ロジック層 + `#[cfg(target_arch = "wasm32")]` 配線層）
 //! を踏襲する。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_data_table` の直後で `Self::wire_in_view` を呼ぶ（feature
 //! `in-view`、既定 on）。`dispatch` チャネルを持たない属性専用配線のため
 //! （`Self::wire_sidebar`/`Self::wire_chart` と同型）、`Component`/
@@ -95,7 +95,7 @@ mod wiring {
     }
 
     /// `root` 配下の `[data-in-view]` 要素へ `IntersectionObserver` 配線を
-    /// マウント時に 1 回だけ登録する（[`crate::lib::Runtime::wire_in_view`] 経由）。
+    /// マウント時に 1 回だけ登録する（[`crate::owned_dom::OwnedRuntime::wire_in_view`] 経由）。
     ///
     /// 非対応ブラウザ（`supports_intersection_observer` が `false`）では
     /// 現時点の候補全件へ即座に `data-in-view` を付与して終了する（JS 非対応
@@ -106,7 +106,7 @@ mod wiring {
     /// 対応ブラウザでは単一 `IntersectionObserver` で初期候補を `observe()`
     /// したうえで、`root` を対象に `childList: true` + `subtree: true` の
     /// `MutationObserver`（[`wire_in_view_mutation_observer`]）を追加登録する。
-    /// `Runtime::rerender_subtree` の DOM 一括差し替え・
+    /// `OwnedRuntime::apply` の DOM 一括差し替え・
     /// keyed list の Insert
     /// は `root` 配下のノード追加・削除として現れるため、`IntersectionObserver`
     /// 自体を毎回作り直さず「`root` を監視し続ける 1 個の `MutationObserver`
@@ -114,7 +114,7 @@ mod wiring {
     /// 対応する（`headless_avatar.rs::wire_avatar_src_observer` が `root` に
     /// `subtree: true` で 1 個の `MutationObserver` を張り続けることで
     /// DOM 差し替えに追随する方針と同型。個々の要素ではなく `root` を
-    /// 監視対象にすることで、`Runtime::wire_in_view` を再呼び出しする
+    /// 監視対象にすることで、`OwnedRuntime::wire_in_view` を再呼び出しする
     /// 契約変更なしに追随できる）。両 observer とも「マウント時
     /// 1 回・定数個リーク」契約（`Closure::forget()` は各 1 回のみ）を維持する。
     ///

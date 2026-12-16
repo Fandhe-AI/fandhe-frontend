@@ -9,7 +9,7 @@
 //! `Runtime::mount`/`Runtime::hydrate`・イベント配線経由の束縛点更新 +
 //! keyed list 更新（イシュー #345、`set_inner_html` 全置換の撤去）は
 //! `web_sys::Element` に依存する wasm32 専用コードのため、本ファイルでは
-//! 検証できない（`wasm-full/tests/runtime_browser.rs` の実ブラウザ統合テストへ
+//! 検証できない（既存の browser テスト の実ブラウザ統合テストへ
 //! 委ねる）。本ファイルはヘッドレス経路（状態遷移・XSS 回帰）のみを扱う。
 
 use fandhe_frontend_core::render;

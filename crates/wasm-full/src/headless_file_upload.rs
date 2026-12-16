@@ -19,20 +19,20 @@
 //! （実 DOM イベント登録・`File`/`FileList`/`DataTransfer` API 接触）に分離
 //! する。純粋ロジック層は native `cargo test` で検証可能。
 //!
-//! # `Runtime<C>::mount`/`Runtime::hydrate` へ自動配線しない理由（意図的な
+//! # `OwnedRuntime<C>::mount`/`hydrate` へ自動配線しない理由（意図的な
 //! スコープ限定、`out-of-scope-tracking.md` に従い Issue 化を提案する）
 //!
 //! `headless_avatar::wire_avatar_events` 等の既存配線は「文字列 dispatch
 //! （`Component::decode_action` が受理する `&str` アクション名）のみで完結する」
-//! ため、`Runtime<C>` が `C: Component` という総称境界のまま自動配線できる。
+//! ため、`OwnedRuntime<C>` が `C: Component` という総称境界のまま自動配線できる。
 //! 一方 FileUpload の [`fandhe_frontend_headless_ui::file_upload::FileUploadAction::AddFiles`]
 //! は型付き API 限定（`crates/headless-ui/src/file_upload.rs` 冒頭 rustdoc
 //! 「dispatch 契約」節）であり、`Component` トレイトの総称境界だけでは
 //! 「`C` が `FileUpload` を含む」ことを表現できない。したがって本モジュールの
 //! `wire_file_upload_component` は具象型 `FileUpload` に特化した API として
-//! 提供し、`Runtime<C>::mount`/`Runtime::hydrate` への総称的な自動配線は行わない。
+//! 提供し、`OwnedRuntime<C>::mount`/`hydrate` への総称的な自動配線は行わない。
 //! FileUpload を使うアプリは `wire_file_upload_component` を
-//! `Runtime::mount`/`Runtime::hydrate` 呼び出し後に明示的に呼び出す。
+//! `OwnedRuntime::mount`/`hydrate` 呼び出し後に明示的に呼び出す。
 //! `Component` トレイトを拡張して型付きアクションを一般化する設計
 //! （総称自動配線の実現）は本イシューのスコープ外として Issue 化を提案する。
 //!
@@ -301,7 +301,7 @@ mod wiring {
 
     /// `root` 配下の FileUpload パーツへイベント委譲を配線し、
     /// [`FileUpload`] 状態機械（具象型、モジュール冒頭 rustdoc
-    /// 「`Runtime<C>` へ自動配線しない理由」節参照）を更新する。
+    /// 「`OwnedRuntime<C>` へ自動配線しない理由」節参照）を更新する。
     ///
     /// 配線するイベント（すべて `root` へのバブリング委譲。`click`/
     /// `change`/`drag*`/`drop` はいずれもバブリングするため

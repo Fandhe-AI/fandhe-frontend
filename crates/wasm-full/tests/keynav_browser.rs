@@ -134,7 +134,7 @@ async fn sleep_ms(ms: i32) {
 }
 
 /// テスト末尾でプレースホルダを document から確実に除去する RAII ガード
-/// （`runtime_browser.rs::RemoveOnDrop` と同じ意図。テスト間 DOM 汚染防止）。
+/// （既存の browser テスト と同じ意図。テスト間 DOM 汚染防止）。
 struct RemoveOnDrop(Element);
 
 impl Drop for RemoveOnDrop {
@@ -885,7 +885,7 @@ fn keydown_event(key: &str) -> Event {
 }
 
 /// 合成 `click` イベント（`bubbles: true`）を組み立てる
-/// （`runtime_browser.rs::bubbling_event` と同じ意図。Enter/Space 相当の
+/// （既存の browser テスト と同じ意図。Enter/Space 相当の
 /// activation もネイティブ button の click として届く前提を模する）。
 fn click_event() -> Event {
     let init = EventInit::new();

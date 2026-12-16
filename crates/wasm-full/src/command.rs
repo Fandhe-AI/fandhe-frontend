@@ -47,7 +47,7 @@
 //! `data-action-input` 属性があれば dispatch は `wire_events` が担い、本
 //! モジュールは DOM 反映のみ行う。無ければ本モジュールが [`ACTION_INPUT`]
 //! を dispatch する**。両者は同一 `root` へ bubble 登録され、`wire_events`
-//! が先に登録される（`crate::lib::Runtime::mount`/`hydrate` が
+//! が先に登録される（`crate::owned_dom::OwnedRuntime::mount`/`hydrate` が
 //! `events::wire_events` を先に呼ぶ）ため、本モジュールの DOM 反映は常に
 //! アプリ再描画の後に走る。
 //!
@@ -213,7 +213,7 @@ pub const ACTION_SELECT: &str = "select";
 pub const ACTION_DESELECT: &str = "deselect";
 /// 実行フック dispatch のアクション名。裸の `"select"`/`"input"` 等と異なり
 /// 名前空間を付ける（`crate::headless_clipboard` の `"clipboard:"` と同じ
-/// 理由: Runtime が無条件配線するため、裸の名前はアプリ独自のアクションと
+/// 理由: OwnedRuntime が無条件配線するため、裸の名前はアプリ独自のアクションと
 /// 衝突しうる）。`CommandAction::decode_action` は未知アクションとして無視
 /// するため（fail-closed）、アプリの `decode_action` がこの名前を捕捉して
 /// 実行・閉鎖する想定。
@@ -571,7 +571,7 @@ mod wiring {
         // 持つ input は、同一 `root` へ
         // 本関数より前に登録される `crate::events::wire_events` の
         // bubble-phase "input" リスナーが、本モジュールの bubble-phase
-        // [`handle_input`] より必ず先に発火する（`crate::lib::Runtime::
+        // [`handle_input`] より必ず先に発火する（`crate::owned_dom::OwnedRuntime::
         // mount`/`hydrate` が `events::wire_events` を先に呼ぶ、モジュール
         // 冒頭 doc「`"input"` dispatch と `crate::events::wire_events` の
         // 二重 dispatch 回避」節）。その dispatch が構造フォールバック
@@ -767,7 +767,7 @@ mod wiring {
     }
 
     /// `start` から祖先方向へ `ROOT_SELECTOR` を辿って Command インスタンス
-    /// の root を解決し、`wired_root`（配線登録時の root、Runtime root まで
+    /// の root を解決し、`wired_root`（配線登録時の root、OwnedRuntime root まで
     /// 及び得る）に含まれることを確認する（改ざんされた `aria-controls`/
     /// 越境操作を避ける fail-closed、モジュール冒頭 doc「セキュリティ
     /// 不変条件」節参照）。
@@ -1909,7 +1909,7 @@ mod wiring {
         // 動作を妨げない（`INDEPENDENT_INTERACTIVE_SELECTOR` doc 参照）。
         // 一致した要素が
         // **この Command インスタンス（`instance_root`）配下**に実在する
-        // 場合のみ対象とする。`root`（配線登録時の Runtime root）配下かで
+        // 場合のみ対象とする。`root`（配線登録時の OwnedRuntime root）配下かで
         // 判定すると、Command を Tabs content や ScrollArea viewport の
         // 子孫として配置した構成で、それらパネルが固定で持つ
         // `tabindex="0"` に `closest` が一致し、かつパネル自体は

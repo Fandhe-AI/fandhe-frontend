@@ -718,7 +718,7 @@ pub(crate) mod wiring {
         handle_range_item_click(root, &target);
     }
 
-    /// `root` 配下の構造変化（`Runtime::rerender_subtree` によるアプリ
+    /// `root` 配下の構造変化（`OwnedRuntime::apply` によるアプリ
     /// 再描画等）を検知して [`sync_all`] を再適用する（`chart.rs::
     /// wiring::wire_rerender_observer` と同型。`attributes` は監視せず
     /// `childList`/`subtree` のみのため、本モジュール自身の属性書き込みが
@@ -740,7 +740,7 @@ pub(crate) mod wiring {
     }
 
     /// charts の期間切替・凡例系列トグルを `root` へ配線する
-    /// エントリポイント（`crate::Runtime::wire_chart_range` から
+    /// エントリポイント（`crate::OwnedRuntime::wire_chart_range` から
     /// `Self::wire_chart` の直後に呼ばれる）。
     ///
     /// click リスナーは capture フェーズで登録する（`use_capture: true`。

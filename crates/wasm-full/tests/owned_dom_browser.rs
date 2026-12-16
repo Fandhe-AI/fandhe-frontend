@@ -1,6 +1,6 @@
 //! `owned_dom`（feature `owned-dom`、既定 on、イシュー #4377/#4400）の実ブラウザ統合テスト。
 
-#![cfg(all(target_arch = "wasm32", feature = "owned-dom"))]
+#![cfg(target_arch = "wasm32")]
 
 #[path = "support/owned_dom_app.rs"]
 mod app;

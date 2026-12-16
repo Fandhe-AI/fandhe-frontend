@@ -565,7 +565,6 @@ fn non_primary_pointer_pointerdown_does_not_start_drag() {
 }
 
 /// `OwnedRuntime` の mount・hydrate での配線。
-#[cfg(feature = "owned-dom")]
 mod owned_runtime {
     use super::{custom_property_px, dispatch_key, pointer_event, RemoveOnDrop};
     use fandhe_frontend_animation::drag::{DRAG_X_PROPERTY, DRAG_Y_PROPERTY};
