@@ -10,6 +10,9 @@ readme = "../../README.md"
 keywords = ["wasm", "hydration", "frontend", "dom"]
 categories = ["wasm", "web-programming"]
 
+# `docs/policy/unsafe-boundary.md` 第 2 節のポリシー: 自作コードは safe Rust のみとし、
+# `unsafe` は wasm-bindgen / web-sys の FFI 境界（依存クレート内部・自動生成
+# グルーコード）に限定して許容する（`wasm-full`/`wasm-thin` と同方針）。
 [dependencies]
 fandhe-frontend-core = { path = "../core", version = "0.7.0" }
 fandhe-frontend-app = { path = "../app", version = "0.4.5" }
