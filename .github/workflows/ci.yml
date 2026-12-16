@@ -947,33 +947,23 @@ jobs:
         if: steps.check.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-client
 
-      # `Runtime::mount`/`Runtime::hydrate` の実ブラウザ統合テスト（TASK-11.2d・
-      # #77）。xss-wasm-test/perf-harness ジョブ（同じ wasm-full クレート）とは
-      # 対象テストファイルが異なる独立ステップとして本ジョブに同居させる
-      # （実装計画 §4-5: browser-test ジョブへの wasm-full 存在ガード追加は
-      # 本タスクのスコープと明記されているため、既存の xss-wasm-test/
-      # perf-harness ジョブ自体は変更しない）。
-      - name: Run wasm-full Runtime browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
-        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test runtime_browser
-
-      # イシュー #4377/#4400: feature `owned-dom`（所有権モデルの CSR ランタイム、既定 on）の実ブラウザ統合テスト。
+      # イシュー #4377/#4400: `OwnedRuntime`（所有権モデルの CSR ランタイム）の実ブラウザ統合テスト。
       # 実 DOM の XSS 回帰（危険属性の除去・hydrate の作り直し）を含むため、changed-paths の if を付けず常に実行する。
       - name: Run wasm-full owned-dom browser tests (headless Chrome)
         if: steps.check-wasm-full.outputs.exists == 'true'
-        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_browser --features owned-dom
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_browser
 
       # イシュー #4417: `OwnedRuntime` 上の headless クリック配線と keynav の実ブラウザ統合テスト。
       # 実 DOM の XSS 回帰（data-value のペイロード）を含むため、changed-paths の if を付けず常に実行する。
       - name: Run wasm-full owned-dom headless browser tests (headless Chrome)
         if: steps.check-wasm-full.outputs.exists == 'true'
-        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_headless_browser --features owned-dom
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_headless_browser
 
       # イシュー #4462: `OwnedRuntime` の position 配線（配線時の配置・dispatch 後の再配置・global controller）。
-      # `position` は既定 on のため `--features owned-dom` で対象になる（無効構成ではファイルごとコンパイル対象外）。
+      # `position` は既定 on のため既定の feature で対象になる（無効構成ではファイルごとコンパイル対象外）。
       - name: Run wasm-full owned-dom position browser tests (headless Chrome)
         if: steps.check-wasm-full.outputs.exists == 'true'
-        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_position_browser --features owned-dom
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_position_browser
 
       # イシュー #4424: `OwnedRuntime` の一覧フック（crate 内専用）は統合テストから観測できないため、
       # in-crate のブラウザテストを名前で絞って実行する。フィルタ不一致でも ok になるため件数を確かめる。
@@ -1063,17 +1053,6 @@ jobs:
       - name: Run wasm-full tooltip delay browser tests (headless Chrome)
         if: steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test tooltip_delay_browser
-
-      # イシュー #591（親 #520/#542/#543）: Avatar（`fandhe-frontend-headless-ui`
-      # `avatar` モジュール）の `load`/`error` イベント検知グルー
-      # （crates/wasm-full/src/headless_avatar.rs）の実ブラウザ統合テスト
-      # （crates/wasm-full/tests/headless_avatar_browser.rs）。runtime_browser/
-      # hydration_browser/three_mode_browser/nav_browser/keynav_browser/
-      # overlay_close_browser ステップと同じ check-wasm-full 存在ガードを
-      # 再利用し、新規ガードは追加しない。
-      - name: Run wasm-full headless avatar browser tests (headless Chrome)
-        if: steps.check-wasm-full.outputs.exists == 'true'
-        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test headless_avatar_browser
 
       # イシュー #586（親 #584）: Dialog のフォーカストラップ・トリガー復帰
       # （crates/wasm-full/src/focus_trap.rs）の実ブラウザ統合テスト
@@ -1774,8 +1753,8 @@ jobs:
 
       - name: Run WASM XSS escape regression (headless Chrome)
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test xss_escape_wasm
-      - name: "Run owned-dom XSS tests (feature: owned-dom, issue #4377)"
-        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_xss_browser --features owned-dom
+      - name: "Run OwnedRuntime XSS tests (issue #4377)"
+        run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_xss_browser
 
   # イシュー #297（TASK-10.2 残課題、出典 PR #220 §10 スコープ外節）:
   # docs/design/wasm-build-integration.md §6.4 が文書化していた nodejs ターゲット
@@ -3120,8 +3099,6 @@ jobs:
 
       - name: "cargo clippy (wasm32-unknown-unknown, feature: perf-assert, issue #2328)"
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,perf-assert --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
-      - name: "cargo clippy (wasm32-unknown-unknown, feature: owned-dom, issue #4377)"
-        run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,owned-dom --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: keynav, issue #2328)"
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: focus-visible, issue #2328)"

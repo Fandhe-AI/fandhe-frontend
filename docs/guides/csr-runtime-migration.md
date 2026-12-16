@@ -1,5 +1,7 @@
 # CSR ランタイム移行ガイド
 
+> 0.58.0 で旧 `Runtime` を削除し、feature `owned-dom` を廃止しました。`OwnedRuntime` は常に有効です。`features` に `owned-dom` を書いていた場合は外してください。以下は 0.50.0 時点の移行手順です。
+
 `fandhe-frontend-wasm-full` 0.50.0 で、所有権モデルの CSR ランタイム（`fandhe_frontend_wasm_full::owned_dom`、feature `owned-dom`）が既定で有効になりました。
 本ガイドは、従来の経路を使い続ける方法と、新しいテンプレート記述（`template!` / `OwnedView`）への書き換え手順をまとめます。
 feature の一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md) を、設計の根拠は [CSR の DOM 所有権モデル](https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/design/csr-dom-ownership-model.md) を参照してください。
