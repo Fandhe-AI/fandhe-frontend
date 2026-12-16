@@ -61,19 +61,12 @@
 //!    `Closure` は `registry`（本ファイル `mod registry`）と同じく
 //!    `forget()` を使わず、`thread_local!` レジストリで key 単位に有界
 //!    保持する。
-//! 9. `apply_keyed_list_with_previous`（イシュー #1324、`KeyedOp::Update`
-//!    の DOM 適用）も `set_inner_html`/`insert_adjacent_html` を一切呼ばず、
-//!    `create_element`/`set_text_content`/`setAttribute`/`removeAttribute`
-//!    のみで完結する。`Node::RawHtml` を含む部分木は detached（ライブ DOM
-//!    未挿入）の構築段階で検出し、当該アイテムのみ丸ごと skip する
-//!    （ライブ DOM は一切変更しない、`keyed_apply` モジュール doc
-//!    「Update op の DOM 適用」参照）。
-//! 10. panic 整形機構を引き込む `unwrap`/`expect`/添字アクセスを製品コード
-//!     （テストを除く）で使わない（イシュー #1388、機械強制はクレート属性の
-//!     clippy deny。到達不能分岐は「DOM・キャッシュ無変更で `false`/`None`
-//!     を返す」fail-closed へ倒す。既存の panic 回避方針（不変条件 6）の
-//!     機械強制版）。
-//! 11. `TemplateInstance`（wasm32 限定）の束縛点への書き込みは
+//! 9. panic 整形機構を引き込む `unwrap`/`expect`/添字アクセスを製品コード
+//!    （テストを除く）で使わない（イシュー #1388、機械強制はクレート属性の
+//!    clippy deny。到達不能分岐は「DOM・キャッシュ無変更で `false`/`None`
+//!    を返す」fail-closed へ倒す。既存の panic 回避方針（不変条件 6）の
+//!    機械強制版）。
+//! 10. `TemplateInstance`（wasm32 限定）の束縛点への書き込みは
 //!     `TemplateInstance::set` のみで行い、`fandhe_frontend_core` の
 //!     `Binding::checked` が返す `BoundValue` だけを受け取る（`&str` を直接
 //!     書く経路を作らない。URL 属性の検証を型で強制するため）。テキストは
@@ -196,80 +189,6 @@ pub use template_list::{TemplateList, TemplateListError};
 mod binding_dom;
 #[cfg(target_arch = "wasm32")]
 pub use binding_dom::BindingTable;
-
-/// keyed list（`fandhe_frontend_core::keyed`、#344）の DOM 適用: 純粋 diff 層（イシュー
-/// #345）。`binding`/`binding_dom` と同じ 2 層構成方針を踏襲する。
-pub mod keyed_diff;
-
-/// keyed list の DOM 適用: op 適用アルゴリズム本体（イシュー #1318）。
-/// `keyed_diff`/`keyed_dom` の 2 層構成をもう一段拡張し、走査アルゴリズム
-/// を `KeyedListDom` トレイト越しに DOM 非依存へ切り出すことで、
-/// wasm32 ゲート配下だった DOM 操作コストを native から決定的に検証可能
-/// にする。非公開（`keyed_dom` の内部実装詳細）。
-///
-/// 本番経路では wasm32 配線層 [`keyed_dom`] のみが本モジュールを消費する
-/// ため、`target_arch = "wasm32"` でコンパイルする。加えて host（native）
-/// の `cargo test` から DOM 操作コストの決定的テスト（本モジュール内
-/// `#[cfg(test)]`）を実行できるよう `test` cfg でも有効化する（host の
-/// 通常ビルドでは未使用になり `-D warnings` の dead_code に抵触するため
-/// 常時有効化はしない）。
-#[cfg(any(test, target_arch = "wasm32"))]
-mod keyed_apply;
-
-/// keyed list ハンドルキャッシュ（[`crate::keyed_dom::WebSysKeyedDom`] の
-/// `children` フィールド本体）の汎用データ構造（イシュー #1374）。
-/// `keyed_apply` と同じ理由（wasm32 ゲート配下の
-/// `keyed_dom` からは native `cargo test` で計算量保証を検証できない）で
-/// `target_arch = "wasm32"` に加え `test` cfg でも有効化する。
-#[cfg_attr(
-    not(any(test, target_arch = "wasm32")),
-    allow(
-        dead_code,
-        reason = "native 非 test では `keyed_dom_state` の型だけが参照する"
-    )
-)]
-mod keyed_children_cache;
-
-/// [`KeyedListApplyResult`] の DOM 非依存な定義（イシュー #1381）。
-/// `web-sys` に依存しないため `keyed_dom`（wasm32 配線層）とは独立に
-/// ゲートせず常時コンパイルし、`fandhe-frontend-wasm-full` の判定ロジック
-/// が native `cargo test` から本型を直接構築してテストできるようにする
-/// （モジュール doc 参照）。
-mod keyed_apply_result;
-pub use keyed_apply_result::KeyedListApplyResult;
-
-/// keyed list コンテナの外部変更を検知する `MutationObserver` 監視。
-/// `KeyedDomState` が保持する型のため native でもコンパイルする（生成は wasm32 のみ）。
-#[cfg_attr(
-    not(target_arch = "wasm32"),
-    allow(dead_code, reason = "生成と判定は wasm32 の keyed_dom だけが呼ぶ")
-)]
-mod child_list_watch;
-
-/// keyed 適用系のハッシャと入れ子 field 名集合の型。
-mod keyed_hash;
-pub use keyed_hash::{KeyedBuildHasher, NestedFieldSet};
-
-/// 適用間で持ち越す children ハンドルキャッシュ。`web-sys` の型を持つだけで
-/// native でもコンパイルでき（常に空）、`wasm-full` の native テストが使う。
-#[cfg_attr(
-    not(target_arch = "wasm32"),
-    allow(
-        dead_code,
-        reason = "取り出し・書き戻しは wasm32 の keyed_dom だけが呼ぶ"
-    )
-)]
-mod keyed_dom_state;
-pub use keyed_dom_state::KeyedDomState;
-
-#[cfg(target_arch = "wasm32")]
-mod keyed_dom;
-#[cfg(target_arch = "wasm32")]
-pub use keyed_dom::{
-    apply_keyed_list, apply_keyed_list_with_previous, clear_keyed_list_container,
-    collect_keyed_list_nodes, find_keyed_list_node, find_list_element,
-    sanitize_keyed_list_node_for_achieved, take_keyed_list_node, take_keyed_list_nodes_for_cache,
-};
 
 /// `Node` 木から DOM 部分木を構築する（`RawHtml` は fail-closed に拒否）。
 #[cfg(target_arch = "wasm32")]
@@ -566,9 +485,9 @@ pub use hydrate_dom::wire_hydrate_targets;
 // wasm32 配線層（`#[wasm_bindgen]` エクスポート面）: REQ-6 デモ用の
 // `hydrate`/`mount_csr` をここでのみ公開する。
 // ---------------------------------------------------------------------
-// イシュー #345: `fandhe-frontend-wasm-full` が本クレートを rlib として依存し
-// `BindingTable`/`keyed_diff`/`keyed_dom`（DOM 依存だが `#[wasm_bindgen]`
-// ではない通常の Rust API）のみを消費する。`wiring::hydrate`/`mount_csr`
+// `fandhe-frontend-wasm-full` は本クレートを rlib として依存し、
+// `BindingTable`/`build_dom_node`/`wire_hydrate_targets`/`TemplateList` 等
+// （DOM 依存だが `#[wasm_bindgen]` ではない通常の Rust API）のみを消費する。`wiring::hydrate`/`mount_csr`
 // は REQ-6（本クレート独自の最小ハイドレーション CSR デモ、#48）向けの
 // `#[wasm_bindgen]` エクスポートであり、`wasm-full` 側にも同名の
 // `#[wasm_bindgen] pub fn hydrate`/`mount`（`entry.rs`）が存在するため、

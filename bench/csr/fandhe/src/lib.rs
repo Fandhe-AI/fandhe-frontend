@@ -8,28 +8,19 @@
 //! - clear: 全行削除する
 //!
 //! label は既定エスケープ対象の 5 文字（`& < > " '`）を含み、テキストとしてのみ出力する。
-//! `owned-api` は `template!` のテキスト束縛、`legacy-api` は [`fandhe_frontend_core::text`]
-//! を用いる。`raw_html()` は使わない（`.claude/rules/coding-rust.md` REQ-1）。
+//! `template!` のテキスト束縛を用い、`raw_html()` は使わない（`.claude/rules/coding-rust.md` REQ-1）。
 //!
-//! # 2 構成（#4378）
-//!
-//! - `owned-api`（既定）: `OwnedRuntime`（`template!` + 所有権モデル）。action 経由の `dispatch_action` で更新する
-//! - `legacy-api`: 旧 `apply_keyed_list` 経路。比較用。旧経路を製品から外すときに撤去する
-//!
-//! どちらか一方だけを有効にする。
+//! 実装は feature `owned-api`（既定）の `OwnedRuntime`（`template!` + 所有権モデル）。action 経由の
+//! `dispatch_action` で更新する。
 //!
 //! 自作コードは safe Rust のみ（例外は feature `alloc-counter`〔既定 off、PROTOCOL §10〕限定の `alloc_counter`）で
 //! `#![deny(unsafe_code)]` を採用する（`#[wasm_bindgen]` 展開コードが含むため `forbid` 不採用。`docs/policy/unsafe-boundary.md` 第 2 節）。
 
 #![deny(unsafe_code)]
 
-#[cfg(all(feature = "legacy-api", feature = "owned-api"))]
-compile_error!("features `legacy-api` and `owned-api` are mutually exclusive");
-#[cfg(not(any(feature = "legacy-api", feature = "owned-api")))]
-compile_error!("enable exactly one of `legacy-api` / `owned-api`");
+#[cfg(not(feature = "owned-api"))]
+compile_error!("enable feature `owned-api`");
 
-#[cfg(feature = "legacy-api")]
-mod legacy;
 #[cfg(feature = "owned-api")]
 mod owned;
 
@@ -86,6 +77,3 @@ fn u32_string(id: u32) -> String {
 #[cfg(feature = "alloc-counter")]
 #[allow(unsafe_code)]
 mod alloc_counter;
-
-#[cfg(all(feature = "alloc-counter", feature = "legacy-api"))]
-mod stage_counter;

@@ -79,7 +79,7 @@ pub(crate) fn build_dom_node_with_namespace(
             };
             for (name, value) in attrs {
                 if fandhe_frontend_core::is_event_handler_attr(name) {
-                    // イベントハンドラ属性は一律出力しない（不変条件 9 と同一）。
+                    // イベントハンドラ属性は一律出力しない（REQ-1）。
                     continue;
                 }
                 if fandhe_frontend_core::is_url_attr(name)
@@ -171,5 +171,58 @@ mod tests {
 
         let path = svg_element.query_selector("path").unwrap().unwrap();
         assert_eq!(path.namespace_uri().as_deref(), Some(SVG_NAMESPACE));
+    }
+
+    /// `srcset` の候補の 1 件でも危険スキームを含む場合、`is_safe_srcset` の
+    /// 候補分割検証により属性ごと書き込まない（`render_into`・`binding_dom.rs`
+    /// と同一の保証）。
+    #[wasm_bindgen_test]
+    fn build_dom_node_xss_drops_srcset_when_a_candidate_has_a_dangerous_scheme() {
+        let document = web_sys::window().unwrap().document().unwrap();
+        let node = el(
+            "img",
+            vec![("srcset", "/safe.png 1x, javascript:alert(1) 2x")],
+            vec![],
+        );
+        let img: Element = build_dom_node(&document, &node).unwrap().unchecked_into();
+        assert!(
+            img.get_attribute("srcset").is_none(),
+            "srcset 候補の 1 件でも危険スキームを含む場合、属性全体が書き込まれないこと（fail-closed）"
+        );
+    }
+
+    /// 全候補が安全な URL の `srcset` はそのまま書き込む（過剰ブロックでないこと）。
+    #[wasm_bindgen_test]
+    fn build_dom_node_xss_keeps_srcset_when_all_candidates_are_safe() {
+        let document = web_sys::window().unwrap().document().unwrap();
+        let node = el("img", vec![("srcset", "/a.png 1x, /b.png 2x")], vec![]);
+        let img: Element = build_dom_node(&document, &node).unwrap().unchecked_into();
+        assert_eq!(
+            img.get_attribute("srcset").as_deref(),
+            Some("/a.png 1x, /b.png 2x"),
+            "全候補が安全な URL の srcset は反映されること"
+        );
+    }
+
+    /// イベントハンドラ属性（`on*`）は大文字小文字を問わず書き込まず、
+    /// 他の属性はそのまま書き込む。
+    #[wasm_bindgen_test]
+    fn build_dom_node_xss_skips_event_handler_attributes() {
+        let document = web_sys::window().unwrap().document().unwrap();
+        let node = el(
+            "button",
+            vec![
+                ("onclick", "alert(1)"),
+                ("ONMOUSEOVER", "alert(2)"),
+                ("class", "safe"),
+            ],
+            vec![el("img", vec![("onerror", "alert(3)")], vec![])],
+        );
+        let button: Element = build_dom_node(&document, &node).unwrap().unchecked_into();
+        assert!(button.get_attribute("onclick").is_none());
+        assert!(button.get_attribute("onmouseover").is_none());
+        assert_eq!(button.get_attribute("class").as_deref(), Some("safe"));
+        let img = button.query_selector("img").unwrap().unwrap();
+        assert!(img.get_attribute("onerror").is_none());
     }
 }

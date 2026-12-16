@@ -21,26 +21,15 @@ members = ["."]
 # 現行コードを計測する」）。crates.io 公開版は使わない。
 [dependencies]
 fandhe-frontend-core = { path = "../../../crates/core" }
-# 旧 API（`legacy-api`）専用。`apply_keyed_list` / `apply_keyed_list_with_previous`
-# の再エクスポート元（使い方は src/legacy.rs 参照）。
-fandhe-frontend-wasm-client = { path = "../../../crates/wasm-client", default-features = false, optional = true }
-# 新 API（`owned-api`）: `OwnedRuntime`。wasm-full の CSR ランタイム（常に有効、#4438）。payload を配布構成にそろえるため既定の配線群を外す。
+# `owned-api`: `OwnedRuntime`。wasm-full の CSR ランタイム（常に有効、#4438）。payload を配布構成にそろえるため既定の配線群を外す。
 fandhe-frontend-wasm-full = { path = "../../../crates/wasm-full", default-features = false, optional = true }
 fandhe-frontend-interactive = { path = "../../../crates/interactive", optional = true }
 wasm-bindgen = "0.2"
 
-[dependencies.web-sys]
-version = "0.3"
-optional = true
-features = ["Document", "Element", "Window"]
-
 [features]
-# 既定は新 API（`OwnedRuntime`）。`owned-api` と `legacy-api` はどちらか一方だけを
-# 有効にする（lib.rs が compile_error! で強制）。
+# 実装は `OwnedRuntime` のみ。`owned-api` を外すと lib.rs が compile_error! で止める。
 default = ["owned-api"]
 owned-api = ["dep:fandhe-frontend-wasm-full", "dep:fandhe-frontend-interactive"]
-# 旧 API は比較用。keyed 経路は `Runtime` の基盤として出荷が続くため、製品から外すときに撤去する。
-legacy-api = ["dep:fandhe-frontend-wasm-client", "dep:web-sys"]
 # 割り当て数カウンタ（bench/PROTOCOL.md §10）。既定 off で、有効時のみ数える
 # global allocator を組み込む。依存は増やさない。
 alloc-counter = []

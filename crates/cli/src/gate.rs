@@ -1705,7 +1705,7 @@ fn default_escape_check(manifest: &StructureManifest, project_dir: &Path) -> Gat
 // `core/src/url.rs`（イシュー #373、PR #386）が導入した URL スキーム検証
 // （`is_safe_url`/`is_safe_srcset`/`is_url_attr`/`is_event_handler_attr`、
 // 正本 allowlist `URL_ATTRS`）は SSR（`render_into`）・CSR 実 DOM
-// （`wasm-client::binding_dom::apply_one`/`keyed_dom::build_element`）の
+// （`wasm-client::binding_dom::apply_one`/`TemplateInstance::set`）の
 // 3 経路へ適用されているが、この保証はレビュー・テストのみに依存しており
 // `fw gate` は弱体化（検証を経由しない新規経路の追加・allowlist の緩和・
 // 既存ガード呼び出しの削除）を機械検出できていなかった。本セクションは

@@ -495,9 +495,8 @@ mod wiring {
     ///
     /// # 既存コントローラでもドラッグ用スタイル・軸を復元する
     ///
-    /// keyed list の既存行更新は `fandhe_frontend_wasm_client::keyed_dom`
-    /// の `sync_attrs` を経由し、新しい view に無い `style` 属性を削除・
-    /// 上書きする。これで `touch-action: none` や移動済みの CSS カスタム
+    /// 一覧の既存行更新で新しい view に無い `style` 属性が削除・
+    /// 上書きされ、`touch-action: none` や移動済みの CSS カスタム
     /// プロパティが失われても、`controller_for` は既存エントリを見つける
     /// だけで DOM へ再書き込みしない。同じ経路は [`DRAG_AXIS_ATTR`]
     /// （`x`/`y`）の値変更も伴い得るが、軸は新規 attach 時にしか読まれない
@@ -540,10 +539,9 @@ mod wiring {
     ///
     /// # ドラッグ中の `data-fandhe-dragging` も復元する
     ///
-    /// ドラッグ中に keyed list の同じ行が `KeyedOp::Update` されると、
-    /// `fandhe_frontend_wasm_client::keyed_dom` の `sync_attrs` が
-    /// view に含まれない [`DRAGGING_STATE_ATTR`] を削除する（`resync_dom`
-    /// が復元するのはスタイル属性のみで、`data-*` 属性は対象外）。
+    /// ドラッグ中に keyed list の同じ行が更新されると、
+    /// 一覧の行更新で view に含まれない [`DRAGGING_STATE_ATTR`] が
+    /// 削除されうる（`resync_dom` が復元するのはスタイル属性のみで、`data-*` 属性は対象外）。
     /// [`DragController::is_dragging`] で「実際にはドラッグが継続して
     /// いる」ことが分かるため、その場合のみ属性を再付与する
     /// （ドラッグ中でない要素へ誤って属性を付けないよう、判定は

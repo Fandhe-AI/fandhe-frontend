@@ -24,8 +24,7 @@ import { summarizeStages } from "./lib/stage-stats.mjs";
 
 const REPS = 5;
 // 配信 root の対応表（固定値のみ。外部入力からパスを組み立てない）。
-// fandhe-legacy は旧 API の比較構成（#4378、`BENCH_FANDHE_API=legacy`）。工程別（--stages）は旧 API のビルドだけが持つ。
-const COUNTER_DIST = { fandhe: "fandhe-counters", "fandhe-legacy": "fandhe-legacy-counters" };
+const COUNTER_DIST = { fandhe: "fandhe-counters" };
 const ALLOC_FIELDS = ["allocs", "deallocs", "reallocs", "bytes"];
 
 async function waitBench(page) {
@@ -70,7 +69,7 @@ async function measureStages(page, opIndex) {
     const c = window.__benchCounters;
     const mod = await import(new URL("fandhe_bench.js", location.href).href);
     if (typeof mod.bench_stage_name !== "function") {
-      throw new Error("stage counters exist only in the legacy-API build (BENCH_FANDHE_API=legacy)");
+      throw new Error("this build has no stage counters (bench_stage_name is not exported)");
     }
     const names = [];
     for (let i = 0; ; i += 1) {
@@ -100,9 +99,9 @@ async function measureStages(page, opIndex) {
 }
 
 async function runFramework(browser, name, chromiumNote, withStages) {
-  const isFandhe = name === "fandhe" || name === "fandhe-legacy";
+  const isFandhe = name === "fandhe";
   const distDir = isFandhe ? frameworkDistDir(COUNTER_DIST[name]) : frameworkDistDir(name);
-  const buildEnv = name === "fandhe-legacy" ? "BENCH_FANDHE_API=legacy BENCH_ALLOC_COUNTER=1" : "BENCH_ALLOC_COUNTER=1";
+  const buildEnv = "BENCH_ALLOC_COUNTER=1";
   if (!existsSync(join(distDir, "index.html"))) {
     throw new Error(
       isFandhe
@@ -206,7 +205,7 @@ async function runFramework(browser, name, chromiumNote, withStages) {
 }
 
 async function main() {
-  const parsed = parseFrameworkCliArgs(process.argv.slice(2), [...ALL_FRAMEWORKS, "fandhe-legacy"], { extraFlags: ["--stages"] });
+  const parsed = parseFrameworkCliArgs(process.argv.slice(2), ALL_FRAMEWORKS, { extraFlags: ["--stages"] });
   if (parsed.error) {
     console.error(`[counters] ${parsed.error}`);
     process.exitCode = 1;

@@ -404,8 +404,7 @@ impl DragController {
     /// `touch-action: none` と現在の保持位置（[`DRAG_X_PROPERTY`]/
     /// [`DRAG_Y_PROPERTY`]）を要素へ再適用する。
     ///
-    /// keyed list の既存行更新（`fandhe_frontend_wasm_client::keyed_dom`
-    /// の `sync_attrs`）は新しい view に無い `style` 属性を削除・上書き
+    /// 一覧の既存行更新が新しい view に無い `style` 属性を削除・上書き
     /// するため、`touch-action: none` や移動済みの CSS カスタムプロパティが
     /// 失われうる。
     /// `crates/wasm-full/src/drag_gesture.rs::resync_drag_gesture_attachments`

@@ -35,7 +35,7 @@ pub const URL_ATTRS: &[&str] = &[
 /// 属性名が [`URL_ATTRS`] に該当するかを ASCII 大文字小文字非依存で判定する。
 ///
 /// `srcset` は複数 URL 候補を含む特殊構文のため本関数の対象に含めず、
-/// 呼び出し側（`HtmlWriter`・`binding_dom.rs`・`keyed_dom.rs`）で
+/// 呼び出し側（`HtmlWriter`・`binding_dom.rs`・`template_dom.rs`）で
 /// [`is_safe_srcset`] を個別に適用する契約とする。
 pub fn is_url_attr(name: &str) -> bool {
     URL_ATTRS.iter().any(|a| a.eq_ignore_ascii_case(name))
@@ -144,8 +144,8 @@ fn extract_scheme(s: &str) -> Option<&str> {
 /// 書き換えは決定性を損なうため行わない）。
 ///
 /// `HtmlWriter`（`writer.rs`）・`fandhe-frontend-wasm-client` の `binding_dom.rs`・
-/// `keyed_dom.rs` の 3 経路すべてが本関数を単一の情報源として参照する
-/// 契約とする（wasm-client の実 DOM 直接更新経路〔`apply_one`/`build_element`〕でも同じ検証を通すため）。
+/// `template_dom.rs` の 3 経路すべてが本関数を単一の情報源として参照する
+/// 契約とする（wasm-client の実 DOM 直接更新経路〔`apply_one`/`TemplateInstance::set`〕でも同じ検証を通すため）。
 ///
 /// # Examples
 ///
