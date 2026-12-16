@@ -145,7 +145,7 @@ mod wiring {
     }
 
     /// 実ブラウザ検出（[`Env::detect`]）で候補要素へ配線する
-    /// （[`crate::owned_dom::OwnedRuntime::wire_scroll_driver`] から呼ばれる）。
+    /// （`OwnedRuntime` の `wire` から呼ばれる）。
     ///
     /// # Errors
     ///

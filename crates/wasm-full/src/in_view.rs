@@ -95,7 +95,7 @@ mod wiring {
     }
 
     /// `root` 配下の `[data-in-view]` 要素へ `IntersectionObserver` 配線を
-    /// マウント時に 1 回だけ登録する（[`crate::owned_dom::OwnedRuntime::wire_in_view`] 経由）。
+    /// マウント時に 1 回だけ登録する（`OwnedRuntime` の `wire` 経由）。
     ///
     /// 非対応ブラウザ（`supports_intersection_observer` が `false`）では
     /// 現時点の候補全件へ即座に `data-in-view` を付与して終了する（JS 非対応
@@ -114,7 +114,7 @@ mod wiring {
     /// 対応する（`headless_avatar.rs::wire_avatar_src_observer` が `root` に
     /// `subtree: true` で 1 個の `MutationObserver` を張り続けることで
     /// DOM 差し替えに追随する方針と同型。個々の要素ではなく `root` を
-    /// 監視対象にすることで、`OwnedRuntime::wire_in_view` を再呼び出しする
+    /// 監視対象にすることで、`OwnedRuntime` の `wire` を再呼び出しする
     /// 契約変更なしに追随できる）。両 observer とも「マウント時
     /// 1 回・定数個リーク」契約（`Closure::forget()` は各 1 回のみ）を維持する。
     ///

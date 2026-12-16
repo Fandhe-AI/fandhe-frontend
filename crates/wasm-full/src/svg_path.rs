@@ -71,7 +71,7 @@ mod wiring {
     }
 
     /// `root` 配下の `[data-fandhe-svg-path-draw]` 要素へ描画アニメーション
-    /// をマウント時に 1 回だけ起動する（[`crate::owned_dom::OwnedRuntime::wire_svg_path`]
+    /// をマウント時に 1 回だけ起動する（`OwnedRuntime` の `wire`
     /// から呼ばれる）。個々の要素の `draw_path` 呼び出し結果（`Err`/`Ok(None)`
     /// を含む）は無視し、他の要素・他配線へ波及させない（著者マークアップの
     /// 誤りは黙って無視する、`confetti.rs::handle_click` と同じ方針）。

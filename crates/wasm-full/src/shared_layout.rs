@@ -475,8 +475,8 @@ mod wiring {
     /// この呼び出しでは共有レイアウト遷移の候補（`after` 集合）に含めない。
     ///
     /// `OwnedRuntime::apply` は本関数を、同一更新内で先に走らせた
-    /// [`crate::layout_flip::play_after`] が transform を適用済みの行要素を
-    /// `excluded` に渡して呼ぶ。`layout_flip::play_after` は Invert 変形を
+    /// `crate::layout_flip::play_after_rows` が transform を適用済みの行要素を
+    /// `excluded` に渡して呼ぶ。`layout_flip::play_after_rows` は Invert 変形を
     /// 要素へ**同期的に**書き込むため、後段の本関数が素朴に現在の視覚矩形を
     /// 測ると、その transform 込みの（Last ではなく First 寄りの）位置を Last
     /// として誤って捕捉し、[`flip::OriginalStyle::capture`] が保持する
@@ -487,7 +487,7 @@ mod wiring {
     /// fandhe-flip-auto` 付きリストで `data-fandhe-layout-id` 付きの行を
     /// 同じキーのままタグ変更する置換ケースで顕在化。同一ノード判定
     /// （`shared_layout::pair_by_id` の `same_node` 除外）では新規ノード
-    /// のため検知できない）。対象範囲は `layout_flip::play_after` が実際に
+    /// のため検知できない）。対象範囲は `layout_flip::play_after_rows` が実際に
     /// transform を適用した行要素（とその子孫）のみに限定する。
     /// `list_element` サブツリー全体を渡すと、今回の更新で動かなかった
     /// （`delta == flip::IDENTITY` で Play を起動しなかった）行に含まれる

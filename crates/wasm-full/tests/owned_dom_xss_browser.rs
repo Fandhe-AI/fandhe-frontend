@@ -1,4 +1,4 @@
-//! `owned_dom`（feature `owned-dom`、既定 on）の XSS 回帰テスト（REQ-1、イシュー #4377）。
+//! `owned_dom` の XSS 回帰テスト（REQ-1、イシュー #4377）。
 
 #![cfg(target_arch = "wasm32")]
 

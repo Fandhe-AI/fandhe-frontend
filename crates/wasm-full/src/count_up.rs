@@ -575,7 +575,7 @@ mod wiring {
     }
 
     /// `root` 配下の `[data-fandhe-count-up]` 要素へ配線をマウント時に 1 回
-    /// だけ登録する（[`crate::owned_dom::OwnedRuntime::wire_count_up`] から呼ばれる）。
+    /// だけ登録する（`OwnedRuntime` の `wire` から呼ばれる）。
     /// `prefers-reduced-motion: reduce` の場合は何もしない（モジュール doc
     /// 「Reduced motion」節参照。SSR の最終値がそのまま残る）。
     ///

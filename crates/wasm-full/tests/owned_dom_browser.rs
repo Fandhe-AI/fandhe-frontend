@@ -1,4 +1,4 @@
-//! `owned_dom`（feature `owned-dom`、既定 on、イシュー #4377/#4400）の実ブラウザ統合テスト。
+//! `owned_dom`（イシュー #4377/#4400）の実ブラウザ統合テスト。
 
 #![cfg(target_arch = "wasm32")]
 
