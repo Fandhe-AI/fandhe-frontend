@@ -107,9 +107,9 @@
 //!
 //! # `OwnedRuntime` への統合
 //!
-//! `wire_questionnaire_events` は `crate::OwnedRuntime::mount`/
+//! `wire_questionnaire_events` は `crate::owned_dom::OwnedRuntime::mount`/
 //! `OwnedRuntime::hydrate` の双方から `Self::wire_chart` の直後に組み込まれる
-//! （`crate::OwnedRuntime::wire_questionnaire` 参照）。
+//! （`crate::owned_dom::OwnedRuntime::wire_questionnaire` 参照）。
 //!
 //! # fail-closed 契約（改ざん・欠損入力）
 //!

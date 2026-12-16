@@ -222,7 +222,7 @@ fn query(container: &Element, selector: &str) -> Option<Element> {
 /// `container` 自体を root として配線し、`on_update` で
 /// `data-state` を provider/root へ反映する（モジュール冒頭 doc「本ファイル
 /// のテストハーネス自身が模擬する」参照）。本番アプリがこの API を経由
-/// せずに `Runtime::mount`/`Runtime::hydrate` のみに頼った場合、trigger/
+/// せずに `OwnedRuntime::mount`/`OwnedRuntime::hydrate` のみに頼った場合、trigger/
 /// rail クリックは dispatch へ到達しない（`wire_sidebar_events` 自体は
 /// dispatch チャネルを持たない、モジュール冒頭 doc §1 参照）。
 fn build_sidebar_markup(
@@ -738,7 +738,7 @@ fn always_matching_query_sets_data_mobile_and_collapses_expanded_on_enter() {
 
 #[wasm_bindgen_test]
 fn dispatch_registered_after_mobile_wiring_still_collapses_on_mount() {
-    // 本番経路（`Runtime::mount`/`Runtime::hydrate`）は
+    // 本番経路（`OwnedRuntime::mount`/`OwnedRuntime::hydrate`）は
     // `wire_sidebar_events`（`wire_mobile` の初回 `apply_mobile_state`
     // 呼び出しを含む）を自動実行し、アプリはその**後**に個別で
     // `wire_sidebar_dispatch` を呼ぶ（`sidebar.rs` モジュール doc・
@@ -959,7 +959,7 @@ fn multiple_providers_under_shared_root_both_collapse_on_mobile_entry() {
     wire_dispatch_reflecting_data_state(&sub_b, component_b.clone());
 
     // 単一の共有 root（両 provider の祖先）に対して 1 度だけ配線する
-    // （`Runtime::mount` が単一 app root へ 1 度だけ `wire_sidebar_events`
+    // （`OwnedRuntime::mount` が単一 app root へ 1 度だけ `wire_sidebar_events`
     // を呼ぶ本番構成の再現）。
     wire_sidebar_events_with_query(shared_root.clone(), "(min-width: 1px)")
         .expect("wire_sidebar_events_with_query must not fail");

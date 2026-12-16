@@ -5,7 +5,7 @@
 //! 検証済みである。本ファイルは候補走査・`.fd-text-reveal__display` 解決・
 //! duration 属性のパース・`prefers-reduced-motion` 抑制が実 DOM 上で機能
 //! することを、`hold_to_confirm_browser.rs`（手組み DOM への直接 `wire_*`
-//! 呼び出し、`Runtime::mount` は経由しない）と同方針で検証する。
+//! 呼び出し、`OwnedRuntime::mount` は経由しない）と同方針で検証する。
 //!
 //! `fandhe-frontend-animation::text_animation::typewriter_frame`/
 //! `scramble_frame` 自体の計算ロジックは責務境界どおり native テスト

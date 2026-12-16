@@ -26,7 +26,7 @@
 //!    `"data-table:page"` 通知。link モード（`<a href>`）の item
 //!    クリックは触らない
 //! 7. 同一 container 内の 2 インスタンスの独立性
-//! 8. `Runtime::hydrate` 統合（`questionnaire_browser.rs`
+//! 8. `OwnedRuntime::hydrate` 統合（`questionnaire_browser.rs`
 //!    `runtime_dirty_rerender` と同型）: `"data-table:sort"` 通知を
 //!    `C` が受理して束縛点を再描画すること
 //!

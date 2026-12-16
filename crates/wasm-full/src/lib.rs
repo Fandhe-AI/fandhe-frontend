@@ -193,7 +193,7 @@
 //! |---|---|
 //! | `events::wire_events` | ゲートしない（`data-action` 委譲、全構成必須） |
 //! | `keynav::wire_readonly_click_guard` | ゲートしない（readonly RadioGroup の click capture 保護） |
-//! | `OwnedRuntime::wire_headless` | ゲートしない（`headless::MAPPING_TABLE` 全行のクリック dispatch） |
+//! | `headless::wire_headless_component` | ゲートしない（`headless::MAPPING_TABLE` 全行のクリック dispatch） |
 //! | `keynav::wire_keynav` | `keynav` |
 //! | `focus_visible::wire_focus_visible` | `focus-visible` |
 //! | `OwnedRuntime::wire_avatar` | `avatar` |
@@ -205,26 +205,26 @@
 //! | `OwnedRuntime::wire_number_input` | `number-input` |
 //! | `OwnedRuntime::wire_pin_input` | `pin-input` |
 //! | `OwnedRuntime::wire_command` | `command` |
-//! | `OwnedRuntime::wire_sidebar` | `sidebar` |
-//! | `OwnedRuntime::wire_chart` | `chart` |
-//! | `OwnedRuntime::wire_chart_range` | `chart-range` |
+//! | `sidebar::wire_sidebar_events` | `sidebar` |
+//! | `chart::wire_chart_events` | `chart` |
+//! | `chart_range::wire_chart_range_events` | `chart-range` |
 //! | `OwnedRuntime::wire_questionnaire` | `questionnaire` |
 //! | `OwnedRuntime::wire_message_scroller` | `message-scroller` |
 //! | `OwnedRuntime::wire_data_table` | `data-table` |
-//! | `OwnedRuntime::wire_in_view` | `in-view` |
-//! | `OwnedRuntime::wire_gesture` | `gesture` |
-//! | `OwnedRuntime::wire_scroll_driver` | `scroll-driver` |
-//! | `OwnedRuntime::wire_drag_gesture` | `drag-gesture` |
-//! | `OwnedRuntime::wire_confetti` | `confetti` |
-//! | `OwnedRuntime::wire_svg_path` | `svg-path` |
-//! | `OwnedRuntime::wire_hold_to_confirm` | `hold-to-confirm` |
-//! | `OwnedRuntime::wire_add_to_basket` | `add-to-basket` |
-//! | `OwnedRuntime::wire_magnetic` | `magnetic` |
-//! | `OwnedRuntime::wire_ticker` | `ticker` |
+//! | `in_view::wire_in_view` | `in-view` |
+//! | `gesture::wire_gesture` | `gesture` |
+//! | `scroll_driver::wire_scroll_driver` | `scroll-driver` |
+//! | `drag_gesture::wire_drag_gesture` | `drag-gesture` |
+//! | `confetti::wire_confetti` | `confetti` |
+//! | `svg_path::wire_svg_path` | `svg-path` |
+//! | `hold_to_confirm::wire_hold_to_confirm` | `hold-to-confirm` |
+//! | `add_to_basket::wire_add_to_basket` | `add-to-basket` |
+//! | `magnetic::wire_magnetic` | `magnetic` |
+//! | `ticker::wire_ticker` | `ticker` |
 //! | `OwnedRuntime::wire_carousel_motion` | `carousel-motion` |
 //! | `OwnedRuntime::wire_text_animation` | `text-animation` |
-//! | `OwnedRuntime::wire_cursor` | `cursor` |
-//! | `OwnedRuntime::wire_count_up` | `count-up` |
+//! | `cursor::wire_cursor` | `cursor` |
+//! | `count_up::wire_count_up` | `count-up` |
 //! | `OwnedRuntime::wire_keydown` | `action-keydown` |
 //!
 //! [`overlay`]/[`tooltip`]/[`position`]/[`focus_trap`]/[`headless_file_upload`]/
@@ -235,7 +235,7 @@
 //! `"position"`（既定 on）でゲートする
 //! （`docs/design/wasm-full-architecture.md` §34.2）。`OwnedRuntime::mount`/
 //! `hydrate` の呼び出しではない（`wire_headless_component` は上記対応表の
-//! `OwnedRuntime::wire_headless` からゲートなしで呼ばれる）ため本対応表には
+//! `headless::wire_headless_component` からゲートなしで呼ばれる）ため本対応表には
 //! 含めないが、`position` モジュール自体・`pub use` は引き続きゲート対象外
 //! のまま、この自動呼び出しのみを off にできる。
 //!

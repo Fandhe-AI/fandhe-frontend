@@ -36,7 +36,7 @@
 //!    `sidebar`/`headless_timer` と同じ判断）。
 //! 2. 列表示切替トリガー（[`fandhe_frontend_headless_ui::data_table::column_toggle_item`]）は
 //!    `menu`/`checkbox-item` であり、MAPPING_TABLE には既に `"toggle"`
-//!    行が存在する（`OwnedRuntime::wire_headless` 経由で `C` へ dispatch
+//!    行が存在する（`headless::wire_headless_component` 経由で `C` へ dispatch
 //!    され続ける）。本モジュールの配線はこれと並走し、同一クリックを
 //!    それぞれ独立に処理する（二重通知は menu checkbox-item の既存契約
 //!    であり本イシューでは変更しない）。

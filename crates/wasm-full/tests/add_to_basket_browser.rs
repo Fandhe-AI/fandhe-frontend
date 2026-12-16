@@ -5,7 +5,7 @@
 //! `wasm-full/src/add_to_basket.rs` の native テストは純粋関数
 //! （`should_accept_click`）のみを検証済みである。本ファイルは以下を実
 //! DOM 上で検証する（`gesture_browser.rs`/`confetti_browser.rs` と同方針で、
-//! 手組み DOM への直接 `wire_add_to_basket` 呼び出し、`Runtime::mount` は
+//! 手組み DOM への直接 `wire_add_to_basket` 呼び出し、`OwnedRuntime::mount` は
 //! 経由しない）:
 //!
 //! (a) click → `idle` → `adding` → `added` → `idle` の一連の遷移。

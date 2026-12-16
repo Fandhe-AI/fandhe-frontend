@@ -69,7 +69,7 @@
 //! [`crate::keynav`] モジュール doc の原則（状態を複製せず DOM 属性を単一
 //! 情報源にし、「決定」は対象要素へ `HtmlElement::click()` を合成して
 //! 既存の click → dispatch 経路へ委譲する）を踏襲する。
-//! `wiring::wire_sidebar_events`（本番経路、`OwnedRuntime::wire_sidebar` が
+//! `wiring::wire_sidebar_events`（本番経路、`sidebar::wire_sidebar_events` が
 //! 呼ぶ）自体は `dispatch` チャネル（`on_action` コールバック）を一切
 //! 持たず、Cmd/Ctrl+B・Escape（モバイル drawer 閉鎖）・外側クリック（同）
 //! はいずれも trigger（無ければ rail）へ click を合成するのみである。
@@ -1864,7 +1864,7 @@ mod wiring {
     /// `(sidebar, trigger)`/`(sidebar, rail)` → `"toggle"` の 2 行だけでは、
     /// `root` へ [`crate::headless::wire_headless_events`] を実際に登録する
     /// 呼び出しが無い限り trigger/rail のクリックは dispatch へ到達しない
-    /// （`OwnedRuntime::wire_sidebar`〔`crates/wasm-full/src/lib.rs`〕も
+    /// （`sidebar::wire_sidebar_events`〔`crates/wasm-full/src/lib.rs`〕も
     /// `Self::wire`/`events::wire_events` もこの経路を持たない）。
     ///
     /// # なぜ `OwnedRuntime<C>` へ自動配線しないか

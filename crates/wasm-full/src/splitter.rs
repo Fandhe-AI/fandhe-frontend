@@ -282,7 +282,7 @@ mod wiring {
 
     /// 再描画をまたいで同じ resize-trigger を再解決するための識別子。
     ///
-    /// 構造フォールバック（[`crate::OwnedRuntime::apply`]）は
+    /// 構造フォールバック（[`crate::owned_dom::Refresher::apply`]）は
     /// `state.view()` から DOM を作り直すため、要素参照も要素の同一性も
     /// 再描画をまたいで保持できない。Splitter Root の `id` と document
     /// 順序（trigger index）の組は、(1) 再解決時に

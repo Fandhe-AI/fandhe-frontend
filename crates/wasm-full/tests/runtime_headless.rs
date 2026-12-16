@@ -6,7 +6,7 @@
 //! 第 3.2 節）であり、native `cargo test` から wasm32 ターゲット・実 DOM を
 //! 介さずに「dispatch 後の状態」を検証できる。
 //!
-//! `Runtime::mount`/`Runtime::hydrate`・イベント配線経由の束縛点更新 +
+//! `OwnedRuntime::mount`/`OwnedRuntime::hydrate`・イベント配線経由の束縛点更新 +
 //! keyed list 更新（イシュー #345、`set_inner_html` 全置換の撤去）は
 //! `web_sys::Element` に依存する wasm32 専用コードのため、本ファイルでは
 //! 検証できない（既存の browser テスト の実ブラウザ統合テストへ
@@ -55,7 +55,7 @@ fn dispatch_and_render_headless_is_noop_for_unknown_action() {
 }
 
 /// REQ-1 回帰: `dispatch_and_render_headless` 経由でも既定エスケープが
-/// 効いていること（`Runtime::mount`/`hydrate` の内部で使う `dom::paint` とは
+/// 効いていること（`OwnedRuntime::mount`/`hydrate` の内部で使う `dom::paint` とは
 /// 別経路だが、`fandhe_frontend_core::render` を通す点は共通の不変条件）。
 #[test]
 fn dispatch_and_render_headless_escapes_xss_payload() {

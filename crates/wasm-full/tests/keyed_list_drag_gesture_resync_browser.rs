@@ -4,7 +4,7 @@
 //! `stagger_index_browser.rs` と同じ理由（製品コンポーネント
 //! `interactive::AppState` では検証したい keyed list 操作を直接誘発
 //! できない）で、本ファイル専用の最小 component（[`ListState`]）を使い、
-//! `Runtime::apply_update_for_dirty` の keyed list 構造反映（`Insert`/
+//! `OwnedRuntime` の反映の keyed list 構造反映（`Insert`/
 //! `Update`）経由で
 //!
 //! 1. 新規挿入された `data-fandhe-drag` 要素へ `touch-action: none` が

@@ -9,7 +9,7 @@
 //! （`fandhe_frontend_animation::drag::DragController` が書き込む CSS
 //! カスタムプロパティ）・`data-fandhe-dragging` を正しく更新することを
 //! `gesture_browser.rs` と同方針（手組み DOM への直接 `wire_drag_gesture`
-//! 呼び出し、`Runtime::mount` は経由しない）で検証する。
+//! 呼び出し、`OwnedRuntime::mount` は経由しない）で検証する。
 //!
 //! `setPointerCapture` は合成イベント環境で `NotFoundError` を投げうる
 //! （`angle_slider.rs::reattach_pointer_capture` doc 参照）ため、

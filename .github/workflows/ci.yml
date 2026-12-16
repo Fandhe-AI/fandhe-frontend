@@ -761,8 +761,8 @@ jobs:
   # 追加された時点で本ジョブは自動的に有効化される。
   #
   # TASK-11.2d（#77）: 上記と同じ存在ガードパターンで `crates/wasm-full/`
-  # （`Runtime::mount`/`hydrate` の実ブラウザ統合テスト、
-  # `crates/wasm-full/tests/runtime_browser.rs`）も本ジョブへ同居させる
+  # （`OwnedRuntime::mount`/`hydrate` の実ブラウザ統合テスト、
+  # `crates/wasm-full/tests/owned_dom_browser.rs`）も本ジョブへ同居させる
   # （`docs/design/wasm-full-architecture.md` 第 5 節の引き継ぎ）。xss-wasm-test・
   # perf-harness ジョブ（同じ wasm-full クレートだが対象テストファイルが
   # 異なる）はそのまま独立ジョブとして維持し、変更しない。
@@ -872,10 +872,9 @@ jobs:
       # crates/wasm-full/ ディレクトリ存在ガード（TASK-11.2d・#77）。wasm-client と
       # 同じ「存在ガードのみで直列化措置とし、未作成時はスキップして空実行で
       # 成功扱いとする」パターンを踏襲する。本コミット時点では
-      # crates/wasm-full/tests/runtime_browser.rs（`Runtime::mount`/`hydrate` の実
-      # ブラウザ統合テスト）が同一 PR で追加されるため通常は true になるが、
-      # 並列進行中の他イシューによる巻き戻り等、想定外の理由でファイルが
-      # 存在しない場合でもジョブを失敗させない（`docs/design/wasm-full-architecture.md`
+      # crates/wasm-full/tests/owned_dom_browser.rs（`OwnedRuntime::mount`/`hydrate`
+      # の実ブラウザ統合テスト）がある場合は true になる。想定外の理由で
+      # ファイルが存在しない場合でもジョブを失敗させない（`docs/design/wasm-full-architecture.md`
       # 第 5 節が引き継ぐ「browser-test ジョブへの wasm-full 存在ガード追加」）。
       - name: Check wasm-full crate existence
         id: check-wasm-full
@@ -884,7 +883,7 @@ jobs:
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::crates/wasm-full/ crate not found. Skipping wasm-full Runtime browser tests."
+            echo "::notice::crates/wasm-full/ crate not found. Skipping wasm-full OwnedRuntime browser tests."
           fi
 
       - name: Add wasm32 target
@@ -990,7 +989,7 @@ jobs:
 
       # TASK-11.4c（#84、親 #81）: read_hydration_attrs（実 DOM からの
       # data-hydrate-* 属性列挙）の実ブラウザ統合テスト（crates/wasm-full/tests/
-      # hydration_browser.rs）。runtime_browser ステップと同じ
+      # hydration_browser.rs）。owned_dom_browser ステップと同じ
       # check-wasm-full 存在ガードを再利用し、新規ガードは追加しない
       # （`docs/api/hydration-state-format.md` 第 6 節が引き継ぐ実ブラウザ検証）。
       - name: Run wasm-full hydration browser tests (headless Chrome)
@@ -1000,7 +999,7 @@ jobs:
       # TASK-CSR-loader（#349、親 #337）: CSR 経路の loader 解決
       # （crates/wasm-full/src/csr.rs）の三モード（SSR/SSG/CSR）表示整合・
       # 固定エラービューの実ブラウザ統合テスト（crates/wasm-full/tests/
-      # three_mode_browser.rs）。runtime_browser/hydration_browser ステップと
+      # three_mode_browser.rs）。owned_dom_browser/hydration_browser ステップと
       # 同じ check-wasm-full 存在ガードを再利用し、新規ガードは追加しない。
       - name: Run wasm-full three-mode browser tests (headless Chrome)
         if: steps.check-wasm-full.outputs.exists == 'true'
@@ -1008,7 +1007,7 @@ jobs:
 
       # イシュー #374: クライアント側ルーティング（history API 連携・
       # URL 同期・遷移時 loader 配線）の実ブラウザ統合テスト（crates/wasm-full/tests/
-      # nav_browser.rs）。runtime_browser/hydration_browser/three_mode_browser
+      # nav_browser.rs）。owned_dom_browser/hydration_browser/three_mode_browser
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full nav browser tests (headless Chrome)
@@ -1018,7 +1017,7 @@ jobs:
       # イシュー #580: headless-ui（fandhe-frontend-headless-ui）dispatch の
       # DOM イベント配線基盤（crates/wasm-full/src/headless.rs）の実ブラウザ
       # 回帰テスト（crates/wasm-full/tests/headless_wiring_browser.rs）。
-      # runtime_browser/hydration_browser/three_mode_browser/nav_browser
+      # owned_dom_browser/hydration_browser/three_mode_browser/nav_browser
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full headless-ui wiring browser tests (headless Chrome)
@@ -1027,7 +1026,7 @@ jobs:
 
       # イシュー #582（Tabs/Accordion のキーボード操作、親 #581）: `keynav`
       # モジュール（crates/wasm-full/src/keynav.rs）配線層の実ブラウザ統合
-      # テスト（crates/wasm-full/tests/keynav_browser.rs）。runtime_browser/
+      # テスト（crates/wasm-full/tests/keynav_browser.rs）。owned_dom_browser/
       # hydration_browser/three_mode_browser/nav_browser ステップと同じ
       # check-wasm-full 存在ガードを再利用し、新規ガードは追加しない。
       - name: Run wasm-full keynav browser tests (headless Chrome)
@@ -1037,7 +1036,7 @@ jobs:
       # イシュー #585（親 #584）: オーバーレイ共通の閉鎖制御（Escape キー・
       # 外側インタラクション、crates/wasm-full/src/overlay.rs）の実ブラウザ
       # 統合テスト（crates/wasm-full/tests/overlay_close_browser.rs）。
-      # runtime_browser/hydration_browser/three_mode_browser/nav_browser
+      # owned_dom_browser/hydration_browser/three_mode_browser/nav_browser
       # ステップと同じ check-wasm-full 存在ガードを再利用し、新規ガードは
       # 追加しない。
       - name: Run wasm-full overlay close browser tests (headless Chrome)
@@ -1047,7 +1046,7 @@ jobs:
       # イシュー #587（親 #584）: Tooltip の openDelay/closeDelay/interactive
       # （crates/wasm-full/src/tooltip.rs）の実ブラウザ統合テスト
       # （crates/wasm-full/tests/tooltip_delay_browser.rs）。
-      # runtime_browser/hydration_browser/three_mode_browser/nav_browser/
+      # owned_dom_browser/hydration_browser/three_mode_browser/nav_browser/
       # keynav_browser/overlay_close_browser ステップと同じ check-wasm-full
       # 存在ガードを再利用し、新規ガードは追加しない。
       - name: Run wasm-full tooltip delay browser tests (headless Chrome)
@@ -1057,7 +1056,7 @@ jobs:
       # イシュー #591（親 #520/#542/#543）: Avatar（`fandhe-frontend-headless-ui`
       # `avatar` モジュール）の `load`/`error` イベント検知グルー
       # （crates/wasm-full/src/headless_avatar.rs）の実ブラウザ統合テスト
-      # （crates/wasm-full/tests/headless_avatar_browser.rs）。runtime_browser/
+      # （crates/wasm-full/tests/headless_avatar_browser.rs）。owned_dom_browser/
       # hydration_browser/three_mode_browser/nav_browser/keynav_browser/
       # overlay_close_browser ステップと同じ check-wasm-full 存在ガードを
       # 再利用し、新規ガードは追加しない。
@@ -1067,7 +1066,7 @@ jobs:
 
       # イシュー #586（親 #584）: Dialog のフォーカストラップ・トリガー復帰
       # （crates/wasm-full/src/focus_trap.rs）の実ブラウザ統合テスト
-      # （crates/wasm-full/tests/focus_trap_browser.rs）。runtime_browser/
+      # （crates/wasm-full/tests/focus_trap_browser.rs）。owned_dom_browser/
       # hydration_browser/three_mode_browser/nav_browser/keynav_browser/
       # overlay_close_browser ステップと同じ check-wasm-full 存在ガードを
       # 再利用し、新規ガードは追加しない。
@@ -1214,7 +1213,7 @@ jobs:
       # イシュー #2535（親 #2530）: keyed list の Insert/Update 経由の drag
       # 要素再同期（crates/wasm-full/src/drag_gesture.rs の
       # resync_drag_gesture_attachments 呼び出し、
-      # crates/wasm-full/src/lib.rs の apply_update_for_dirty 内）の実
+      # crates/wasm-full/src/owned_list_hooks.rs の行追加・更新の反映後）の実
       # ブラウザ統合テスト
       # （crates/wasm-full/tests/keyed_list_drag_gesture_resync_browser.rs）。
       # レビュー指摘「Resync browser test skipped in CI」是正（PR #2565

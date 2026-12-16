@@ -3,7 +3,7 @@
 //! コンパイル時テンプレート（`fandhe_frontend_core::template!`）から DOM を実体化し、束縛点へ
 //! 直接書く。更新は前回値との比較（一覧は前回のキー列との差分）で、依存追跡は持たない。
 //! 配線は `mount`・`hydrate` 共通の `OwnedRuntime::wire` 1 か所で行う（イベントのルート委譲、
-//! readonly click guard、headless のクリック、各 feature の部品配線。並びは旧 `OwnedRuntime` と同じ）。
+//! readonly click guard、headless のクリック、各 feature の部品配線。並びは `Cargo.toml` の `default` 配列と同じ）。
 //!
 //! - 領域: [`Region`] の定数列で宣言する。領域の入れ子・重複は事前検証で `Err`。行の中の子一覧は
 //!   [`Region::NestedList`] で 1 段だけ

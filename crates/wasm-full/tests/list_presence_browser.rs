@@ -2,7 +2,7 @@
 //! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `stagger_index_browser.rs` と同型の最小 component（[`ListState`]）を
-//! 使い、`Runtime::apply_update_for_dirty` の keyed list `Remove` 経由で
+//! 使い、`OwnedRuntime` の反映の keyed list `Remove` 経由で
 //! ゴースト（`data-state="exiting"`）が list 末尾へ現れ、フレームワーク
 //! 属性を持たず、keyed 行数から除外されることを固定する。
 

@@ -3,7 +3,7 @@
 //!
 //! `wasm-full/tests/headless_clipboard.rs`（native）は hydration ラウンド
 //! トリップ・判定関数 → dispatch の統合経路までを検証済みである。本ファイル
-//! はその先、`Runtime::mount` 経由で配線した trigger クリックが
+//! はその先、`OwnedRuntime::mount` 経由で配線した trigger クリックが
 //! `navigator.clipboard.writeText` 呼び出し・`data-copied`/indicator 反映・
 //! タイムアウトによる自動リセットまで実 DOM 上で正しく振る舞うことを検証する
 //! （実装計画 §3.4 対応）。

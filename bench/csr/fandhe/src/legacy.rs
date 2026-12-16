@@ -106,7 +106,7 @@ pub(crate) fn tbody_element() -> Result<web_sys::Element, JsValue> {
 
 /// `new_node` を tbody へ適用し、`STATE.previous` を達成済み状態へ更新する。
 ///
-/// [`Runtime::commit_keyed_list_result`]（`crates/wasm-full/src/lib.rs`）と
+/// 旧 CSR ランタイムの keyed 経路と
 /// 同じ契約: `Achieved` のみをキャッシュへ確定させ、`ResyncRequired` は
 /// キャッシュを破棄して次回 [`apply_keyed_list`]（cache-miss フォール
 /// バック、ライブ DOM 読み出し基準で自己修復する）へ委ねる。未達成状態を

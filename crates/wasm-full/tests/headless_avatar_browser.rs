@@ -58,7 +58,7 @@ fn create_container(document: &Document, id: &str) -> Element {
 }
 
 /// テスト末尾でコンテナを document から確実に除去する RAII ガード
-/// （`runtime_browser.rs::RemoveOnDrop` と同じ意図。テスト間 DOM 汚染防止）。
+/// （テスト間の DOM 汚染防止）。
 struct RemoveOnDrop(Element);
 
 impl Drop for RemoveOnDrop {

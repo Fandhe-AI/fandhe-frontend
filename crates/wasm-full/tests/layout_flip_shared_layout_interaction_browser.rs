@@ -2,7 +2,7 @@
 //! への引き継ぎ FLIP）が同一更新内で共存する際の相互作用を検証する実
 //! ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
-//! `Runtime::apply_update_for_dirty` は `layout_flip::play_after` が
+//! `OwnedRuntime` の反映は `layout_flip::play_after` が
 //! transform を適用した行要素を `shared_layout::play_after_excluding`
 //! から除外する。除外対象が keyed list コンテナ（`<ul
 //! data-fandhe-flip-auto>` 自体）だと、同一 keyed list 内に新規挿入された

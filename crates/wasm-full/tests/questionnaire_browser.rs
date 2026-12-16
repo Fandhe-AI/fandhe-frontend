@@ -24,7 +24,7 @@
 //! 8. 改ざん入力（非数値 `data-step`・範囲外 `data-step`・非数値
 //!    `data-index`）に対する fail-closed 挙動
 //! 9. 同一 container 内の 2 インスタンスの独立性
-//! 10. `Runtime::hydrate` 統合（`headless_timer_browser.rs`
+//! 10. `OwnedRuntime::hydrate` 統合（`headless_timer_browser.rs`
 //!     `runtime_dirty_rerender` と同型）: `questionnaire:next` 通知を
 //!     `C` が受理して束縛点を再描画すること
 //!

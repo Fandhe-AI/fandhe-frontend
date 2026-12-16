@@ -34,7 +34,7 @@
 //! - `data-hydrate-*` 属性値は改ざんされうるクライアント入力として扱う。
 //!   復元は `restore_state` → `C::from_hydration_attrs` の `Result` 経路のみを
 //!   通し、`unwrap()`/`panic!` を使わない（不変条件 2・3）。
-//! - `OwnedRuntime::hydrate`（`crate::OwnedRuntime::hydrate`）との結合:
+//! - `OwnedRuntime::hydrate`（`crate::owned_dom::OwnedRuntime::hydrate`）との結合:
 //!   `docs/api/hydration-state-format.md` 第 5.1 節どおり
 //!   `read_hydration_attrs` → `restore_state` の順に呼び出し、`Err` 時は引数の
 //!   `component`（初期状態）のまま CSR 再描画（`OwnedRuntime::mount` 相当）へ

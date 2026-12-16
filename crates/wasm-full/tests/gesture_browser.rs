@@ -9,7 +9,7 @@
 //! focusout に応じて `data-fandhe-hover`/`data-fandhe-press` を正しく
 //! 付け外しすることを
 //! `chart_tooltip_browser.rs`/`focus_visible_browser.rs` と同方針（手組み
-//! DOM への直接 `wire_gesture` 呼び出し、`Runtime::mount` は経由しない）
+//! DOM への直接 `wire_gesture` 呼び出し、`OwnedRuntime::mount` は経由しない）
 //! で検証する。
 
 #![cfg(target_arch = "wasm32")]

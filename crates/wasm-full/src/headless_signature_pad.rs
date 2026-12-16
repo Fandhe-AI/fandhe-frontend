@@ -33,7 +33,7 @@
 //! 同時複数ストローク描画をサポートしないため、この単純化は仕様追随である。
 //!
 //! # clear-trigger のクリックは既存の汎用配線を再利用する（イシュー #2326
-//! で `OwnedRuntime::wire_headless` へ分離）
+//! で `headless::wire_headless_component` へ分離）
 //!
 //! ClearTrigger のクリックは `data-scope`/`data-part` から文字列アクションへの
 //! 静的マッピング（`crate::headless::MAPPING_TABLE` の
@@ -42,7 +42,7 @@
 //! `wire_headless_component` は `MAPPING_TABLE` 全行（signature-pad と無関係な
 //! 全 headless-ui 部品のクリック dispatch）を一括で担う汎用配線のため
 //! `wiring::wire_signature_pad_component` からは呼ばず、`lib.rs` の
-//! `OwnedRuntime::wire_headless`（`events::wire_events` と同じくどの feature にも
+//! `headless::wire_headless_component`（`events::wire_events` と同じくどの feature にも
 //! ゲートされない常時配線）が 1 回だけ登録する。`signature-pad` feature を
 //! 無効化しても他の headless-ui 部品のクリック配線は失われない。
 //! `wiring::wire_signature_pad_component` はポインタ座標収集配線のみを組み込む。
@@ -69,7 +69,7 @@
 //! `pointermove` では dispatch しない（`pointerup` でのみ `add-stroke` を
 //! dispatch する）ため、ストローク中の再描画は外部要因（同じ `root` 配下の
 //! 別配線の `on_update`・`OwnedRuntime::apply` の明示呼び出し等）で起きる。
-//! `crate::owned_dom::OwnedRuntime::apply` による構造フォールバックは
+//! `crate::owned_dom::Refresher::apply` による構造フォールバックは
 //! `root` 配下の全子ノードを作り直すため、
 //! capture を持っていた要素が detach され、ブラウザ側の capture は暗黙に
 //! 失われる。capture 喪失後は `pointermove` の `event.target()` が新しい
@@ -679,7 +679,7 @@ mod wiring {
 
     /// [`wire_stroke_collector`]（描画のポインタ座標収集）を組み込む便宜
     /// API（イシュー #2326 で ClearTrigger クリック配線を
-    /// `crate::owned_dom::OwnedRuntime::wire_headless` へ分離。モジュール doc
+    /// `headless::wire_headless_component` へ分離。モジュール doc
     /// 「clear-trigger のクリックは既存の汎用配線を再利用する」参照）。
     ///
     /// 成功時のみ `on_update` を呼ぶ（[`crate::owned_dom::OwnedRuntime::wire`] と同じ

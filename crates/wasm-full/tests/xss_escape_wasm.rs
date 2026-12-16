@@ -49,7 +49,7 @@
 //! `render_for_hydration` / `write_owned_for_hydration`（`interactive/src/lib.rs`）が
 //! 付与する `data-hydrate-*` 属性も既定エスケープ経路を通るため、ハイドレーション
 //! フォーマット層の追加が既存のエスケープ保証を弱めていないことを回帰確認する。
-//! 旧 `Runtime::hydrate`（`wasm-full/src/lib.rs`）と `OwnedRuntime::hydrate`
+//! 旧 `OwnedRuntime::hydrate`（`wasm-full/src/lib.rs`）と `OwnedRuntime::hydrate`
 //! （`wasm-full/src/owned_dom.rs`、`owned_` 接頭辞のテスト）のそれぞれで状態を復元 → 再描画した実 DOM
 //! に対し、上記の「テキストノード経由」「属性値経由」と同じ観点（生タグが
 //! 要素として生成されない・属性境界が破られない）を検証する。
@@ -117,7 +117,7 @@ fn bubbling_click_event() -> Event {
 /// `AppState::view`（`render_with_root_attrs`）が返すルート要素は固定 id
 /// `"interactive-root"` を持つため、後始末を怠ると同一ページ上で後から実行
 /// される別テスト（特に本ファイル末尾のハイドレーション経路テスト）の
-/// `document.get_element_by_id("interactive-root")`（`Runtime::hydrate` 内部）
+/// `document.get_element_by_id("interactive-root")`（`OwnedRuntime::hydrate` 内部）
 /// が本テストの残留要素を誤って拾う（既存の browser テスト
 /// と同じ理由、CI issue #73 の再発防止パターン）。本ファイルの全テストが
 /// `render_component_html`/`render_for_hydration` いずれかを経由して同じ

@@ -6,7 +6,7 @@
 //! による中心座標計測・CSS カスタムプロパティ書き込み・タッチ除外・
 //! `prefers-reduced-motion` 抑制が実 DOM 上で機能することを、
 //! `gesture_browser.rs`（手組み DOM への直接 `wire_*` 呼び出し、
-//! `Runtime::mount` は経由しない）と同方針で検証する。
+//! `OwnedRuntime::mount` は経由しない）と同方針で検証する。
 //!
 //! `fandhe-frontend-animation::magnetic::compute_pull` 自体の計算ロジックは
 //! 責務境界どおり native テスト

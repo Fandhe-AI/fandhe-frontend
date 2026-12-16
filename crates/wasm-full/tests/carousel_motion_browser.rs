@@ -2,7 +2,7 @@
 //! ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `magnetic_browser.rs` と同方針: `wire_carousel_motion_events` を手組み
-//! DOM へ直接配線し（`Runtime::mount` は経由しない）、opt-in root/
+//! DOM へ直接配線し（`OwnedRuntime::mount` は経由しない）、opt-in root/
 //! `item-group`/`item` の解決・pointer capture・`--fandhe-carousel-index`
 //! への書き込み・settle 後の `"goto"` dispatch・5px 未満の移動での
 //! no-op・opt-in 属性なしの carousel への無影響を検証する。

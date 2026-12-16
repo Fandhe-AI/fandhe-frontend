@@ -1,4 +1,4 @@
-//! `fandhe_frontend_wasm_full::Runtime::mount`/`hydrate` が PinInput の `input` / `focusin` /
+//! `fandhe_frontend_wasm_full::OwnedRuntime::mount`/`hydrate` が PinInput の `input` / `focusin` /
 //! `keydown` / `paste` / `compositionend` を配線することを確認する実ブラウザ統合テスト
 //! （`wasm-pack test --headless --chrome`、イシュー #3834・#3835、PR #3855 レビュー指摘 1〜11 の回帰固定。
 //! 本ファイル後半（「#3836」節）が貼り付け〔区切り除去・大文字化・拒否〕・矢印キー・Backspace/Delete・

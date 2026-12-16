@@ -960,7 +960,7 @@ pub(crate) mod wiring {
         }
     }
 
-    /// `svg` が `root` 配下から失われたセッション（[`crate::OwnedRuntime::
+    /// `svg` が `root` 配下から失われたセッション（[`crate::owned_dom::OwnedRuntime::
     /// apply`] が古い `<svg>`/layer ごと差し替えた場合）を
     /// すべて破棄する（他チャートのセッションは残す）。復元先の要素が
     /// 既に DOM から切り離されているため [`close_session`] の属性復元
@@ -972,7 +972,7 @@ pub(crate) mod wiring {
             .retain(|session| root.contains(Some(&session.svg)));
     }
 
-    /// 再描画（[`crate::OwnedRuntime::apply`] による `root` 配下の
+    /// 再描画（[`crate::owned_dom::Refresher::apply`] による `root` 配下の
     /// 丸ごと差し替え）で hit-area が SSR 値（`pointer-events="none"
     /// tabindex="-1"`）へ戻るため、`MutationObserver`（`childList`/
     /// `subtree` のみを監視し `attributes` は監視しない＝自己発火ループを
@@ -1000,7 +1000,7 @@ pub(crate) mod wiring {
     /// `root` 配下の chart hit-area へ pointermove/pointerdown/pointerout/
     /// pointercancel/keydown/focusin/focusout の配線と、構造再描画時の
     /// 冪等な再エンハンス用 `MutationObserver`（[`wire_rerender_observer`]）
-    /// を 1 回だけ登録する（マウント時 1 回契約、`crate::OwnedRuntime::wire_chart`
+    /// を 1 回だけ登録する（マウント時 1 回契約、`chart::wire_chart_events`
     /// から呼ばれる）。マウント時点で `root` 配下に hit-area が無くても登録を省略しない
     /// （初期表示にチャートが無く、後から `apply` で追加されるアプリでも
     /// `MutationObserver` で配線されるように）。リスナーは `closest_hit_area` 判定で

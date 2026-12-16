@@ -740,7 +740,7 @@ pub(crate) mod wiring {
     }
 
     /// charts の期間切替・凡例系列トグルを `root` へ配線する
-    /// エントリポイント（`crate::OwnedRuntime::wire_chart_range` から
+    /// エントリポイント（`chart_range::wire_chart_range_events` から
     /// `Self::wire_chart` の直後に呼ばれる）。
     ///
     /// click リスナーは capture フェーズで登録する（`use_capture: true`。
