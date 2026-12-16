@@ -170,7 +170,7 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
 **fandhe の実装（#4378）**: `csr/fandhe/` は既定で新 API（wasm-full の CSR ランタイム `OwnedRuntime`〔#4438 以降は常に有効。bench は配布構成にそろえ既定の配線群を外す〕、feature `owned-api`。
 `template!` の行テンプレートと `dispatch_action` で create/update/clear を行う）をビルドする。
 mount は最初の `bench_*` 呼び出しで遅延して行うため、`run_load.mjs` の初期化時間には含まれない。
-旧 API（`apply_keyed_list` 経路）の比較構成 `fandhe-legacy` は、旧 keyed 経路の削除（#4439）とともに撤去した。
+旧 API（`apply_keyed_list` 経路）を測る比較構成は、旧 keyed 経路の削除（#4439・#4440）とともに撤去した。
 `BENCH_FANDHE_API` は未設定・`owned` のみ受け付ける。
 
 ### 2.3 payload（`payload/measure.mjs`）
@@ -812,6 +812,7 @@ node bench/csr/lib/stage-stats.test.mjs                         # 工程の分�
 
 create・update・clear の op 時間を、木の構築・照合・DOM 読み書き・旧木の drop に分けて測る。製品クレート（`crates/*`）は変えない。
 計測専用ビルドに区間マーク（`__fwStage.mark`）を足し、ランナー `bench/stage-timing/run.mjs` が `performance.now()` で時間を取る。
+計測対象は `bench/stage-timing/spike.sh` の固定 BASE（旧 keyed 経路）で、現在の `bench/csr/fandhe`（`OwnedRuntime`）ではない。新 API は §10.8。
 
 ```bash
 bash bench/stage-timing/spike.sh build                                   # base と timed（stage-timing.patch 適用）をビルド
@@ -832,7 +833,7 @@ node bench/stage-timing/classify.test.mjs && node bench/stage-timing/aggregate.t
 新しい CSR ランタイム（`OwnedRuntime`）の create・update・clear を工程別に測り、`Binding::checked` と更新ごとの `strip_dangerous_attrs` の寄与を切り分ける。§10.7 と同じランナー（`bench/stage-timing/run.mjs --profile owned`）を使い、区間・分類・パッチは `bench/owned-stage-timing/` にある。製品クレートは変えない。
 
 ```bash
-bash bench/owned-stage-timing/spike.sh build   # owned-base / timed / nochecked / checkedx8 / nostrip / 両方除去 / legacy-base
+bash bench/owned-stage-timing/spike.sh build   # owned-base / timed / nochecked / checkedx8 / nostrip / 両方除去
 node bench/stage-timing/run.mjs --profile owned --mode plain|marks|full --dist bench/.tmp/owned-stage-timing/<構成> --out <jsonl>
 node bench/owned-stage-timing/aggregate.mjs --plain <jsonl> --marks <jsonl> --full <jsonl> [--nochecked <jsonl> ...]
 node bench/owned-stage-timing/profile.test.mjs && node bench/owned-stage-timing/aggregate.test.mjs

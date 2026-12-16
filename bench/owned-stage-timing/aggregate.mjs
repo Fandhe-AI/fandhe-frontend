@@ -2,7 +2,7 @@
 // 新 API の工程別計測（run.mjs --profile owned の JSONL）を markdown の表へ集計する。
 //
 //   node bench/owned-stage-timing/aggregate.mjs --plain f --marks f --full f \
-//     [--nochecked f] [--checkedx8 f] [--nostrip f] [--both f] [--legacy f]
+//     [--nochecked f] [--checkedx8 f] [--nostrip f] [--both f]
 //
 // 行の順がラウンド順。値は反復の平均をラウンドごとに出し、ラウンド間の中央値と範囲で示す。
 // 除去構成の差は同じラウンドの plain との対で取る（run_csr の p50 は 0.1 ms 刻みで差を分解できない）。
@@ -117,7 +117,6 @@ export function render(input) {
     ["checkedx8", "owned-checkedx8"],
     ["nostrip", "owned-nostrip"],
     ["both", "owned-nochecked-nostrip"],
-    ["legacy", "legacy-base"],
   ];
   for (const [k, v] of opt) if (input[k]?.length) validateRuns(input[k], k, { mode: "plain", version: `+spike-${v}` });
   const out = [];
@@ -173,12 +172,6 @@ export function render(input) {
     out.push("");
     out.push(`checked 1 回あたりの費用（create、(x8 − plain) / ${X8_EXTRA} / ${CHECKED_CALLS_CREATE} 回）: ${c.median.toFixed(1)} ns [${c.range[0].toFixed(1)}〜${c.range[1].toFixed(1)}]（create 全体で ${fmt((c.median * CHECKED_CALLS_CREATE) / 1e6)} ms）`);
   }
-  if (input.legacy?.length && input.both?.length) {
-    const gap = diffs(input.legacy, plain, "create");
-    const removed = diffs(plain, input.both, "create");
-    out.push("");
-    out.push(`新 − 旧（create）: ${fmt(gap.median)} ms。両方を外した差 ${fmt(removed.median)} ms は、この差の ${((-removed.median / gap.median) * 100).toFixed(0)}% に当たる`);
-  }
   out.push("");
   out.push("### 較正（full ラン、ラウンド間の中央値）");
   out.push("");
@@ -204,7 +197,7 @@ function main() {
     return a[i + 1];
   };
   const input = { plain: readJsonl(get("--plain", true)), marks: readJsonl(get("--marks", true)), full: readJsonl(get("--full", true)) };
-  for (const k of ["nochecked", "checkedx8", "nostrip", "both", "legacy"]) {
+  for (const k of ["nochecked", "checkedx8", "nostrip", "both"]) {
     const p = get(`--${k}`, false);
     if (p) input[k] = readJsonl(p);
   }
