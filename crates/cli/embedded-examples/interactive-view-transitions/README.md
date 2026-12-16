@@ -54,40 +54,37 @@ stagger の実演（`motion-demo-root` セクション・`item-list` の opt-in 
   - `position::PositionController`（menubar の `positioner` パーツ、
     scroll/resize 契機の座標再計算。navigation-menu は `positioner` を
     持たないため対象外）
-  `Runtime<C>`（`DirtyTracked + BindingSource` 要求）に載らない headless
+  `OwnedRuntime`（`OwnedView` 要求）に載らない headless
   コンポーネントに対し、アプリ側が `wasm-full::entry` と同型の薄い
   ラッパー（`wasm/src/lib.rs::nav_overlays`）を自作する参照実装です
 - `wasm/src/lib.rs`（`nav_overlays`）が使う `overlay`/`position` は
-  `fandhe-frontend-wasm-full` の gating 対象外 API（`Runtime` を経由せず
+  `fandhe-frontend-wasm-full` の gating 対象外 API（`OwnedRuntime` を経由せず
   直接呼び出す公開 API）である点。`wasm/Cargo.toml` は
   `default-features = false` + 本サンプルが実際に使う配線のみを
   `features` で実指定しています（[wasm-full feature 選択ガイド](https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/guides/wasm-full-features.md)参照）
 - **Phase 4 動きの実演（イシュー #2525）**: `<section id="motion-demo-root">`
   （`wasm/src/lib.rs::hydrate_motion_demo`）が `in_view::wire_in_view`/
   `gesture::wire_gesture`/`scroll_driver::wire_scroll_driver`（いずれも
-  `Runtime` を経由しない汎用 opt-in `data-*` 属性配線）を直接呼びます。
+  `OwnedRuntime` を経由しない汎用 opt-in `data-*` 属性配線）を直接呼びます。
   スクロールで `data-in-view` カードの opacity が変わり、hover/press で
   `data-fandhe-hover`/`data-fandhe-press` が付け外しされ、
   `--fandhe-motion-scroll-progress` がスクロール進捗バーへ書き込まれます
   （ネイティブ `animation-timeline: view()` 対応ブラウザでは JS 側の
-  書き込みは行われません、`scroll_driver.rs` の doc 参照）。`item-list`
-  （`hydrate` 系統の `<ul data-bind-list="items">`）には
+  書き込みは行われません、`scroll_driver.rs` の doc 参照）。一覧コンテナ
+  `ul#interactive-items`（`hydrate` 系統）には
   `data-fandhe-flip-auto`/`data-fandhe-stagger-auto-first` を
   `static/embed.html` の初期 HTML へ付与するのに加え、`wasm/src/lib.rs::
-  interactive_demo::Demo`（`AppState` を委譲でラップし `view()` のみ
-  同 2 属性を後付けする glue、イシュー #2525 codex-review 対応）が
-  更新後のビューにも常に同じ属性を出力し続けます（`AppState::view()`
-  自体は変更していません。`wasm-full`/`wasm-client` の属性同期は
-  `component.view()` の出力にない属性をライブ DOM から削除する契約の
-  ため、`view()` 側で付与し続けないと最初のリスト更新で属性が失われて
-  しまいます）。「追加」→「削除」で残行が layout FLIP 移動し新規行が
+  interactive_demo::hydrate_interactive_demo` が `OwnedRuntime::hydrate` の
+  前にも同じ属性を付けます（`OwnedRuntime` は `view()` を使わず、これらの
+  属性を mount 時にコンテナから 1 回だけ読むため）。
+  「追加」→「削除」で残行が layout FLIP 移動し新規行が
   stagger 起点でフェードインします
 - **View Transitions の汎用化・`animate`/`animation-driver`（イシュー
   #2525、feature 指定のみ）**: `start_router` は feature 非依存で既に
   `@view-transition` at-rule 経由の View Transitions を使うため、本
-  サンプルに追加の呼び出しコードはありません。`Runtime::
+  サンプルに追加の呼び出しコードはありません。`OwnedRuntime::
   apply_with_view_transition`（`view-transitions` feature）は自前の
-  `Runtime` を持つアプリ向けの API であり、`entry::hydrate`/`start_router`
+  `OwnedRuntime` を持つアプリ向けの API であり、`entry::hydrate`/`start_router`
   を使う本サンプルからは呼び出す経路がありません。`animate`
   （`fandhe_frontend_animation` の re-export のみ・宣言的配線なし）とあわせ、
   `wasm/Cargo.toml` の feature 指定例として掲載するに留めています。詳細は
@@ -138,9 +135,9 @@ python3 -m http.server --directory static 8000
 | `deny.toml` | 依存ポリシー（`templates/default/` と内容同一） |
 | `src/main.rs` | native デモ（`AppState`/`NavigationMenu`/`Menubar` の `dispatch` 実演）+ `dist/index.html` への SSR HTML 書き出し。`motion_demo_view`（イシュー #2525）が motion デモのマークアップを追加 |
 | `tests/state_machine.rs` | `dispatch` の状態遷移・未知アクション no-op・`render_for_hydration`・既定エスケープ回帰・`static/embed.html` のハイドレーション属性 + motion/FLIP/stagger opt-in 属性回帰テスト |
-| `static/embed.html` | ブラウザマウント骨格。`tools/wasm/build.sh` 実行後に動作（`hydrate_interactive_demo("interactive-root")` / `start_router("app-root")` / `hydrate_navigation_menu("nav-menu-root")` / `hydrate_menubar("menubar-root")` / `hydrate_motion_demo("motion-demo-root")`）。5 つのマウント要素はいずれも `cargo run` が書き出す `dist/index.html` の同要素を事前に埋め込み済みで、各 `hydrate*()` の状態復元が成功する（空のまま呼ぶと CSR フォールバックが二重に差し込まれ id 衝突するため）。`item-list` には layout FLIP / stagger の opt-in 属性を手動付与している |
+| `static/embed.html` | ブラウザマウント骨格。`tools/wasm/build.sh` 実行後に動作（`hydrate_interactive_demo("interactive-root")` / `start_router("app-root")` / `hydrate_navigation_menu("nav-menu-root")` / `hydrate_menubar("menubar-root")` / `hydrate_motion_demo("motion-demo-root")`）。5 つのマウント要素はいずれも事前に埋め込み済みで（`interactive-root` は新しい構造 `write_owned_for_hydration` の出力。`cargo run` が書く `dist/index.html` の同要素は依存の版が追随するまで旧マークアップだが、状態は `data-hydrate-*` から復元され構造は作り直される）、各 `hydrate*()` の状態復元が成功する（空のまま呼ぶと CSR フォールバックが二重に差し込まれ id 衝突するため）。`ul#interactive-items` には layout FLIP / stagger の opt-in 属性を付与している |
 | `tools/wasm/build.sh` | `wasm/`（独立ワークスペースの glue クレート）を wasm32 へビルドする手順 |
-| `wasm/` | `fandhe-frontend-wasm-full` の `mount` / `start_router` を再エクスポートし、`interactive_demo` モジュール（イシュー #2525 codex-review 対応）で `AppState` を FLIP/stagger 属性付きラップする `hydrate` を、`nav_overlays` モジュール（イシュー #1199）で `hydrate_navigation_menu` / `hydrate_menubar` を、`motion_demo` モジュール（イシュー #2525）で `hydrate_motion_demo` を自前実装する glue クレート（root の依存グラフから隔離） |
+| `wasm/` | `fandhe-frontend-wasm-full` の `mount` / `start_router` を再エクスポートし、`interactive_demo` モジュールで `AppState` を `OwnedRuntime` で採用する `hydrate_interactive_demo`（hydrate 前に FLIP/stagger 属性を一覧コンテナへ付与）を、`nav_overlays` モジュール（イシュー #1199）で `hydrate_navigation_menu` / `hydrate_menubar` を、`motion_demo` モジュール（イシュー #2525）で `hydrate_motion_demo` を自前実装する glue クレート（root の依存グラフから隔離） |
 
 ## 関連ガイド
 

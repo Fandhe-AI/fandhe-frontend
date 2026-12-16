@@ -432,13 +432,12 @@ fn embed_html_motion_demo_root_has_opt_in_attrs() {
     }
 }
 
-/// `static/embed.html` の回帰テスト（イシュー #2525）。keyed list
-/// （`data-bind-list="items"`）の `<ul>` が layout FLIP / stagger の opt-in
+/// `static/embed.html` の回帰テスト（イシュー #2525）。一覧コンテナ
+/// （`ul#interactive-items`）が layout FLIP / stagger の opt-in
 /// マーカー属性（`layout_flip::FLIP_AUTO_ATTR`/
 /// `stagger_index::STAGGER_AUTO_FIRST_ATTR` と同名）を保持することを固定
-/// する。`AppState::view()`（interactive クレート側、本 example は変更
-/// しない）はこれらの属性を出力しないため、embed.html 側で手動付与して
-/// いる契約が崩れていないかを確認する。
+/// する。`OwnedRuntime` はこの属性を mount 時にコンテナから 1 回だけ読むため、
+/// embed.html 側の付与（glue も hydrate 前に同じ属性を付ける）が崩れていないかを確認する。
 #[test]
 fn embed_html_item_list_has_flip_and_stagger_attrs() {
     let embed_html_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("static/embed.html");
@@ -446,7 +445,7 @@ fn embed_html_item_list_has_flip_and_stagger_attrs() {
         .unwrap_or_else(|e| panic!("failed to read {}: {e}", embed_html_path.display()));
 
     let tag_start = html
-        .find(r#"<ul data-testid="item-list" data-bind-list="items""#)
+        .find(r#"<ul id="interactive-items" data-testid="item-list""#)
         .expect("static/embed.html must contain the #item-list mount tag");
     let tag_end = html[tag_start..]
         .find('>')
@@ -457,7 +456,7 @@ fn embed_html_item_list_has_flip_and_stagger_attrs() {
     for attr in ["data-fandhe-flip-auto", "data-fandhe-stagger-auto-first"] {
         assert!(
             tag_slice.contains(attr),
-            "static/embed.html の <ul data-bind-list=\"items\"> に {attr} が \
+            "static/embed.html の <ul id=\"interactive-items\"> に {attr} が \
              ありません。layout FLIP / stagger の実演が動作しなくなります。\
              tag_slice was: {tag_slice}"
         );

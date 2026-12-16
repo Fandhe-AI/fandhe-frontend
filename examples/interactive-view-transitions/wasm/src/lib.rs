@@ -15,10 +15,9 @@
 //! `root_id` で呼び出す。
 //!
 //! イシュー #1199 で [`nav_overlays::hydrate_navigation_menu`]/
-//! [`nav_overlays::hydrate_menubar`] を追加した。`fandhe_frontend_wasm_full::Runtime<C>`
-//! は `DirtyTracked + BindingSource` を要求する（`docs/design/wasm-full-architecture.md`
-//! 第 3.3 節）ため、headless-ui の `NavigationMenu`/`Menubar`
-//! （`Component`/`Hydrate` のみ実装）はそのまま載らない。これらの関数は
+//! [`nav_overlays::hydrate_menubar`] を追加した。`fandhe_frontend_wasm_full::owned_dom::OwnedRuntime`
+//! は `OwnedView`（領域と雛形の対応）を要求するため、headless-ui の
+//! `NavigationMenu`/`Menubar`（`Component`/`Hydrate` のみ実装）はそのまま載らない。これらの関数は
 //! `wasm-full::entry` と同型の**アプリ側の薄いラッパー**（同モジュール doc
 //! 「自コンポーネントを持つアプリケーションは、本モジュールと同型のラッパーを
 //! 自身のクレートに実装する前提」）の参照実装であり、`headless::wire_headless_component`/
@@ -102,10 +101,10 @@ mod nav_overlays {
     use wasm_bindgen::JsValue;
     use web_sys::{Document, Element, Window};
 
-    // `Runtime<C>`（`entry.rs`）と同じ「マウント後も状態・配線の生存期間を
-    // 維持する保持先が必要」という事情（同 doc 「`Runtime` の生存期間」節
-    // 参照）から `thread_local!` へ保持する。`SHARED_OVERLAY`/`MENUBAR_POSITION`
-    // も同じ理由（`OverlayCloseController`/`PositionController` の `Drop` が
+    // `OwnedRuntime`（`interactive_demo`）と同じ「マウント後も状態・配線の
+    // 生存期間を維持する保持先が必要」という事情から `thread_local!` へ
+    // 保持する。`SHARED_OVERLAY`/`MENUBAR_POSITION` も同じ理由
+    // （`OverlayCloseController`/`PositionController` の `Drop` が
     // document/window のリスナーを解除するため、ローカル変数のまま関数を
     // 抜けると即座に解除されてしまう）。
     //
@@ -293,8 +292,8 @@ mod nav_overlays {
             .collect()
     }
 
-    /// `window`/`document` を取得する（`wasm-full::Runtime::get_root`/
-    /// `document` と同じ固定文言方針。内部状態を含めない、A03 情報漏えい
+    /// `window`/`document` を取得する（`OwnedRuntime` の root 取得と
+    /// `document` 取得と同じ固定文言方針。内部状態を含めない、A03 情報漏えい
     /// 対策）。
     fn window_and_document() -> Result<(Window, Document), JsValue> {
         let window = web_sys::window().ok_or_else(|| JsValue::from_str("window is unavailable"))?;
@@ -419,7 +418,7 @@ mod nav_overlays {
     /// `root_id` 要素の `data-hydrate-*` 属性から [`NavigationMenu`] を
     /// 復元する。復元失敗（改ざん・欠落）は `NavigationMenu::default()`
     /// （全項目 closed）での CSR 再描画へ安全側フォールバックする
-    /// （`fandhe_frontend_wasm_full::Runtime::hydrate` と同じ契約）。
+    /// （`OwnedRuntime::hydrate` と同じ契約）。
     ///
     /// クリック配線（`headless::wire_headless_component`、`"toggle"`
     /// dispatch → 再描画）・キーボード配線（`keynav::wire_keynav`、
@@ -706,117 +705,54 @@ mod nav_overlays {
     }
 }
 
-/// `interactive-root` デモ（カウンター・フォーム・動的リスト）の
-/// ハイドレーション glue（イシュー #2525、codex-review PR #2575 P1 対応）。
+/// `interactive-root` デモ（カウンター・フォーム・動的リスト）のハイドレーション glue。
 ///
-/// `AppState::view()`（`fandhe-frontend-interactive`、crates.io 公開クレート）
-/// が返す `<ul data-testid="item-list">` は FLIP/stagger 用の opt-in マーカー
-/// 属性（`data-fandhe-flip-auto`/`data-fandhe-stagger-auto-first`）を持たない。
-/// `static/embed.html` はこの 2 属性を初期 HTML へ手動付与しているが、
-/// `wasm-full`/`wasm-client` の属性同期（`sync_parent_attrs`/`sync_attrs`、
-/// ライブ要素の実属性のうち新しいビュー側の属性名に含まれないものを削除する
-/// 契約）は「新しいビュー」を `component.view()` の出力だけから決めるため、
-/// 最初のリスト更新（`add_item`/`remove_item`）で手動付与した 2 属性が削除
-/// され、以降 FLIP 再生・stagger index 同期が属性存在チェックで弾かれて
-/// 動作しなくなる。
-///
-/// このモジュールは `wasm-full::entry::hydrate`（`fandhe_frontend_wasm_full`
-/// が直接 `AppState` を使うため再エクスポートするだけでは属性を注入できない）
-/// の代わりに、`AppState` を委譲でラップしつつ `view()` だけを上書きして
-/// 毎回同じ 2 属性を付与する [`Demo`] を用いる。これにより「新しいビュー」
-/// 側に常に属性が含まれ、削除対象から外れる（`nav_overlays`/`entry.rs` と
-/// 同型の「アプリ側の薄いラッパー」参照実装）。
+/// `AppState` を `OwnedRuntime` で動かす。`OwnedRuntime` は `view()` を使わず、FLIP/stagger の
+/// opt-in 属性（`data-fandhe-flip-auto`/`data-fandhe-stagger-auto-first`）を mount 時に一覧
+/// コンテナから 1 回だけ読む。そのため hydrate の前にコンテナへ属性を付ける。
+/// 旧マークアップの SSR でも `data-hydrate-*` から状態を復元し、骨格が無ければ作り直す。
 #[cfg(target_arch = "wasm32")]
 mod interactive_demo {
-    use fandhe_frontend_core::Node;
-    use fandhe_frontend_interactive::{AppState, Component, DirtyTracked, Hydrate, HydrateError};
-    use fandhe_frontend_wasm_client::{BindingSource, BoundValue};
+    use fandhe_frontend_interactive::{AppState, OWNED_ITEMS_ID, OWNED_ROOT_ID};
+    use fandhe_frontend_wasm_full::hydration::{read_hydration_attrs, restore_state};
+    use fandhe_frontend_wasm_full::layout_flip::FLIP_AUTO_ATTR;
+    use fandhe_frontend_wasm_full::owned_app_state::ensure_app_state_skeleton;
+    use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
+    use fandhe_frontend_wasm_full::stagger_index::STAGGER_AUTO_FIRST_ATTR;
     use std::cell::RefCell;
     use wasm_bindgen::prelude::wasm_bindgen;
     use wasm_bindgen::JsValue;
 
-    /// FLIP/stagger 実演のため `data-testid="item-list"` 要素へ opt-in
-    /// マーカー属性を後付けする（既存属性を上書きしない設計だが、
-    /// `AppState::view()` はこの 2 属性を出力しないため衝突しない）。
-    fn with_item_list_motion_attrs(mut node: Node) -> Node {
-        if let Node::Element {
-            attrs, children, ..
-        } = &mut node
-        {
-            if attrs
-                .iter()
-                .any(|(name, value)| name == "data-testid" && value == "item-list")
-            {
-                attrs.push(("data-fandhe-flip-auto".to_string(), String::new()));
-                attrs.push(("data-fandhe-stagger-auto-first".to_string(), String::new()));
-            }
-            for child in children.iter_mut() {
-                let taken = std::mem::replace(child, Node::Text(String::new()));
-                *child = with_item_list_motion_attrs(taken);
-            }
-        }
-        node
-    }
-
-    /// [`AppState`] を `Component`/`Hydrate`/`DirtyTracked`/`BindingSource`
-    /// ごと委譲するラッパー。`view()` のみ [`with_item_list_motion_attrs`]
-    /// を後付けする。
-    struct Demo(AppState);
-
-    impl Component for Demo {
-        type Action = <AppState as Component>::Action;
-
-        fn update(&mut self, action: Self::Action) {
-            self.0.update(action);
-        }
-
-        fn view(&self) -> Node {
-            with_item_list_motion_attrs(self.0.view())
-        }
-
-        fn decode_action(name: &str, payload: &str) -> Option<Self::Action> {
-            AppState::decode_action(name, payload)
-        }
-    }
-
-    impl Hydrate for Demo {
-        fn hydration_attrs(&self) -> Vec<(String, String)> {
-            self.0.hydration_attrs()
-        }
-
-        fn from_hydration_attrs(attrs: &[(String, String)]) -> Result<Self, HydrateError> {
-            AppState::from_hydration_attrs(attrs).map(Demo)
-        }
-    }
-
-    impl DirtyTracked for Demo {
-        fn dirty_fields(&self) -> &[&'static str] {
-            self.0.dirty_fields()
-        }
-    }
-
-    impl BindingSource for Demo {
-        fn bound_value(&self, field: &str) -> Option<BoundValue> {
-            self.0.bound_value(field)
-        }
-    }
-
-    // `entry.rs`（`wasm-full`）と同じ理由（`Runtime` 自身の生存期間維持）で
-    // `thread_local!` へ保持する。
+    // `OwnedRuntime` の生存期間を維持するため `thread_local!` へ保持する。
     thread_local! {
-        static RUNTIME: RefCell<Option<fandhe_frontend_wasm_full::Runtime<Demo>>> =
-            const { RefCell::new(None) };
+        static RUNTIME: RefCell<Option<OwnedRuntime<AppState>>> = const { RefCell::new(None) };
     }
 
     /// # Errors
     ///
-    /// `root_id` に対応する要素が存在しない場合、またはイベント配線が失敗した
-    /// 場合に `Err` を返す。ハイドレーション属性の復元失敗自体は `Err` を返さず
-    /// CSR フォールバックへ収束する（`fandhe_frontend_wasm_full::Runtime::hydrate`
-    /// の契約をそのまま引き継ぐ）。
+    /// `root_id` に対応する要素が無い場合、骨格の生成・属性の付与・イベント配線が失敗した
+    /// 場合に `Err` を返す。状態の復元失敗は `Err` にせず `AppState::new()` へ倒す。
     #[wasm_bindgen]
     pub fn hydrate_interactive_demo(root_id: &str) -> Result<(), JsValue> {
-        let runtime = fandhe_frontend_wasm_full::Runtime::hydrate(root_id, Demo(AppState::new()))?;
+        let document = web_sys::window()
+            .and_then(|w| w.document())
+            .ok_or_else(|| JsValue::from_str("interactive-demo: no document"))?;
+        let root = document
+            .get_element_by_id(root_id)
+            .ok_or_else(|| JsValue::from_str("interactive-demo: root not found"))?;
+        let mut attrs = read_hydration_attrs(&root);
+        if attrs.is_empty() {
+            if let Ok(Some(inner)) = root.query_selector(&format!("#{OWNED_ROOT_ID}")) {
+                attrs = read_hydration_attrs(&inner);
+            }
+        }
+        let state = restore_state::<AppState>(&attrs).unwrap_or_else(|_| AppState::new());
+        ensure_app_state_skeleton(&document, &root)?;
+        if let Some(list) = root.query_selector(&format!("#{OWNED_ITEMS_ID}"))? {
+            list.set_attribute(FLIP_AUTO_ATTR, "")?;
+            list.set_attribute(STAGGER_AUTO_FIRST_ATTR, "")?;
+        }
+        let runtime = OwnedRuntime::hydrate(root_id, state)?;
         RUNTIME.with(|cell| *cell.borrow_mut() = Some(runtime));
         Ok(())
     }
@@ -828,7 +764,7 @@ mod interactive_demo {
 /// `nav_overlays` と異なり `Component`/`Hydrate` を実装した状態機械を
 /// 持たない: `in_view::wire_in_view`/`gesture::wire_gesture`/
 /// `scroll_driver::wire_scroll_driver`（`fandhe-frontend-wasm-full` の
-/// `Runtime` を経由しない、opt-in `data-*` 属性のみで完結する汎用配線
+/// `OwnedRuntime` を経由しない、opt-in `data-*` 属性のみで完結する汎用配線
 /// API）を `root_id` 要素へ順に呼ぶだけの薄いラッパー。マークアップは
 /// `static/embed.html`（`cargo run` が書き出す `dist/index.html` の
 /// `<section id="motion-demo-root">` を転記）があらかじめ opt-in マーカー
