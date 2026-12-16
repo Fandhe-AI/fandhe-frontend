@@ -1,5 +1,7 @@
 # ハイドレーション状態注入フォーマット設計確定（TASK-11.4a）
 
+> 注記: 本書の `Runtime` 前提の記述は、wasm-full 0.58.0（#4438）で削除された旧 `Runtime` の設計記録です。現行の CSR は `OwnedRuntime`（`docs/design/csr-dom-ownership-model.md`）です。wasm-client の `hydrate`・`mount_csr` と `hydration.rs` の関数群は現存し、その部分は有効です。
+
 ## 1. 目的とトレーサビリティ
 
 本ドキュメントは REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-11 節）の受け入れ基準

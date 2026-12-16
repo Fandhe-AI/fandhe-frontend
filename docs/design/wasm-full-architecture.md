@@ -1,5 +1,7 @@
 # fandhe-frontend-wasm-full アーキテクチャ設計確定（TASK-11.2a）
 
+> 状態の注記（#4442）: 本書の `Runtime<C>` とその配線・構造フォールバック・`paint`・`mount_initial` に関する記述は、wasm-full 0.58.0（#4438）で削除された経路の設計記録です。現行の CSR は `OwnedRuntime<C: OwnedView>`（`docs/design/csr-dom-ownership-model.md` の ADR-3、feature ガイド `docs/guides/wasm-full-features.md` §15）です。各部品モジュールの純粋層・配線層の設計（§11 以降）は、配線元が `OwnedRuntime::wire` に変わっただけで有効です。節番号は他の文書やコメントが参照するため変えません。
+
 ## 1. 目的とトレーサビリティ
 
 本ドキュメントは REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-11 節）「WASM 完全方式
@@ -97,9 +99,9 @@ Phase 1（#336・`docs/design/dom-binding-update-design.md`）で束縛点最小
 
 | API | シグネチャ | 役割 |
 |-----|-----------|------|
-| `Runtime` | `pub struct Runtime<C: fandhe_frontend_interactive::Component> { /* 非公開フィールド */ }` | 状態機械 `C` を保持し、マウント・イベント配線・再描画のライフサイクルを統括する中核型。PoC-5 の `AppState` グローバル状態を汎用化する |
-| `Runtime::mount` | `pub fn mount(root_id: &str, component: C) -> Result<Runtime<C>, JsValue>`（本体は TASK-11.2b/c） | CSR 経路: `component.view()` → `fandhe_frontend_core::render()` の既定エスケープ済み出力を `root_id` 要素へ `paint()` で反映し、続けてイベント委譲を 1 回だけ登録する |
-| `Runtime::hydrate` | `pub fn hydrate(root_id: &str, component: C) -> Result<Runtime<C>, JsValue> where C: fandhe_frontend_interactive::Component + fandhe_frontend_interactive::Hydrate`（本体は TASK-11.4 #81/#82） | ハイドレーション経路: SSR 済み DOM を再構築せず、`data-hydrate-*` 属性から状態復元＋イベント配線のみを行う（`docs/api/hydration-api.md` の最小ハイドレーション方針を継承） |
+| `Runtime`（0.58.0 で削除。移し先は `OwnedRuntime`〔`owned_dom`〕） | `pub struct Runtime<C: fandhe_frontend_interactive::Component> { /* 非公開フィールド */ }` | 状態機械 `C` を保持し、マウント・イベント配線・再描画のライフサイクルを統括する中核型。PoC-5 の `AppState` グローバル状態を汎用化する |
+| `Runtime::mount`（0.58.0 で削除。移し先は `OwnedRuntime::mount`） | `pub fn mount(root_id: &str, component: C) -> Result<Runtime<C>, JsValue>`（本体は TASK-11.2b/c） | CSR 経路: `component.view()` → `fandhe_frontend_core::render()` の既定エスケープ済み出力を `root_id` 要素へ `paint()` で反映し、続けてイベント委譲を 1 回だけ登録する |
+| `Runtime::hydrate`（0.58.0 で削除。移し先は `OwnedRuntime::hydrate`） | `pub fn hydrate(root_id: &str, component: C) -> Result<Runtime<C>, JsValue> where C: fandhe_frontend_interactive::Component + fandhe_frontend_interactive::Hydrate`（本体は TASK-11.4 #81/#82） | ハイドレーション経路: SSR 済み DOM を再構築せず、`data-hydrate-*` 属性から状態復元＋イベント配線のみを行う（`docs/api/hydration-api.md` の最小ハイドレーション方針を継承） |
 | `dispatch_and_render_headless` | `pub fn dispatch_and_render_headless<C: fandhe_frontend_interactive::Component>(component: &mut C, name: &str, payload: &str) -> fandhe_frontend_core::Node`（本体は TASK-11.2b） | DOM 非依存のヘッドレス補助 API。`fandhe_frontend_interactive::dispatch` ＋ `component.view()` のみを行い、ネイティブ単体テスト・Node 計測（TASK-11.5/11.6）から DOM/wasm32 ターゲットを介さずに呼び出せる（PoC-5 の `dispatch_and_render_headless` 相当） |
 | `csr::resolve_list_node` | `pub fn resolve_list_node<L>(loader: &L) -> fandhe_frontend_core::Node where L: fandhe_frontend_app::Loader<Input = (), Output = Vec<fandhe_frontend_app::Item>>`（本体は TASK-CSR-loader #349） | CSR 経路の一覧画面 loader 解決。`fandhe_frontend_app::assemble_list_page` の `Ok` はそのまま返し、`Err(_)` は値に触れず `csr::loader_error_view()` へ変換する（fail-closed） |
 | `csr::resolve_detail_node` | `pub fn resolve_detail_node<D>(loader: &D, id: &str) -> fandhe_frontend_core::Node where D: fandhe_frontend_app::Loader<Input = String, Output = Option<fandhe_frontend_app::Item>>`（本体は TASK-CSR-loader #349） | CSR 経路の詳細画面 loader 解決。`Output = None`（404 相当）は `detail_page(None)` の既存契約のまま描画し、`Err(_)` のみ `csr::loader_error_view()` へ変換する |
@@ -109,8 +111,8 @@ Phase 1（#336・`docs/design/dom-binding-update-design.md`）で束縛点最小
 | `nav::resolve_route_view_with` | `pub fn resolve_route_view_with<L, D>(list_loader: &L, detail_loader: &D, route: &ClientRoute) -> (&'static str, fandhe_frontend_core::Node) where L: fandhe_frontend_app::Loader<Input = (), Output = Vec<fandhe_frontend_app::Item>>, D: fandhe_frontend_app::Loader<Input = String, Output = Option<fandhe_frontend_app::Item>>`（本体はイシュー #374、タイトルはイシュー #407 で `fandhe_frontend_app::routes::title` へ委譲） | ルートを「タイトル + 描画済み Node」へ変換する。`crates/server/src/ssr.rs::respond_with` と同じ分岐構造・同一タイトル（`fandhe_frontend_app::routes::title` の単一定義）を使い、`csr::resolve_list_node`/`resolve_detail_node` を呼ぶ（fail-closed をそのまま継承） |
 | `nav::start_router` | `pub fn start_router(root_id: &str) -> Result<(), JsValue>`（wasm32 限定、本体はイシュー #374） | クライアント側ルーティングの起動配線。`document` レベルで `click`（`data-nav` 委譲）・`window` レベルで `popstate` を各 1 回だけ登録する。**起動時点では描画を行わない**（初期表示で loader を再実行しない凍結事項の遵守） |
 | `entry::start_router` | `#[wasm_bindgen] pub fn start_router(root_id: &str) -> Result<(), JsValue>`（本体はイシュー #374） | `nav::start_router` を呼ぶ薄い `#[wasm_bindgen]` エクスポート（`mount`/`hydrate` と同型の参照実装）。`RUNTIME`（`AppState` 状態管理）とは独立した別系統 |
-| `Runtime::rerender` | `pub fn rerender(&self)`（本体はイシュー #1120） | `root` サブツリーを現在の `component.view()` から丸ごと構築し直す構造フォールバック（§21 参照）を能動的に呼び出す公開 API。`Self::wire`/`Self::wire_signature_pad` が dirty field 検知経由で内部的に呼ぶのと同じ実装（`Self::rerender_subtree`）を、アプリ側から画面遷移等のタイミングで明示発動したい場合に使う。`component`/`root` の借用に失敗する場合（イベントハンドラ内からの再入等）は no-op（panic しない）。全置換を避けたい場合は `Runtime::dispatch_action` を使う |
-| `Runtime::dispatch_action` | `pub fn dispatch_action(&self, name: &str, payload: &str) -> DispatchOutcome`（本体はイシュー #3751） | DOM イベントを経由せず外部から action を dispatch し、`data-action` 経路と同じ差分更新（束縛点・keyed list）を当てる。更新が束縛点・keyed list に対応する dirty field に限られる場合は、`rerender` と違い root 配下を全置換しないためフォーカス・IME・要素参照が保たれる。束縛点にも keyed list にも対応しない dirty field を更新する action では `data-action` 経路と同じ構造フォールバック（`rerender_subtree`）が働き全置換になるため、保持は保証されない。戻り値 `DispatchOutcome`（`Dispatched` / `UnknownAction` / `Reentrant`）。`component` の借用が取れない再入時は `Reentrant` を返して no-op（キューイングしない、panic しない） |
+| `Runtime::rerender`（0.58.0 で削除。相当する API はない） | `pub fn rerender(&self)`（本体はイシュー #1120） | `root` サブツリーを現在の `component.view()` から丸ごと構築し直す構造フォールバック（§21 参照）を能動的に呼び出す公開 API。`Self::wire`/`Self::wire_signature_pad` が dirty field 検知経由で内部的に呼ぶのと同じ実装（`Self::rerender_subtree`）を、アプリ側から画面遷移等のタイミングで明示発動したい場合に使う。`component`/`root` の借用に失敗する場合（イベントハンドラ内からの再入等）は no-op（panic しない）。全置換を避けたい場合は `Runtime::dispatch_action` を使う |
+| `Runtime::dispatch_action`（0.58.0 で削除。移し先は `OwnedRuntime::dispatch_action`） | `pub fn dispatch_action(&self, name: &str, payload: &str) -> DispatchOutcome`（本体はイシュー #3751） | DOM イベントを経由せず外部から action を dispatch し、`data-action` 経路と同じ差分更新（束縛点・keyed list）を当てる。更新が束縛点・keyed list に対応する dirty field に限られる場合は、`rerender` と違い root 配下を全置換しないためフォーカス・IME・要素参照が保たれる。束縛点にも keyed list にも対応しない dirty field を更新する action では `data-action` 経路と同じ構造フォールバック（`rerender_subtree`）が働き全置換になるため、保持は保証されない。戻り値 `DispatchOutcome`（`Dispatched` / `UnknownAction` / `Reentrant`）。`component` の借用が取れない再入時は `Reentrant` を返して no-op（キューイングしない、panic しない） |
 
 ### 3.3 設計方針の要点（2 層構成）
 
@@ -191,7 +193,7 @@ TASK-11.2b（#75）で実施する作業として引き継ぐ。
 （REQ-1・REQ-2）を、`fandhe-frontend-wasm-full` への制約としてそのまま再掲・固定し、
 WASM 完全方式固有の不変条件を追加する。
 
-1. **XSS 保証の一貫性（REQ-1）**: `paint()` が `set_inner_html` へ渡す文字列は
+1. **XSS 保証の一貫性（REQ-1）**（現行の `OwnedRuntime` は実行時の値を `set_inner_html` へ渡さず、書き込みは `TemplateInstance::set`〔`BoundValue`〕だけ。`set_inner_html` は wasm-client が定数の `Template` を `<template>` へ 1 回パースするときだけ使う。以下は旧経路の記述）: `paint()` が `set_inner_html` へ渡す文字列は
    `fandhe_frontend_core::render()`（既定エスケープ済み）の出力のみとする。DOM 更新経路
    での HTML 文字列直接組み立て（`format!` 連結等）を禁止し、新たなエスケープ
    迂回経路を作らない。`fandhe-frontend-wasm-full` から `fandhe_frontend_core::raw_html()` を呼ばない。
@@ -485,6 +487,8 @@ headless-ui は 0.27.0 → 0.28.0（0.x の破壊的変更、マイナーバン�
 
 ### 15.5 Runtime への統合
 
+> 削除済み（0.58.0）: 本節が説明する `Runtime` への統合は、旧 `Runtime` の削除で過去の記録になりました。配線は `OwnedRuntime` の `wire()` が担います（feature ガイド §15）。
+
 `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が `Self::wire_avatar` の直後に `Self::wire_clipboard` を呼び、標準経路へ組み込む（`events`/`keynav`/`headless_avatar` と同じ「マウント時 1 回」契約）。
 
 ### 15.6 スコープ境界（「1 root : 1 状態機械」契約、`headless_avatar` §13.4 と同型の簡略化）
@@ -663,6 +667,8 @@ DOM 祖先を辿って `[data-part="branch-content"][hidden]` を探す方式は
 本イシューで解消する。
 
 ### 21.1 構造フォールバック（全再描画）
+
+> 削除済み（0.58.0）: 構造フォールバック（`rerender`・`rerender_subtree`・`BindingTable::has_field` による判定）は旧 `Runtime` とともに削除しました。`OwnedRuntime` は持ちません。
 
 **背景**: `Self::wire`（イベント後更新）は #345 以降、束縛点更新
 （`BindingTable::apply_dirty`）と keyed list 更新
@@ -1562,6 +1568,8 @@ question を active にする契約とする。`"goto"`（任意 step への直�
 
 ### 27.6 `Runtime` への統合
 
+> 削除済み（0.58.0）: 本節が説明する `Runtime` への統合は、旧 `Runtime` の削除で過去の記録になりました。配線は `OwnedRuntime` の `wire()` が担います（feature ガイド §15）。
+
 `Runtime::wire_questionnaire`（`wire_timer` と同型）は
 `Runtime::mount`/`Runtime::hydrate` の双方から `Self::wire_chart` の
 直後に組み込まれる。`questionnaire::wiring` が Questionnaire 自身の
@@ -2088,6 +2096,8 @@ REQ-11 の gzip 上限（200,000 B）に対し main は余地がほぼなく、�
 matrix〕での活用は同評価文書 §13 項目 3/4 として後続 issue へ引き継ぐ）。
 
 ### 33.2 対応表
+
+> 現行の呼び出し元は `OwnedRuntime::mount`/`hydrate`（共通の `wire()`）です。表の `Runtime::wire_*` は旧名で、feature との対応は変わりません。
 
 | `Runtime::mount`/`hydrate` の呼び出し | feature |
 |---|---|
@@ -2826,6 +2836,8 @@ no-op（fail-closed、多重発火防止）。子要素に明示 `data-action` �
 
 ### 38.7 `Runtime` への統合
 
+> 削除済み（0.58.0）: 本節が説明する `Runtime` への統合は、旧 `Runtime` の削除で過去の記録になりました。配線は `OwnedRuntime` の `wire()` が担います（feature ガイド §15）。
+
 `Runtime::wire_message_scroller`（`questionnaire::wire_questionnaire_events`
 の橋渡しと同型）を `Runtime::mount`/`Runtime::hydrate` の双方から
 `Self::wire_questionnaire` の直後で呼ぶ。`message_scroller::wiring` が
@@ -2835,6 +2847,8 @@ no-op（fail-closed、多重発火防止）。子要素に明示 `data-action` �
 場合でも他配線（最下部追従・新着検知）は独立して成立する。
 
 ### 38.8 構造フォールバックの扱い・既知の限界
+
+> 削除済み（0.58.0）: 構造フォールバックは旧 `Runtime` とともに削除しました。以下は過去の記録です。
 
 構造フォールバック（`rerender_subtree`）で viewport が丸ごと差し替え
 られた場合、旧 viewport の `scrollTop` は復元しない。新 viewport は
@@ -3026,6 +3040,8 @@ click 対象からインスタンス root までの祖先に `data-disabled` が
 いずれも no-op（panic しない）。
 
 ### 39.6 `Runtime` 統合
+
+> 削除済み（0.58.0）: 本節が説明する `Runtime` への統合は、旧 `Runtime` の削除で過去の記録になりました。配線は `OwnedRuntime` の `wire()` が担います（feature ガイド §15）。
 
 `Runtime::wire_data_table`（`#[cfg(feature = "data-table")]`、
 `Self::wire_message_scroller` の直後で `mount`/`hydrate` 双方から呼ぶ）は

@@ -194,7 +194,7 @@ await ctx.addInitScript(() => {
 ## 10. examples のオーバーレイ実演の実測検証（イシュー #1203）
 
 - **位置づけ**: `examples/*/wasm`（例: `examples/interactive-view-transitions/wasm`）
-  が独自実装するアプリ側の配線コード（`Runtime<C>` に載らないコンポーネントの
+  が独自実装するアプリ側の配線コード（`OwnedRuntime` に載らないコンポーネントの
   ハイドレーション・オーバーレイ配線ラッパー等）は、`crates/wasm-full/tests/` の
   browser テストがカバーする wasm-full 本体の論理とは別に、example 固有の統合
   ギャップを持ちうる。`docs/reports/interactive-view-transitions-overlay-browser-report.md`

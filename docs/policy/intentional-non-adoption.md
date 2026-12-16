@@ -144,65 +144,18 @@ AI エージェントが変更の影響範囲を判断するために読み込�
     に限定した DOM 変異のみを行う（`crates/wasm-client/src/binding.rs` ・
     `crates/wasm-client/src/binding_dom.rs`、イシュー #343、`docs/design/dom-binding-update-design.md`
     §3）。
-  - `fandhe-frontend-wasm-full`（状態機械つきの既定インタラクション）: keyed
-    list プリミティブ（イシュー #344）・`set_inner_html` 全置換の撤去
-    （イシュー #345）はいずれも完了済みである。構造変化（リストの挿入・
-    削除・並べ替え）を表現する唯一の経路として、keyed list プリミティブが
-    `crates/core/src/keyed.rs` に実装済みである（`keyed_list` が
-    `data-bind-list` / `data-key` 属性付きの `Node` 木を生成し、汎用 diff・
-    仮想 DOM は実装しない設計は不変）。`Runtime::wire`（イベント後更新）は
-    `set_inner_html` を一切呼ばず、束縛点更新
-    （`fandhe_frontend_wasm_client::BindingTable::apply_update`。テキスト・
-    属性・class）と keyed list の最小 DOM 操作
-    （`fandhe_frontend_wasm_client::{find_list_element, apply_keyed_list}`）へ
-    置換済みである（`crates/wasm-full/src/dom.rs` ・ `crates/wasm-full/src/lib.rs`）。
-    加えて、dirty field のうち束縛点にも keyed list にも解決できないものが
-    1 件でもあれば、`Runtime::apply_update_for_dirty` が
-    `Runtime::rerender_subtree`（`state.view()` から新規構築したサブツリーで
-    `root` の全子ノードを丸ごと差し替える構造フォールバック、イシュー
-    #1120）を呼ぶ。画面遷移のような「束縛点にも keyed list にも対応しない
-    DOM 構造変化」を表現する唯一の経路であり、`set_inner_html` は使わない
-    （`fandhe_frontend_wasm_client::build_dom_node` によるノード木構築、
-    `crates/wasm-full/src/lib.rs` の `apply_update_for_dirty` / `rerender_subtree`
-    doc 参照）。この構造フォールバックは `input` イベント由来の dispatch
-    からも除外されない（`should_repaint` によるイベント種別ごとの抑止は
-    後述のとおり撤去済みであり、フォールバックの要否は dirty field の
-    解決可否のみで決まる）。
-    `set_inner_html` の残存は `dom::mount_initial`（旧 `paint`。初回マウント
-    限定 API へ改名・限定済み。`Runtime::mount` の CSR 初回描画と
-    `Runtime::hydrate` の CSR フォールバックからのみ呼ばれる）の 1 箇所に
-    限定されている。以下の設計制約でリスクとコストを抑えている
-    （`docs/design/wasm-full-architecture.md` 第 7 節・不変条件表）。
-    - イベント委譲配線（`click` / `input`）をマウント時に 1 回だけルート
-      要素へ登録する（`Closure` の都度 `forget` によるリークを構造的に
-      回避）。
-    - 通常の束縛点更新（テキスト・属性・class）は `input` イベント中も
-      冪等に適用する。旧実装の `should_repaint`（`input` イベント時の
-      再描画抑止）は撤去済みである。フォーカス・キャレット位置の保持は
-      `wasm-client::binding_dom` が `Attr("value")` かつ対象要素が
-      `HtmlInputElement` の場合に限り呼ぶ `set_value` の等値ガード
-      （`input.value() != text` のときだけ `set_value` を呼び、ブラウザの
-      live value プロパティを不要に上書きしない）が担う。この等値ガードは
-      `set_value` 呼び出しの要否のみを絞る局所条件であり、
-      `set_text_content`/`set_attribute`（`value` 以外）全般を等値判定なしで
-      抑止する仕組みではない。
-    - `dom::mount_initial` が `set_inner_html` へ渡す文字列は必ず
-      `fandhe_frontend_core::render()` の既定エスケープ済み出力である
-      （REQ-1 の不変条件、`.claude/rules/coding-rust.md` の既定エスケープ
-      厳守と一致）。この経路は初回マウント（CSR 初回描画・hydrate
-      フォールバック）に限られる。以後の束縛点更新・keyed list 経由の
-      更新は `set_inner_html` を経由せず、`set_text_content`/
-      `set_attribute`/`DomTokenList::toggle_with_force` の DOM API を直接
-      呼ぶ経路であり、安全性は HTML パーサを介さない DOM API の性質
-      （テキスト・属性値として literal に設定され HTML として再解釈され
-      ない）と属性検証（`parse_binding_tokens` による属性名の構文検証・
-      `on*` イベント属性の拒否、および `binding_dom::apply_one` による
-      イベント属性・URL スキーム・`srcset` の値検証。`BindingKind::Attr`/
-      `spec.field` は許可属性の allowlist ではなく、構文上妥当な任意の
-      属性名を束縛対象にし得る点に注意）が担う。既定エスケープ済み出力
-      のみが到達するのは
-      `set_inner_html` 経路の不変条件であり、DOM API 更新経路には
-      別種の安全性根拠が働く、という 2 経路の区別を維持している。
+  - `fandhe-frontend-wasm-full`（状態機械つきの既定インタラクション）: 現行の CSR は
+    `OwnedRuntime` だけである（旧 `Runtime` は 0.58.0 で削除済み）。`OwnedRuntime` は
+    実行時の値を `set_inner_html` へ渡さず（`set_inner_html` は wasm-client が定数の `Template` を 1 回パースするときだけ）、束縛点の前回値との比較（`TemplateInstance::set`）と
+    `TemplateList` のキー差分（挿入・削除・移動）で更新する。構造変化は
+    `Region::List` だけが表し、`state.view()` からサブツリーを作り直す構造
+    フォールバックは持たない（仮想 DOM・汎用 diff を実装しない設計は不変）。
+    書き込みは `Binding::checked` が返す `BoundValue` を経由し、テキスト・属性値は
+    既定エスケープまたは DOM API（`set_text_content`/`set_attribute`）で literal に
+    設定される。`on*` イベント属性・URL スキーム・`srcset` の検証は
+    `docs/policy/attribute-output-policy.md` に従う。SSR の出力は
+    `fandhe_frontend_core::render_template` の既定エスケープ済み出力である
+    （REQ-1、`.claude/rules/coding-rust.md`）。
     - op 生成（diff・内容比較）は core 側 `keyed.rs` の責務として確定・
       実装済みである（イシュー #1323「`diff_keys` への Update op 追加」、
       `KeyedOp` / `diff_keys` / `diff_keyed_items`、設計は

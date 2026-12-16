@@ -1,26 +1,45 @@
 # CSR ランタイム移行ガイド
 
-> 0.58.0 で旧 `Runtime` を削除し、feature `owned-dom` を廃止しました。`OwnedRuntime` は常に有効です。`features` に `owned-dom` を書いていた場合は外してください。以下は 0.50.0 時点の移行手順です。
+> 0.58.0 で旧 `Runtime` を削除し、feature `owned-dom` を廃止しました。CSR は `OwnedRuntime` だけで、互換の手段や opt-in の復帰手段はありません。
 
-`fandhe-frontend-wasm-full` 0.50.0 で、所有権モデルの CSR ランタイム（`fandhe_frontend_wasm_full::owned_dom`、feature `owned-dom`）が既定で有効になりました。
-本ガイドは、従来の経路を使い続ける方法と、新しいテンプレート記述（`template!` / `OwnedView`）への書き換え手順をまとめます。
+`fandhe-frontend-wasm-full` 0.58.0 で、旧 `Runtime` を削除しました。CSR のランタイムは所有権モデルの `OwnedRuntime`（`fandhe_frontend_wasm_full::owned_dom`）だけです。
+`fandhe-frontend-wasm-client` 0.12.0 では、旧 keyed 照合の API（`apply_keyed_list` など）とモジュール（`keyed_dom`・`keyed_apply` など）を削除しました。
+本ガイドは、旧 `Runtime` から新しいテンプレート記述（`template!` / `OwnedView`）へ書き換える手順と、削除された API の移し先をまとめます。
 feature の一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md) を、設計の根拠は [CSR の DOM 所有権モデル](https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/design/csr-dom-ownership-model.md) を参照してください。
 
 ## 1. 何が変わったか
 
-- `owned-dom` が `default` に加わりました。変更は加算のみで、既存の公開 API は変わりません。
-- 従来の `Runtime`・`AppState`、wasm-client の `hydrate`・`mount_csr` と、配線群の feature はそのまま常に使えます。
+- 0.50.0: `owned-dom` を `default` に加えました。
+- 0.57.0: `entry` の `mount`・`hydrate` を `OwnedRuntime` で動かすようにしました。
+- 0.58.0: 旧 `Runtime` と feature `owned-dom` を削除しました。`OwnedRuntime` は feature を持たず常に有効です。
+- wasm-client 0.12.0: 旧 keyed 照合の公開 API とモジュールを削除しました。
 - dist-server の最小構成（`WASM_DIST_FEATURES`）は変わりません。
+- 残っているもの: wasm-client の `hydrate`・`mount_csr`（REQ-6 デモ、feature `wasm-bindgen-exports`）、`BindingTable`、`build_dom_node`、interactive の `AppState` は削除していません。
 
-## 2. 従来の経路を使い続ける
+## 2. 削除された API と移し先
 
-- 既定の feature で使っている場合は、変更は不要です。バイナリに `owned_dom` が加わるだけで、従来の経路の挙動は変わりません。
-- `default-features = false` で feature を明示している場合も、`owned-dom` を足さなければ従来どおりです。
-- `fw new --template app` が生成する CSR glue（`wasm/`）は、現時点では wasm-client の `hydrate`・`mount_csr` を使う従来の経路のままです。
-  新しいテンプレート記述のサンプルは SSR 側（`src/main.rs` の `owned-demo.html`）に置いています。
-- `examples/interactive-view-transitions` は wasm-full の `Runtime` の配線（keynav・layout-animation 等）に依存しており、既定の切り替えの影響を受けないため変更していません。
+| 削除された API | 移し先 |
+|---|---|
+| `Runtime::mount`・`hydrate` | `OwnedRuntime::mount`・`hydrate`（状態型に `OwnedView` の実装が必要） |
+| `Runtime::dispatch_action` | `OwnedRuntime::dispatch_action`（戻り値は `Result<DispatchOutcome, JsValue>`） |
+| `Runtime::rerender` | 相当する API はありません。構造の変化は `Region::List` か領域の値で表します（設計は ADR-3 追補 #4421） |
+| `Runtime::apply_with_view_transition*` | `OwnedRuntime`・`Refresher` の同名メソッド |
+| `Runtime::wire_*`・手で呼ぶ `wire_headless_component` | `OwnedRuntime` の自動配線。手で呼ぶと二重配線になります |
+| `BindingSource` による pin-input の読み戻し | `OwnedView::read_back` |
+| `AppState` を `Runtime` で使う構成 | `owned_app_state` の `mount_app_state`・`hydrate_app_state`、または `entry` の `mount`・`hydrate` |
+| `default-features = false` の `features` に書いた `owned-dom` | 列挙から外します（存在しない feature です） |
+| wasm-client の旧 keyed API（`apply_keyed_list` など） | `TemplateList`、または `OwnedRuntime` の `Region::List` |
+
+`examples/interactive-view-transitions` は crates.io の wasm-full 0.40.4 に依存しており、旧 `Runtime` を使うコードが残っています。このサンプルを手本にしている場合も、自分のコードは本節の表と §3 の手順で `OwnedRuntime` へ移します。
 
 ## 3. 新しいテンプレート記述へ書き換える
+
+旧 `Runtime` の実装からは、次の順に書き換えます。
+
+1. 状態型に `OwnedView` を実装し、`REGIONS` を宣言します。
+2. SSR を `template!`・`HtmlWriter::template` へ移します（§3.1）。
+3. 自前の `#[wasm_bindgen]` 関数で `OwnedRuntime` を `thread_local!` に保持します（§3.2）。
+4. 手で書いていた配線の呼び出しを削除します。
 
 ### 3.1 SSR
 
@@ -112,15 +131,16 @@ fn start(rows: Vec<Item>) -> Result<OwnedRuntime<Items>, wasm_bindgen::JsValue> 
 
 ### 3.3 Cargo
 
-既定の feature ならそのままです。`default-features = false` の場合は `features = ["owned-dom"]` を明示します。
+`owned-dom` は存在しないので、`features` に書かないでください。
 wasm-client の `wasm-bindgen-exports` と wasm-full の既定のエクスポートは同名のシンボルを持つため、両方を同じ wasm へ入れないでください。
 
 ## 4. 移行前に確認すること
 
 詳細は [wasm-full feature 選択ガイド](./wasm-full-features.md) の「`OwnedRuntime`（常に有効）」を参照してください。
 
-- `Runtime` の keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
+- 旧 `Runtime` にあった keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
 - `OwnedRuntime` は `events::wire_events`・readonly click guard・headless のクリックを常時、keynav・avatar・clipboard・timer・number-input・pin-input・command・signature-pad・questionnaire・message-scroller・data-table・angle-slider・splitter・carousel-motion・drag-gesture・action-keydown と、root だけで DOM を触る配線群（focus-visible・sidebar・chart・count-up・position など）を各 feature が有効なときに既定で配線します（一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md) 15.3）。position の配線時と headless のクリック dispatch 後の再配置は、headless のクリック配線（`headless::wire_headless_component`）が担います。avatar・clipboard は dispatch 後に領域も反映します。drag-gesture の付け直しは List 領域だけが対象です。Single 領域の雛形が束縛を持つ場合、`style` の値が変わっても復元せず、`data-fandhe-drag-axis` の値が変わっても既存の要素の軸を更新せず、`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けません（pointerdown のときに付けます）。`wire_headless_component` など同じ配線を自分で呼んでいたコードは削除してください（二重配線になります）。
 - 領域の入れ子・コンテナ id の重複・ルート外のコンテナは拒否されます。
 - hydrate は SSR 出力と状態が等価でなければ領域を作り直します（fail-closed）。
-- 外部が付けた危険属性（`on*`・危険な URL・不正な `srcset`）の除去は、`OwnedRuntime` では行いません（旧 `Runtime` は従来どおり）。代わりに CSP でインラインのイベントハンドラと `javascript:` URL の実行を禁じてください（`docs/policy/attribute-output-policy.md` §1）。
+- 外部が付けた危険属性（`on*`・危険な URL・不正な `srcset`）の除去は、`OwnedRuntime` では行いません。代わりに CSP でインラインのイベントハンドラと `javascript:` URL の実行を禁じてください（`docs/policy/attribute-output-policy.md` §1）。
+- 一覧の上限は 65,536 件です。旧 `Runtime` の 4,096 件を超えたときの全体の再描画（フォールバック）はなくなり、上限を超えると `Err` になります。

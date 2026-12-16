@@ -2,7 +2,7 @@
 
 - 位置付け: 世界最速化ツリー #4181 / Phase 10 #4365（CSR 描画モデル刷新）/ 本 issue #4369
 - 決定日: 2026-12-14
-- 状態: 採用。製品化は #4368 の判定（事前に固定した基準）に従う。本 ADR は方針を決めるもので、コードは変えない
+- 状態: 採用。製品化は #4368 の判定（事前に固定した基準）に従う。本 ADR は方針を決めるもので、コードは変えない。旧 `Runtime` と旧 keyed 照合経路の削除は完了している（追補 #4438・#4439 の発効を参照）
 - 関連: ADR-1 [`perf-scoreboard.md`](perf-scoreboard.md)、ADR-2 [`perf-gates.md`](perf-gates.md)、[`intentional-non-adoption.md`](../policy/intentional-non-adoption.md) §3.1・§3.4・§3.27、[`dom-binding-update-design.md`](dom-binding-update-design.md)、[`perf-baseline-2026-12.md`](../reports/perf-baseline-2026-12.md) §29.8、#4366〜#4368・#4371〜#4381
 
 ## 根拠の等級の表記
@@ -146,7 +146,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 ## 8. 結果
 
 - 後続は #4370〜#4381 が担います（テンプレートマクロ、keyed の差分、ハイドレーションの検証、既定の切り替え、移行ガイド）。
-- 破壊的変更を許可します。旧経路は feature で残します（範囲は #4379・#4381）。
+- 破壊的変更を許可します。旧経路は feature で残します（範囲は #4379・#4381）。（この記述は、末尾の追補「#4438・#4439 の決定の発効」で置き換わりました。旧経路は削除済みです）
 - 計測結果は、本 ADR の執筆時点で perf レポートに #4366・#4368 の節が無いため、未計測です（#4366・#4368 で測ります）。数値は作りません。
 - 本 ADR は外部依存を足しません（proc-macro・syn は使いません）。
 
@@ -201,6 +201,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 
 ## 追補: #4400 の決定
 
+- 注記: 「切り離さない」の判断は、末尾の追補「#4438・#4439 の決定の発効」で置き換わりました（旧経路は削除済み）。以下は当時の記録です。
 - `owned-dom` を wasm-full の `default` に加えた（加算のみ。`--no-default-features` / `--all-features` とも成立）。
 - 従来の `Runtime` の keyed 照合・自己修復・読み戻し・ChildListWatch は feature で切り離さない。既定 on の配線（layout-animation・stagger・drag-gesture・presence）が keyed 経路上にあり、`OwnedRuntime` は `events::wire_events` 以外を配線せず、`AppState` は `OwnedView` を持たないため。切り離しには配線の移設か keyed 差分への置換が要る。
 - 受け入れ条件からの逸脱: #4400 の決定事項「自己修復・読み戻し・MutationObserver は既定から外し opt-in にする」は本 issue では満たさない（`Runtime` 側の照合・自己修復・読み戻し・ChildListWatch は既定 on のまま）。追跡先は起票候補（未起票、起票にはユーザー承認が要る）「`Runtime` の keyed 照合・自己修復・読み戻し・ChildListWatch を opt-in feature へ切り離す（既定 on の配線の移設を含む）」とする。#4402 で旧経路を削除する際もこの点を確認すること。
@@ -209,6 +210,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 
 ## 追補: #4402 の決定
 
+- 注記: 「削除しない」と移行の手引き §1・§2 の約束は、末尾の追補「#4438・#4439 の決定の発効」で置き換わりました。以下は当時の記録です。
 - 旧 keyed 照合経路（`apply_keyed_list_core` 系・`keyed_apply`・`keyed_dom`・`child_list_watch`）は削除しない。#4400 の追補どおり既定 on の配線（layout-animation・stagger・drag-gesture・presence）が keyed 経路上にあり、`OwnedRuntime` は `events::wire_events` しか配線せず、`AppState` も `OwnedView` を持たないため。
 - `Runtime` の `apply_keyed_list` / `apply_keyed_list_with_previous` 呼び出しは feature ゲートを持たず、dist-server の配布 WASM と `bench/jfb/fandhe` もこの経路を通る。wasm-client の keyed 系公開 API は製品コードから使われており、`docs/guides/csr-runtime-migration.md` §1・§2 は `Runtime`・`AppState`・`hydrate`・`mount_csr` を常に使えると約束している。
 - 撤去の前提条件: 既定 on の配線群を `OwnedRuntime` へ移すこと、`AppState` と dist-server の配布エントリを `OwnedView` に対応させること、移行の手引き §1・§2 の約束を改訂すること。追跡先は起票候補（未起票、起票にはユーザー承認が要る）「`Runtime` の配線を `OwnedRuntime` へ移し、旧 keyed 照合経路を削除する」。#4400 の起票候補と統合して扱える。
@@ -524,3 +526,11 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 - 残る機構（弱めない）: 既定エスケープ・`BoundValue` 経由の書き込み・属性 sink 直前の `is_attr_write_rejected`・束縛した URL 属性の毎回の書き込み（`needs_write` / `needs_clear`）・hydrate の部分木の等価検証。
 - 新たに失うもの: 外部が付けた `on*`・危険な URL・不正な `srcset` が残る。領域のコンテナ要素の属性は作者のマークアップで、hydrate の等価検証の対象外であり、更新でも見ない。
 - テストの区分: (a) フレームワークが書く値の検証は新ランタイムへ移すか既存のもので足りる、(b) 外部が付けた属性の除去・外部の書き換えの即時収束の検証は保証の対象外になったので削除、(c) hydrate で SSR と一致しない DOM を作り直す検証は残す。旧 `Runtime`・旧 keyed 経路のテストは旧 API と同時に #4438・#4439 が消す。対応表は #4437 の PR 本文を正とする。
+
+## 追補: #4438・#4439 の決定の発効（旧 `Runtime` と旧 keyed 照合経路の削除）
+
+- 発効: ユーザー判断（2026-12-15、issue に記載の決定）に従い、旧 `Runtime` と旧 keyed 照合経路を互換の手段を残さず完全に削除した。wasm-full 0.58.0（#4438）が `Runtime`・構造フォールバック・keyed 一覧のキャッシュ・`dom::mount_initial`・`view_transition_swap` と feature `owned-dom` を、wasm-client 0.12.0（#4439）が `apply_keyed_list*`・`keyed_apply`・`keyed_dom`・`keyed_children_cache`・`child_list_watch` ほかを削除した。CSR は `OwnedRuntime` だけで、`owned-dom` は常時有効（feature なし）。
+- 置き換わる記述: §8 の「旧経路は feature で残します」、追補 #4400 の「切り離さない」、追補 #4402 の「削除しない」と「移行の手引き §1・§2 の約束」。手引きは `docs/guides/csr-runtime-migration.md` に改訂した。
+- 残る API: wasm-client の `BindingTable`・`build_dom_node`・`replace_subtree`・`hydrate`・`mount_csr`（REQ-6 デモ）、core の `keyed_list()`・`diff_keys`・`diff_keyed_items`・`KeyedOp`（削除するかどうかは別途検討）、interactive の `AppState`（`owned_app_state` 経由で `OwnedRuntime` に載る）。
+- 条件が未充足のまま削除したもの: 追補 #4419 の見直す条件（旧 `Runtime` を削除する前に svg への対応を決める）は満たしていない。SignaturePad の線を描画できない制限は残る（feature ガイド §15.1）。
+- 本追補より前の追補の日付つきの本文は、当時の記録として書き換えない。
