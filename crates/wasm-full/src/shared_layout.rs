@@ -6,7 +6,7 @@
 //!
 //! 突合（id ごとの旧要素・新要素の対応付け）・計測・Invert・Play は
 //! すべて [`fandhe_frontend_animation::shared_layout`] の責務であり、本
-//! モジュールはそれを `Runtime::apply_update_for_dirty`/`rerender`/
+//! モジュールはそれを `Refresher::apply`/`rerender`/
 //! `view_transition_swap` という「いつ呼ぶか」にのみ関与する
 //! （`layout_flip.rs` モジュール doc「責務境界」節と同じ設計）。DOM
 //! 計測・transform 計算のロジックは一切持たない。
@@ -22,7 +22,7 @@
 //!
 //! `capture_before` は構造変化が DOM へ適用される**前**、`play_after`
 //! は適用された**後**に呼ぶ（`layout_flip::capture_before`/`play_after`
-//! と同じ契約）。`Runtime::apply_update_for_dirty`/`rerender`/
+//! と同じ契約）。`Refresher::apply`/`rerender`/
 //! `view_transition_swap` の該当箇所から呼ばれる。
 //!
 //! `OwnedRuntime` は領域のコンテナの子孫だけを対象にする版（`*_in`・`stop_elements`）を、反映の前段と
@@ -39,7 +39,7 @@
 //! ## 収束後の自己回収
 //!
 //! `ACTIVE` の prune は `capture_before` からしか走らないが、
-//! `Runtime::apply_with_view_transition` の UA 委譲経路は
+//! `OwnedRuntime::apply_with_view_transition` の UA 委譲経路は
 //! `capture_before` を呼ばない。共有レイアウト遷移の再生後に VT 委譲
 //! 経路だけが続く構成では、収束済みハンドルが保持する切断済み要素への
 //! 強参照が回収されずに残る。そのため `play_after_excluding` は
@@ -73,9 +73,9 @@
 //! （`is_done()`）エントリを prune するだけで、進行中ハンドルには触れない。
 //!
 //! `root_id`（`u64`、`wiring::root_scope_id`）は `capture_before`/
-//! `play_after` に渡される `root`（`Runtime` のマウント先要素）の DOM
+//! `play_after` に渡される `root`（`OwnedRuntime` のマウント先要素）の DOM
 //! 参照同一性から `js_sys::WeakMap` で発行する。`ACTIVE` はモジュール
-//! 単位のプロセス内唯一のマップであり、複数の `Runtime` ルートが同時に
+//! 単位のプロセス内唯一のマップであり、複数の `OwnedRuntime` ルートが同時に
 //! マウントされる構成では、id をキーに含めないと別ルートが同じ
 //! `layoutId` 文字列（アプリ側が付与する任意値、ルートをまたいで一意な
 //! 保証はない）を使った場合に後発ルートの `play_after` が先発ルートの
@@ -177,7 +177,7 @@ mod wiring {
             RefCell::new(HashMap::new());
         /// [`ActiveEntry::token`] の発行元カウンタ。
         static NEXT_TOKEN: Cell<u64> = const { Cell::new(0) };
-        /// `root`（`Runtime` のマウント先要素、DOM 参照同一性）→ `u64`
+        /// `root`（`OwnedRuntime` のマウント先要素、DOM 参照同一性）→ `u64`
         /// 識別子（モジュール doc「ハンドル保持」参照、
         /// `layout_flip::LIST_IDS` と同じ設計）。
         static ROOT_IDS: WeakMap = WeakMap::new();
@@ -247,7 +247,6 @@ mod wiring {
 
     /// `scopes` の各要素の子孫（スコープ自身は含めない）で [`LAYOUT_ID_ATTR`] を持つ要素を集める。
     /// コンテナ自身は利用者の HTML なので対象にしない（`OwnedRuntime` 用）。
-    #[cfg(feature = "owned-dom")]
     fn collect_in(scopes: &[Element]) -> Vec<(String, HtmlElement)> {
         let mut result = Vec::new();
         let selector = format!("[{LAYOUT_ID_ATTR}]");
@@ -274,7 +273,7 @@ mod wiring {
     /// `view-transition-name` として書き込む（View Transitions API への
     /// 委譲時専用、モジュール doc「呼び出しタイミング」参照）。
     ///
-    /// `Runtime::apply_with_view_transition` は View Transitions 対応ブラウザ
+    /// `OwnedRuntime::apply_with_view_transition` は View Transitions 対応ブラウザ
     /// では `shared_flip = false`（本モジュールの FLIP 計測・再生を起動せず
     /// UA 側の同名要素 morph に委譲）とするため、`data-fandhe-layout-id` を
     /// `view-transition-name` へ対応付けないと UA は「同名要素」を認識できず、
@@ -303,7 +302,7 @@ mod wiring {
     /// 要素が同じ id を新たに名乗った時点で名前重複によるブラウザ側
     /// View Transition 失敗を防げる。
     ///
-    /// 呼び出し元（`Runtime::apply_with_view_transition`/
+    /// 呼び出し元（`OwnedRuntime::apply_with_view_transition`/
     /// `apply_with_view_transition_named`）と同じ feature でゲートする
     /// （いずれの feature も off の構成では未使用になるため、CI の wasm-full
     /// feature matrix `-wiring` ジョブ〔`layout-animation` 単体構成〕で
@@ -311,23 +310,15 @@ mod wiring {
     ///
     /// 書き込む名前は [`root_scope_id`] で発行したルート固有の識別子を前置した
     /// `fandhe-shared-<root_id>-<id>` とする（[`ACTIVE`] と同じ `root_id`
-    /// 名前空間）。`id` はアプリ側が付与する任意値で、複数の `Runtime`
+    /// 名前空間）。`id` はアプリ側が付与する任意値で、複数の `OwnedRuntime`
     /// ルートをまたいで一意な保証はない——単一 `document` 内で
     /// `view-transition-name` が重複すると UA は遷移全体をスキップするため、
     /// 素の `id` をそのまま書き込むと別ルートが同じ `id` を使った場合に破綻
     /// する。同一ルート内で `id` が重複する場合も 2 件目以降は書き込まない
     /// （`shared_layout::pair_by_id`〔`fandhe-frontend-animation` 側〕と同じ
     /// fail-safe: 曖昧な状況では何もしない側へ倒す）。
+    /// 対象は `scopes` の子孫だけ（コンテナ自身は利用者の HTML なので書かない）。
     #[cfg(any(feature = "view-transitions", feature = "view-transition-preset"))]
-    pub fn assign_transition_names(root: &Element) {
-        assign_names(root, collect(root));
-    }
-
-    /// [`assign_transition_names`] の、`scopes` の子孫だけを対象にする版（`OwnedRuntime` 用）。
-    #[cfg(all(
-        feature = "owned-dom",
-        any(feature = "view-transitions", feature = "view-transition-preset")
-    ))]
     pub(crate) fn assign_transition_names_in(root: &Element, scopes: &[Element]) {
         assign_names(root, collect_in(scopes));
     }
@@ -352,11 +343,11 @@ mod wiring {
             // 全ルート横断で DOM から切断済み（`is_connected() == false`）の
             // 要素を掃除する（`capture_before` が行う prune と同じ設計）。
             //
-            // `Runtime::apply_with_view_transition`/
+            // `OwnedRuntime::apply_with_view_transition`/
             // `apply_with_view_transition_named` は、View Transitions が
             // 実際に使える（UA へ委譲する）経路では `capture_before` を
             // 一切呼ばない（`view_transition_swap` 参照）。そのため、
-            // ある `Runtime` ルートが常にこの VT 委譲経路だけを使って
+            // ある `OwnedRuntime` ルートが常にこの VT 委譲経路だけを使って
             // マウント・破棄を繰り返す構成では、下の「このルートの前回
             // エントリ」の retain（`*pid != root_id` で他ルートを無条件に
             // 素通しする）だけでは、破棄されて二度と `assign_transition_
@@ -402,7 +393,6 @@ mod wiring {
     }
 
     /// [`capture_before`] の、`scopes` の子孫だけを対象にする版（`OwnedRuntime` 用）。
-    #[cfg(feature = "owned-dom")]
     #[must_use]
     pub(crate) fn capture_before_in(scopes: &[Element]) -> Option<SharedSnapshot> {
         capture_entries(collect_in(scopes))
@@ -414,7 +404,7 @@ mod wiring {
         // 再度呼ばれた時にのみ走るため、ルート自体が DOM から除去され
         // 破棄されて二度と呼ばれなくなると、それが保持する `HtmlElement`
         // 強参照が回収されず残り続ける（メモリリーク）。`capture_before`
-        // は `Runtime::apply_update_for_dirty`/`rerender` から更新のたび
+        // は `Refresher::apply`/`rerender` から更新のたび
         // 呼ばれるため、ここで DOM から切断済み（`is_connected() == false`）
         // の要素を全ルート横断で掃除する（`ACTIVE` の prune と同じ設計：
         // 判定は要素固有の状態のみで、他ルートへの書き込み・削除は行わない）。
@@ -442,8 +432,8 @@ mod wiring {
     /// が元のスタイルへ復元する）。
     ///
     /// [`capture_before`] で視覚矩形を捕捉した**後**・DOM 更新の**前**に
-    /// 呼ぶ（モジュール doc「DOM 更新前の停止契約」）。`Runtime::
-    /// apply_update_for_dirty` は dirty field ごとの keyed list 本体と
+    /// 呼ぶ（モジュール doc「DOM 更新前の停止契約」）。`OwnedRuntime::
+    /// apply` は dirty field ごとの keyed list 本体と
     /// 束縛先要素を `scope` として渡し、`rerender`/全再描画フォール
     /// バック/`apply_with_view_transition` の FLIP 経路は `root` 自身を
     /// 渡す。`scope` 外の要素の遷移には触れないため、無関係な更新では
@@ -459,7 +449,6 @@ mod wiring {
 
     /// `root` に属する進行中の遷移のうち、対象要素が `elements` のどれかそのものであるものだけを
     /// 止める（子孫は止めない。`OwnedRuntime` 用）。
-    #[cfg(feature = "owned-dom")]
     pub(crate) fn stop_elements(root: &Element, elements: &[Element]) {
         let root_id = root_scope_id(root);
         ACTIVE.with(|cell| {
@@ -485,9 +474,9 @@ mod wiring {
     /// `excluded` に含まれる要素配下の [`LAYOUT_ID_ATTR`] 付き要素は、
     /// この呼び出しでは共有レイアウト遷移の候補（`after` 集合）に含めない。
     ///
-    /// `Runtime::apply_update_for_dirty` は本関数を、同一更新内で先に走らせた
-    /// [`crate::layout_flip::play_after`] が transform を適用済みの行要素を
-    /// `excluded` に渡して呼ぶ。`layout_flip::play_after` は Invert 変形を
+    /// `Refresher::apply` は本関数を、同一更新内で先に走らせた
+    /// `crate::layout_flip::play_after_rows` が transform を適用済みの行要素を
+    /// `excluded` に渡して呼ぶ。`layout_flip::play_after_rows` は Invert 変形を
     /// 要素へ**同期的に**書き込むため、後段の本関数が素朴に現在の視覚矩形を
     /// 測ると、その transform 込みの（Last ではなく First 寄りの）位置を Last
     /// として誤って捕捉し、[`flip::OriginalStyle::capture`] が保持する
@@ -498,7 +487,7 @@ mod wiring {
     /// fandhe-flip-auto` 付きリストで `data-fandhe-layout-id` 付きの行を
     /// 同じキーのままタグ変更する置換ケースで顕在化。同一ノード判定
     /// （`shared_layout::pair_by_id` の `same_node` 除外）では新規ノード
-    /// のため検知できない）。対象範囲は `layout_flip::play_after` が実際に
+    /// のため検知できない）。対象範囲は `layout_flip::play_after_rows` が実際に
     /// transform を適用した行要素（とその子孫）のみに限定する。
     /// `list_element` サブツリー全体を渡すと、今回の更新で動かなかった
     /// （`delta == flip::IDENTITY` で Play を起動しなかった）行に含まれる
@@ -520,7 +509,6 @@ mod wiring {
     }
 
     /// [`play_after_excluding`] の、`scopes` の子孫だけを対象にする版（`OwnedRuntime` 用）。
-    #[cfg(feature = "owned-dom")]
     pub(crate) fn play_after_excluding_in(
         root: &Element,
         scopes: &[Element],
@@ -665,7 +653,7 @@ mod wiring {
             let camel = make_layout_element(&root, "cardHero");
             let underscore = make_layout_element(&root, "item_3");
             let invalid = make_layout_element(&root, "a;b");
-            assign_transition_names(&root);
+            assign_transition_names_in(&root, std::slice::from_ref(&root));
             assert!(
                 transition_name(&camel).ends_with("-cardHero"),
                 "camelCase id にも名前空間付きの名前が付与されるはず"
@@ -685,7 +673,7 @@ mod wiring {
         fn stale_name_is_cleared_when_id_moves_to_a_different_element() {
             let root = make_root();
             let a = make_layout_element(&root, "shared-x");
-            assign_transition_names(&root);
+            assign_transition_names_in(&root, std::slice::from_ref(&root));
             assert!(
                 !transition_name(&a).is_empty(),
                 "A への最初の名前付けがされているはず"
@@ -696,7 +684,7 @@ mod wiring {
             a.remove_attribute(LAYOUT_ID_ATTR).unwrap();
             let b = make_layout_element(&root, "shared-x");
 
-            assign_transition_names(&root);
+            assign_transition_names_in(&root, std::slice::from_ref(&root));
 
             assert!(
                 transition_name(&a).is_empty(),
@@ -837,7 +825,7 @@ mod wiring {
         fn assign_transition_names_reclaims_disconnected_other_root_entries() {
             let root1 = make_root();
             let _a = make_layout_element(&root1, "root1-item");
-            assign_transition_names(&root1);
+            assign_transition_names_in(&root1, std::slice::from_ref(&root1));
             // root1 は以降 `capture_before`/`assign_transition_names` を
             // 一切呼ばれずに破棄される想定（VT 委譲経路専用のマウント・
             // 破棄の繰り返し）。
@@ -845,7 +833,7 @@ mod wiring {
 
             let root2 = make_root();
             let _b = make_layout_element(&root2, "root2-item");
-            assign_transition_names(&root2);
+            assign_transition_names_in(&root2, std::slice::from_ref(&root2));
 
             let all_connected = PREV_TRANSITION_NAMES
                 .with(|cell| cell.borrow().values().all(|element| element.is_connected()));
@@ -862,16 +850,12 @@ mod wiring {
     }
 }
 
-#[cfg(target_arch = "wasm32")]
-#[cfg(any(feature = "view-transitions", feature = "view-transition-preset"))]
-pub(crate) use wiring::assign_transition_names;
 #[cfg(all(
     target_arch = "wasm32",
-    feature = "owned-dom",
     any(feature = "view-transitions", feature = "view-transition-preset")
 ))]
 pub(crate) use wiring::assign_transition_names_in;
 #[cfg(target_arch = "wasm32")]
 pub use wiring::{capture_before, play_after, play_after_excluding, stop_within};
-#[cfg(all(target_arch = "wasm32", feature = "owned-dom"))]
+#[cfg(target_arch = "wasm32")]
 pub(crate) use wiring::{capture_before_in, play_after_excluding_in, stop_elements};

@@ -5,7 +5,7 @@
 //! 自体は責務どおり `crates/frontend-animation/tests/svg_path_browser.rs`
 //! が検証済みである。本ファイルは `wire_svg_path` が `data-*` 属性の
 //! 走査・opt-in 判定のみを担うことを検証する（`in_view_browser.rs` と
-//! 同型の DOM 手組み + 直接呼び出し方針、`Runtime::mount` は経由しない）。
+//! 同型の DOM 手組み + 直接呼び出し方針、`OwnedRuntime::mount` は経由しない）。
 
 #![cfg(target_arch = "wasm32")]
 #![cfg(feature = "svg-path")]

@@ -30,9 +30,9 @@
 //! しない要素は静かにスキップする（fail-safe、既存 `marquee` 契約上
 //! 通常発生しない）。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_magnetic` の直後で `Self::wire_ticker` を呼ぶ（feature
 //! `ticker`、既定 on）。`dispatch` チャネルを持たない属性専用配線のため
 //! （`Self::wire_gesture`/`Self::wire_magnetic` と同型）、
@@ -744,7 +744,7 @@ mod wiring {
     }
 
     /// [`wire_ticker_with_reduced_motion`] を実際の `prefers-reduced-motion`
-    /// 検出結果で呼ぶ（`Runtime::mount`/`hydrate` から呼ばれる本番経路）。
+    /// 検出結果で呼ぶ（`OwnedRuntime::mount`/`hydrate` から呼ばれる本番経路）。
     ///
     /// # Errors
     ///

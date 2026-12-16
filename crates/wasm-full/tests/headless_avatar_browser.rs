@@ -33,9 +33,8 @@
 
 use fandhe_frontend_core::render;
 use fandhe_frontend_headless_ui::avatar::{fallback, image, root, Avatar, ImageStatus};
-use fandhe_frontend_interactive::{dispatch, AppState, Hydrate, HYDRATE_ATTR_PREFIX};
+use fandhe_frontend_interactive::{dispatch, Hydrate, HYDRATE_ATTR_PREFIX};
 use fandhe_frontend_wasm_full::headless_avatar::{apply_avatar_visibility, wire_avatar_events};
-use fandhe_frontend_wasm_full::Runtime;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
 use web_sys::{Document, Element, Event, EventInit};
@@ -59,7 +58,7 @@ fn create_container(document: &Document, id: &str) -> Element {
 }
 
 /// テスト末尾でコンテナを document から確実に除去する RAII ガード
-/// （`runtime_browser.rs::RemoveOnDrop` と同じ意図。テスト間 DOM 汚染防止）。
+/// （テスト間の DOM 汚染防止）。
 struct RemoveOnDrop(Element);
 
 impl Drop for RemoveOnDrop {
@@ -369,7 +368,7 @@ fn hydration_restore_then_synthetic_event_updates_state_and_dom() {
 
 /// 改ざんされた `data-hydrate-status` は panic せず `HydrateError` を返し、
 /// 呼び出し側が初期状態（`ImageStatus::Loading`）へ CSR フォールバックできる
-/// こと（`Runtime::hydrate` の既存契約と同じフォールバック方針、
+/// こと（`OwnedRuntime::hydrate` と同じフォールバック方針、
 /// `wasm-full/src/hydration.rs` 冒頭コメント参照）。
 #[wasm_bindgen_test]
 fn tampered_hydrate_status_does_not_panic_and_falls_back_to_loading() {
@@ -409,187 +408,7 @@ fn xss_payload_in_alt_does_not_create_script_element_in_real_dom() {
     );
 }
 
-// --- (g)〜(i) Runtime::mount/hydrate への統合（イシュー #711） -------------
-//
-// `wire_avatar_events`/`apply_avatar_visibility` を直接呼ぶ (a)〜(f) は
-// #591 時点の配線層単体の契約を検証する。#711 は `Runtime::mount`/
-// `Runtime::hydrate`（`crate::lib::Runtime::wire_avatar`）が本配線を
-// アプリ側の手動呼び出しなしに自動で行うことが要求であるため、(g)〜(i) は
-// `Runtime<C>` 経由でのみ検証し、`wire_avatar_events` を直接呼ばない。
-//
-// `fandhe_frontend_headless_ui::Avatar` 自体は「束縛点更新 + keyed list」
-// （`fandhe_frontend_wasm_client::BindingSource`）・dirty tracking
-// （`fandhe_frontend_interactive::DirtyTracked`）を使わない設計（本モジュール
-// 冒頭 doc「`data-state` 語彙について」参照。属性反映は
-// `apply_avatar_visibility` の直接 `set_attribute` に閉じる）であるため、
-// `Runtime<C>`（`C: Component + DirtyTracked + BindingSource`）の型制約を
-// 満たさない。これは `crates/headless-ui` 側の契約を変更する話ではなく
-// （G2 は doc コメントのみに限定、実装計画 §2 参照）、`Runtime<C>` を使う
-// **アプリ側**の `Component` 実装が両トレイトを備えていれば足りるという
-// 設計上の分離である。本テストではその最小形として `TestAvatarHost`
-// （`Avatar` へ `update`/`view`/`decode_action` を委譲し、
-// `DirtyTracked`/`BindingSource` は「未使用」を表す空実装を返す）を用いる。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct TestAvatarHost(Avatar);
-
-impl fandhe_frontend_interactive::Component for TestAvatarHost {
-    type Action = fandhe_frontend_headless_ui::avatar::AvatarAction;
-
-    fn update(&mut self, action: Self::Action) {
-        fandhe_frontend_interactive::Component::update(&mut self.0, action);
-    }
-
-    fn view(&self) -> fandhe_frontend_core::Node {
-        fandhe_frontend_interactive::Component::view(&self.0)
-    }
-
-    fn decode_action(name: &str, payload: &str) -> Option<Self::Action> {
-        Avatar::decode_action(name, payload)
-    }
-}
-
-impl fandhe_frontend_interactive::DirtyTracked for TestAvatarHost {
-    fn dirty_fields(&self) -> &[&'static str] {
-        // `Runtime::wire` の束縛点更新（`data-bind-text`/`data-bind-attr`）を
-        // 使わないため常に空（`apply_avatar_visibility` 経由の直接属性反映の
-        // みで完結する、`Runtime::wire_avatar` 参照）。
-        &[]
-    }
-}
-
-impl fandhe_frontend_wasm_client::BindingSource for TestAvatarHost {
-    fn bound_value(&self, _field: &str) -> Option<fandhe_frontend_wasm_client::BoundValue> {
-        // 上記と同じ理由で束縛点を持たない。
-        None
-    }
-}
-
-/// `Runtime::mount` 経由で配線した Avatar の実 `load` イベントで
-/// `component().status()` が `Loaded` になり、`data-state` も追随すること
-/// （受け入れ条件、Runtime 標準経路）。
-#[wasm_bindgen_test]
-async fn runtime_mount_real_load_event_updates_image_status_to_loaded() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-    let container = create_container(&document, "avatar-runtime-mount-load-root");
-    let _cleanup = RemoveOnDrop(container.clone());
-
-    const ONE_PX_GIF: &str =
-        "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
-
-    let runtime = Runtime::<TestAvatarHost>::mount(
-        "avatar-runtime-mount-load-root",
-        TestAvatarHost(Avatar::new(ImageStatus::Loading)),
-    )
-    .expect("Runtime::mount must not fail");
-
-    // `Avatar::view` は `src`/`alt` を空文字列で描画する（`crates/headless-ui/
-    // src/avatar.rs::Component for Avatar::view` 参照）。settle 検査が空
-    // `src` を決着済みと誤判定しないよう、配線（`Runtime::mount` 内で完了
-    // 済み）の後に `data:` URI を差し替えて実 `load` を発火させる。
-    set_image_src(&container, ONE_PX_GIF);
-
-    wait_for(|| runtime.component().0.status() == ImageStatus::Loaded).await;
-
-    assert_eq!(runtime.component().0.status(), ImageStatus::Loaded);
-    let img = image_element(&container);
-    let fallback_el = fallback_element(&container);
-    assert_eq!(img.get_attribute("data-state").as_deref(), Some("visible"));
-    assert!(!img.has_attribute("hidden"));
-    assert_eq!(
-        fallback_el.get_attribute("data-state").as_deref(),
-        Some("hidden")
-    );
-    assert!(fallback_el.has_attribute("hidden"));
-}
-
-/// `Runtime::mount` 経由で配線した Avatar の実 `error` イベントで
-/// `component().status()` が `Error` になり、fallback が visible へ切り替わる
-/// こと（受け入れ条件、Runtime 標準経路）。
-#[wasm_bindgen_test]
-async fn runtime_mount_real_error_event_updates_image_status_to_error() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-    let container = create_container(&document, "avatar-runtime-mount-error-root");
-    let _cleanup = RemoveOnDrop(container.clone());
-
-    const INVALID_DATA_URI: &str = "data:image/gif;base64,not-a-valid-gif";
-
-    let runtime = Runtime::<TestAvatarHost>::mount(
-        "avatar-runtime-mount-error-root",
-        TestAvatarHost(Avatar::new(ImageStatus::Loading)),
-    )
-    .expect("Runtime::mount must not fail");
-
-    set_image_src(&container, INVALID_DATA_URI);
-
-    wait_for(|| runtime.component().0.status() == ImageStatus::Error).await;
-
-    assert_eq!(runtime.component().0.status(), ImageStatus::Error);
-    let img = image_element(&container);
-    let fallback_el = fallback_element(&container);
-    assert_eq!(img.get_attribute("data-state").as_deref(), Some("hidden"));
-    assert!(img.has_attribute("hidden"));
-    assert_eq!(
-        fallback_el.get_attribute("data-state").as_deref(),
-        Some("visible")
-    );
-    assert!(!fallback_el.has_attribute("hidden"));
-}
-
-/// fail-closed 回帰: Avatar ではない `Component`（`AppState`）を
-/// `Runtime::mount` しても、`root` 配下にたまたま Avatar と同じ
-/// `data-scope`/`data-part` を持つ要素が紛れ込んだ場合でも、
-/// `AppState::decode_action` が `"loaded"`/`"error"` を認識しない
-/// （`fandhe_frontend_interactive::dispatch` が `false` を返す）ため状態が
-/// 変化しないこと。`Runtime::wire_avatar`（`crate::lib` 参照）の
-/// fail-closed 不変条件（Avatar 非搭載アプリへの副作用なし）を Runtime
-/// 標準経路で固定する。
-#[wasm_bindgen_test]
-async fn runtime_mount_non_avatar_component_ignores_avatar_shaped_image_events() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-    let container = create_container(&document, "avatar-runtime-mount-non-avatar-root");
-    let _cleanup = RemoveOnDrop(container.clone());
-
-    let runtime =
-        Runtime::<AppState>::mount("avatar-runtime-mount-non-avatar-root", AppState::new())
-            .expect("Runtime::mount must not fail");
-    let before = runtime.component().clone();
-
-    // AppState の描画には Avatar パーツは存在しないため、fail-closed 経路
-    // （`collect_avatar_images` が空集合を返す settle 検査・
-    // `avatar_action_for_image_event` の data-scope/data-part 完全一致
-    // ガード）を実際に運動させるため、Avatar と同じ属性を持つ `img` 要素を
-    // `root` 配下へ手動で追加する（改ざん・偶発混入シナリオの模擬）。
-    let img = document
-        .create_element("img")
-        .expect("create_element must not fail for img");
-    img.set_attribute("data-scope", "avatar")
-        .expect("set_attribute must not fail");
-    img.set_attribute("data-part", "image")
-        .expect("set_attribute must not fail");
-    container
-        .append_child(&img)
-        .expect("append_child must not fail");
-    let img = img
-        .dyn_into::<web_sys::HtmlImageElement>()
-        .expect("img element must be an HtmlImageElement");
-
-    const ONE_PX_GIF: &str =
-        "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
-    img.set_src(ONE_PX_GIF);
-    wait_for(|| img.complete()).await;
-
-    assert_eq!(
-        *runtime.component(),
-        before,
-        "AppState は \"loaded\" アクションを認識しないため、Avatar 形状の \
-         img への load イベントで状態が変化してはならない"
-    );
-}
-
-// --- (j)〜(m) src 差し替えの MutationObserver 検知（イシュー #731） --------
+// --- (j) src 差し替えの MutationObserver 検知（イシュー #731） --------
 //
 // `MutationObserver` コールバックはマイクロタスクチェックポイントで実行され、
 // `img` の `load`/`error` イベントはタスク（マクロタスク）で dispatch される
@@ -666,149 +485,6 @@ async fn wire_avatar_events_src_mutation_dispatches_reset_before_next_load() {
     // 差し替え後の画像も最終的に決着し、\"loaded\" が続くこと。
     wait_for(|| received.borrow().len() >= 3).await;
     assert_eq!(received.borrow().last().map(String::as_str), Some("loaded"));
-}
-
-/// (k) `Runtime::mount` 経路（受け入れ条件 1 の中核）: 一度 `Loaded` に
-/// 決着した Avatar の `src` を再度差し替えると `ImageStatus::Loading` へ
-/// reset され、`data-state` も追随すること。その後、差し替え後の画像も
-/// 最終的に決着（Loaded/Error）へ回復すること。
-#[wasm_bindgen_test]
-async fn runtime_mount_src_mutation_resets_to_loading_then_settles() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-    let container = create_container(&document, "avatar-runtime-src-mutation-root");
-    let _cleanup = RemoveOnDrop(container.clone());
-
-    const ONE_PX_GIF: &str =
-        "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
-
-    let runtime = Runtime::<TestAvatarHost>::mount(
-        "avatar-runtime-src-mutation-root",
-        TestAvatarHost(Avatar::new(ImageStatus::Loading)),
-    )
-    .expect("Runtime::mount must not fail");
-
-    set_image_src(&container, ONE_PX_GIF);
-    wait_for(|| runtime.component().0.status() == ImageStatus::Loaded).await;
-    assert_eq!(runtime.component().0.status(), ImageStatus::Loaded);
-
-    // 決着済みの画像の src を差し替える。
-    set_image_src(&container, OTHER_PX_GIF);
-    microtask_tick().await;
-
-    assert_eq!(
-        runtime.component().0.status(),
-        ImageStatus::Loading,
-        "src 差し替えで ImageStatus::Loading へ reset されるはず（イシュー #731）"
-    );
-    let img = image_element(&container);
-    let fallback_el = fallback_element(&container);
-    assert_eq!(img.get_attribute("data-state").as_deref(), Some("hidden"));
-    assert!(img.has_attribute("hidden"));
-    assert_eq!(
-        fallback_el.get_attribute("data-state").as_deref(),
-        Some("visible")
-    );
-    assert!(!fallback_el.has_attribute("hidden"));
-
-    // 差し替え後の画像も最終的に決着すること（読み込み回復の確認）。
-    wait_for(|| runtime.component().0.status() != ImageStatus::Loading).await;
-    assert_eq!(runtime.component().0.status(), ImageStatus::Loaded);
-}
-
-/// (l) fail-closed 回帰（受け入れ条件 2）: Avatar ではない `Component`
-/// （`AppState`）の root 配下に Avatar 形状の `img`（`data-scope="avatar"`
-/// `data-part="image"`）が紛れ込んでいても、その `src` 差し替えで状態が
-/// 変化しないこと（`AppState::decode_action` が `"reset"` を認識せず
-/// `dispatch` が `false` を返すため no-op）。
-#[wasm_bindgen_test]
-async fn runtime_mount_non_avatar_component_ignores_src_mutation_on_avatar_shaped_image() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-    let container = create_container(&document, "avatar-runtime-non-avatar-src-mutation-root");
-    let _cleanup = RemoveOnDrop(container.clone());
-
-    let runtime = Runtime::<AppState>::mount(
-        "avatar-runtime-non-avatar-src-mutation-root",
-        AppState::new(),
-    )
-    .expect("Runtime::mount must not fail");
-
-    const ONE_PX_GIF: &str =
-        "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
-
-    let img = document
-        .create_element("img")
-        .expect("create_element must not fail for img");
-    img.set_attribute("data-scope", "avatar")
-        .expect("set_attribute must not fail");
-    img.set_attribute("data-part", "image")
-        .expect("set_attribute must not fail");
-    container
-        .append_child(&img)
-        .expect("append_child must not fail");
-    let img = img
-        .dyn_into::<web_sys::HtmlImageElement>()
-        .expect("img element must be an HtmlImageElement");
-    img.set_src(ONE_PX_GIF);
-    wait_for(|| img.complete()).await;
-
-    let before = runtime.component().clone();
-
-    img.set_src(OTHER_PX_GIF);
-    microtask_tick().await;
-
-    assert_eq!(
-        *runtime.component(),
-        before,
-        "AppState は \"reset\" アクションを認識しないため、Avatar 形状の \
-         img への src 差し替えで状態が変化してはならない"
-    );
-}
-
-/// (m) 属性ガード回帰: `data-scope`/`data-part` を持たない素の `img`
-/// （Avatar のマークアップではない）の `src` 差し替えでは `"reset"` が
-/// dispatch されず、既に決着済みの Avatar 状態（`Loaded`）が変化しない
-/// こと（`avatar_action_for_src_mutation` の scope/part 完全一致ガード）。
-#[wasm_bindgen_test]
-async fn runtime_mount_plain_img_without_avatar_attrs_does_not_trigger_reset() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-    let container = create_container(&document, "avatar-plain-img-src-mutation-root");
-    let _cleanup = RemoveOnDrop(container.clone());
-
-    const ONE_PX_GIF: &str =
-        "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
-
-    let runtime = Runtime::<TestAvatarHost>::mount(
-        "avatar-plain-img-src-mutation-root",
-        TestAvatarHost(Avatar::new(ImageStatus::Loading)),
-    )
-    .expect("Runtime::mount must not fail");
-
-    set_image_src(&container, ONE_PX_GIF);
-    wait_for(|| runtime.component().0.status() == ImageStatus::Loaded).await;
-    assert_eq!(runtime.component().0.status(), ImageStatus::Loaded);
-
-    // Avatar のマークアップとは無関係な素の img を root 配下へ追加する。
-    let plain_img = document
-        .create_element("img")
-        .expect("create_element must not fail for img");
-    container
-        .append_child(&plain_img)
-        .expect("append_child must not fail");
-    let plain_img = plain_img
-        .dyn_into::<web_sys::HtmlImageElement>()
-        .expect("img element must be an HtmlImageElement");
-    plain_img.set_src(OTHER_PX_GIF);
-    microtask_tick().await;
-
-    assert_eq!(
-        runtime.component().0.status(),
-        ImageStatus::Loaded,
-        "data-scope/data-part を持たない素の img の src 差し替えは \
-         Avatar の状態に影響してはならない"
-    );
 }
 
 /// `condition` が真になるまで `requestAnimationFrame` 相当のマイクロタスク

@@ -31,9 +31,9 @@
 //! 持たせる（Issue #2542 受け入れ条件「JS 側と CSS 側の二重のフェイル
 //! セーフ」）。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_text_animation` の直後で `Self::wire_cursor` を呼ぶ
 //! （feature `cursor`、既定 on。`lib.rs` クレートドキュメントの対応表は
 //! `mount`/`hydrate` の呼び出し順 = `Cargo.toml` の `default` 配列の順を
@@ -53,9 +53,9 @@
 //!
 //! # DOM 再描画後の再同期
 //!
-//! `dispatch` チャネルを持たない属性専用配線（doc 冒頭「Runtime への
-//! 統合」節）のため、`Runtime::rerender`/構造フォールバック再描画
-//! （`Runtime::apply_subtree_swap`、`root` 自身は差し替えず子だけを
+//! `dispatch` チャネルを持たない属性専用配線（doc 冒頭「OwnedRuntime への
+//! 統合」節）のため、`Refresher::apply`/構造フォールバック再描画
+//! （`Refresher::apply`、`root` 自身は差し替えず子だけを
 //! 丸ごと入れ替える）が起きても本モジュールへは一切通知されない。
 //! `wire_cursor_with_env` 配線時に一度だけ解決した [`CURSOR_SELECTOR`]
 //! 要素・`CursorAnimator` をクロージャへ固定保持すると、再描画後は
@@ -467,7 +467,7 @@ mod wiring {
         )?;
         pointerout_closure.forget();
 
-        // `MutationObserver`: `Runtime::rerender`/構造フォールバック再描画
+        // `MutationObserver`: `Refresher::apply`/構造フォールバック再描画
         // （`root` 自身は差し替えず子だけを入れ替える）でカーソル要素が
         // 作り直されるのを検知し、`CursorState` を再解決する
         // （`sidebar.rs::wire_mobile` と同型、モジュール doc「DOM 再描画後の
@@ -501,7 +501,7 @@ mod wiring {
     }
 
     /// [`wire_cursor_with_env`] を実際の `prefers-reduced-motion`/
-    /// `pointer: coarse` 検出結果で呼ぶ（`Runtime::mount`/`hydrate` から
+    /// `pointer: coarse` 検出結果で呼ぶ（`OwnedRuntime::mount`/`hydrate` から
     /// 呼ばれる本番経路）。`matchMedia` 自体の呼び出し失敗は抑制側
     /// （`true`）へ fail-closed する（`magnetic.rs::detect_reduced_motion`
     /// と同じ方針、security.md A05）。

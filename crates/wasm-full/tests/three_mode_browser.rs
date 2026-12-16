@@ -45,7 +45,7 @@ wasm_bindgen_test_configure!(run_in_browser);
 /// テスト用のプレースホルダ要素を document body へ 1 個生成する。id を
 /// 一意にすることで、同一テストバイナリ内の複数テストケース・複数
 /// プレースホルダ（SSR 用・CSR 用の 2 つを 1 テストで使う場合を含む）が
-/// 要素を奪い合わないようにする（`wasm-full/tests/runtime_browser.rs`
+/// 要素を奪い合わないようにする（既存の browser テスト
 /// `create_placeholder` と同じ意図）。
 fn create_placeholder(document: &Document, id: &str) -> Element {
     let container = document
@@ -61,7 +61,7 @@ fn create_placeholder(document: &Document, id: &str) -> Element {
 }
 
 /// テスト末尾でプレースホルダを document から確実に除去する RAII ガード
-/// （`wasm-full/tests/runtime_browser.rs::RemoveOnDrop` と同じ再発防止策）。
+/// （既存の browser テスト と同じ再発防止策）。
 struct RemoveOnDrop(Element);
 
 impl Drop for RemoveOnDrop {

@@ -33,7 +33,7 @@
 //! 同時複数ストローク描画をサポートしないため、この単純化は仕様追随である。
 //!
 //! # clear-trigger のクリックは既存の汎用配線を再利用する（イシュー #2326
-//! で `Runtime::wire_headless` へ分離）
+//! で `headless::wire_headless_component` へ分離）
 //!
 //! ClearTrigger のクリックは `data-scope`/`data-part` から文字列アクションへの
 //! 静的マッピング（`crate::headless::MAPPING_TABLE` の
@@ -42,7 +42,7 @@
 //! `wire_headless_component` は `MAPPING_TABLE` 全行（signature-pad と無関係な
 //! 全 headless-ui 部品のクリック dispatch）を一括で担う汎用配線のため
 //! `wiring::wire_signature_pad_component` からは呼ばず、`lib.rs` の
-//! `Runtime::wire_headless`（`events::wire_events` と同じくどの feature にも
+//! `headless::wire_headless_component`（`events::wire_events` と同じくどの feature にも
 //! ゲートされない常時配線）が 1 回だけ登録する。`signature-pad` feature を
 //! 無効化しても他の headless-ui 部品のクリック配線は失われない。
 //! `wiring::wire_signature_pad_component` はポインタ座標収集配線のみを組み込む。
@@ -68,8 +68,8 @@
 //! （`event.target()`）へ `set_pointer_capture` を掛けるが、signature-pad は
 //! `pointermove` では dispatch しない（`pointerup` でのみ `add-stroke` を
 //! dispatch する）ため、ストローク中の再描画は外部要因（同じ `root` 配下の
-//! 別配線の `on_update`・`Runtime::rerender` の明示呼び出し等）で起きる。
-//! `crate::lib::Runtime::rerender_subtree` による構造フォールバックは
+//! 別配線の `on_update`・`Refresher::apply` の明示呼び出し等）で起きる。
+//! `crate::owned_dom::Refresher::apply` による構造フォールバックは
 //! `root` 配下の全子ノードを作り直すため、
 //! capture を持っていた要素が detach され、ブラウザ側の capture は暗黙に
 //! 失われる。capture 喪失後は `pointermove` の `event.target()` が新しい
@@ -399,7 +399,7 @@ mod wiring {
     /// 使う再解決キー（SignaturePad Root の `id`）を採取する。
     ///
     /// `target` から祖先方向へ `closest` で Root を探し、`runtime_root`
-    /// （`Runtime` のマウントコンテナ。SignaturePad Root パーツ自身とは別
+    /// （`OwnedRuntime` のマウントコンテナ。SignaturePad Root パーツ自身とは別
     /// 要素）の子孫であることを確認してから `id` を読む。Root が見つから
     /// ない・`id` が空（`SignaturePad::view()` の正準ビューは Root に `id`
     /// を付与しない）場合はいずれも `None`（fail-closed。呼び出し側は
@@ -679,20 +679,20 @@ mod wiring {
 
     /// [`wire_stroke_collector`]（描画のポインタ座標収集）を組み込む便宜
     /// API（イシュー #2326 で ClearTrigger クリック配線を
-    /// `crate::lib::Runtime::wire_headless` へ分離。モジュール doc
+    /// `headless::wire_headless_component` へ分離。モジュール doc
     /// 「clear-trigger のクリックは既存の汎用配線を再利用する」参照）。
     ///
-    /// 成功時のみ `on_update` を呼ぶ（[`crate::lib::Runtime::wire`] と同じ
+    /// 成功時のみ `on_update` を呼ぶ（[`crate::owned_dom::OwnedRuntime::wire`] と同じ
     /// 「配線は状態更新・再描画に結合しない」方針）。
     ///
-    /// # `Runtime` を経由せず本関数を直接呼ぶ利用者への移行手順（イシュー
+    /// # `OwnedRuntime` を経由せず本関数を直接呼ぶ利用者への移行手順（イシュー
     /// #2326、破壊的変更）
     ///
-    /// 本関数は ClearTrigger のクリック配線を含まない。`Runtime::mount`/
-    /// `Runtime::hydrate` を使わず本関数を直接呼ぶ利用者は、ClearTrigger の
+    /// 本関数は ClearTrigger のクリック配線を含まない。`OwnedRuntime::mount`/
+    /// `OwnedRuntime::hydrate` を使わず本関数を直接呼ぶ利用者は、ClearTrigger の
     /// クリックを配線するために `crate::headless::wire_headless_component`
     /// を同じ `root`/`component` へ追加で呼ぶ必要がある（詳細は `crate`
-    /// ルート doc の「`wire_signature_pad_component` を `Runtime` 経由せず
+    /// ルート doc の「`wire_signature_pad_component` を `OwnedRuntime` 経由せず
     /// 直接呼ぶ利用者への移行手順」節を参照）。
     ///
     /// # Errors

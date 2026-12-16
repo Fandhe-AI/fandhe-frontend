@@ -2265,7 +2265,6 @@ async fn ancestor_snapshot_resync_prevents_overcorrection_after_inner_growth() {
 }
 
 /// `OwnedRuntime` 経由の配線（mount / hydrate）。
-#[cfg(feature = "owned-dom")]
 mod owned {
     use super::{build_message_scroller, dispatch_click, find_load_more, wait_for, RemoveOnDrop};
     use fandhe_frontend_core::{render, template, Template};

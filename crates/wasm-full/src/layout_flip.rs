@@ -17,55 +17,9 @@
 //! 持たないリストは、keyed list 構造変化のたびに無条件で計測・アニメー
 //! ションされることがない。
 //!
-//! `OwnedRuntime` は `data-key` を使わず、キー列と行の根の対（`capture_before_rows`・`play_after_rows`）
-//! で同じ計測・再生を行う。領域は入れ子にならないため、次節の入れ子の契約は旧 `Runtime` だけに当てはまる。
-//!
-//! # 入れ子 FLIP リストの所有権契約
-//!
-//! [`FLIP_AUTO_ATTR`] リストが同属性の**祖先リストを持つ場合**、その
-//! 内側リストは**自分では capture/play しない**。**最外側の FLIP リスト
-//! がサブツリー全体のアニメーションを所有する**（内側リストの子孫は、
-//! 外側リストの Invert 変形にまとめて追従する。内側リスト自身の並べ替え
-//! 差分は、外側リストの行（内側リストを含む）の Before/Last 矩形の変化
-//! として自然に取り込まれるため、内側リスト単独の FLIP は不要）。
-//!
-//! 具体的な処理契約（`Runtime::apply_update_for_dirty` 側の実装）:
-//!
-//! 1. 内側リスト（またはその配下の束縛要素）が dirty のときは、
-//!    `flip_lists_containing` で祖先方向の [`FLIP_AUTO_ATTR`] 付き
-//!    リストを**全件**列挙し、そのすべてを `capture_before` で停止・
-//!    捕捉する（重複排除のみで、field の列挙順には依存しない）。
-//! 2. 列挙した祖先チェーンの**最後の要素**（root に最も近い、真の最外側）
-//!    だけを「実際に play する対象」として記録する。内側リストは停止・
-//!    捕捉こそされるが、二度と play されない。
-//! 3. dirty field ごとの走査は「field 自身の keyed list」「field に
-//!    束縛された要素」の両方を**常に**行う（同じ field 名が「リスト
-//!    自体」と「別リストの行の束縛」の両方に使われる構成でも、後者の
-//!    走査が抜けない）。
-//! 4. 実際の Last 計測・Invert・Play は、全 dirty field の構造変化
-//!    コミットが完了した後に、2 で決定した最外側リストの集合へ対して
-//!    のみ行う（`flip_target_lists` の実装は `Runtime::
-//!    apply_update_for_dirty` 側）。
-//!
-//! 本契約は「入れ子リストそれぞれが独立にアニメーションする」ことを
-//! 目指すものではない（それは本 PR のスコープ外——最外側リストが
-//! サブツリー全体の Invert 変形を所有する設計上、内側リスト単独の
-//! 動きを外側から分離して表現するには別途アーキテクチャが必要であり、
-//! 将来の課題として扱う）。
-//!
-//! この 4 点により、`dirty` の列挙順（例: 内側→外側 か 外側→内側 か）に
-//! 関わらず「実際に play されるリストの集合」は同じに収束する。入れ子
-//! リストを内側から処理すると Invert 変形が二重適用され、子の視覚位置が
-//! 跳ぶ（外側の Move が内側 DOM を保持するため実際の更新経路でも発生
-//! し得る）問題は、そもそも内側リストを play 対象に含めないことで構造的
-//! に起こらない。
-//!
-//! # 走査方法についての注記
-//!
-//! `stagger_index.rs` と同じ理由（`HTMLCollection` のランダムアクセスは
-//! 使わない）で `first_element_child`/`next_element_sibling` による
-//! 1 パス（本モジュールは 4 パス、§「4 パス走査」参照）sibling 走査を
-//! 用いる。
+//! `OwnedRuntime` は `data-key` を使わず、キー列と行の根の対（`capture_before_rows`・
+//! `play_after_rows`）で同じ計測・再生を行う。領域は入れ子にならないため、入れ子リストの
+//! 所有権を調停する処理は持たない。
 //!
 //! # 計測・合成の再設計
 //!
@@ -75,13 +29,13 @@
 //! 「計測・合成の再設計」節・`flip::anchor_correct` の rustdoc を正と
 //! する）。本モジュールが計測するタイミング・矩形の種類は次のとおり:
 //!
-//! - **First**（`capture_before`）: 進行中の FLIP 補正込みの「現在の
+//! - **First**（`capture_before_rows`）: 進行中の FLIP 補正込みの「現在の
 //!   視覚矩形」（`flip::measure`）を測る。現在の視覚矩形を直接測る
 //!   だけで連続性・スクロール反映の両方を自動的に満たすため、
 //!   `flip::measure_clearing_transform` による layout 矩形計測 +
 //!   `current_viewport_delta`/`apply_delta_to_rect` による引き継ぎ計算は
 //!   不要である。
-//! - **Last**（`play_after`）: 視覚矩形（`last_visual`、要素自身の
+//! - **Last**（`play_after_rows`）: 視覚矩形（`last_visual`、要素自身の
 //!   変形を含む）と layout 矩形（`last_layout`、`flip::
 //!   measure_clearing_transform` で要素自身の変形を一時的に無効化して
 //!   測る）の**両方**を測る。後者は要素自身の変形の基準点のずれを補正
@@ -89,7 +43,7 @@
 //!
 //! # 4 パス走査（reflow 削減 + 旧アニメーションの決定的停止）
 //!
-//! `play_after` は対象行を 4 回走査する。
+//! `play_after_rows` は対象行を 4 回走査する。
 //!
 //! **捕捉順の契約**: `flip::OriginalStyle::capture` と Last **視覚**
 //! 矩形（`flip::measure`）は必ず `flip::measure_layout_batch`
@@ -105,7 +59,7 @@
 //!
 //! 1. **パス 0**（reflow なし）: 対象行を 1 パス走査して `(key,
 //!    HtmlElement)` を収集しつつ、進行中の旧 `AnimationLoop`（あれば）を
-//!    停止する。通常は `capture_before` が構造変化コミット前に停止
+//!    停止する。通常は `capture_before_rows` が構造変化コミット前に停止
 //!    済みのため、ここでの `remove` は防御的な二重停止に留まる。
 //!    **`OriginalStyle::capture` はまだ行わない**（パス 2 の後、上記契約
 //!    参照）。旧アニメーションの停止は他の計測より先に行う必要がある:
@@ -151,11 +105,11 @@
 //! （または `Drop`）が呼ばれるまで rAF コールバックの `Closure` を保持し
 //! 続ける（`raf_driver.rs` doc 参照）。本モジュールは `FLIP_LOOPS`
 //! （`(リスト識別子, data-key)` → `FlipEntry`）に所有者を持たせ、
-//! `play_after` が同じキーへ新しいアニメーションを開始する（あるいは
+//! `play_after_rows` が同じキーへ新しいアニメーションを開始する（あるいは
 //! 再生を省略する）たびに、パス 0 で旧エントリを `remove` して即座に
 //! drop する（`Drop::stop()`）。加えて、収束予定時刻（`settle_duration`
 //! 経過後）に `window.setTimeout` でエントリ自体を除去する自己クリーン
-//! アップをスケジュールし、二度と並べ替えられない `data-key` が
+//! アップをスケジュールし、二度と並べ替えられない 行キー が
 //! `FLIP_LOOPS` へ無制限に蓄積しないようにする。除去はトークン一致を
 //! 条件とする（タイムアウト発火前に同じキーへ新しいアニメーションが
 //! 始まっていた場合、古いタイムアウトが新しいエントリを誤って消さない
@@ -168,8 +122,8 @@
 //!
 //! # リスト識別子によるキー空間分離
 //!
-//! `FLIP_LOOPS` のキーを `data-key` の値のみにすると、[`FLIP_AUTO_ATTR`]
-//! を持つ 2 つの独立したリストが同じ `data-key` 値集合（例:
+//! `FLIP_LOOPS` のキーを 行キー の値のみにすると、[`FLIP_AUTO_ATTR`]
+//! を持つ 2 つの独立したリストが同じ 行キー 値集合（例:
 //! "1"/"2"/"3"）を使った場合、片方のリストの `start_flip` がもう片方の
 //! 進行中 `AnimationLoop` を誤って `insert` 置き換え・drop してしまう
 //! （`AnimationLoop::stop`/`Drop` は rAF キャンセルのみで DOM の
@@ -183,7 +137,7 @@
 //! # セキュリティ不変条件（REQ-1・security.md A03）
 //!
 //! [`FLIP_AUTO_ATTR`] は存在のみを見る opt-in 属性であり値を使わない
-//! （`STAGGER_AUTO_FIRST_ATTR` と同型）。`data-key` の値は
+//! （`STAGGER_AUTO_FIRST_ATTR` と同型）。行キー の値は
 //! `FLIP_LOOPS` の `HashMap` キーとしてのみ使用し、CSS/セレクタへ
 //! 混入しない。
 
@@ -193,7 +147,6 @@ pub const FLIP_AUTO_ATTR: &str = "data-fandhe-flip-auto";
 
 #[cfg(target_arch = "wasm32")]
 mod wiring {
-    use super::FLIP_AUTO_ATTR;
     use fandhe_frontend_animation::fandhe_animation::spring::SpringConfig;
     use fandhe_frontend_animation::flip;
     use js_sys::WeakMap;
@@ -216,7 +169,7 @@ mod wiring {
         token: u64,
         // `flip::FlipAnimation` の `Drop` 実装（未収束なら元のスタイルへ
         // 復元する）を発火させるためだけに保持するフィールド。フィールド
-        // 自体を読むことはない（`schedule_cleanup`/`play_after` パス 0 は
+        // 自体を読むことはない（`schedule_cleanup`/`play_after_rows` パス 0 は
         // `remove` して drop するだけで復元判断を `Drop` に委ねる、モジュール
         // doc「リーク対策」参照）。
         #[allow(dead_code)]
@@ -263,14 +216,14 @@ mod wiring {
     }
 
     /// `(list_id, key)` 行の進行中 FLIP を無条件で停止する唯一の関数
-    /// （停止を `capture_before`/`play_after` パス 0 に個別実装すると、
+    /// （停止を `capture_before_rows`/`play_after_rows` パス 0 に個別実装すると、
     /// 経路追加のたびに片方だけ更新されて停止漏れが起きるため一元化
     /// する）。[`FLIP_LOOPS`] から該当エントリを `remove` して戻り値ごと
     /// `drop` する。未収束であれば [`flip::FlipAnimation`] の [`Drop`]
     /// が元のスタイルへ即座に復元する（モジュール doc「リーク対策」参照。
     /// この関数自体は復元の要否を判断しない——判断は常に `Drop` に委ねる）。
     ///
-    /// [`capture_before`]・[`play_after`] パス 0 は共にこの関数だけを
+    /// `capture_before_rows`・`play_after_rows` パス 0 は共にこの関数だけを
     /// 呼ぶ（`FLIP_LOOPS` への直接 `remove` はこの関数の内部に限定する）。
     /// [`schedule_cleanup`] の条件付き `remove`（`token` 一致時のみ）は
     /// 「割り込みによる停止」ではなく「自然収束後の GC」であり意味論が
@@ -282,146 +235,10 @@ mod wiring {
         drop(existing);
     }
 
-    /// `element` 自身、またはその祖先のうち [`FLIP_AUTO_ATTR`] を持つ要素を
-    /// **すべて**（root 方向へ辿った出現順で）返す。
-    ///
-    /// `Runtime::apply_update_for_dirty` が、行内の子要素へ束縛された field
-    /// （例: `row_style` で行の `style` 属性を更新する構成）が dirty のとき、
-    /// その束縛先要素が [`FLIP_AUTO_ATTR`] 付きリストの配下（行そのもの、
-    /// または行の子孫）にあるかを判定するための前提 API。見つかったリスト
-    /// それぞれへ呼び出し元が [`capture_before`] を適用し、進行中の旧 FLIP を
-    /// [`fandhe_frontend_wasm_client::BindingTable::apply_dirty`] の書き込み
-    /// より前に停止する（構造変化を伴わない更新でも、旧
-    /// [`flip::FlipAnimation`] の `Drop` による復元が新しい束縛値を巻き戻して
-    /// しまうのを防ぐ契約、`Runtime::apply_update_for_dirty` doc 参照）。
-    ///
-    /// # 「最寄り 1 件」ではなく全件を返す理由
-    ///
-    /// `Element::closest` で最寄り 1 件のみ返す方式は、入れ子 keyed list（外側
-    /// リストの行要素が同時に内側リストの `FLIP_AUTO_ATTR` を持つ構成）で、
-    /// 束縛要素自身を**行として管理する外側リスト**の FLIP を取りこぼす。
-    /// `closest` は「マッチする最も近い祖先（自身含む）」1 件しか返さず、
-    /// そこで探索が止まるためである。本関数は `parent_element()` で root 方向
-    /// へ 1 段ずつ辿り、経路上の [`FLIP_AUTO_ATTR`] 付き要素をすべて収集する。
-    ///
-    /// `element` 自身も判定対象に含む（束縛先がリスト要素自身の場合も拾う）。
-    #[must_use]
-    pub fn flip_lists_containing(element: &Element) -> Vec<Element> {
-        let mut result = Vec::new();
-        let mut current: Option<Element> = Some(element.clone());
-        while let Some(candidate) = current {
-            if candidate.has_attribute(FLIP_AUTO_ATTR) {
-                result.push(candidate.clone());
-            }
-            current = candidate.parent_element();
-        }
-        result
-    }
-
-    /// `root` 配下で `field` を束縛する要素をすべて返す。
-    ///
-    /// `fandhe_frontend_wasm_client::BindingTable`（`Runtime` が保持する
-    /// キャッシュ）は束縛先要素を外部へ公開する API を持たない（0.6.1
-    /// 時点、`entries` は非公開フィールド。`elements_for_field` のような
-    /// 公開 API を新設する案は、`wasm-client` の semver バンプが
-    /// `templates/app/wasm/Cargo.toml`（`fandhe-frontend-wasm-client =
-    /// "0.6.1"`）の crates.io 未公開バージョンへの追随を要求し
-    /// `template_vendor_drift` テストを構造的に落とすため不採用とした。
-    /// 詳細は `docs/ci/version-bump-publish-order-gap.md`）ため、本関数は
-    /// `root` を独立に 1 回走査して束縛点を再構築する。
-    ///
-    /// # wasm-client との追随契約
-    ///
-    /// 走査規則（セレクタ）は `fandhe_frontend_wasm_client::binding_dom::
-    /// BindingTable::scan` 内部の非公開ヘルパ `binding_selector`（`[data-
-    /// bind-text],[data-bind-attr],[data-bind-class]`）と同じ 3 属性を
-    /// 対象にする。属性名は両クレート共通の公開定数
-    /// （`fandhe_frontend_core::{BIND_TEXT_ATTR, BIND_ATTR_ATTR,
-    /// BIND_CLASS_ATTR}`）を直接参照し、spec 抽出は独自実装せず
-    /// `fandhe_frontend_wasm_client::element_binding_specs`（公開関数、
-    /// wasm-client 0.6.1）をそのまま呼ぶため、どちらもドリフトしない。
-    /// 本関数が追随契約として負うのは「3 属性を対象にした
-    /// `query_selector_all` を 1 回行う」というセレクタ組み立てのみで、
-    /// `BindingTable::scan` が同じ 3 属性で `query_selector_all` する
-    /// 前提が崩れる場合（wasm-client が束縛点マーカー属性を追加・変更
-    /// する場合）は本関数も追随更新が必要になる。
-    #[must_use]
-    pub fn elements_bound_to_field(root: &Element, field: &str) -> Vec<Element> {
-        let selector = format!(
-            "[{}],[{}],[{}]",
-            fandhe_frontend_core::BIND_TEXT_ATTR,
-            fandhe_frontend_core::BIND_ATTR_ATTR,
-            fandhe_frontend_core::BIND_CLASS_ATTR
-        );
-        let Ok(node_list) = root.query_selector_all(&selector) else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for i in 0..node_list.length() {
-            let Some(node) = node_list.get(i) else {
-                continue;
-            };
-            let Ok(element) = node.dyn_into::<Element>() else {
-                continue;
-            };
-            let bind_text = element.get_attribute(fandhe_frontend_core::BIND_TEXT_ATTR);
-            let bind_attr = element.get_attribute(fandhe_frontend_core::BIND_ATTR_ATTR);
-            let bind_class = element.get_attribute(fandhe_frontend_core::BIND_CLASS_ATTR);
-            let specs = fandhe_frontend_wasm_client::element_binding_specs(
-                bind_text.as_deref(),
-                bind_attr.as_deref(),
-                bind_class.as_deref(),
-            );
-            if specs.iter().any(|spec| spec.field == field) {
-                out.push(element);
-            }
-        }
-        out
-    }
-
-    /// `list_element` が [`FLIP_AUTO_ATTR`] を持つ場合に限り、直接の子
-    /// （keyed list の各行）を 1 パス走査し、`data-key` ごとの**現在の
-    /// 視覚矩形**（[`flip::measure`]）を First として返す（モジュール doc
-    /// 「計測・合成の再設計」参照）。
-    ///
-    /// `Runtime::apply_update_for_dirty` が keyed list の構造変化を DOM へ
-    /// 適用する**前**に呼ぶ想定（呼び出し元 doc 参照）。
-    ///
-    /// アニメーション進行中に呼ばれた場合、進行中の FLIP 補正込みの
-    /// 「現在実際に表示されている矩形」がそのまま First になる（連続性・
-    /// スクロール反映の両方をこの計測だけで満たす）。**測定は必ず旧
-    /// アニメーションの停止より前に行う**: 停止（`FLIP_LOOPS` から
-    /// `remove` して drop）は未収束なら即座に元のスタイルへ復元する
-    /// （`flip::FlipAnimation` の [`Drop`] 参照）ため、先に停止すると
-    /// 測定対象の視覚的な見た目が変わってしまい、進行中の補正込みの
-    /// 表示位置を取得できない。
-    #[must_use]
-    pub fn capture_before(list_element: &Element) -> Option<HashMap<String, flip::Rect>> {
-        if !list_element.has_attribute(FLIP_AUTO_ATTR) {
-            return None;
-        }
-        let pairs = keyed_children(list_element);
-        let refs: Vec<(&str, &Element)> = pairs.iter().map(|(k, e)| (k.as_str(), e)).collect();
-        Some(capture_before_rows(list_element, &refs))
-    }
-
-    /// 直接の子のうち `data-key` を持つ要素を (キー, 要素) で返す（旧 `Runtime` 用）。
-    fn keyed_children(list_element: &Element) -> Vec<(String, Element)> {
-        let mut out = Vec::new();
-        let mut current = list_element.first_element_child();
-        while let Some(el) = current {
-            if let Some(key) = el.get_attribute(fandhe_frontend_core::keyed::KEY_ATTR) {
-                out.push((key, el.clone()));
-            }
-            current = el.next_element_sibling();
-        }
-        out
-    }
-
     /// `pairs`（キー, 行の要素）の現在の視覚矩形を測り、進行中の FLIP を止める。
     ///
     /// opt-in の確認はしない（呼び出し側が決める）。測定は必ず停止より前に行う
-    /// （[`capture_before`] doc 参照）。`OwnedRuntime` の前段が使う。
+    /// （`capture_before_rows` 参照）。`OwnedRuntime` の前段が使う。
     #[must_use]
     pub(crate) fn capture_before_rows(
         list_element: &Element,
@@ -441,7 +258,6 @@ mod wiring {
     }
 
     /// `keys` の行の進行中の FLIP を測らずに止める（`OwnedRuntime` の UA に任せる VT の前段用）。
-    #[cfg(feature = "owned-dom")]
     pub(crate) fn stop_rows<K: AsRef<str>>(list_element: &Element, keys: &[K]) {
         let list_id = list_instance_id(list_element);
         for key in keys {
@@ -449,40 +265,7 @@ mod wiring {
         }
     }
 
-    /// `before`（[`capture_before`] の結果）と `list_element` の構造変化反映後
-    /// の現在の子を突き合わせ、同じ `data-key` が残っている行について Invert・
-    /// Play を行う（Last 計測、モジュール doc「4 パス走査」参照）。
-    ///
-    /// `Runtime::apply_update_for_dirty` が keyed list の構造変化を DOM へ
-    /// 適用した**後**に呼ぶ想定。`before` が空（[`capture_before`] が
-    /// `None` を返した、あるいは対象行が 1 つもなかった）場合は no-op。
-    ///
-    /// 戻り値は、実際に `start_flip`（transform 適用）を起動した行要素
-    /// のみ（`delta == flip::IDENTITY` で Play を起動せず元のスタイルへ
-    /// 直接復元した行は含まない）。呼び出し元（`Runtime::
-    /// apply_update_for_dirty`）はこれを `shared_layout::
-    /// play_after_excluding` の除外対象として使う（除外範囲を実際に
-    /// transform を適用した行のみへ絞ることで、同一 keyed list 内の新規
-    /// 挿入・移動行に含まれる `data-fandhe-layout-id` 要素が共有レイアウト
-    /// 遷移から取りこぼされなくなる、イシュー #2578）。
-    ///
-    /// 公開 API [`play_after`]（戻り値 `()`）はこの関数の薄いラッパーで、
-    /// 既存利用者との戻り値互換性を維持する（0.40.1 → 0.40.2 の patch 更新で
-    /// 公開再エクスポート済み関数の戻り値を変えると破壊的変更になる）。
-    #[must_use]
-    pub fn play_after_reporting(
-        list_element: &Element,
-        before: HashMap<String, flip::Rect>,
-    ) -> Vec<HtmlElement> {
-        if before.is_empty() {
-            return Vec::new();
-        }
-        let pairs = keyed_children(list_element);
-        let refs: Vec<(&str, &Element)> = pairs.iter().map(|(k, e)| (k.as_str(), e)).collect();
-        play_after_rows(list_element, before, &refs)
-    }
-
-    /// [`play_after_reporting`] の本体。`pairs` は更新後の (キー, 行の要素)。
+    /// `pairs` は更新後の (キー, 行の要素)。
     /// `before` に無いキーの行は対象にしない。`OwnedRuntime` の後段が使う。
     pub(crate) fn play_after_rows(
         list_element: &Element,
@@ -496,7 +279,7 @@ mod wiring {
         let list_id = list_instance_id(list_element);
 
         // パス 0（reflow なし）: 対象行を集め、進行中の旧アニメーションを止める
-        // （モジュール doc「4 パス走査」「リーク対策」参照）。
+        // （モジュール doc「4 パス」「リーク対策」参照）。
         // `OriginalStyle::capture` はパス 2 で行う（捕捉順の契約）。
         let mut targets: Vec<(String, HtmlElement)> = Vec::new();
         for (key, el) in pairs {
@@ -571,7 +354,7 @@ mod wiring {
     }
 
     /// `(list_id, key)` 行の FLIP 再生を開始し、[`FLIP_LOOPS`] へ登録する
-    /// （呼び出し元の `play_after` パス 0 が旧エントリを既に `remove`
+    /// （呼び出し元の `play_after_rows` パス 0 が旧エントリを既に `remove`
     /// 済みであるため、ここでの `insert` が旧エントリを上書きすることは
     /// ない）。収束予定時刻後に自己クリーンアップの `setTimeout` を 1 回
     /// スケジュールする（モジュール doc「リーク対策」参照）。
@@ -607,16 +390,6 @@ mod wiring {
         schedule_cleanup(list_id, key, token, settle_ms);
     }
 
-    /// [`play_after_reporting`] の戻り値互換ラッパー（戻り値 `()`）。
-    /// 従来どおり `list_element` の Last 計測・Invert・Play を行い、実際に
-    /// transform を適用した行の一覧は破棄する。外部利用者向けの公開
-    /// シグネチャはこちらを維持し、除外対象の行一覧が必要な
-    /// `Runtime::apply_update_for_dirty` だけが [`play_after_reporting`]
-    /// を呼ぶ（イシュー #2578）。
-    pub fn play_after(list_element: &Element, before: HashMap<String, flip::Rect>) {
-        let _ = play_after_reporting(list_element, before);
-    }
-
     /// `settle_ms`（+ 余裕マージン）経過後に、[`FLIP_LOOPS`] の
     /// `(list_id, key)` エントリがまだ同じ `token` を持つ場合に限り除去
     /// する。`token` が不一致（既に新しいアニメーションへ置き換え済み）
@@ -633,7 +406,7 @@ mod wiring {
     /// doc「リーク対策」参照）。`window`/`setTimeout` の取得に失敗した
     /// 場合はスケジュール自体が成立せず、エントリは [`FLIP_LOOPS`] に
     /// 残り続けるが、次回同じキーでアニメーションが始まった際に
-    /// `play_after` パス 0 の `remove` が置き換える（fail-safe、蓄積は
+    /// `play_after_rows` パス 0 の `remove` が置き換える（fail-safe、蓄積は
     /// 「同一キーが再度アニメーションされるまで」に留まる）。
     fn schedule_cleanup(list_id: u64, key: String, token: u64, settle_ms: f64) {
         let Some(window) = web_sys::window() else {
@@ -659,9 +432,5 @@ mod wiring {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use wiring::{
-    capture_before, elements_bound_to_field, flip_lists_containing, play_after,
-    play_after_reporting,
-};
-#[cfg(all(target_arch = "wasm32", feature = "owned-dom"))]
+#[cfg(target_arch = "wasm32")]
 pub(crate) use wiring::{capture_before_rows, play_after_rows, stop_rows};

@@ -32,9 +32,9 @@
 //! 異なる（hover は 2 リスナー共有、press は 7 リスナー共有）ため、
 //! 利用者が必要な方だけ opt-in できるようにするため。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_in_view` の直後で `wire_gesture` を呼ぶ（feature
 //! `gesture`、既定 on）。`dispatch` チャネルを持たない属性専用配線のため
 //! `Component`/`binding_table`/`keyed_list_cache` は必要としない。
@@ -666,7 +666,7 @@ mod wiring {
     /// `root` へ hover/press 検知の 9 リスナー（pointerover/pointerout/
     /// pointerdown/pointerup/pointercancel/pointermove/keydown/keyup/
     /// focusout）を委譲登録する
-    /// （[`crate::lib::Runtime::mount`]/[`crate::lib::Runtime::hydrate`]
+    /// （[`crate::owned_dom::OwnedRuntime::mount`]/[`crate::owned_dom::OwnedRuntime::hydrate`]
     /// から呼ばれる）。`events::wire_events` と同じく登録回数を定数個に
     /// 抑える方針（A04 対策）で、要素ごとの動的登録・解除は行わない
     /// （動的挿入要素にも root 委譲で自動対応する）。

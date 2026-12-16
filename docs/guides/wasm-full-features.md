@@ -2,8 +2,8 @@
 
 本ドキュメントはイシュー #2330 を契機に作成しました。`fandhe-frontend-wasm-full`
 （イシュー #2326/#2327）が持つ 2 軸の Cargo feature（配線群別 33 件・
-scope 別 16 件、いずれも既定 on。このほか別枠 9 件と `owned-dom`〔§15〕
-も既定 on で、既定の合計は 59 件）と、`fandhe-frontend-dist-server`
+scope 別 16 件、いずれも既定 on。このほか別枠 9 件も既定 on で、既定の合計は 58 件。
+`OwnedRuntime` は feature を持たず常に有効〔§15〕）と、`fandhe-frontend-dist-server`
 （イシュー #2329）が配布する最小構成を、利用者向けに一箇所へ集約します。
 機械可読な一次情報（対応表そのもの）は `crates/wasm-full/src/lib.rs`
 クレート doc・`crates/wasm-full/Cargo.toml` の `[features]` 直前コメント
@@ -454,11 +454,12 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.52.0 | `OwnedRuntime` が旧 `Runtime` の配線を自動で行う（イシュー #4415・#4417・#4418・#4419・#4420）。headless のクリック・readonly click guard・keynav（#4417）、avatar・clipboard と root だけで DOM を触る配線群（#4415）、timer・number-input・pin-input・command（#4418。`OwnedView::read_back`〔既定 `None`〕を追加）、signature-pad・questionnaire・message-scroller・data-table（#4419）、angle-slider・splitter・carousel-motion・action-keydown（#4420）。同じ配線（`wire_headless_component`・`wire_*_component`・`wire_*_events`）を自分で呼んでいた場合は外す（残すと同じルートへ二重登録され、dispatch が 2 回走って toggle が打ち消し合う） |
 | 0.54.0 | `OwnedRuntime` が feature `layout-animation` の一覧の FLIP と shared-layout を動かす（イシュー #4426）。既定 on の挙動の追加 |
 | 0.57.0 | `entry` の `mount`・`hydrate` が `OwnedRuntime` で動く（イシュー #4435）。`hydrate` は `data-hydrate-*` を復元し、骨格が無ければ作る（`owned_app_state::hydrate_app_state` を追加）。`wasm-bindgen-exports` が `owned-dom` を含意する |
+| 0.58.0 | 旧 `Runtime` を削除し、feature `owned-dom` を廃止（常時有効）。`default` 配列は 58 件。`default-features = false` の利用者は `features` から `owned-dom` を外す |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
 従来どおりの挙動を維持するには、`Cargo.toml` の依存指定へ `default` 配列
-と同じ 59 件を明示してください（`entry` 機能を使わないアプリは
+と同じ 58 件を明示してください（`entry` 機能を使わないアプリは
 `wasm-bindgen-exports` を省略できます）。
 
 ```toml
@@ -467,7 +468,6 @@ version = "0.52.0"
 default-features = false
 features = [
   "wasm-bindgen-exports",
-  "owned-dom",
   "keynav",
   "focus-visible",
   "avatar",
@@ -540,12 +540,12 @@ features = [
 ## 8. dist-server 最小構成
 
 `fandhe-frontend-dist-server`（配布 WASM）は「最小インタラクティブ
-コンポーネント」として次の 8 feature のみを有効にして配布します
+コンポーネント」として次の 7 feature のみを有効にして配布します
 （イシュー #2329、単一定義は `crates/dist-server/src/wasm_dist_features.rs`
 の `WASM_DIST_FEATURES`）。
 
 ```
-wasm-bindgen-exports, owned-dom, collapsible, dialog, popover, tooltip, position, action-keydown
+wasm-bindgen-exports, collapsible, dialog, popover, tooltip, position, action-keydown
 ```
 
 判断根拠:
@@ -564,7 +564,6 @@ wasm-bindgen-exports, owned-dom, collapsible, dialog, popover, tooltip, position
   radio-group / select / tabs / toggle-group / tree-view）は keynav の
   match arm を持つため、「click 行だけを配布してキーボード操作を欠いた
   部品」を出荷しないよう除外します。
-- `owned-dom` は入口（`mount`・`hydrate`）が使う `OwnedRuntime` で、`wasm-bindgen-exports` が含意します。配布構成が新しいランタイムであることを読めるよう明示します（イシュー #4435）。
 - `position` は popover / tooltip の表示位置決めに必要なため含めます。
 - `action-keydown` は追加依存を持たない汎用 keydown 配線で、gzip 実測の
   増分が小さく上限余裕を十分に残すため含めます（イシュー #3765、
@@ -600,7 +599,7 @@ files=2 result=PASS`（上限余裕 75,444 B）。CI は wasm-opt 未導入の�
 ```bash
 cargo check -p fandhe-frontend-wasm-full \
   --no-default-features \
-  --features wasm-bindgen-exports,owned-dom,collapsible,dialog,popover,tooltip,position,action-keydown \
+  --features wasm-bindgen-exports,collapsible,dialog,popover,tooltip,position,action-keydown \
   --target wasm32-unknown-unknown --locked
 ```
 
@@ -645,7 +644,7 @@ feature を含む）で `fandhe-frontend-wasm-full` へ feature を追加する�
    `bundle-size:` 1 行サマリの実測値を PR 本文に記録する
    （`.claude/rules/ci.md` 既定要件）。
 7. `crates/dist-server/src/wasm_dist_features.rs` の `WASM_DIST_FEATURES`
-   （8 feature の最小インタラクティブ構成）へ新規 feature を**追加しな
+   （7 feature の最小インタラクティブ構成）へ新規 feature を**追加しな
    い**ことを確認する（既定は非追加。追加が必要な場合は同ファイル冒頭
    コメントへ判断根拠を追記する重い変更になる）。
 
@@ -890,20 +889,11 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 - 配線は 1 root につき 1 回です。入れ子の配線 root では内側だけが反映します。
 - 1 イベントで `"focus"` と本体アクションの 2 回 dispatch するため、`on_update` も 2 回走ります。
 
-## 15. feature `owned-dom`（既定 on、イシュー #4377/#4400）
+## 15. `OwnedRuntime`（常に有効、イシュー #4377/#4400/#4438）
 
-所有権モデルの CSR ランタイム（`fandhe_frontend_wasm_full::owned_dom`）の feature です。0.50.0 から `default` 配列に含まれます。
-`default-features = false` の利用者は明示して有効にします。dist-server の最小構成（`WASM_DIST_FEATURES`）には含みません
-（配布 WASM のエントリは `Runtime` の `AppState` で、`owned_dom` に wasm-bindgen のエクスポートが無く、加えても配布物は変わらないため）。
-従来の `Runtime` は配線群の基盤として引き続き常に使えます（設計は `docs/design/csr-dom-ownership-model.md`）。
+所有権モデルの CSR ランタイム（`fandhe_frontend_wasm_full::owned_dom`）です。0.58.0 で feature `owned-dom` を廃止し、
+`default-features = false` でも常に使えます。旧 `Runtime` は削除済みで、CSR は `OwnedRuntime` だけです（設計は `docs/design/csr-dom-ownership-model.md`）。
 移行の手順は [CSR ランタイム移行ガイド](./csr-runtime-migration.md) を参照してください。
-
-```toml
-[dependencies.fandhe-frontend-wasm-full]
-version = "0.52.0"
-# default-features = false の場合のみ明示する
-features = ["owned-dom"]
-```
 
 ### 15.1 使い方
 

@@ -7,7 +7,7 @@
 //!   下が正）、出力は真上を 0 度とする時計回りの角度（ark-ui 互換）。最後の座標 1 点
 //!   から再計算し、イベント頻度・履歴・速度に依存しない。
 //! - 配線: pointer 系は `crate::headless::MAPPING_TABLE` に乗せない（[`crate::headless_clipboard`]
-//!   と同型）。`Runtime::mount`/`Runtime::hydrate` が `Runtime::wire_angle_slider` を 1 回呼ぶ。
+//!   と同型）。`OwnedRuntime::mount`/`hydrate` が `OwnedRuntime::wire_angle_slider` を 1 回呼ぶ。
 //! - キーボード: Thumb の矢印キーは `"increment"`/`"decrement"`。Home/End・Shift+Arrow の ×10 step の
 //!   keydown 配線は REQ-11（WASM 200KB gzip 上限）の予算逼迫のため未対応。
 //!
@@ -173,7 +173,7 @@ mod wiring {
     /// `root` 配下の AngleSlider Thumb 要素を列挙する CSS セレクタ。
     const THUMB_SELECTOR: &str = "[data-scope='angle-slider'][data-part='thumb']";
 
-    /// 再描画（[`crate::Runtime::rerender_subtree`] による `root` 配下の丸ごと
+    /// 再描画（[`crate::owned_dom::Refresher::apply`] による `root` 配下の丸ごと
     /// 差し替え）を挟んで「同じパーツ」を再解決するための識別子。
     ///
     /// 構造フォールバックは `state.view()` から DOM を作り直すため、要素参照も
@@ -275,7 +275,7 @@ mod wiring {
     /// 進行中のポインタドラッグを追跡する配線内部状態。
     ///
     /// pointerdown で `setPointerCapture` を設定した Control は、同じ dispatch が
-    /// 誘発する構造フォールバック（[`crate::Runtime::rerender_subtree`]）で detach
+    /// 誘発する構造フォールバック（[`crate::owned_dom::Refresher::apply`]）で detach
     /// され得る。detach で pointer capture は失われるため、`has_pointer_capture` だけ
     /// を判定に使うと以後の pointermove がすべて拒否され、ドラッグが止まる。
     ///
@@ -341,9 +341,9 @@ mod wiring {
     /// dispatch はしない。
     ///
     /// `on_action` は `"set"`/`"increment"`/`"decrement"` の dispatch 依頼を呼び出し側
-    /// （`Runtime::wire_angle_slider`）へ渡す。本関数自体は状態更新・DOM 反映を
-    /// 行わないが、呼び出し側が `Runtime::wire` と同じ閉包（dispatch 後の
-    /// `dirty_fields()` → `Runtime::apply_update_for_dirty`）を渡すため、DOM 反映は
+    /// （`OwnedRuntime::wire_angle_slider`）へ渡す。本関数自体は状態更新・DOM 反映を
+    /// 行わないが、呼び出し側が `OwnedRuntime::wire` と同じ閉包（dispatch 後の
+    /// `dirty_fields()` → `Refresher::apply`）を渡すため、DOM 反映は
     /// pointer/keydown 経路でも実行される。
     ///
     /// # Errors
@@ -482,8 +482,7 @@ mod wiring {
     /// 素の hover 移動が追跡経路へ入り、ボタン無しで値が動く「幽霊ドラッグ」になる。
     /// そこで追跡経路では毎回 `MouseEvent::buttons()` を確認し、`0` なら追跡を解除して
     /// no-op とする（`document` へリスナーを足さず、次の pointermove 1 件で自己修復する
-    /// fail-closed 設計。回帰テストは `crates/wasm-full/tests/angle_slider_browser.rs::
-    /// stale_drag_tracking_is_released_when_no_button_is_held`）。
+    /// fail-closed 設計）。
     fn handle_pointermove(
         root: &Element,
         event: &Event,
@@ -632,9 +631,9 @@ mod wiring {
     /// keydown の dispatch 後、Thumb が構造フォールバックで detach されていた場合に
     /// 再描画後の同じ Thumb へフォーカスを戻す。
     ///
-    /// keydown 配線が `Runtime::wire` の閉包を呼ぶため、束縛点にも keyed list にも対応
+    /// keydown 配線が `OwnedRuntime::wire` の閉包を呼ぶため、束縛点にも keyed list にも対応
     /// しない dirty field を積むアプリでは矢印キー 1 回で
-    /// [`crate::Runtime::rerender_subtree`] が走り、フォーカス中の Thumb ごと削除される。
+    /// [`crate::owned_dom::Refresher::apply`] が走り、フォーカス中の Thumb ごと削除される。
     /// フォーカスが `body` へ移ると以降のキー入力が Thumb に届かない。
     ///
     /// 復元は次の両方を満たす場合に限る（fail-closed）:

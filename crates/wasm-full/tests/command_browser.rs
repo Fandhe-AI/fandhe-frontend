@@ -2752,7 +2752,6 @@ fn mousedown_on_item_inside_ancestor_tabindex_panel_prevents_default_when_wired_
 }
 
 /// `OwnedRuntime` 経路。dispatch 後の反映は `Refresher::on_update` が担う。
-#[cfg(feature = "owned-dom")]
 mod owned {
     use super::*;
     use fandhe_frontend_core::{template, Template};

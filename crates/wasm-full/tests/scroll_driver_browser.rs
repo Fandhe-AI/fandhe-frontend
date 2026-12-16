@@ -2,7 +2,7 @@
 //! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `wire_scroll_driver_with_env` が [`Env`] の値に応じて 3 通りに分岐する
-//! ことと、`Runtime::mount` 経由（`scroll-driver` feature 既定 on）でも
+//! ことと、`OwnedRuntime::mount` 経由（`scroll-driver` feature 既定 on）でも
 //! 同じ配線が起動することを検証する。
 //!
 //! 1. フォールバック起動（非対応 + reduced-motion なし）: スクロールに応じて
@@ -10,7 +10,7 @@
 //! 2. reduced-motion: 静止値 `"1"` を 1 回だけ書き込み、以後変化しないこと
 //! 3. ネイティブ対応時（実検出）: headless Chrome は `animation-timeline:
 //!    view()` に対応済みのため custom property が一切書き込まれないこと
-//! 4. `Runtime::mount` 経由でもケース 1 相当の挙動になること（配線群統合の
+//! 4. `OwnedRuntime::mount` 経由でもケース 1 相当の挙動になること（配線群統合の
 //!    回帰）
 
 #![cfg(target_arch = "wasm32")]
@@ -386,22 +386,21 @@ async fn cover_attr_value_wires_cover_range_distinct_from_entry() {
     window.scroll_to_with_x_and_y(0.0, 0.0);
 }
 
-/// `Runtime::mount` 経由（`scroll-driver` feature 既定 on）でも
+/// `OwnedRuntime::mount` 経由（`scroll-driver` feature 既定 on）でも
 /// `Self::wire_scroll_driver`（実検出 `Env::detect` 経由）が呼ばれることを
 /// 固定する（配線群統合の回帰）。headless Chrome はネイティブ対応済みの
 /// ため、`native_support_detected_writes_nothing` と同じ結果（custom
 /// property 非書き込み）になる。
 mod runtime_integration {
     use super::{scroll_progress_value, sleep_ms, RemoveOnDrop};
-    use fandhe_frontend_core::{el, Node};
-    use fandhe_frontend_interactive::{Component, DirtyTracked, Hydrate, HydrateError};
-    use fandhe_frontend_wasm_client::{BindingSource, BoundValue};
-    use fandhe_frontend_wasm_full::scroll_driver::SCROLL_PROGRESS_ATTR;
-    use fandhe_frontend_wasm_full::Runtime;
+    use fandhe_frontend_core::template;
+    use fandhe_frontend_interactive::Component;
+    use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+    use std::borrow::Cow;
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::*;
 
-    /// `Runtime::mount` の型境界を満たすだけの、状態を持たない最小ホスト
+    /// 領域を 1 つだけ持つ、状態を持たない最小ホスト
     /// （`in_view_browser.rs::runtime_integration::EmptyHost` と同型）。
     #[derive(Default)]
     struct EmptyHost;
@@ -409,47 +408,21 @@ mod runtime_integration {
     impl Component for EmptyHost {
         type Action = ();
         fn update(&mut self, _action: ()) {}
-        fn view(&self) -> Node {
-            el(
-                "div",
-                vec![],
-                vec![
-                    el("div", vec![("style", "height:3000px")], vec![]),
-                    el(
-                        "div",
-                        vec![
-                            ("id", "mount-scroll-driver-target"),
-                            (SCROLL_PROGRESS_ATTR, ""),
-                            ("style", "height:200px"),
-                        ],
-                        vec![],
-                    ),
-                ],
-            )
+        fn view(&self) -> fandhe_frontend_core::Node {
+            fandhe_frontend_core::text("")
         }
         fn decode_action(_name: &str, _payload: &str) -> Option<()> {
             None
         }
     }
 
-    impl DirtyTracked for EmptyHost {
-        fn dirty_fields(&self) -> &[&'static str] {
-            &[]
-        }
-    }
-
-    impl BindingSource for EmptyHost {
-        fn bound_value(&self, _field: &str) -> Option<BoundValue> {
+    impl OwnedView for EmptyHost {
+        const REGIONS: &'static [Region] = &[Region::Single {
+            container: "mount-scroll-driver-slot",
+            template: template!("div"["x"]),
+        }];
+        fn value(&self, _region: usize, _binding: usize) -> Option<Cow<'_, str>> {
             None
-        }
-    }
-
-    impl Hydrate for EmptyHost {
-        fn hydration_attrs(&self) -> Vec<(String, String)> {
-            Vec::new()
-        }
-        fn from_hydration_attrs(_attrs: &[(String, String)]) -> Result<Self, HydrateError> {
-            Ok(Self)
         }
     }
 
@@ -462,6 +435,11 @@ mod runtime_integration {
             .create_element("div")
             .expect("create_element must not fail for a plain div");
         root.set_id(root_id);
+        root.set_inner_html(
+            "<div id=\"mount-scroll-driver-slot\"></div>\
+             <div style=\"height:3000px\"></div>\
+             <div id=\"mount-scroll-driver-target\" data-fandhe-scroll-progress=\"\" style=\"height:200px\"></div>",
+        );
         document
             .body()
             .expect("document body must exist in browser test environment")
@@ -469,24 +447,24 @@ mod runtime_integration {
             .expect("append_child must not fail for a detached div");
         let _guard = RemoveOnDrop(root);
 
-        let _runtime = Runtime::mount(root_id, EmptyHost).expect("mount must succeed");
+        let _runtime = OwnedRuntime::mount(root_id, EmptyHost).expect("mount must succeed");
         let target = document
             .get_element_by_id("mount-scroll-driver-target")
             .expect("target element must exist after mount")
             .dyn_into::<web_sys::HtmlElement>()
             .expect("target must be an HtmlElement");
 
-        // headless Chrome はネイティブ対応済みのため `Runtime::mount`
+        // headless Chrome はネイティブ対応済みのため `OwnedRuntime::mount`
         // 経由の実検出（`Env::detect`）では custom property が書き込まれ
         // ないことを確認する（`native_support_detected_writes_nothing` と
         // 同じ回帰ガード。配線自体が確実に呼ばれたこと自体は `wire_gesture`/
-        // `wire_in_view` 同様、既存の他配線群テストが `Runtime::mount` 経路
+        // `wire_in_view` 同様、既存の他配線群テストが `OwnedRuntime::mount` 経路
         // を横断的に固定しており、本テストは `scroll-driver` feature が
-        // `Runtime::mount` から実際に到達可能であることの契約確認を担う）。
+        // `OwnedRuntime::mount` から実際に到達可能であることの契約確認を担う）。
         sleep_ms(250).await;
         assert!(
             scroll_progress_value(&target).is_empty(),
-            "ネイティブ対応時は Runtime::mount 経由でも custom property を書き込まないはず"
+            "ネイティブ対応時は OwnedRuntime::mount 経由でも custom property を書き込まないはず"
         );
     }
 }

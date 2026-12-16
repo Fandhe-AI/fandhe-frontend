@@ -28,30 +28,30 @@
 //! `Timer::from_hydration_attrs` が読む `data-hydrate-*` 形式へその場で
 //! 変換し、`Timer` を都度再構築する（`read_timer`）。tick/click 処理後は
 //! `Timer::phase`/`Timer::elapsed_ms` を同じ属性へ書き戻す（`write_timer`）。
-//! アプリのルート状態機械 `C`（`crate::lib::Runtime<C>`）が `Timer` 自身か
+//! アプリのルート状態機械 `C`（`crate::owned_dom::OwnedRuntime<C>`）が `Timer` 自身か
 //! どうかに関わらず本モジュールが DOM 上の表示更新を完結できる設計であり、
 //! [`crate::headless_avatar`]/[`crate::headless_clipboard`] より一段疎結合
-//! である。`C` への dispatch 成功後は `crate::lib::Runtime::wire_timer` が
-//! `dirty_fields()` 非空時に束縛点更新（`apply_update_for_dirty`）を行う。
+//! である。`C` への dispatch 成功後は `crate::owned_dom::OwnedRuntime::wire_timer` が
+//! `dirty_fields()` 非空時に束縛点更新（`apply`）を行う。
 //! 本モジュール内部の `write_timer`（`wiring` サブモジュール）が先に Timer
 //! の `data-*` を書き、その後に `C` 側の束縛点が更新される順序であり、両者
 //! の書き込み先が重なる場合も同一アクション由来の同値再書き込みで冪等と
 //! なるため二重描画にはならない（詳細な根拠は
-//! `crate::lib::Runtime::wire_timer` rustdoc「Timer 自身の `data-*` 直書きと
+//! `crate::owned_dom::OwnedRuntime::wire_timer` rustdoc「Timer 自身の `data-*` 直書きと
 //! の二重描画にならない根拠」節参照）。
 //!
-//! # `Runtime` への統合
+//! # `OwnedRuntime` への統合
 //!
-//! `wire_timer_events` は `crate::lib::Runtime::mount`/`Runtime::hydrate`
+//! `wire_timer_events` は `crate::owned_dom::OwnedRuntime::mount`/`hydrate`
 //! の双方から `headless_clipboard::wire_clipboard_events` の直後に組み込まれる
-//! （`crate::lib::Runtime::wire_timer` 参照）。`events`/`keynav`/
+//! （`crate::owned_dom::OwnedRuntime::wire_timer` 参照）。`events`/`keynav`/
 //! `headless_avatar`/`headless_clipboard` と同じ「マウント時 1 回」契約を
 //! 維持する。内部の `read_timer` が `wire_timer_events` に渡された要素
-//! （＝ `Runtime` root）自身の `data-*` を読むため、`root` は Timer の Root
+//! （＝ `OwnedRuntime` root）自身の `data-*` を読むため、`root` は Timer の Root
 //! パーツ（`data-scope="timer" data-part="root"`）要素そのものである必要が
-//! ある。`Runtime::hydrate` で `root_id` 要素自身が Timer root である構成
-//! でのみ click/tick 経路（本再描画接続を含む）が成立し、`Runtime::mount`
-//! （`set_inner_html` で `C.view()` を子として流し込む）では Timer root が
+//! ある。`OwnedRuntime::hydrate` で `root_id` 要素自身が Timer root である構成
+//! でのみ click/tick 経路（本再描画接続を含む）が成立し、`OwnedRuntime::mount`
+//! （テンプレートから子として実体化する）では Timer root が
 //! 子要素になるため `read_timer` が `None` を返し no-op になる。
 //!
 //! # `data-action` の allowlist 変換
@@ -580,7 +580,7 @@ mod wiring {
     /// `data-*` を読むため）。Timer root を子孫に持つだけの祖先要素を渡すと
     /// `read_timer` が常に `None` を返し click/tick 処理が no-op になる
     /// （`crates/wasm-full/tests/headless_timer_browser.rs` の既存注記、
-    /// モジュール冒頭 doc「`Runtime` への統合」節参照）。
+    /// モジュール冒頭 doc「`OwnedRuntime` への統合」節参照）。
     ///
     /// # Errors
     ///
@@ -598,7 +598,7 @@ mod wiring {
         let last_tick_ms: Rc<RefCell<Option<f64>>> = Rc::new(RefCell::new(None));
 
         // ハイドレーション直後に既に running な Timer が存在する場合、
-        // 即座に tick 予約を行う（モジュール冒頭「`Runtime` への統合」節）。
+        // 即座に tick 予約を行う（モジュール冒頭「`OwnedRuntime` への統合」節）。
         sync_interval(&root, &window, &on_action, &pending, &last_tick_ms);
 
         let click_root = root.clone();

@@ -34,12 +34,12 @@
 //! - `data-hydrate-*` 属性値は改ざんされうるクライアント入力として扱う。
 //!   復元は `restore_state` → `C::from_hydration_attrs` の `Result` 経路のみを
 //!   通し、`unwrap()`/`panic!` を使わない（不変条件 2・3）。
-//! - `Runtime::hydrate`（`crate::Runtime::hydrate`）との結合:
+//! - `OwnedRuntime::hydrate`（`crate::owned_dom::OwnedRuntime::hydrate`）との結合:
 //!   `docs/api/hydration-state-format.md` 第 5.1 節どおり
 //!   `read_hydration_attrs` → `restore_state` の順に呼び出し、`Err` 時は引数の
-//!   `component`（初期状態）のまま CSR 再描画（`Runtime::mount` 相当）へ
-//!   フォールバックする（`wasm-full/src/lib.rs` の `Runtime::hydrate` 実装参照）。
-//!   本モジュールは `Runtime` 型に依存せず、`Runtime` 固有のロジックを持たない。
+//!   `component`（初期状態）のまま CSR 再描画（`OwnedRuntime::mount` 相当）へ
+//!   フォールバックする（`wasm-full/src/lib.rs` の `OwnedRuntime::hydrate` 実装参照）。
+//!   本モジュールは `OwnedRuntime` 型に依存せず、`OwnedRuntime` 固有のロジックを持たない。
 
 use fandhe_frontend_interactive::{Hydrate, HydrateError, HYDRATE_ATTR_PREFIX};
 
@@ -103,7 +103,7 @@ fn filter_hydration_attrs(pairs: impl Iterator<Item = (String, String)>) -> Vec<
 /// 属性の欠落・値の形式不正（例: 数値パース失敗）の場合に
 /// [`HydrateError`] を返す。panic しない（改ざんされうるクライアント入力を
 /// 前提とした防御的処理、`docs/api/hydration-state-format.md` 第 8 節・不変条件 2）。
-/// 呼び出し側（`Runtime::hydrate` 等）は `Err` を「初期状態での CSR 再描画へ
+/// 呼び出し側（`OwnedRuntime::hydrate` 等）は `Err` を「初期状態での CSR 再描画へ
 /// フォールバックすべき」シグナルとして扱う契約（同書第 4 節・判断 6）。
 pub fn restore_state<C: Hydrate>(attrs: &[(String, String)]) -> Result<C, HydrateError> {
     C::from_hydration_attrs(attrs)

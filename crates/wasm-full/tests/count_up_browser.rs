@@ -5,7 +5,7 @@
 //! 検証済みである。本ファイルは opt-in 要素の解決・初期テキストの解析・
 //! `MutationObserver` による外部更新の再補間・`in-view` トリガーの起動が
 //! 実 DOM 上で機能することを、`hold_to_confirm_browser.rs`（手組み DOM
-//! への直接 `wire_*` 呼び出し、`Runtime::mount` は経由しない）と同方針で
+//! への直接 `wire_*` 呼び出し、`OwnedRuntime::mount` は経由しない）と同方針で
 //! 検証する。
 //!
 //! `fandhe-frontend-animation::count_up` 自体の補間計算・`textContent`

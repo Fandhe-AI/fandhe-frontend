@@ -22,12 +22,7 @@
 #![cfg(target_arch = "wasm32")]
 #![cfg(feature = "view-transitions")]
 
-use fandhe_frontend_core::{el, text, Node};
-use fandhe_frontend_interactive::{Component, DirtyTracked};
-use fandhe_frontend_wasm_client::{BindingSource, BoundValue};
-#[cfg(feature = "owned-dom")]
 use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
-use fandhe_frontend_wasm_full::Runtime;
 use js_sys::{Function, Reflect};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -35,37 +30,12 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
-use web_sys::{Document, Element};
+use web_sys::Document;
 
 wasm_bindgen_test_configure!(run_in_browser);
 
-#[cfg(feature = "owned-dom")]
 #[path = "support/owned_dom_app.rs"]
 mod app;
-
-/// `nav_browser.rs::create_placeholder` と同じ意図（テスト間の document
-/// 汚染を避けるための一意 id 付きプレースホルダ）。
-fn create_placeholder(document: &Document, id: &str) -> Element {
-    let container = document
-        .create_element("div")
-        .expect("create_element must not fail for a plain div");
-    container.set_id(id);
-    document
-        .body()
-        .expect("document body must exist in browser test environment")
-        .append_child(&container)
-        .expect("append_child must not fail for a detached div");
-    container
-}
-
-/// `nav_browser.rs::RemoveOnDrop` と同じ意図。
-struct RemoveOnDrop(Element);
-
-impl Drop for RemoveOnDrop {
-    fn drop(&mut self) {
-        self.0.remove();
-    }
-}
 
 fn document_as_value(document: &Document) -> JsValue {
     JsValue::from(document.clone())
@@ -193,207 +163,6 @@ async fn wait_until<F: Fn() -> bool>(condition: F, max_frames: u32) -> bool {
     condition()
 }
 
-/// テスト専用の最小 component。`label` を切り替える度に
-/// `data-testid="label-view"` の内容が変わる（束縛点を使わない、
-/// `apply_with_view_transition` が常に `state.view()` からサブツリー全体を
-/// 再構築することを可視化するための最小構成）。
-///
-/// `label` は `Cell`（内部可変性）で持つ: `Runtime::component()` は
-/// `Ref<'_, C>`（`&C` 相当）しか返さず、`Runtime` は本テスト専用のアプリ内
-/// アクション経由の可変アクセス手段を公開していないため、`&self` から
-/// 直接書き換えられる形にして [`apply_with_view_transition`] 単体の
-/// 挙動（現在の `view()` から常に全再構築する）をテストの他要素
-/// （イベント dispatch・束縛点・keyed list 更新経路）と独立に検証する。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Label {
-    Before,
-    After,
-    Race,
-}
-
-struct LabelState {
-    label: Cell<Label>,
-    dirty: Vec<&'static str>,
-}
-
-impl LabelState {
-    fn new() -> Self {
-        Self {
-            label: Cell::new(Label::Before),
-            dirty: Vec::new(),
-        }
-    }
-
-    fn set_label(&self, label: Label) {
-        self.label.set(label);
-    }
-}
-
-impl Component for LabelState {
-    type Action = ();
-
-    fn update(&mut self, _action: Self::Action) {
-        // 本テストは `set_label`（`Cell` への直接書き込み）のみで状態を
-        // 変更するため到達しない。`Component` トレイトの充足のためだけに
-        // 存在する。
-    }
-
-    fn view(&self) -> Node {
-        let text_content = match self.label.get() {
-            Label::Before => "before",
-            Label::After => "after",
-            Label::Race => "race",
-        };
-        el(
-            "div",
-            vec![("data-testid", "label-root")],
-            vec![el(
-                "span",
-                vec![("data-testid", "label-view")],
-                vec![text(text_content)],
-            )],
-        )
-    }
-
-    fn decode_action(_name: &str, _payload: &str) -> Option<Self::Action> {
-        None
-    }
-}
-
-impl DirtyTracked for LabelState {
-    fn dirty_fields(&self) -> &[&'static str] {
-        &self.dirty
-    }
-}
-
-impl BindingSource for LabelState {
-    fn bound_value(&self, _field: &str) -> Option<BoundValue> {
-        None
-    }
-}
-
-/// 検証 A: 機能検出成功時、`apply_with_view_transition` が
-/// `document.startViewTransition` を 1 回呼び、update コールバック
-/// （非同期になり得る）実行後に `root` 配下が新しい状態から再構築されて
-/// いること。
-#[wasm_bindgen_test]
-async fn apply_with_view_transition_uses_stub_and_rebuilds_subtree() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-    let placeholder = create_placeholder(&document, "view-transition-stub-root");
-    let _cleanup = RemoveOnDrop(placeholder.clone());
-    let stub = ViewTransitionStub::install(&document);
-
-    let runtime =
-        Runtime::mount("view-transition-stub-root", LabelState::new()).expect("mount must succeed");
-
-    assert!(
-        placeholder
-            .query_selector("[data-testid='label-view']")
-            .expect("query_selector must not fail")
-            .expect("label-view must exist")
-            .text_content()
-            .as_deref()
-            == Some("before"),
-        "初期状態は before であること"
-    );
-
-    runtime.component().set_label(Label::After);
-    runtime.apply_with_view_transition();
-
-    assert_eq!(
-        stub.calls(),
-        1,
-        "document.startViewTransition がちょうど 1 回呼ばれること"
-    );
-
-    assert!(
-        wait_until(
-            || placeholder
-                .query_selector("[data-testid='label-view']")
-                .ok()
-                .flatten()
-                .and_then(|el| el.text_content())
-                .as_deref()
-                == Some("after"),
-            60,
-        )
-        .await,
-        "update コールバック実行後、root 配下が after を含む新規ノードへ \
-         再構築されていること"
-    );
-}
-
-/// 検証 B: 機能非対応（`startViewTransition` が非関数）時、呼び出し直後
-/// （同期）に DOM が更新済みであること（graceful degradation）。
-#[wasm_bindgen_test]
-fn apply_with_view_transition_falls_back_synchronously_when_unsupported() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-    let placeholder = create_placeholder(&document, "view-transition-shadow-root");
-    let _cleanup = RemoveOnDrop(placeholder.clone());
-    let _shadow = NonFunctionViewTransitionShadow::install(&document);
-
-    let runtime = Runtime::mount("view-transition-shadow-root", LabelState::new())
-        .expect("mount must succeed");
-
-    runtime.component().set_label(Label::After);
-    runtime.apply_with_view_transition();
-
-    assert!(
-        placeholder
-            .query_selector("[data-testid='label-view']")
-            .expect("query_selector must not fail")
-            .expect("label-view must exist")
-            .text_content()
-            .as_deref()
-            == Some("after"),
-        "非対応ブラウザ相当のフォールバック経路では、呼び出し直後（同期）に \
-         DOM が新しい状態へ更新済みであること"
-    );
-}
-
-/// 検証 C: `document.startViewTransition` の update コールバック実行が
-/// 遅延する間（[`ViewTransitionStub`] は `spawn_local` でマイクロタスクへ
-/// 繰り延べる）に別の状態更新が起きた場合、コールバック実行後の DOM は
-/// 呼び出し時点の古いスナップショットではなく最新の状態を反映すること
-/// （古いスナップショットの無条件適用に対する回帰固定）。
-#[wasm_bindgen_test]
-async fn apply_with_view_transition_reflects_latest_state_when_callback_is_delayed() {
-    let window = web_sys::window().expect("window must exist");
-    let document = window.document().expect("document must exist");
-    let placeholder = create_placeholder(&document, "view-transition-race-root");
-    let _cleanup = RemoveOnDrop(placeholder.clone());
-    let _stub = ViewTransitionStub::install(&document);
-
-    let runtime =
-        Runtime::mount("view-transition-race-root", LabelState::new()).expect("mount must succeed");
-
-    runtime.component().set_label(Label::After);
-    runtime.apply_with_view_transition();
-    // update コールバックが実行されるより前（同期区間内）に、さらに別の
-    // 状態更新を割り込ませる。呼び出し時点の `state.view()` を事前構築する
-    // 実装では、この後の遷移が古い "after" を無条件適用してしまう。
-    runtime.component().set_label(Label::Race);
-
-    assert!(
-        wait_until(
-            || placeholder
-                .query_selector("[data-testid='label-view']")
-                .ok()
-                .flatten()
-                .and_then(|el| el.text_content())
-                .as_deref()
-                == Some("race"),
-            60,
-        )
-        .await,
-        "遅延した update コールバック実行後も、呼び出し後に割り込んだ最新の \
-         状態（race）が反映されること（after へ巻き戻らないこと）"
-    );
-}
-
-#[cfg(feature = "owned-dom")]
 fn hdr_text(document: &Document) -> Option<String> {
     document
         .query_selector("#hdr span")
@@ -402,14 +171,12 @@ fn hdr_text(document: &Document) -> Option<String> {
         .and_then(|el| el.text_content())
 }
 
-#[cfg(feature = "owned-dom")]
 fn set_n(rt: &OwnedRuntime<app::App>, n: u32) {
     rt.shared_component().borrow_mut().n = n;
 }
 
 /// `OwnedRuntime` 版の検証 A: スタブが 1 回呼ばれ、コールバック後に差分反映され、
 /// ルート要素は作り直されない。
-#[cfg(feature = "owned-dom")]
 #[wasm_bindgen_test]
 async fn owned_apply_with_view_transition_diffs_in_callback() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -440,7 +207,6 @@ async fn owned_apply_with_view_transition_diffs_in_callback() {
 }
 
 /// `OwnedRuntime` 版の検証 B: 非対応（`startViewTransition` が非関数）なら同期で反映する。
-#[cfg(feature = "owned-dom")]
 #[wasm_bindgen_test]
 fn owned_apply_with_view_transition_falls_back_synchronously_when_unsupported() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -455,7 +221,6 @@ fn owned_apply_with_view_transition_falls_back_synchronously_when_unsupported() 
 }
 
 /// `OwnedRuntime` 版の検証 C: コールバックが遅れる間に状態が変わっても最新を反映する。
-#[cfg(feature = "owned-dom")]
 #[wasm_bindgen_test]
 async fn owned_apply_with_view_transition_reflects_latest_state_when_callback_is_delayed() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -474,7 +239,6 @@ async fn owned_apply_with_view_transition_reflects_latest_state_when_callback_is
 }
 
 /// `Refresher` の clone からも View Transition 付きで反映できる。
-#[cfg(feature = "owned-dom")]
 #[wasm_bindgen_test]
 async fn owned_refresher_apply_with_view_transition() {
     let document = web_sys::window().unwrap().document().unwrap();

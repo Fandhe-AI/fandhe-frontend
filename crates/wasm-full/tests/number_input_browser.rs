@@ -9,7 +9,7 @@
 //! 製品経路を検証する（`headless_wiring_browser.rs` と同型の実 DOM 検証
 //! パターンを踏襲する）。
 //!
-//! 自動再描画（`Runtime::apply_update_for_dirty`、束縛点更新との統合）は
+//! 自動再描画（`OwnedRuntime` の反映、束縛点更新との統合）は
 //! 本ファイルのスコープ外（`headless_wiring_browser.rs` と同じ判断）。
 //! `value`/`aria-valuenow` を書くのはテスト内の `on_update` クロージャ
 //! （`wire_with_dom_reflection`）で、配線が DOM 属性を自動更新することの
@@ -1126,7 +1126,7 @@ fn two_instances_arrow_up_updates_only_the_targeted_field() {
     let document = web_sys::window().unwrap().document().unwrap();
 
     // 2 つの NumberInput の Input パーツを 1 つの container（1 root）に
-    // まとめて差し込む（`Runtime::mount` が root へ 1 回だけ配線する構成の
+    // まとめて差し込む（`OwnedRuntime::mount` が root へ 1 回だけ配線する構成の
     // 再現）。
     let container = create_container(&document, "ni-two-instances-root");
     let qty_input_model = NumberInput::new(Some(5.0), 0.0, 100.0, 1.0);

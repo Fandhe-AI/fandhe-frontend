@@ -2,12 +2,12 @@
 //!
 //! [`nav`](crate::nav) モジュールがイシュー #404 で router 遷移専用に導入した
 //! `with_view_transition` を、本モジュールへ切り出して
-//! `Runtime::apply_with_view_transition`（任意の状態更新から呼べる新規公開
+//! `OwnedRuntime::apply_with_view_transition`（任意の状態更新から呼べる新規公開
 //! API）と共有する。本モジュール自体・`with_view_transition` は feature
 //! ゲートを持たない（`nav.rs` 側の router 経由呼び出しが feature の有無に
 //! 関わらず無条件で動作し続けるという受け入れ条件のため。feature
 //! `"view-transitions"` でゲートされるのは呼び出し元の
-//! `Runtime::apply_with_view_transition` のみ）。
+//! `OwnedRuntime::apply_with_view_transition` のみ）。
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::closure::Closure;
@@ -65,7 +65,7 @@ pub(crate) fn is_supported(document: &Document) -> bool {
 
 /// `apply`（DOM 差し替え等の副作用のみを行うクロージャ）を
 /// `document.startViewTransition()` でラップして呼び出す（イシュー #404。
-/// [`crate::Runtime::apply_with_view_transition`] と共有）。
+/// [`crate::owned_dom::OwnedRuntime::apply_with_view_transition`] と共有）。
 ///
 /// `apply` の引数（`bool`）は「実際に UA の View Transition の update
 /// コールバックとして呼ばれたか」（`true`）を表す。機能検出
@@ -148,7 +148,7 @@ pub(crate) fn with_view_transition<F>(
         // 含めない不変条件 6）。`start_view_transition_prop` の機能検出は
         // 通過していても呼び出し自体が throw し得るため、呼び出し元へは
         // 「実 VT なし」（`false`）を伝える。呼び出し元
-        // （`crate::Runtime::apply_with_view_transition` 等）はこれを見て、
+        // （`crate::owned_dom::OwnedRuntime::apply_with_view_transition` 等）はこれを見て、
         // 事前に固定した「UA 委譲」判定ではなく実際の経路に合わせて共有
         // レイアウト遷移の JS フォールバックへ切り替えられる。
         web_sys::console::warn_1(

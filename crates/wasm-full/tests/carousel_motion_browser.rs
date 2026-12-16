@@ -2,7 +2,7 @@
 //! ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `magnetic_browser.rs` と同方針: `wire_carousel_motion_events` を手組み
-//! DOM へ直接配線し（`Runtime::mount` は経由しない）、opt-in root/
+//! DOM へ直接配線し（`OwnedRuntime::mount` は経由しない）、opt-in root/
 //! `item-group`/`item` の解決・pointer capture・`--fandhe-carousel-index`
 //! への書き込み・settle 後の `"goto"` dispatch・5px 未満の移動での
 //! no-op・opt-in 属性なしの carousel への無影響を検証する。
@@ -971,11 +971,9 @@ async fn external_index_write_during_settle_stops_stale_spring() {
 
 // ---- OwnedRuntime（イシュー #4420）----
 
-#[cfg(feature = "owned-dom")]
 #[path = "support/owned_dom_app.rs"]
 mod owned_app;
 
-#[cfg(feature = "owned-dom")]
 mod owned {
     use super::owned_app::{empty_page, ssr_page, App};
     use super::{

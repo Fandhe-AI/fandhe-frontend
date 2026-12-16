@@ -1,9 +1,9 @@
-//! 所有権モデルの CSR ランタイム（feature `owned-dom`、既定 on）。
+//! 所有権モデルの CSR ランタイム（wasm-full の唯一の CSR 経路）。
 //!
 //! コンパイル時テンプレート（`fandhe_frontend_core::template!`）から DOM を実体化し、束縛点へ
 //! 直接書く。更新は前回値との比較（一覧は前回のキー列との差分）で、依存追跡は持たない。
 //! 配線は `mount`・`hydrate` 共通の `OwnedRuntime::wire` 1 か所で行う（イベントのルート委譲、
-//! readonly click guard、headless のクリック、各 feature の部品配線。並びは旧 `Runtime` と同じ）。
+//! readonly click guard、headless のクリック、各 feature の部品配線。並びは `Cargo.toml` の `default` 配列と同じ）。
 //!
 //! - 領域: [`Region`] の定数列で宣言する。領域の入れ子・重複は事前検証で `Err`。行の中の子一覧は
 //!   [`Region::NestedList`] で 1 段だけ
@@ -169,36 +169,27 @@ mod runtime {
     use wasm_bindgen::JsValue;
     use web_sys::{Document, Element};
     // 一覧フックの feature が無いときは中身の無いスタブ（`no_hooks`）に差し替え、呼び出し側に cfg を置かない。
-    #[cfg(all(
-        feature = "owned-dom",
-        any(
-            feature = "layout-animation",
-            feature = "presence",
-            feature = "stagger",
-            feature = "drag-gesture"
-        )
+    #[cfg(any(
+        feature = "layout-animation",
+        feature = "presence",
+        feature = "stagger",
+        feature = "drag-gesture"
     ))]
     use crate::owned_list_hooks::MotionPlan;
-    #[cfg(not(all(
-        feature = "owned-dom",
-        any(
-            feature = "layout-animation",
-            feature = "presence",
-            feature = "stagger",
-            feature = "drag-gesture"
-        )
+    #[cfg(not(any(
+        feature = "layout-animation",
+        feature = "presence",
+        feature = "stagger",
+        feature = "drag-gesture"
     )))]
     use no_hooks::MotionPlan;
 
     /// 一覧フックの feature が無いときの `MotionPlan` と `ApplyPass` の代わり。何も持たず何もしない。
-    #[cfg(not(all(
-        feature = "owned-dom",
-        any(
-            feature = "layout-animation",
-            feature = "presence",
-            feature = "stagger",
-            feature = "drag-gesture"
-        )
+    #[cfg(not(any(
+        feature = "layout-animation",
+        feature = "presence",
+        feature = "stagger",
+        feature = "drag-gesture"
     )))]
     mod no_hooks {
         use fandhe_frontend_wasm_client::TemplateList;

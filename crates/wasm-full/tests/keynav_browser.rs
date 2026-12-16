@@ -134,7 +134,7 @@ async fn sleep_ms(ms: i32) {
 }
 
 /// テスト末尾でプレースホルダを document から確実に除去する RAII ガード
-/// （`runtime_browser.rs::RemoveOnDrop` と同じ意図。テスト間 DOM 汚染防止）。
+/// （既存の browser テスト と同じ意図。テスト間 DOM 汚染防止）。
 struct RemoveOnDrop(Element);
 
 impl Drop for RemoveOnDrop {
@@ -885,7 +885,7 @@ fn keydown_event(key: &str) -> Event {
 }
 
 /// 合成 `click` イベント（`bubbles: true`）を組み立てる
-/// （`runtime_browser.rs::bubbling_event` と同じ意図。Enter/Space 相当の
+/// （既存の browser テスト と同じ意図。Enter/Space 相当の
 /// activation もネイティブ button の click として届く前提を模する）。
 fn click_event() -> Event {
     let init = EventInit::new();
@@ -3794,7 +3794,7 @@ fn radio_group_readonly_click_on_item_control_blocks_wire_events_action() {
 /// `keynav::wiring::wire_keynav` 内の `"radio"` match arm・`change`
 /// リスナーが cfg で失われた構成を模す）。`wire_readonly_click_guard` は
 /// これらの feature いずれにも依存せず常時配線される
-/// （`crates/wasm-full/src/lib.rs::Runtime::mount`/`hydrate` 参照）ため、
+/// （`crates/wasm-full/src/lib.rs::OwnedRuntime::mount`/`hydrate` 参照）ため、
 /// 保護は失われない。
 #[wasm_bindgen_test]
 fn radio_group_readonly_click_is_suppressed_by_readonly_click_guard_without_wire_keynav() {
@@ -3830,7 +3830,7 @@ fn radio_group_readonly_click_is_suppressed_by_readonly_click_guard_without_wire
     }
     // `wire_keynav` は呼ばない（本テストの主眼）。実プロダクトと同じく
     // `wire_events` の直後に `wire_readonly_click_guard` を配線する
-    // （`Runtime::mount`/`hydrate` の呼び出し順、`lib.rs` 参照）。
+    // （`OwnedRuntime::mount`/`hydrate` の呼び出し順、`lib.rs` 参照）。
     wire_readonly_click_guard(root.clone()).expect("wire_readonly_click_guard must succeed");
 
     let prevented = !item_control_b

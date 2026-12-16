@@ -30,13 +30,12 @@
 //!
 //! # 読み戻しの契約（`BindingSource` の予約 field）
 //!
-//! 正準ビューは `focused` を持たず、`Runtime<C>` の `C` はアプリ固有のホスト型のため、
-//! 状態の読み戻しは `Runtime` が既に `C` へ要求している
-//! [`fandhe_frontend_wasm_client::BindingSource`] の予約 field で行う
-//! （新しい trait 境界を `Runtime` に足さない）。ホストは `bound_value` から
-//! [`parse_field`] で field 名を解釈し [`bound_value_for`] へ委譲する。
-//! `OwnedRuntime` では `BindingSource` の代わりに `OwnedView::read_back` が同じ役割を担う
-//! （既定 `None` は DOM を書かない）。
+//! 正準ビューは `focused` を持たず、`OwnedRuntime<C>` の `C` はアプリ固有のホスト型のため、
+//! 状態の読み戻しは予約 field で行う（新しい trait 境界を足さない）。
+//! `OwnedRuntime` 経路では `OwnedView::read_back` が読み戻し口で、既定の `None` は DOM を書かない。
+//! [`fandhe_frontend_wasm_client::BindingSource`] は `OwnedRuntime` を介さない直接利用 API
+//! （[`wire_pin_input_component`]）が `C` へ要求する。どちらもホストは field 名を
+//! [`parse_field`] で解釈し [`bound_value_for`] へ委譲する。
 //!
 //! | field（[`field_name`]） | 値 |
 //! |---|---|
@@ -105,7 +104,7 @@
 //!
 //! # 汎用 keydown 配線（`events::wire_keydown`）との排他
 //!
-//! 本配線は `Runtime::mount`/`hydrate` で `wire_keydown` より前に登録され、`wire_keydown` は
+//! 本配線は `OwnedRuntime::mount`/`hydrate` で `wire_keydown` より前に登録され、`wire_keydown` は
 //! 冒頭で `default_prevented()` なら何もしない。処理した 4 キーへの `preventDefault` がそのまま
 //! 排他になる。`keydown_claim`（#3768 方式 2b）には **登録しない**。あの登録簿は root の bubble より後に
 //! 動く document/window の部品（overlay・sidebar・command）向けで、root の bubble で先に動く本配線は
@@ -128,7 +127,7 @@
 //! `crate::events::wire_events` とアプリの action が担う。この経路では本モジュールは
 //! **何も dispatch しない**（`input` も汎用 `"focus"` も。汎用 `"focus"` は payload に
 //! インスタンス情報を持たず、複数インスタンスのアプリで別状態を書き換えうるため）。
-//! その代わり、アプリの dispatch が終わった後に（`Runtime::mount`/`hydrate` は
+//! その代わり、アプリの dispatch が終わった後に（`OwnedRuntime::mount`/`hydrate` は
 //! `wire_events` より後にこの配線を登録するため、同一 `input` イベントの bubble 段で
 //! `wire_events` の後に実行される）、他の経路と同じ読み戻しで値とフォーカスだけを反映する。
 //! アプリ側の契約は次のとおり。
@@ -662,7 +661,7 @@ mod wiring {
     /// 配線 root 配下（root 自身を含む）の PinInput Root を文書順に列挙する。
     ///
     /// `query_selector_all` は検索元自身を含まないため、配線 root 自身が PinInput Root の
-    /// 場合は先頭へ加える（`Runtime` が Root 要素そのものを渡す構成への対応）。
+    /// 場合は先頭へ加える（`OwnedRuntime` が Root 要素そのものを渡す構成への対応）。
     fn instance_roots(root: &Element) -> Vec<Element> {
         let mut roots = Vec::new();
         if is_part(root, ROOT_PART) {
@@ -772,7 +771,7 @@ mod wiring {
     ///
     /// - `input`（capture）: 入力された桁の場所と値の分類（1 文字・2 文字以上・0 文字）を記録するだけ。
     ///   この時点で要素はまだ差し替わっていない。
-    /// - `input`（bubble）: `Runtime` では `wire_events` より後に登録されるため、アプリ所有の
+    /// - `input`（bubble）: `OwnedRuntime` では `wire_events` より後に登録されるため、アプリ所有の
     ///   経路ではアプリの dispatch が済んでから実行される。所有者がいなければここで分類に応じた
     ///   アクションを dispatch し、いずれも状態の読み戻しで DOM を反映する。
     /// - `focusin`: 所有者がいない桁だけ `"focus"` を dispatch して反映する。
@@ -1210,8 +1209,8 @@ mod wiring {
     /// [`wire_pin_input_events`] に `Component` の dispatch と状態の読み戻しを接続する。
     ///
     /// dispatch できたら `on_update` で再描画し `true` を返す。読み戻しは `C` の
-    /// `BindingSource::bound_value`（予約 field、モジュール doc 参照）。`Runtime::mount`/`hydrate`
-    /// から `Runtime::wire_pin_input` 経由で呼ばれる。
+    /// `BindingSource::bound_value`（予約 field、モジュール doc 参照）。`OwnedRuntime::mount`/`hydrate`
+    /// から `OwnedRuntime::wire_pin_input` 経由で呼ばれる。
     ///
     /// # Errors
     ///

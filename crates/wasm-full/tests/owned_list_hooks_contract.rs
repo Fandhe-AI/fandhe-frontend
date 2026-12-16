@@ -7,8 +7,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-const HOOKS_CFG: &str = r#"#[cfg(all(feature="owned-dom",any(feature="layout-animation",feature="presence",feature="stagger",feature="drag-gesture")))]"#;
-const NO_HOOKS_CFG: &str = r#"#[cfg(not(all(feature="owned-dom",any(feature="layout-animation",feature="presence",feature="stagger",feature="drag-gesture"))))]"#;
+const HOOKS_CFG: &str = r#"#[cfg(any(feature="layout-animation",feature="presence",feature="stagger",feature="drag-gesture"))]"#;
+const NO_HOOKS_CFG: &str = r#"#[cfg(not(any(feature="layout-animation",feature="presence",feature="stagger",feature="drag-gesture")))]"#;
 
 fn read(rel: &str) -> Vec<String> {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(rel);

@@ -79,7 +79,7 @@
 //! とするのはバンドルサイズ抑制のため。REQ-11 gzip 上限）。smooth な
 //! ジャンプ演出はスコープ外。
 //!
-//! # 構造フォールバック（`rerender_subtree`）で viewport が丸ごと
+//! # 構造フォールバック（`apply`）で viewport が丸ごと
 //! 差し替えられた場合の方針
 //!
 //! 旧 viewport の `scrollTop` は復元しない。新 viewport は `scrollTop = 0`

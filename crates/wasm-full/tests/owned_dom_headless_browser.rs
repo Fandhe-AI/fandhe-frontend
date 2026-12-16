@@ -3,7 +3,7 @@
 //! クリックは `owned_dom_headless_app` のテンプレート（束縛点は `data-probe`）で、
 //! keynav は領域外 `#extra` へ手組みした DOM で確かめる。
 
-#![cfg(all(target_arch = "wasm32", feature = "owned-dom"))]
+#![cfg(target_arch = "wasm32")]
 
 #[path = "support/owned_dom_headless_app.rs"]
 mod app;

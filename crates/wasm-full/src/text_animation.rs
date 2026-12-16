@@ -42,16 +42,16 @@
 //! マウント/ハイドレートの呼び出しフレームの外側（次フレーム以降）で
 //! 自然完了する（`step` が `false` を返して次フレーム予約を止めるのみで
 //! 自身は生存し続ける）。呼び出し元は `Rc<RefCell<Vec<AnimationLoop>>>` に
-//! 全ハンドルをまとめて保持し、`Runtime` 自体が破棄されるまで
+//! 全ハンドルをまとめて保持し、`OwnedRuntime` 自体が破棄されるまで
 //! `forget`/drop しない（`hold_to_confirm.rs::finish_confirmation` doc
 //! 「never drop here」節と同じ理由——現在実行中の rAF コールバック自身を
 //! 保持する `Closure` を `call_mut` 実行中に drop すると use-after-free に
 //! なるため）。要素ごとに高々 1 個の `AnimationLoop` のみをマウント時に
 //! 生成し、以降増減しないため無制限な蓄積は起きない。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_magnetic` の直後で `Self::wire_text_animation` を呼ぶ
 //! （feature `text-animation`、既定 on）。`dispatch` チャネルを持たない
 //! 属性専用配線のため（`Self::wire_magnetic`/`Self::wire_confetti` と
@@ -137,7 +137,7 @@ mod wiring {
     /// 明示注入）なら何も登録せず返す（モジュール doc「`prefers-reduced-
     /// motion: reduce` 時は配線自体を行わない」節）。生成した
     /// [`AnimationLoop`] は戻り値の `Vec` へまとめて返し、呼び出し元
-    /// （`Runtime`）が保持する（モジュール doc「`AnimationLoop` の所有権」
+    /// （`OwnedRuntime`）が保持する（モジュール doc「`AnimationLoop` の所有権」
     /// 節）。
     ///
     /// # Errors
@@ -192,7 +192,7 @@ mod wiring {
     }
 
     /// マウント/ハイドレートごとに生成した [`AnimationLoop`] 群を
-    /// `Runtime` 生存中ずっと保持し続けるための共有スロット型
+    /// `OwnedRuntime` 生存中ずっと保持し続けるための共有スロット型
     /// （モジュール doc「`AnimationLoop` の所有権」節参照）。
     pub type TextAnimationLoops = Rc<RefCell<Vec<AnimationLoop>>>;
 }

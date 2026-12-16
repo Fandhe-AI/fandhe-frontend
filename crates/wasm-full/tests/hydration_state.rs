@@ -273,7 +273,7 @@ fn codec_roundtrip_matches_app_state_roundtrip_via_hydration_attrs() {
 /// `wasm-full/src/hydration.rs`）が上限超過属性を除外した結果、
 /// `restore_state` へ渡る属性列から該当属性が欠落した状態を模擬する。
 /// 欠落属性は `MissingAttr` として扱われ、安全側フォールバック
-/// （初期状態での CSR 再描画、`Runtime::hydrate` 側の責務）に収束する経路を
+/// （初期状態での CSR 再描画、`OwnedRuntime::hydrate` 側の責務）に収束する経路を
 /// `AppState` レベルで確認する（`docs/api/hydration-state-format.md` 第 8 節・
 /// 不変条件 4）。
 #[test]

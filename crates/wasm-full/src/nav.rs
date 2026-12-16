@@ -88,7 +88,7 @@
 //! 実行する（graceful degradation、失敗時も描画は必ず完了する）。
 //!
 //! ラップ本体（`with_view_transition`）は [`crate::view_transition`] にあり、
-//! `Runtime::apply_with_view_transition` （任意の状態更新向けの公開 API、
+//! `OwnedRuntime::apply_with_view_transition` （任意の状態更新向けの公開 API、
 //! feature `view-transitions`）と共有する。本モジュールの呼び出しは feature に
 //! 関わらず無条件のまま（公開 API と既存配線の責務分離）。
 
@@ -233,7 +233,7 @@ mod wiring {
     }
 
     /// `document.startViewTransition()` ラップ本体。イシュー #2400 で
-    /// [`crate::view_transition`] へ切り出し、`Runtime::apply_with_view_transition`
+    /// [`crate::view_transition`] へ切り出し、`OwnedRuntime::apply_with_view_transition`
     /// （任意の状態更新向け新規公開 API、feature `view-transitions`）と共有
     /// する。本モジュールの呼び出しは feature に関わらず無条件のまま
     /// （router 経由の View Transitions は新規公開 API と責務分離されて

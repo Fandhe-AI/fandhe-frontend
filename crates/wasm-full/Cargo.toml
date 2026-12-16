@@ -1461,10 +1461,11 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4426: `OwnedRuntime` が layout-animation（一覧の FLIP と shared-layout）を配線する（既定 on の挙動の追加、main の 0.53.0 から 0.54.0）。
 # イシュー #4434: Region::NestedList の追加（網羅的 match を壊す）に伴う minor バンプ（main の 0.54.0 から 0.55.0）。
 # イシュー #4437: OwnedRuntime が外部の付けた危険属性を除去しなくなった（既定の挙動の変更、main の 0.55.0 から 0.56.0）。
-# イシュー #4435: `entry` の mount/hydrate を `OwnedRuntime` へ切り替え、`hydrate_app_state` を追加し、`wasm-bindgen-exports` が `owned-dom` を含意する（挙動変更、main の 0.56.0 から 0.57.0）。
+# イシュー #4435: `entry` の mount/hydrate を `OwnedRuntime` へ切り替え、`hydrate_app_state` を追加し、`wasm-bindgen-exports` が `owned-dom` を含意した（挙動変更、main の 0.56.0 から 0.57.0）。
 # イシュー #4428: `OwnedRuntime` の一覧の後段で stagger の添字を同期し、公開関数 `stagger_index::sync_stagger_index_rows` を追加（公開 API の追加のみ、main の 0.57.0 から 0.57.1）。
 # イシュー #4456: core 0.7.0 への追随と、旧 `Runtime` が旧 keyed 経路の上限（4,096 件）を超える一覧を全体の再描画へ回す（main の 0.57.1 から 0.57.2）。
-version = "0.57.2"
+# イシュー #4438: 旧 `Runtime` と専用の keyed 経路を削除し、feature `owned-dom` を廃止して `OwnedRuntime` を常時有効にする（破壊的変更、main の 0.57.2 から 0.58.0）。
+version = "0.58.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
@@ -1907,14 +1908,14 @@ crate-type = ["cdylib", "rlib"]
 # `wasm/Cargo.toml` 等）の挙動は変わらない。rlib 専用利用者は
 # `default-features = false` で `entry` のエクスポートを除外できる
 # （`lib.rs` の `pub mod entry` ゲート参照）。
-# イシュー #2326: `Runtime::mount`/`hydrate` が呼ぶ配線（`wire_*`）を
+# イシュー #2326: `OwnedRuntime::mount`/`hydrate` が呼ぶ配線（`wire_*`）を
 # 配線 1 件 = feature 1 件（既定 on）へ分割した。目的は REQ-11 gzip 上限
 # （200,000 B）に対する余地確保（`docs/design/wasm-full-feature-gating-evaluation.md`
 # §6 (ii)）であり、既定はすべて on のため本クレート単体の既定構成・
 # `bundle_size` 実測値は本変更で変わらない（下流〔dist-server 経路の feature
 # 集合決定・CI feature matrix〕での活用は後続 issue、同文書 §13 項目 3/4）。
 #
-# 対応表（`Runtime::mount`/`hydrate` の呼び出し順 = 下記 `default` の列挙順）:
+# 対応表（`OwnedRuntime::mount`/`hydrate` の呼び出し順 = 下記 `default` の列挙順）:
 #   events::wire_events            -> ゲートしない（`data-action` 委譲、全構成必須）
 #   keynav::wire_readonly_click_guard -> ゲートしない（readonly RadioGroup の click
 #                                          capture 保護、イシュー #2326 codex-review 是正で
@@ -1930,21 +1931,21 @@ crate-type = ["cdylib", "rlib"]
 #   Self::wire_number_input        -> "number-input"
 #   Self::wire_pin_input           -> "pin-input"
 #   Self::wire_command             -> "command"
-#   Self::wire_sidebar             -> "sidebar"
-#   Self::wire_chart               -> "chart"
-#   Self::wire_chart_range         -> "chart-range"
+#   sidebar::wire_sidebar_events   -> "sidebar"
+#   chart::wire_chart_events       -> "chart"
+#   chart_range::wire_chart_range_events -> "chart-range"
 #   Self::wire_questionnaire       -> "questionnaire"
 #   Self::wire_message_scroller    -> "message-scroller"
 #   Self::wire_data_table          -> "data-table"
 #
 # `overlay`/`tooltip`/`position`/`focus_trap`/`headless_file_upload`/
-# `headless_select` は `Runtime` を経由しないアプリ側直接利用 API のため
+# `headless_select` は `OwnedRuntime` を経由しないアプリ側直接利用 API のため
 # gating 対象外（feature を持たない）。ただし `position` のみ例外があり、
 # `headless::wire_headless_component` 内の自動 positioning 呼び出し
 # （`ensure_global_controller`・`reposition_within` 2 箇所）は feature
 # `"position"`（既定 on）でゲートする（イシュー #2209、親 #2208。
 # `docs/design/wasm-full-architecture.md` §34.2）。`position` モジュール
-# 自体・`pub use` はゲートしない。上記対応表の 15 件（`Runtime::mount`/
+# 自体・`pub use` はゲートしない。上記対応表の 15 件（`OwnedRuntime::mount`/
 # `hydrate` が呼ぶ配線）とは別枠の feature のため対応表には含めない。
 #
 # 破壊的変更の注意（BREAKING CHANGE、0.19.0 で minor バンプ）: 本バージョンから
@@ -1979,7 +1980,7 @@ crate-type = ["cdylib", "rlib"]
 #       wasm32-unknown-unknown` と `cargo clippy --all-targets` を確認する
 #
 # イシュー #2327: 第 2 の feature 軸（scope feature）。上記 14 配線群別
-# feature は `Runtime::mount`/`hydrate` の `wire_*` 呼び出し単位だが、
+# feature は `OwnedRuntime::mount`/`hydrate` の `wire_*` 呼び出し単位だが、
 # `headless::MAPPING_TABLE`（18 scope・32 行）と `keynav::wire_keynav`
 # 内部の scope 別 `match scope` 分岐（13 arm）は feature を絞っても
 # 丸ごとリンクされていた。scope（部品）単位の feature 16 件を新設し、
@@ -2012,7 +2013,7 @@ crate-type = ["cdylib", "rlib"]
 # 不要」= 当該 scope feature のみ、「キーボード操作も使う」= `keynav` +
 # 当該 scope feature。`tooltip`/`select`/`menu` 等の feature 名は
 # `tooltip`/`headless_select`/`overlay`/`position`/`focus_trap` モジュール
-# （`Runtime` を経由しないアプリ直接利用 API、上記 (c) 節と同じくゲート
+# （`OwnedRuntime` を経由しないアプリ直接利用 API、上記 (c) 節と同じくゲート
 # 対象外）を gate **しない**（MAPPING_TABLE 行・keynav 分岐のみ）。
 #
 # readonly RadioGroup の click capture 保護（`keynav::wire_readonly_click_guard`）
@@ -2034,7 +2035,6 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = [
   "wasm-bindgen-exports",
-  "owned-dom",
   "keynav",
   "focus-visible",
   "avatar",
@@ -2094,12 +2094,8 @@ default = [
   "tooltip",
   "tree-view",
 ]
-# `entry` の入口が `OwnedRuntime` を使うため `owned-dom` を含意する。
-wasm-bindgen-exports = ["owned-dom"]
-# 所有権モデルの CSR ランタイム（`owned_dom` モジュール）。既定 on。
-# `default-features = false` のときは明示で有効にする。`WASM_DIST_FEATURES` にも含める。
-# 外部依存・web-sys feature の追加は無い。
-owned-dom = []
+# `entry` のエクスポート面（`OwnedRuntime` 入口）。
+wasm-bindgen-exports = []
 perf-assert = []
 keynav = []
 focus-visible = []

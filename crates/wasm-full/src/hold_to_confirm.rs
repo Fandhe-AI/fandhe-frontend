@@ -63,9 +63,9 @@
 //! `data-state`（値 `"confirmed"`）を用いる（`headless_clipboard.rs` 等の
 //! 既存部品状態機械と語彙を揃える）。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_confetti` の直後で `Self::wire_hold_to_confirm` を呼ぶ
 //! （feature `hold-to-confirm`、既定 on）。`dispatch` チャネルを持たない
 //! 属性専用配線のため（`Self::wire_sidebar`/`Self::wire_gesture` と同型）、
@@ -652,7 +652,7 @@ mod wiring {
     }
 
     /// `root` 配下の hold-to-confirm 候補へ配線する
-    /// （[`crate::lib::Runtime::mount`]/[`crate::lib::Runtime::hydrate`]
+    /// （[`crate::owned_dom::OwnedRuntime::mount`]/[`crate::owned_dom::OwnedRuntime::hydrate`]
     /// から呼ばれる）。`window` が取得できない環境（テストランナー等）
     /// では配線をスキップし `Ok(())` を返す（fail-closed、動作しないのは
     /// 安全側、`headless_clipboard.rs::wire_clipboard_events` と同型）。

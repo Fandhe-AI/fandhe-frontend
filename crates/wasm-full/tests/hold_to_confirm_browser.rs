@@ -5,7 +5,7 @@
 //! （`hold_progress`/`parse_hold_duration_ms`）のみを検証済みである。
 //! 本ファイルは以下を実 DOM 上で検証する（`gesture_browser.rs`/
 //! `confetti_browser.rs` と同方針で、手組み DOM への直接
-//! `wire_hold_to_confirm` 呼び出し、`Runtime::mount` は経由しない）:
+//! `wire_hold_to_confirm` 呼び出し、`OwnedRuntime::mount` は経由しない）:
 //!
 //! (a) 十分な時間 pointerdown を保持し続けると `data-state="confirmed"`
 //!     になり、合成 click が 1 回だけ発火する（`data-action` 委譲相当の

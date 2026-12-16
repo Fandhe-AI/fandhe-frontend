@@ -1,5 +1,7 @@
 # CSR ランタイム移行ガイド
 
+> 0.58.0 で旧 `Runtime` を削除し、feature `owned-dom` を廃止しました。`OwnedRuntime` は常に有効です。`features` に `owned-dom` を書いていた場合は外してください。以下は 0.50.0 時点の移行手順です。
+
 `fandhe-frontend-wasm-full` 0.50.0 で、所有権モデルの CSR ランタイム（`fandhe_frontend_wasm_full::owned_dom`、feature `owned-dom`）が既定で有効になりました。
 本ガイドは、従来の経路を使い続ける方法と、新しいテンプレート記述（`template!` / `OwnedView`）への書き換え手順をまとめます。
 feature の一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md) を、設計の根拠は [CSR の DOM 所有権モデル](https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/design/csr-dom-ownership-model.md) を参照してください。
@@ -115,7 +117,7 @@ wasm-client の `wasm-bindgen-exports` と wasm-full の既定のエクスポー
 
 ## 4. 移行前に確認すること
 
-詳細は [wasm-full feature 選択ガイド](./wasm-full-features.md) の「feature `owned-dom`」を参照してください。
+詳細は [wasm-full feature 選択ガイド](./wasm-full-features.md) の「`OwnedRuntime`（常に有効）」を参照してください。
 
 - `Runtime` の keyed 照合・自己修復・読み戻し・`MutationObserver` の監視は、`OwnedRuntime` にはありません。外部スクリプトや拡張機能による DOM 改変の検知を失います。
 - `OwnedRuntime` は `events::wire_events`・readonly click guard・headless のクリックを常時、keynav・avatar・clipboard・timer・number-input・pin-input・command・signature-pad・questionnaire・message-scroller・data-table・angle-slider・splitter・carousel-motion・drag-gesture・action-keydown と、root だけで DOM を触る配線群（focus-visible・sidebar・chart・count-up・position など）を各 feature が有効なときに既定で配線します（一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md) 15.3）。position の配線時と headless のクリック dispatch 後の再配置は、headless のクリック配線（`headless::wire_headless_component`）が担います。avatar・clipboard は dispatch 後に領域も反映します。drag-gesture の付け直しは List 領域だけが対象です。Single 領域の雛形が束縛を持つ場合、`style` の値が変わっても復元せず、`data-fandhe-drag-axis` の値が変わっても既存の要素の軸を更新せず、`data-fandhe-drag` を後から付けても `touch-action: none` を先に付けません（pointerdown のときに付けます）。`wire_headless_component` など同じ配線を自分で呼んでいたコードは削除してください（二重配線になります）。

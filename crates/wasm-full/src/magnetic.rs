@@ -54,9 +54,9 @@
 //! 常時コンパイルされるため、 `magnetic` feature のみでも
 //! `is_touch_pointer` を安全に参照できる。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_add_to_basket` の直後で `Self::wire_magnetic` を呼ぶ
 //! （feature `magnetic`、既定 on。`lib.rs` の対応表は `mount`/`hydrate` の
 //! 呼び出し順 = `Cargo.toml` の `default` 配列の順を不変条件とするため、
@@ -244,7 +244,7 @@ mod wiring {
     }
 
     /// `root` へ magnetic pull のポインタイベント委譲を登録する
-    /// （[`crate::lib::Runtime::mount`]/[`crate::lib::Runtime::hydrate`]
+    /// （[`crate::owned_dom::OwnedRuntime::mount`]/[`crate::owned_dom::OwnedRuntime::hydrate`]
     /// から呼ばれる）。`reduced_motion` が `true`
     /// （`fandhe_frontend_animation::magnetic::detect_reduced_motion()`
     /// の結果、または呼び出し側の明示注入）なら何も登録せず返す
@@ -290,7 +290,7 @@ mod wiring {
     }
 
     /// [`wire_magnetic_with_reduced_motion`] を実際の
-    /// `prefers-reduced-motion` 検出結果で呼ぶ（`Runtime::mount`/
+    /// `prefers-reduced-motion` 検出結果で呼ぶ（`OwnedRuntime::mount`/
     /// `hydrate` から呼ばれる本番経路）。
     ///
     /// # Errors

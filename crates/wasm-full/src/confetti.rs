@@ -37,9 +37,9 @@
 //! と同型のロケータ契約。`query_selector` へ利用者由来文字列を補間
 //! しない）。いずれかを満たさない場合は何もしない（fail-closed）。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_scroll_driver` の直後で `Self::wire_confetti` を呼ぶ（feature
 //! `confetti`、既定 on）。`dispatch` チャネルを持たない属性専用配線のため
 //! （`Self::wire_sidebar`/`Self::wire_gesture` と同型）、
@@ -205,7 +205,7 @@ mod wiring {
     }
 
     /// `root` へ confetti トリガーのクリック委譲を 1 リスナー登録する
-    /// （[`crate::lib::Runtime::mount`]/[`crate::lib::Runtime::hydrate`]
+    /// （[`crate::owned_dom::OwnedRuntime::mount`]/[`crate::owned_dom::OwnedRuntime::hydrate`]
     /// から呼ばれる）。
     ///
     /// # Errors

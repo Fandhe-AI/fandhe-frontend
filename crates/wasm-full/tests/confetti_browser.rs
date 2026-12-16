@@ -5,7 +5,7 @@
 //! 済みである。本ファイルはクリック委譲・ロケータ契約（`root` 包含・
 //! `data-fandhe-confetti-canvas` マーカー必須）が実 DOM 上で機能することを、
 //! `gesture_browser.rs`（手組み DOM への直接 `wire_confetti` 呼び出し、
-//! `Runtime::mount` は経由しない）と同方針で検証する。
+//! `OwnedRuntime::mount` は経由しない）と同方針で検証する。
 //!
 //! `fandhe-frontend-animation::confetti::fire` が実際にパーティクルを
 //! canvas へ描画し発火完了時にクリアすることは、責務境界どおり

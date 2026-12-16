@@ -187,14 +187,14 @@ fn clamp_interval_ms_never_returns_below_minimum() {
 // `fandhe_frontend_headless_ui::timer::Timer` 自体は `DirtyTracked` を
 // 実装していない。`Runtime<C>` は `C: DirtyTracked` を要求するため、
 // `Runtime::wire_timer`（`crates/wasm-full/src/lib.rs`）が
-// `apply_update_for_dirty` へ委譲する際に読む `dirty_fields()` は、
+// `OwnedRuntime` の反映へ委譲する際に読む `dirty_fields()` は、
 // 常に「Timer をラップするアプリ側の状態機械 `C`」が明示的に定義した
 // フィールド集合であり、Timer 自身の表示属性名（`headless_timer::wiring`
 // が `write_timer` で直書きする `"data-state"`/`"data-elapsed"` 等）が
 // 紛れ込むことは型レベルで構造的に起こらない。本テストはこの契約を
 // `TimerHost`（`Timer` をラップし、アプリ側フィールドのみ dirty へ積む
 // ラッパー）で固定する。実 DOM 経由の再描画反映自体
-// （`Runtime::hydrate` → click → 束縛点更新・`data-state` 二重書き込み
+// （`OwnedRuntime::hydrate` → click → 束縛点更新・`data-state` 二重書き込み
 // なし）は `headless_timer_browser.rs` が実ブラウザで検証する。
 mod wire_timer_dirty_contract {
     use fandhe_frontend_headless_ui::timer::{Timer, TimerAction};
@@ -280,7 +280,7 @@ mod wire_timer_dirty_contract {
         assert_eq!(host.dirty_fields(), &["phase_label"]);
 
         // いずれの dirty field も Timer の DOM 表示属性名を含まない
-        // （`Runtime::wire_timer` が `apply_update_for_dirty` へ渡す前提の
+        // （`OwnedRuntime::wire_timer` が反映へ渡す前提の
         // 型レベル不変条件）。
         for field in host.dirty_fields() {
             assert_ne!(*field, "data-state");

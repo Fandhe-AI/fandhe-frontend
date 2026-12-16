@@ -107,7 +107,7 @@
 //!
 //! # スコープ外（#2191 §8、Issue 化提案）
 //!
-//! - `Runtime::apply_dirty_if_any` 経路（`data-action` 駆動アプリ）への
+//! - `Refresher::apply` 経路（`data-action` 駆動アプリ）への
 //!   統合。
 //! - 前回測定値の `id` キー・プライミング、または #2192 側の keyframe
 //!   `animation` 方式採用。

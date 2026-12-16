@@ -54,14 +54,14 @@
 //!
 //! # dispatch 非依存（`angle_slider.rs` との違い）
 //!
-//! `angle_slider.rs` は `Component` の再描画（`rerender_subtree`）を挟んだ
+//! `angle_slider.rs` は `Component` の再描画（`apply`）を挟んだ
 //! 要素再解決（`PartKey`）を持つが、本モジュールは `dispatch` チャネルを
 //! 持たない属性専用配線であり再描画統合が無いため、その再解決は不要
 //! （`gesture.rs`/`sidebar.rs` と同型の「dispatch を伴わない純粋な視覚配線」）。
 //!
-//! # Runtime への統合
+//! # OwnedRuntime への統合
 //!
-//! `crate::lib::Runtime::mount`/`Runtime::hydrate` の双方が
+//! `crate::owned_dom::OwnedRuntime::mount`/`hydrate` の双方が
 //! `Self::wire_gesture` の直後で `Self::wire_drag_gesture` を呼ぶ
 //! （feature `drag-gesture`、既定 on）。`OwnedRuntime` は `wire` で本配線を張り、
 //! 一覧の更新後の後段フックから行ごとに [`resync_drag_gesture_attachments`] を呼ぶ。
@@ -483,8 +483,8 @@ mod wiring {
     ///
     /// # 再描画後にも再実行が必要
     ///
-    /// 初回配線（[`crate::lib::Runtime::mount`]/[`Runtime::hydrate`]）に
-    /// 加え、[`crate::lib::Runtime::apply_subtree_swap`]（構造フォール
+    /// 初回配線（[`crate::owned_dom::OwnedRuntime::mount`]/[`crate::owned_dom::OwnedRuntime::hydrate`]）に
+    /// 加え、[`crate::owned_dom::Refresher::apply`]（構造フォール
     /// バック再描画・View Transitions 更新の両方が経由する唯一の DOM
     /// 差し替え実装）が `root` の子ノードを新規ノードへ置き換えた**直後
     /// にも**呼び直す。イベント委譲用の 5 リスナーは `root` 自身が
@@ -566,7 +566,7 @@ mod wiring {
 
     /// `root` へドラッグ検知の 5 リスナー（pointerdown/pointermove/
     /// pointerup/pointercancel/keydown）を委譲登録する
-    /// （[`crate::lib::Runtime::mount`]/[`crate::lib::Runtime::hydrate`]
+    /// （[`crate::owned_dom::OwnedRuntime::mount`]/[`crate::owned_dom::OwnedRuntime::hydrate`]
     /// と `OwnedRuntime::wire` から呼ばれる）。`gesture.rs::wire_gesture` と同じく登録回数を
     /// 定数個に抑える方針（A04 対策）で全リスナーを capture フェーズで
     /// 登録する（子孫の `stopPropagation()` に対する頑健性）。登録後に
@@ -580,7 +580,7 @@ mod wiring {
     /// `window` の capture フェーズへも追加登録する。`root` 内のイベントは
     /// 両リスナーから 2 回呼ばれるが、[`release_drag`] は `active` に無い
     /// `pointer_id` を no-op とするため冪等。
-    /// `Runtime::mount`/`Runtime::hydrate` と `OwnedRuntime::wire`（`start` から
+    /// `OwnedRuntime::mount`/`hydrate` と `OwnedRuntime::wire`（`start` から
     /// 1 回）は `root` ごとに 1 回だけ本関数を呼ぶため、`window` への登録回数も有界（A04 方針に反しない）。`window()` が取得できない
     /// 非ブラウザ環境（native テスト等）では `root` 側のみで動作する
     /// fail-safe（`let _ =` で結果を握り潰す）。
@@ -668,8 +668,8 @@ mod wiring {
 #[cfg(target_arch = "wasm32")]
 pub use wiring::wire_drag_gesture;
 
-/// [`wiring::resync_drag_gesture_attachments`] を `crate::lib::Runtime` から
-/// 呼べるよう再エクスポートする（[`crate::lib::Runtime::apply_subtree_swap`]
+/// [`wiring::resync_drag_gesture_attachments`] を `crate::owned_dom::OwnedRuntime` から
+/// 呼べるよう再エクスポートする（[`crate::owned_dom::Refresher::apply`]
 /// が構造フォールバック再描画・View Transitions 更新後に呼び直す唯一の
 /// 経路）。`wiring` モジュール自体は非公開
 /// のため、`wire_drag_gesture` と同型の再エクスポートで crate 内へ公開する。

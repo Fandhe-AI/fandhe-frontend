@@ -9,7 +9,7 @@
 //! （`fandhe_frontend_animation::drag::DragController` が書き込む CSS
 //! カスタムプロパティ）・`data-fandhe-dragging` を正しく更新することを
 //! `gesture_browser.rs` と同方針（手組み DOM への直接 `wire_drag_gesture`
-//! 呼び出し、`Runtime::mount` は経由しない）で検証する。
+//! 呼び出し、`OwnedRuntime::mount` は経由しない）で検証する。
 //!
 //! `setPointerCapture` は合成イベント環境で `NotFoundError` を投げうる
 //! （`angle_slider.rs::reattach_pointer_capture` doc 参照）ため、
@@ -565,7 +565,6 @@ fn non_primary_pointer_pointerdown_does_not_start_drag() {
 }
 
 /// `OwnedRuntime` の mount・hydrate での配線。
-#[cfg(feature = "owned-dom")]
 mod owned_runtime {
     use super::{custom_property_px, dispatch_key, pointer_event, RemoveOnDrop};
     use fandhe_frontend_animation::drag::{DRAG_X_PROPERTY, DRAG_Y_PROPERTY};

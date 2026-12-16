@@ -98,7 +98,7 @@
 //!
 //! # スコープ外（#2211 §2.4、Issue 化提案）
 //!
-//! - `Runtime::apply_update_for_dirty`（`data-action` 駆動アプリの
+//! - `Refresher::apply`（`data-action` 駆動アプリの
 //!   再描画）への統合。
 //! - window resize・フォント読み込み後の再同期。
 //! - 初回ハイドレーション時、SSR 初期値 `0px` から実測値へ 1 回

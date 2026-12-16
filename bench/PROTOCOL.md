@@ -167,7 +167,7 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
   再レビュー指摘 P1 x2 の是正）
   payload の対象は `PAYLOAD_FRAMEWORKS`（`ALL_FRAMEWORKS` + leptos + fandhe-thin の 9 種）で、既定実行では leptos・fandhe-thin の dist も必須とする。leptos は CSR 実行時間を報告しないため `ALL_FRAMEWORKS` には入れず、`run_csr.mjs` は `--framework leptos` の明示指定（同一 UI の `rows_ok`・`escape_ok` 検証用）でだけ受理する（#4230）。
 
-**fandhe の実装（#4378）**: `csr/fandhe/` は既定で新 API（wasm-full の既定の CSR ランタイム `OwnedRuntime`〔`owned-dom`、#4400 で既定化。bench は配布構成にそろえ既定の配線群を外して `owned-dom` だけを有効にする〕、feature `owned-api`。
+**fandhe の実装（#4378）**: `csr/fandhe/` は既定で新 API（wasm-full の CSR ランタイム `OwnedRuntime`〔#4438 以降は常に有効。bench は配布構成にそろえ既定の配線群を外す〕、feature `owned-api`。
 `template!` の行テンプレートと `dispatch_action` で create/update/clear を行う）をビルドする。
 mount は最初の `bench_*` 呼び出しで遅延して行うため、`run_load.mjs` の初期化時間には含まれない。
 旧 API（`apply_keyed_list` 経路）は比較構成 `fandhe-legacy` として残し、`BENCH_FANDHE_API=legacy bash bench/csr/fandhe/build.sh`
@@ -697,7 +697,7 @@ node bench/jfb/aggregate.mjs
   リスナーを通って起きる。ベンチ専用の `__bench` 呼び出しや `dispatch_action` の
   外部起動は使わない。骨格（ボタン・table・`tbody#tbody`）は `index.html` の静的 HTML で、
   `OwnedRuntime` が所有するのは `tbody#tbody` の keyed 一覧だけである。採用 feature は
-  `fandhe-frontend-wasm-full` の `default-features = false` + `owned-dom`（click 委譲は feature の対象外）
+  `fandhe-frontend-wasm-full` の `default-features = false` のみ（`OwnedRuntime` は常に有効で、click 委譲は feature の対象外）
 - **07（10,000 行）も `OwnedRuntime` の keyed 一覧で描画する**: 上限は `MAX_KEYED_LIST_ITEMS`
   （65,536）で、`runlots` は 10,000 行を作る。`add` は追加後に上限を超えるとき状態を変えない
   ため、状態が上限を超えて DOM と乖離することはない
