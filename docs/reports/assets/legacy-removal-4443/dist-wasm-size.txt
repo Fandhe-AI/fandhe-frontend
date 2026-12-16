@@ -1,0 +1,9 @@
+# dist-server の配布 wasm（OUT_DIR/wasm-assets/）。gzip=zlib level 9、brotli=q11・lgwin22（bench/payload/lib/sizes.mjs と同じ設定）
+# 列: 側 ファイル raw gzip brotli sha256。before=f2e789caa（wasm-full 0.50.0）、after=edd3d0bfe（wasm-full 0.58.1）
+before	fandhe_frontend_wasm_full.js	raw=46710	gzip=9198	brotli=7573	sha256=9232b2a10db43dbb28c9924105858dff99495bf412b5f0b7471669289365f4c5
+before	fandhe_frontend_wasm_full_bg.wasm	raw=270667	gzip=121368	brotli=100069	sha256=6a950964780e59eeabe5556aeb2d54272e5980e484c7574bca7d54679269b301
+after	fandhe_frontend_wasm_full.js	raw=44189	gzip=8777	brotli=7288	sha256=909eea9c42ef4333c89a5e0a4b27b390d1ba16831bd751f5549f92f2100040b0
+after	fandhe_frontend_wasm_full_bg.wasm	raw=250094	gzip=113444	brotli=93877	sha256=671e844eb4f2e9d5950bc08376074e6d89e89c45e6bfa7b92e10c912f8c4793c
+# build-script の記録（どちらも）:
+before: wasm-stage cache MISS: running wasm-bindgen;wasm-stage: running wasm-opt -Os (wasm-opt version 116 (version_116));
+after: wasm-stage cache MISS: running wasm-bindgen;wasm-stage: running wasm-opt -Os (wasm-opt version 116 (version_116));

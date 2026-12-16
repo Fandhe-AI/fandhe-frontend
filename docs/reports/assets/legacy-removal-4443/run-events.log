@@ -1,0 +1,18 @@
+2026-12-17 00:31:17 DIST before start sha=f2e789caa52102ca1d7a4872c997232e5b617539
+2026-12-17 00:31:37 DIST before done: wasm-stage cache MISS: running wasm-bindgen wasm-stage: running wasm-opt -Os (wasm-opt version 116 (version_116)) 
+2026-12-17 00:32:38 DIST after start sha=edd3d0bfee50d58735101a1ed85999e0ca6819f4
+2026-12-17 00:32:58 DIST after done: wasm-stage cache MISS: running wasm-bindgen wasm-stage: running wasm-opt -Os (wasm-opt version 116 (version_116)) 
+2026-12-17 00:32:58 DIST_DONE
+2026-12-17 00:35:01 BUILD start
+2026-12-17 00:35:18 BUILD done
+be57e3405bf1edbbfe6151fe0419ad71a1e9ffe49cb9f38890efe7a882c1cdbc  fandhe bootstrap.js
+6a4c63666873fd1a833e7128a81adb963227accc17e7442bb13c7a04b9875bdf  fandhe fandhe_bench_bg.wasm
+dbffbcc38f8eac29e1dbdcaa0c8ac4d629187583be6bd8ceac3150a10b2487af  fandhe fandhe_bench.js
+2026-12-17 00:35:22 meta fandhe: {"framework":"fandhe-frontend","version":"0.12.0","wasm_opt":"116","api":"owned","wasm_full_version":"0.58.1"}
+2026-12-17 00:35:22 PAYLOAD done
+2026-12-17 00:39:24 run round=1 cfg=fandhe rc=0 attempt=1 "version":"0.12.0" "rows_ok":true "escape_ok":true
+2026-12-17 00:40:26 run round=2 cfg=fandhe rc=0 attempt=1 "version":"0.12.0" "rows_ok":true "escape_ok":true
+2026-12-17 00:41:27 run round=3 cfg=fandhe rc=0 attempt=1 "version":"0.12.0" "rows_ok":true "escape_ok":true
+2026-12-17 00:42:29 run round=4 cfg=fandhe rc=0 attempt=1 "version":"0.12.0" "rows_ok":true "escape_ok":true
+2026-12-17 00:46:31 run round=5 cfg=fandhe rc=0 attempt=1 "version":"0.12.0" "rows_ok":true "escape_ok":true
+2026-12-17 00:46:31 MEASURE_DONE
