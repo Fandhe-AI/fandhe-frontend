@@ -1,4 +1,4 @@
-//! 汎用 keydown 配線（`Runtime::mount`/`hydrate` の `Self::wire_keydown`、イシュー #3754）の
+//! 汎用 keydown 配線（`OwnedRuntime::mount`/`hydrate` の `Self::wire_keydown`、イシュー #3754）の
 //! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! 純粋ロジック（属性解釈・キー照合・IME 除外）は `events.rs` の native テスト（#3753）が検証
@@ -281,6 +281,24 @@ mod owned {
         press(&f.input, "Enter", plain());
         let row = f.root.query_selector("#list li").unwrap().unwrap();
         assert_eq!(row.text_content().unwrap(), "<script>alert(1)</script>");
+        assert!(f.root.query_selector("script").unwrap().is_none());
+    }
+
+    /// data-payload なしでキー名そのものがペイロードになる経路。
+    /// 束縛先（`a` のテキスト）へ文字列として入り、要素にならないことを確かめる。
+    #[wasm_bindgen_test]
+    fn script_like_key_name_stays_text() {
+        let f = mounted();
+        let key = "<script>alert(1)</script>";
+        declare(&f.input, "label", key);
+
+        press(&f.input, key, plain());
+
+        assert_eq!(f.rt.component().label, key);
+        let target = f.root.query_selector("#hdr a").unwrap().unwrap();
+        assert_eq!(target.text_content().unwrap(), key);
+        assert_eq!(target.children().length(), 0);
+        assert!(target.inner_html().contains("&lt;script&gt;"));
         assert!(f.root.query_selector("script").unwrap().is_none());
     }
 
