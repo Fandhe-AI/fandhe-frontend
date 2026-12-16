@@ -223,15 +223,14 @@ fn menubar_view(state: &Menubar) -> Node {
 /// Phase 4 アニメーション配線（イシュー #2525）の実演マークアップ。
 ///
 /// `fandhe-frontend-wasm-full` の `in_view`/`gesture`/`scroll_driver`
-/// 配線（いずれも `Runtime` を経由しない汎用 opt-in 属性配線、
+/// 配線（いずれも `OwnedRuntime` を経由しない汎用 opt-in 属性配線、
 /// `wasm/src/lib.rs::hydrate_motion_demo` が `wire_in_view`/`wire_gesture`/
 /// `wire_scroll_driver` を直接呼んで配線する）が読む opt-in マーカー属性
 /// （`data-in-view`・`data-fandhe-gesture-hover`・`data-fandhe-gesture-press`・
 /// `data-fandhe-scroll-progress`）を静的に付与するだけの状態非依存ビュー。
-/// `<ul data-bind-list="items">`（[`write_ssr_html`] が別途書き出す
-/// `hydrate_demo` 側）への layout FLIP / stagger 属性付与は
-/// `static/embed.html` 側で行う（`AppState::view()` の変更を伴わない設計、
-/// 詳細は README.md §学べること）。
+/// 一覧コンテナへの layout FLIP / stagger 属性付与は `static/embed.html` と
+/// `wasm/src/lib.rs::interactive_demo`（hydrate 前に付与）側で行う
+/// （詳細は README.md §学べること）。
 fn motion_demo_view() -> Node {
     el(
         "section",
