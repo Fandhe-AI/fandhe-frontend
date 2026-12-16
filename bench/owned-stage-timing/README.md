@@ -17,7 +17,7 @@
 
 構成は `owned-base`・`owned-timed`・`owned-nochecked`・`owned-checkedx8`・`owned-nostrip`・`owned-nochecked-nostrip`（2 パッチ）。
 
-旧 API との比較構成は、旧 keyed 経路の撤去（#4439・#4440）で外した。#4397 の旧 API の値（`docs/reports/assets/owned-stage-timing-4397/legacy.jsonl`）の集計は、撤去前のコミットの `aggregate.mjs`（旧 API の入力あり）で再現する。
+旧 API との比較構成は、旧 keyed 経路の撤去（#4439・#4440）で外した。#4397 の旧 API の値（`docs/reports/assets/owned-stage-timing-4397/legacy.jsonl`）の集計は、撤去前のコミット `1d2c32d9b` の `aggregate.mjs`（旧 API の入力 `--legacy` あり。`git show 1d2c32d9b:bench/owned-stage-timing/aggregate.mjs` で取り出す）で再現する。
 除去・増幅の構成は安全機構を外すため、一時ディレクトリと `bench/.tmp/` にだけ置く。dist へ置けるのは base だけ。
 
 区間は `entry` `lookup` `action` `keys` `validate` `reconcile` `rows_build` `insert` `assemble` `commit_keys` `strip` `tail` `exit`。
