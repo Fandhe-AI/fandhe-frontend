@@ -117,6 +117,13 @@ CSR ランタイム（`OwnedRuntime`）が行っていた、行要素・親要�
    場合は `set_attribute` を呼ばない。`binding_dom.rs` は
    さらに `remove_attribute` で既存の（束縛前に設定されていた）属性値を
    除去する（fail-closed。古い安全値が残ることによる不整合も避ける）。
+3. **template ランタイムの束縛書き込み経路**（core の `Binding::checked`
+   〔`crates/core/src/template.rs`〕/ `template_dom.rs` の `is_attr_write_rejected`）:
+   `Binding::checked` は束縛へ書く値の唯一の入口で、URL 属性は `is_safe_url`、
+   `srcset` は `is_safe_srcset` を通らなければ `None` を返す。`template_dom.rs` は
+   書き込み直前に `is_attr_write_rejected` で `is_url_attr` / `is_safe_url` /
+   `is_safe_srcset` を判定し、不合格なら `set_attribute` を呼ばず、既存の属性を
+   `remove_attribute` で除去してエラーを返す（fail-closed）。
 
 検証は常に**生の属性値**に対して行う。`escape_html_into` によるエスケープ
 後の文字列を判定対象にしない（エスケープは別コンテキスト向けの文字置換で
