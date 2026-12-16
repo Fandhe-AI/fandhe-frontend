@@ -87,7 +87,8 @@ name = "fandhe-frontend-cli"
 # イシュー #4456: 同梱 app テンプレートの依存版数（core 0.7.0・app 0.4.5・wasm-client 0.11.15）を追随したことに伴う patch バンプ（main の 0.5.49 から 0.5.50）。
 # イシュー #4439: 同梱 app テンプレートの wasm-client 版を 0.12.0 へ追随（main の 0.5.50 から 0.5.51）。
 # イシュー #4441: 同梱 example interactive-view-transitions の wasm glue を OwnedRuntime へ移し、依存版数を追随したことに伴う patch バンプ（main の 0.5.51 から 0.5.52）。
-version = "0.5.52"
+# 同梱 examples の依存版数を公開版（core 0.7.0 ほか）へ揃え、全 lock を再生成したことに伴う patch バンプ（main の 0.5.52 から 0.5.53）。
+version = "0.5.53"
 edition = "2021"
 description = "fandhe-frontend-cli: AI 自己保守フック向け `fw` コマンド（TASK-13.1、structure.toml のスキーマ・パース・生成）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"

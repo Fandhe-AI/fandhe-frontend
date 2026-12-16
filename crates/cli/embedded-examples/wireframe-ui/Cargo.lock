@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "fandhe-frontend-core"
-version = "0.4.3"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d3bd01b7d85a02498dc7765758d4429e7cb1bac61d386d22ccdd3d84a432e64"
+checksum = "dea59cabc9a19d53d87d3eee9a2a60704f455c98154781c55eec88eca03f8539"
 
 [[package]]
 name = "fandhe-frontend-example-wireframe-ui"
@@ -18,9 +18,9 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-wireframe-ui"
-version = "0.52.0"
+version = "0.53.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a24b37c5f72b7ed10782898064bd9881cf63d6fb5a0e2841383882c6a5cd89f"
+checksum = "ccf946038bb2f938906dcca224cf89645afb8e6ec76059518d1414f48fefdb07"
 dependencies = [
  "fandhe-frontend-core",
 ]
