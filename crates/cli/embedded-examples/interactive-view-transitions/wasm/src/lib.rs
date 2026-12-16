@@ -102,8 +102,9 @@ mod nav_overlays {
     use web_sys::{Document, Element, Window};
 
     // `OwnedRuntime`（`interactive_demo`）と同じ「マウント後も状態・配線の
-    // 生存期間を維持する保持先が必要」という事情から `thread_local!` へ保持する。`SHARED_OVERLAY`/`MENUBAR_POSITION`
-    // も同じ理由（`OverlayCloseController`/`PositionController` の `Drop` が
+    // 生存期間を維持する保持先が必要」という事情から `thread_local!` へ
+    // 保持する。`SHARED_OVERLAY`/`MENUBAR_POSITION` も同じ理由
+    // （`OverlayCloseController`/`PositionController` の `Drop` が
     // document/window のリスナーを解除するため、ローカル変数のまま関数を
     // 抜けると即座に解除されてしまう）。
     //
@@ -292,7 +293,7 @@ mod nav_overlays {
     }
 
     /// `window`/`document` を取得する（`OwnedRuntime` の root 取得と
-    /// `document` 取得 と同じ固定文言方針。内部状態を含めない、A03 情報漏えい
+    /// `document` 取得と同じ固定文言方針。内部状態を含めない、A03 情報漏えい
     /// 対策）。
     fn window_and_document() -> Result<(Window, Document), JsValue> {
         let window = web_sys::window().ok_or_else(|| JsValue::from_str("window is unavailable"))?;
