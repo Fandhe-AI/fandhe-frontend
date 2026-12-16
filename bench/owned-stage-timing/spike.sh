@@ -6,12 +6,12 @@
 #
 # 使い方:
 #   bash bench/owned-stage-timing/spike.sh build      # 全構成をビルドし sha256 を表示
-#   bash bench/owned-stage-timing/spike.sh use base   # dist/fandhe と dist/fandhe-legacy を base へ差し替え
+#   bash bench/owned-stage-timing/spike.sh use base   # dist/fandhe を owned-base へ差し替え
 # 前提: bench/stage-timing/spike.sh と同じ（pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts）。
 set -euo pipefail
 
 BASE="207b79f7b4298238137f138dc2625ed473848a18"
-# 構成名:パッチ（+ 区切り）。パッチ無しは -。legacy は BENCH_FANDHE_API=legacy でビルドする。
+# 構成名:パッチ（+ 区切り）。パッチ無しは -。
 VARIANTS=(
   "owned-base:-"
   "owned-timed:stage-marks"
@@ -19,7 +19,6 @@ VARIANTS=(
   "owned-checkedx8:checked-x8"
   "owned-nostrip:no-strip"
   "owned-nochecked-nostrip:no-checked+no-strip"
-  "legacy-base:-"
 )
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -48,7 +47,7 @@ build_one() {
   ln -s "${node_modules}" "${tmp}/work/bench/csr/node_modules"
   # 展開先を独立した repo にする（親の作業ツリー配下だと git apply が対象外パスを黙って飛ばす）。
   git -C "${tmp}/work" init -q
-  local p dist="fandhe"
+  local p
   if [ "${patches}" != "-" ]; then
     IFS='+' read -r -a plist <<<"${patches}"
     for p in "${plist[@]}"; do
@@ -64,16 +63,11 @@ build_one() {
       grep -q 'let ok = true;' "${tmp}/work/crates/core/src/template.rs" || { echo "error: no-checked not applied." >&2; exit 1; }
       [ "$(grep -c 'strip_dangerous_attrs(' "${tmp}/work/crates/wasm-full/src/owned_dom.rs")" -le 2 ] || { echo "error: no-strip not applied." >&2; exit 1; } ;;
   esac
-  if [ "${name}" = legacy-base ]; then
-    dist="fandhe-legacy"
-    (cd "${tmp}/work" && env -u CARGO_TARGET_DIR BENCH_FANDHE_API=legacy bash bench/csr/fandhe/build.sh)
-  else
-    (cd "${tmp}/work" && env -u CARGO_TARGET_DIR bash bench/csr/fandhe/build.sh)
-  fi
+  (cd "${tmp}/work" && env -u CARGO_TARGET_DIR bash bench/csr/fandhe/build.sh)
   local out="${stash_dir}/${name}"
   rm -rf "${out:?}"
   mkdir -p "${out}"
-  cp -R "${tmp}/work/bench/csr/dist/${dist}/." "${out}/"
+  cp -R "${tmp}/work/bench/csr/dist/fandhe/." "${out}/"
   # 計測時に構成を識別できるよう version へ印を付ける。
   sed -i.bak "s/\"version\":\"\([^\"]*\)\"/\"version\":\"\1+spike-${name}\"/" "${out}/meta.json"
   rm -f "${out}/meta.json.bak"
@@ -117,14 +111,12 @@ case "${1:-}" in
     ;;
   use)
     [ "$#" -eq 2 ] && [ "$2" = base ] || usage
-    for pair in "owned-base:fandhe" "legacy-base:fandhe-legacy"; do
-      src="${stash_dir}/${pair%%:*}"
-      [ -d "${src}" ] || { echo "error: ${src} not found. Run: bash bench/owned-stage-timing/spike.sh build" >&2; exit 1; }
-      rm -rf "${dist_dir:?}/${pair#*:}"
-      mkdir -p "${dist_dir}/${pair#*:}"
-      cp -R "${src}/." "${dist_dir}/${pair#*:}/"
-    done
-    echo "bench/csr/dist/fandhe, fandhe-legacy -> base"
+    src="${stash_dir}/owned-base"
+    [ -d "${src}" ] || { echo "error: ${src} not found. Run: bash bench/owned-stage-timing/spike.sh build" >&2; exit 1; }
+    rm -rf "${dist_dir:?}/fandhe"
+    mkdir -p "${dist_dir}/fandhe"
+    cp -R "${src}/." "${dist_dir}/fandhe/"
+    echo "bench/csr/dist/fandhe -> owned-base"
     ;;
   *)
     usage

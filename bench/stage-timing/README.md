@@ -3,6 +3,8 @@
 fandhe の CSR ベンチ（`bench/csr/fandhe`）で、create・update・clear の op 時間を段階別に分ける計測専用スパイク（#4366）。
 製品コード（`crates/*`）・`templates/` は変えない。結果は `docs/reports/perf-baseline-2026-12.md` の該当節、生データは `docs/reports/assets/csr-stage-timing-4366/`。
 
+計測対象は `spike.sh` の固定 BASE（`5d754984`）にある旧 keyed 経路（`apply_keyed_list_*`）で、`stage-timing.patch` もこの BASE に当てる。旧経路は現在のツリーから削除済み（#4439）で、本スパイクは #4366 の報告を再現するためだけに使う。新 API の工程別計測は `bench/owned-stage-timing/`（PROTOCOL §10.8）を使う。
+
 ## 構成
 
 | ファイル | 役割 |
@@ -16,7 +18,7 @@ fandhe の CSR ベンチ（`bench/csr/fandhe`）で、create・update・clear �
 区間は `entry` `rows` `tree` `store_rows` `lookup` `prep_old` `prep_new` `ops` `parent_attrs` `cache` `old_drop` `compose` `commit` `exit`。
 反復ごとに区間の合計が `op_ms` に一致する（マークの構成上の恒等式）。
 
-新 API（`OwnedRuntime`）向けの区間・分類は `run.mjs --profile owned`（既定は `legacy`）で選び、`bench/owned-stage-timing/` が持つ（#4397）。
+新 API（`OwnedRuntime`）向けの区間・分類は `run.mjs --profile owned` で選び、`bench/owned-stage-timing/` が持つ（#4397）。既定の `--profile legacy` は本スパイクの BASE 用の表である。
 
 ## 手順
 
@@ -31,6 +33,7 @@ node bench/stage-timing/aggregate.mjs --plain plain.jsonl --marks marks.jsonl --
 ```
 
 ラウンドごとに 3 構成（と `run_csr.mjs --framework fandhe|vanilla`）を回転させて繰り返し、`aggregate.mjs` はラウンド k の marks と full の対で行を作る。
+`spike.sh use base` は `bench/csr/dist/fandhe` を旧経路のビルドに置き換える。計測後は必ず `bash bench/csr/fandhe/build.sh` で現在の `OwnedRuntime` のビルドへ戻す（戻さないと `run_csr.mjs`・`payload/measure.mjs` が旧経路を測る）。
 pin の wasm-opt が無い手元では `BENCH_SKIP_WASM_OPT=1` でスモークだけ行い、数値は報告に使わない。
 
 ## 読み方と限界
