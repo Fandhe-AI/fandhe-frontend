@@ -415,14 +415,9 @@ fn xss_escape_template_list_insert_update_reorder_keeps_payload_inert() {
             host.query_selector_all("li").unwrap().length()
         );
         assert!(host.query_selector("[onerror]").unwrap().is_none());
-        assert!(host
-            .query_selector("a[href^='javascript']")
-            .unwrap()
-            .is_none());
-        assert!(host
-            .query_selector("img[srcset*='javascript']")
-            .unwrap()
-            .is_none());
+        // 全ケースが危険な候補なので、大文字小文字・`data:` を問わず属性自体が無いこと。
+        assert!(host.query_selector("a[href]").unwrap().is_none());
+        assert!(host.query_selector("img[srcset]").unwrap().is_none());
     };
     let rows = [("k1", PAYLOAD), ("k2", "plain")];
     list.update(&document, &["k1", "k2"], |i, row| {
