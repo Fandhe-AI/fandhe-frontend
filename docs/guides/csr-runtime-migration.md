@@ -30,7 +30,7 @@ feature の一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md
 | `default-features = false` の `features` に書いた `owned-dom` | 列挙から外します（存在しない feature です） |
 | wasm-client の旧 keyed API（`apply_keyed_list` など） | `TemplateList`、または `OwnedRuntime` の `Region::List` |
 
-移行の手順は、実装の時点の `templates/`・`examples/` の記述に関わらず同じです。自分のコードを `OwnedRuntime` へ移します。
+`examples/interactive-view-transitions` は crates.io の wasm-full 0.40.4 に依存しており、旧 `Runtime` を使うコードが残っています。このサンプルを手本にしている場合も、自分のコードは本節の表と §3 の手順で `OwnedRuntime` へ移します。
 
 ## 3. 新しいテンプレート記述へ書き換える
 
