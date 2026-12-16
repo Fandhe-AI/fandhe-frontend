@@ -49,8 +49,8 @@
 //! `render_for_hydration` / `write_owned_for_hydration`（`interactive/src/lib.rs`）が
 //! 付与する `data-hydrate-*` 属性も既定エスケープ経路を通るため、ハイドレーション
 //! フォーマット層の追加が既存のエスケープ保証を弱めていないことを回帰確認する。
-//! 旧 `OwnedRuntime::hydrate`（`wasm-full/src/lib.rs`）と `OwnedRuntime::hydrate`
-//! （`wasm-full/src/owned_dom.rs`、`owned_` 接頭辞のテスト）のそれぞれで状態を復元 → 再描画した実 DOM
+//! `OwnedRuntime::hydrate`（`wasm-full/src/owned_dom.rs`、`owned_` 接頭辞のテスト）で
+//! 状態を復元 → 再描画した実 DOM
 //! に対し、上記の「テキストノード経由」「属性値経由」と同じ観点（生タグが
 //! 要素として生成されない・属性境界が破られない）を検証する。
 
