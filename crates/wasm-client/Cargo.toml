@@ -17,52 +17,18 @@ categories = ["wasm", "web-programming"]
 fandhe-frontend-core = { path = "../core", version = "0.7.0" }
 fandhe-frontend-app = { path = "../app", version = "0.4.5" }
 fandhe-frontend-interactive = { path = "../interactive", version = "0.3.6" }
+
+# wasm-bindgen と web-sys は wasm32 だけでコンパイルする DOM 操作のモジュール
+# （`dom_build`・`template_dom`・`template_list`・`binding_dom`・`subtree`・`timer` ほか）
+# が使う。native ではどのモジュールも使わないため、wasm32 限定の依存にする。
+[target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
 
-# イシュー #345（束縛点更新 + keyed list への置換）で以下 3 feature を追加。
-# 新規外部クレート追加ではなく既存 web-sys の feature 追加のみであり、
-# `cargo metadata` の総パッケージ数・依存グラフ深さに変化がないことを実測
-# 確認済み（PR 本文に記録）。
-# - "Text": keyed list 挿入時、`document.create_text_node` の戻り値型
-#   （`build_element`、`keyed_dom.rs`）。
-# - "HtmlInputElement": `data-bind-attr="value:..."` の value プロパティ同期
-#   （`apply_one`、`binding_dom.rs`）。`wasm-full` と同一 feature。
-#
-# イシュー #1319: `WebSysKeyedDom::child_at`（`keyed_dom.rs`）は
-# `first_element_child`/`next_element_sibling`（いずれも下記既存 feature の
-# 範囲内）のみで独自の `(key, Element)` `Vec` キャッシュを構築・維持する
-# 設計（codex-review 指摘対応、`keyed_dom.rs` の `WebSysKeyedDom` doc
-# 参照）であり、`Element::children()`/`HtmlCollection` を製品面では
-# 呼ばない。このため `HtmlCollection` feature を製品面へ追加する必要は
-# なく（dev-dependencies.web-sys 側は既存のブラウザテスト用途のまま）、
-# 新規外部クレート追加・feature 追加のいずれも発生していない。
-#
-# イシュー #1320（連続 Insert 区間の DocumentFragment 集約）: 新規構築
-# ノードが 2 件以上連続する `Insert` 区間を `Document::create_document_fragment()`
-# で構築した `DocumentFragment` へまとめてから 1 回の `insert_before` で
-# 実 DOM へ適用する（`keyed_dom.rs` の `WebSysKeyedDom::insert_before_batch`
-# 参照）。既存 web-sys への feature 追加のみであり新規外部クレート追加
-# ではない。`cargo metadata` 実測: パッケージ総数・依存グラフ深さとも
-# feature 追加前後で不変（PR 本文に記録）。
-#
-# イシュー #1324: `KeyedOp::Update`（内容だけが変わった保持アイテム）の
-# 属性同期（`WebSysKeyedDom::sync_attrs`、`keyed_dom.rs`）が、新しい属性
-# 集合に無くなった既存属性を検出するために `Element::attributes()`
-# （`NamedNodeMap`・各エントリ `Attr`）を読む。新規外部クレート追加では
-# なく既存 web-sys の feature 追加のみ（`cargo metadata` の総パッケージ数・
-# 依存グラフ深さに変化がないことを実測確認、PR 本文に記録）。
-#
-# イシュー #1381: `KeyedOp::Update` 適用の子ノード最小差分化（per-child
-# diff エンジン、`keyed_apply.rs::diff_children`）が、Text ノードの
-# `CharacterData.data` を直接代入・読み取りするために `CharacterData`
-# feature を追加する（`WebSysKeyedDom` の `ChildNodeDom` 実装、
-# `keyed_dom.rs`）。新規外部クレート追加ではなく既存 web-sys の feature
-# 追加のみ。
-#
-# イシュー #4374: `<template>` からの実体化（`ParsedTemplate`、`template_dom.rs`）が
-# `HtmlTemplateElement::content()` で複製元の断片を得るために使う。新規外部クレート
-# 追加ではなく既存 web-sys の feature 追加のみ。
-[dependencies.web-sys]
+# - "HtmlInputElement": `data-bind-attr="value:..."` と `TemplateInstance` の
+#   value プロパティ同期（`binding_dom.rs`・`template_dom.rs`）。
+# - "HtmlTemplateElement": `<template>` からの実体化（`ParsedTemplate`、
+#   `template_dom.rs`）が `content()` で複製元の断片を得るために使う。
+[target.'cfg(target_arch = "wasm32")'.dependencies.web-sys]
 version = "0.3"
 features = [
   "CharacterData",
@@ -79,8 +45,6 @@ features = [
   "Window",
   "DomTokenList",
   "console",
-  "MutationObserver",
-  "MutationObserverInit",
 ]
 
 [lib]
@@ -135,14 +99,9 @@ fandhe-frontend-server = { path = "../server" }
 # 「要素子が生成されていないこと」（受け入れ条件 2、innerHTML 不使用の
 # 回帰固定）を検証するために必要。
 #
-# イシュー #1382（`sync_attrs` への属性同値スキップ追加）: `keyed_dom.rs`
-# の `mod tests` が `MutationObserver`（`attributes: true` + 同期
-# `takeRecords()`）で「不変属性へ `set_attribute` が呼ばれないこと」
-# （受け入れ条件 1）を直接証明するために必要。`crates/wasm-full` の
-# `headless_avatar_browser.rs` で同型の同値 `setAttribute` でも mutation
-# record が発火する仕様の利用実績あり。既存 web-sys への feature 追加の
-# みで新規外部パッケージの増加はゼロ（`cargo metadata` 実測をコミットで
-# 記録）。
+# `MutationObserver`・`MutationObserverInit` は `template_list_browser.rs`・
+# `template_runtime_browser.rs`・`template_runtime_xss_browser.rs` が DOM の変更記録を
+# 取って、書き込みの有無を確かめるために使う。
 [dev-dependencies.web-sys]
 version = "0.3"
 features = [
