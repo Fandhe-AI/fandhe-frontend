@@ -97,7 +97,7 @@ CSR ランタイム（`OwnedRuntime`）が行っていた、行要素・親要�
   部分として抽出）と `is_safe_url` 適用を行う。1 候補でも不合格なら属性
   全体をスキップする（部分的な書き換えは決定性を損なうため行わない）。
   `render_into`・`binding_dom.rs`・`dom_build.rs`・`template_dom.rs` と core の `Binding::checked` の
-各経路が  `is_safe_srcset` を参照し、判定ロジックを重複させない（イシュー #373
+  各経路が `is_safe_srcset` を参照し、判定ロジックを重複させない（イシュー #373
   レビュー指摘対応: 従来は `render_into` にのみインライン実装されており、
   wasm-client の実 DOM 直接更新経路では `srcset` が `URL_ATTRS` 非該当
   ゆえに未検証だった）。

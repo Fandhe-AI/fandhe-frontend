@@ -209,7 +209,7 @@ pub fn demo() -> Node {
   して手動でコピーできます。
 - 版 B の各行のコピーボタンは `clipboard` scope の外側にある
   `input_group::button` で、`disabled` にしています。`headless_clipboard`
-  配線は「1 root : 1 状態機械契約」（`Runtime::mount`/`hydrate` に渡された
+  配線は「1 root : 1 状態機械契約」（`OwnedRuntime::mount`/`hydrate` に渡された
   マウントルート配下の全 `clipboard` パーツの表示が連動する簡略化）を持つ
   ため、Demo 内に `clipboard` root を複数置くと 1 つのキーをコピーした
   だけで他のキーまで「コピーしました」表示になります。これを避けるため

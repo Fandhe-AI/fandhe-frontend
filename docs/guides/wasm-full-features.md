@@ -69,14 +69,14 @@ scope 別 16 件、いずれも既定 on。このほか別枠 9 件も既定 on 
 | `confetti::wire_confetti` | `confetti` |
 | `svg_path::wire_svg_path` | `svg-path` |
 | `hold_to_confirm::wire_hold_to_confirm` | `hold-to-confirm` |
-| `OwnedRuntime` の `wire_add_to_basket` | `add-to-basket` |
-| `OwnedRuntime` の `wire_magnetic` | `magnetic` |
+| `add_to_basket::wire_add_to_basket` | `add-to-basket` |
+| `magnetic::wire_magnetic` | `magnetic` |
 | `OwnedRuntime` の `wire_carousel_motion` | `carousel-motion` |
-| `OwnedRuntime` の `wire_count_up` | `count-up` |
+| `count_up::wire_count_up` | `count-up` |
 | `OwnedRuntime` の `wire_keydown` | `action-keydown` |
 | `OwnedRuntime` の `wire_text_animation` | `text-animation` |
-| `OwnedRuntime` の `wire_ticker` | `ticker` |
-| `OwnedRuntime` の `wire_cursor` | `cursor` |
+| `ticker::wire_ticker` | `ticker` |
+| `cursor::wire_cursor` | `cursor` |
 
 `cursor` feature（0.36.0 で追加、イシュー #2542）は `scroll-driver`/
 `confetti`/`hold-to-confirm`/`magnetic`/`text-animation` と同型（配線群かつ
@@ -886,7 +886,7 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
   - 配線が自分で DOM へ書く属性は雛形の束縛点にしないでください。束縛点は前回書いた値と比べるだけで DOM を読まないため、表示が古いまま残ります。該当するのは timer・number-input・pin-input・command の `data-state`・`hidden`・`data-selected`・桁の `value`、questionnaire・message-scroller・data-table の `data-step`・`aria-sort`・`data-sort`・`data-stuck`、carousel のインライン `style` と dragging 属性などです。headless のクリック配線は DOM を書かないため、逆に状態で変わる属性を束縛点にします（上記）。
   - timer は `OwnedRuntime` の root 要素自身を Timer Root（`data-scope="timer" data-part="root"`）にしたときだけ働きます。
   - pin-input の桁の値とフォーカスは、`OwnedView::read_back` が返す予約 field（`pin-input.<n>.focused`・`pin-input.<n>.digit.<i>`、`pin_input::parse_field`・`bound_value_for` へ委譲）から書き戻します。既定の `None` は DOM を書きません。値は OTP を含むため、表示用の束縛には使いません。
-  - action-keydown は最後に登録し、部品専用の keydown が `preventDefault` したキーを譲ります。overlay・sidebar・command が消費する keydown では汎用の action を出さず、
+  - action-keydown は最後に登録し、部品専用の keydown が `preventDefault` したキーを譲ります。overlay・sidebar・command が消費する keydown では汎用の action を出しません。
   - angle-slider と splitter の値を DOM に出すには、`OwnedView` の束縛点に `aria-valuenow` などを持たせます。
   - signature-pad: ポインタ入力を受けて `add-stroke` を反映します。ClearTrigger は headless のクリック配線が dispatch します。線（svg）は `template!` が svg を持てないため `OwnedRuntime` では描画しません（制限）。
   - questionnaire・message-scroller・data-table: 部品の通知（`questionnaire:*`・`message-scroller:load-more`・`data-table:*`）を `dispatch` で反映します。message-scroller と data-table は、配線の時点で DOM に存在するインスタンスだけが対象です。

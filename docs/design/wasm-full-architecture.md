@@ -2,7 +2,6 @@
 
 > 状態の注記（#4442）: 本書の `Runtime<C>` とその配線・構造フォールバック・`paint`・`mount_initial` に関する記述は、wasm-full 0.58.0（#4438）で削除された経路の設計記録です。現行の CSR は `OwnedRuntime<C: OwnedView>`（`docs/design/csr-dom-ownership-model.md` の ADR-3、feature ガイド `docs/guides/wasm-full-features.md` §15）です。各部品モジュールの純粋層・配線層の設計（§11 以降）は、配線元が `OwnedRuntime::wire` に変わっただけで有効です。節番号は他の文書やコメントが参照するため変えません。
 
-
 ## 1. 目的とトレーサビリティ
 
 本ドキュメントは REQ-11（`docs/spec/archive/04-requirements.pre-behavior.md` REQ-11 節）「WASM 完全方式
