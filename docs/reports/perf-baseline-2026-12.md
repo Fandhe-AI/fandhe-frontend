@@ -3759,7 +3759,7 @@ Phase 12（#4411）で旧 `Runtime`（#4478）・旧 keyed 照合経路（#4479�
 
 ### 41.2 計測条件
 
-- 計測コミット（after）は main の `edd3d0bf`（`edd3d0bfee50d58735101a1ed85999e0ca6819f4`。#4478〜#4482 を含む）。配布 wasm の比較元（before）は `f2e789ca`（`f2e789caa52102ca1d7a4872c997232e5b617539`。wasm-full 0.50.0、dist-server の入口が旧 `Runtime` だった最後の時点）。どちらも `git archive` の展開を Mac mini の同じ展開パスに順に置き、新しい `CARGO_TARGET_DIR` でビルドした。計測日は 2026-12-17 00:27〜00:47（+0900）
+- 計測コミット（after）は main の `edd3d0bf`（`edd3d0bfee50d58735101a1ed85999e0ca6819f4`。#4478〜#4482 を含む）。配布 wasm の比較元（before）は `f2e789ca`（`f2e789caa52102ca1d7a4872c997232e5b617539`。wasm-full 0.50.0 の時点で、配布 wasm の入口は旧 `Runtime`。入口を `OwnedRuntime` へ切り替えたのは後の `86ad4784f`（#4468）で、旧 `Runtime` が入口だった最後のコミットはその親の `d7b8a3511`（#4469））。どちらも `git archive` の展開を Mac mini の同じ展開パスに順に置き、新しい `CARGO_TARGET_DIR` でビルドした。計測日は 2026-12-17 00:27〜00:47（+0900）
 - 計測機は Mac mini（§2 の条件）。M4・10 コア・16 GB、macOS 27.0.1、AC 電源、低電力モード無効、rustc 1.100.0、node v24.21.0、wasm-opt 116、Chrome 155.0.8059.80（`assets/legacy-removal-4443/env.txt`）。wasm-bindgen-cli は bench 用が 0.2.127、dist-server 用が 0.2.128（作業ディレクトリ内へ `--locked` で導入し、PATH をビルドごとに置き分けた）。§38 と同じ機器・版
 - 配布ビルドは `cargo build --release --locked -p fandhe-frontend-dist-server`。before・after とも build script の記録に `wasm-stage cache MISS: running wasm-bindgen` と `running wasm-opt -Os (wasm-opt version 116)` があり、`-Os` が実際にかかった。feature 集合は同じ（`WASM_DIST_FEATURES`）
 - CSR は `fandhe`（`meta.json` は `api: owned`・version 0.12.0・`wasm_full_version: 0.58.1`・`wasm_opt: 116`）。期待値は計測コミットの `Cargo.toml`（wasm-client 0.12.0・wasm-full 0.58.1）から導いた。bench の dist は 1 回だけビルドし、以後変えていない。sha256（短縮）は wasm `6a4c6366…`・glue `dbffbcc3…`・bootstrap `be57e340…`
@@ -3811,7 +3811,7 @@ dist-server の `OUT_DIR/wasm-assets/` の 2 ファイル。bytes。差は after
 | update_op_ms | 0.2, 0.2, 0.2, 0.1, 0.2 |
 | clear_op_ms | 0.5, 0.5, 0.5, 0.5, 0.5 |
 
-- p50 と `mean_ms` の向きが食い違うのは create_ms・update_ms・create_op_ms（p50 は同じか小さく、mean は +1〜2% 大きい）。差はどれも判定の余裕に収まる。ラン 3 の create_ms（7.4 ms）は外れ値で、前後に異常は無い（load average 1.24〜1.86、無効ランの条件に当たらないためやり直していない）
+- p50 と `mean_ms` の向きが食い違うのは create_ms・update_ms・create_op_ms（p50 は同じか小さく、mean は +1〜2% 大きい）と、参考系列の create_layout_ms（p50 −0.100、mean +0.004）・update_layout_ms（p50 0.000、mean +0.008）。差はどれも判定の余裕に収まる。ラン 3 の create_ms（7.4 ms）は外れ値で、前後に異常は無い（load average 1.24〜1.86、無効ランの条件に当たらないためやり直していない）
 - bench の payload（`fandhe`、bytes。参考。判定に使わない）
 
 | ファイル | raw | gzip | Brotli | §38.5 の gzip | gzip 差 |
@@ -3835,8 +3835,8 @@ dist-server の `OUT_DIR/wasm-assets/` の 2 ファイル。bytes。差は after
 
 ### 41.7 差の理由・未検証・制約
 
-- 配布 wasm の縮小（−7,924 B）は、旧 `Runtime` と旧 keyed 照合経路を削除した効果という見立てだが、どの削除がどれだけ効いたかは切り分けていない（未検証）。before と after の間には #4459〜#4469 の機能追加も含まれる
-- bench の `fandhe` の wasm は §38.5 より gzip で +22,150 B（raw +54,009 B）大きい。CSR の速さには出ていない。原因は測っていない（未検証）。#4459〜#4469 で `OwnedRuntime` 側へ移した機能（presence・layout-animation・入れ子の一覧・ハイドレーションなど）が bench の構成へ入った可能性があるが、確かめていない。bench の wasm は配布 wasm とは feature 集合が異なり、判定の対象外
+- 配布 wasm の縮小（−7,924 B）の要因は切り分けていない（未検証）。before と after の間（`f2e789caa..edd3d0bf`）には #4444〜#4482 が入り、要因の候補は旧 `Runtime` の削除（#4478）と旧 keyed 照合経路の削除（#4479）のほかに、配布 wasm の入口の `OwnedRuntime` への切り替え（#4468）、外部が付けた属性の除去の撤去（#4469）、wasm-full・wasm-client・core などの実体を変える #4444〜#4447・#4451・#4459〜#4467 がある。縮小を旧経路の削除だけの効果とは言えない
+- bench の `fandhe` の wasm は §38.5 より gzip で +22,150 B（raw +54,009 B）大きい。CSR の速さには出ていない。原因は測っていない（未検証）。§38 の計測コミット `e7923bdb` 以降には #4406〜#4482 が入る。#4444〜#4469 で `OwnedRuntime` 側へ移した機能（presence・layout-animation・入れ子の一覧・ハイドレーションなど）が bench の構成へ入った可能性があるが、確かめていない。bench の wasm は配布 wasm とは feature 集合が異なり、判定の対象外
 - CSR は §38 と別セッションの値との比較で、同じセッションの基準構成が無い（`fandhe-legacy` を削除したため）。§38 からの環境の差は、macOS・rustc・node・Chrome・wasm-opt・Mac mini の機器が同じで、ビルドの内容（コミット）だけが違う。それでも別セッションの揺れ（§38 の旧 API でも create が 6.5〜6.8 動いた）は含む
 - counters（DOM 読み書き回数・割り当て数）・初期化時間・メモリは測っていない。paint を含まない（PROTOCOL §2.2）。P/E コアへの配置は制御していない
 - 後続の候補（いずれも未起票。起票は承認を得てから行う）
