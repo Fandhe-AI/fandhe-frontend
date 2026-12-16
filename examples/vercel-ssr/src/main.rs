@@ -56,7 +56,9 @@
 
 #![forbid(unsafe_code)]
 
+use fandhe_frontend_dist_server::encoding::AcceptEncoding;
 use fandhe_frontend_dist_server::routes::route_request;
+use fandhe_frontend_dist_server::speculation::SpeculationMode;
 use http_body_util::Full;
 use hyper::body::Bytes;
 use hyper::server::conn::http1;
@@ -424,7 +426,7 @@ fn response_for(method: &Method, path: &str) -> Response<Full<Bytes>> {
             .unwrap_or_else(|_| fallback_500());
     }
 
-    let route_response = route_request(path);
+    let route_response = route_request(path, AcceptEncoding::IDENTITY, SpeculationMode::Off);
 
     let mut builder = Response::builder().status(route_response.status);
     if let Some(headers) = builder.headers_mut() {

@@ -21,7 +21,7 @@ publish = false
 # `hyper-util` の "server-graceful"・`tokio` の "signal"/"time" は #3337 の
 # graceful shutdown（SIGTERM 受信後の drain）移植に必要。
 [dependencies]
-fandhe-frontend-dist-server = "0.3.4"
+fandhe-frontend-dist-server = "0.10.8"
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["http1", "server", "tokio", "server-graceful"] }
 http-body-util = { version = "0.1", default-features = false }

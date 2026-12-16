@@ -41,10 +41,10 @@ publish = false
 # slider を未使用のため呼び出し追随は発生しない。
 # イシュー #3657 で pre-styled-ui 0.241.0 へ追随。コード変更（`src/main.rs`）は不要だった。
 [dependencies]
-fandhe-frontend-core = "0.4.3"
+fandhe-frontend-core = "0.7.0"
 # examples/ は crates.io 実 index への到達を前提とするため、公開済みの最新版へ
 # 追随した版のみ指定する（未公開版は指定しない）。
-fandhe-frontend-pre-styled-ui = "0.241.0"
+fandhe-frontend-pre-styled-ui = "0.246.6"
 
 [dev-dependencies]
 
