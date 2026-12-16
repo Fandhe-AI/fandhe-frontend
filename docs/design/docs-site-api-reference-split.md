@@ -360,4 +360,4 @@ docs/api/router-path-matching.md` を実行したところ**出力は空**であ
 `docs-site-component-pages.md` / `docs-site-three-column-redesign.md` /
 `component-coverage-map.md` / `docs/policy/intentional-non-adoption.md` /
 `docs/design/docs-site-primitives-themes-split.md` /
-`.claude/rules/ci.md`（`docs-site.yml` paths 契約）。
+`.claude/rules/ci-docs-site.md`（`docs-site.yml` paths 契約）。

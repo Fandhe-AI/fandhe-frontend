@@ -100,7 +100,7 @@ Phase 1 以降の各部品 PR は以下を満たすことを確認する。
 ## 7. 関連文書
 
 - `.claude/rules/coding-rust.md`（semver バンプ必須の成文規定、免除条件）
-- `.claude/rules/ci.md`（`version-bump-guard` / `dep-version-check` ジョブの機械判定契約）
+- `.claude/rules/ci-release.md`（`version-bump-guard` / `dep-version-check` ジョブの機械判定契約）
 - `docs/ci/version-bump-publish-order-gap.md`（crates.io 公開順序ギャップ・同時公開フロー §10）
 - `crates/xtask/src/check_version_bump.rs` / `crates/xtask/src/check_dep_versions.rs`（機械判定の実装）
 - ルート #1420、Phase 親 #1430/#1443/#1514/#1552/#1579/#1588/#1600/#1612/#1624/#1635/#1646/#1658/#1669

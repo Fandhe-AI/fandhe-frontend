@@ -86,7 +86,7 @@ make gate   # fw gate --project .
 2. staged ファイルに限定できるか
     - できない → CI へ置く
 3. CI へ置く場合は `ci.yml` にジョブを追加し、集約ジョブ `ci-complete` の `needs` にも必ず追加する
-    - Runner・ツール導入の方針は `.claude/rules/ci.md` に従う
+    - Runner・ツール導入の方針は `.claude/rules/ci.md`（ツール導入の個別の項目は `ci.md` の索引にある分割先）に従う
 4. 編集後に以下を実行し、summary の合計時間をユーザーへ報告する（通常のコミット相当で 1 秒以上なら構成を見直す）
 
 ```bash
