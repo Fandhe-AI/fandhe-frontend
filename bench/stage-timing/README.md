@@ -18,7 +18,7 @@ fandhe の CSR ベンチ（`bench/csr/fandhe`）で、create・update・clear �
 区間は `entry` `rows` `tree` `store_rows` `lookup` `prep_old` `prep_new` `ops` `parent_attrs` `cache` `old_drop` `compose` `commit` `exit`。
 反復ごとに区間の合計が `op_ms` に一致する（マークの構成上の恒等式）。
 
-新 API（`OwnedRuntime`）向けの区間・分類は `run.mjs --profile owned`で選び、`bench/owned-stage-timing/` が持つ（#4397）。既定の `--profile legacy` は本スパイクの BASE 用の表である。
+新 API（`OwnedRuntime`）向けの区間・分類は `run.mjs --profile owned` で選び、`bench/owned-stage-timing/` が持つ（#4397）。既定の `--profile legacy` は本スパイクの BASE 用の表である。
 
 ## 手順
 
