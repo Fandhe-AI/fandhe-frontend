@@ -601,7 +601,7 @@ Markdown 原稿ベースの事前実測に現れない）を織り込んでも 1
 
 `docs-site-three-column-redesign.md` / `docs-site-component-pages.md` /
 `docs-site-api-reference-split.md` / `docs/policy/intentional-non-adoption.md` /
-`docs/design/opt-in-thin-js-glue.md` / `.claude/rules/ci.md`
+`docs/design/opt-in-thin-js-glue.md` / `.claude/rules/ci-docs-site.md`
 （`docs-site.yml` paths 契約） / `.claude/rules/security.md`。
 
 ## 10. `MAX_INDEX_BYTES` 引き上げ（#2552）実装記録
