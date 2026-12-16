@@ -10,6 +10,7 @@ readme = "../../README.md"
 keywords = ["wasm", "hydration", "frontend", "dom"]
 categories = ["wasm", "web-programming"]
 
+[dependencies]
 fandhe-frontend-core = { path = "../core", version = "0.7.0" }
 fandhe-frontend-app = { path = "../app", version = "0.4.5" }
 fandhe-frontend-interactive = { path = "../interactive", version = "0.3.6" }
