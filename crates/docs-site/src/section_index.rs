@@ -114,7 +114,7 @@ pub const GUIDES: &[IndexCard] = &[
     IndexCard {
         path: "/guides/csr-runtime-migration/",
         title: "CSR ランタイム移行ガイド",
-        description: "wasm-full 0.50.0 で既定になった OwnedRuntime への移行と、従来の Runtime を使い続ける方法。",
+        description: "旧 Runtime（wasm-full 0.58.0 で削除）から OwnedRuntime への書き換え手順と、削除された API の移し先。",
     },
     IndexCard {
         path: "/guides/pre-styled-ui-motion-feature/",

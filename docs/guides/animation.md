@@ -302,7 +302,7 @@ let theme = Theme::default();
 let css = theme.to_css_with_view_transition_presets();
 ```
 
-`Runtime::apply_with_view_transition`（汎用）・
+`OwnedRuntime`・`Refresher` の `apply_with_view_transition`（汎用）・
 `apply_with_view_transition_named`（11 プリセット）
 は `crates/wasm-full/src/view_transition_preset.rs`。pre-styled-ui 側の
 `Theme::to_css_with_view_transition_presets()`（`view_transition.rs`）が
@@ -406,9 +406,9 @@ feature ではなく上記 layout FLIP と同一 feature を共有します）�
 ```
 
 `crates/wasm-full/src/shared_layout.rs`: `LAYOUT_ID_ATTR`
-（`"data-fandhe-layout-id"`）の値を id として、`Runtime::rerender`/
+（`"data-fandhe-layout-id"`）の値を id として、`OwnedRuntime` の反映と
 `apply_with_view_transition`（VT 非対応時のフォールバック含む）が
-`root` サブツリーを再構築する前後で、同じ id を持つ旧要素（アンマウント
+領域の行を入れ替える前後で、同じ id を持つ旧要素（アンマウント
 前の視覚矩形）から新要素へ `fandhe_frontend_animation::shared_layout` の
 突合・FLIP を自動起動します。座標計測・Invert・Play 自体のロジックは
 上記 layout FLIP と同じ `fandhe_frontend_animation::flip` を再利用します。

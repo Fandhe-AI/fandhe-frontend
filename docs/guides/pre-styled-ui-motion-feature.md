@@ -266,8 +266,8 @@ fandhe-frontend-pre-styled-ui = { version = "0.192", features = ["motion"] }
   - `Theme::to_css_with_view_transition_presets()`: `Theme::to_css()` の
     出力へ `VIEW_TRANSITION_PRESETS_CSS` を追記して返す opt-in メソッド。
   - プリセットの属性設定自体（`document.documentElement` への set/
-    remove）は `fandhe-frontend-wasm-full::Runtime::
-    apply_with_view_transition_named`（feature `view-transition-preset`）
+    remove）は `fandhe-frontend-wasm-full` の `OwnedRuntime`・`Refresher` の
+    `apply_with_view_transition_named`（feature `view-transition-preset`）
     が担い、本クレートは CSS のみを持ちます。
   - 各 `animation-duration` は `--fandhe-motion-duration-slow` トークン
     経由のため、`prefers-reduced-motion: reduce` 下では自動的に `0ms` へ

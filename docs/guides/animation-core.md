@@ -372,7 +372,7 @@ fandhe-frontend-animation ← wasm-full(optional)`）。
 
 - **`animation-driver`**（既定 on）: `dep:fandhe-frontend-animation` を
   有効化し、`animation_driver` モジュール（`RafDriver`/`DomTarget`/
-  `AnimationLoop` の薄い再公開）を公開します。`Runtime::mount`/`hydrate`
+  `AnimationLoop` の薄い再公開）を公開します。`OwnedRuntime::mount`/`hydrate`
   からの新規呼び出しは伴いません（型の再公開のみ）。
 - **`animate`**（既定 on）: `fandhe-frontend-animation` crate 自体
   （`fandhe_animation` への到達路を含む）を再公開します。
