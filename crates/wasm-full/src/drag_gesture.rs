@@ -539,7 +539,7 @@ mod wiring {
     ///
     /// # ドラッグ中の `data-fandhe-dragging` も復元する
     ///
-    /// ドラッグ中に keyed list の同じ行が 更新されると、
+    /// ドラッグ中に keyed list の同じ行が更新されると、
     /// 一覧の行更新で view に含まれない [`DRAGGING_STATE_ATTR`] が
     /// 削除されうる（`resync_dom` が復元するのはスタイル属性のみで、`data-*` 属性は対象外）。
     /// [`DragController::is_dragging`] で「実際にはドラッグが継続して

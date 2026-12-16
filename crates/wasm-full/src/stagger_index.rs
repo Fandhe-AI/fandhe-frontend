@@ -33,8 +33,8 @@
 //! `Element::children()`（`HtmlCollection`）+ `item(index)` によるランダム
 //! アクセス走査は使わない。`HTMLCollection` は live collection であり
 //! `item(index)` の計算量は仕様上保証されないため、繰り返し呼ぶと退行し
-//! 得る（`crates/wasm-client/Cargo.toml` イシュー #1319 の教訓）。本モジュールも
-//! 同じ sibling 走査（1 パス O(n)）を採用する。
+//! 得る。本モジュールは `first_element_child`/`next_element_sibling` による
+//! sibling 走査（1 パス O(n)）を採用する。
 //!
 //! # セキュリティ不変条件（REQ-1・security.md A03）
 //!
