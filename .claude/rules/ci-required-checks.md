@@ -10,6 +10,7 @@ paths:
   - "crates/xtask/tests/workflow_ci_complete_needs.rs"
   - "crates/xtask/tests/workflow_required_checks_manifest.rs"
   - "crates/xtask/tests/workflow_runner_policy.rs"
+  - "crates/xtask/src/check_ruleset_sync.rs"
 ---
 
 # CI 規約（必須チェック）

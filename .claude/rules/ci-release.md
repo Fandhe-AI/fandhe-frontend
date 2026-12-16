@@ -16,6 +16,10 @@ paths:
   - "tools/ci/fetch-pr-body.sh"
   - "docs/ci/cargo-semver-checks-evaluation.md"
   - "docs/ci/version-bump-publish-order-gap.md"
+  - "crates/xtask/src/check_version_bump.rs"
+  - "crates/xtask/src/check_dep_versions.rs"
+  - "crates/xtask/src/patch_template_smoke.rs"
+  - "bench/**/Cargo.lock"
 ---
 
 # CI 規約（公開とバージョン）

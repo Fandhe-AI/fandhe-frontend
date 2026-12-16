@@ -18,6 +18,7 @@ paths:
   - "crates/xtask/tests/cli_check_vercel_output.rs"
   - "docs/ci/example-overlay-browser-interaction-testing-evaluation.md"
   - "docs/ci/version-bump-publish-order-gap.md"
+  - "crates/xtask/src/check_vercel_output.rs"
 ---
 
 # CI 規約（examples・templates）

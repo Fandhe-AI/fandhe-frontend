@@ -12,6 +12,7 @@ paths:
   - "examples/vercel-ssg/**"
   - "tools/ci/ensure-gate-tools.sh"
   - "docs/ci/actions-new-feature-adoption-evaluation.md"
+  - "tools/ci/docs-site-external-use-smoke.sh"
 ---
 
 # CI 規約（docs サイト）

@@ -14,6 +14,12 @@ paths:
   - "crates/xtask/tests/workflow_*.rs"
   - "tools/ci/**"
   - "docs/ci/hosted-runner-migration.md"
+  - "clippy.toml"
+  - "crates/interactive/tests/xss_escape.rs"
+  - "crates/app/tests/document_xss.rs"
+  - "crates/headless-ui/tests/checkbox_escape.rs"
+  - "crates/headless-ui/tests/helpers_escape.rs"
+  - "crates/cli/tests/xss_regression_link.rs"
 ---
 
 # CI 規約（ワークフロー編集ガイド）

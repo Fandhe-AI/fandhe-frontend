@@ -21,6 +21,7 @@ paths:
   - "docs/ci/browser-test-duration-regression-analysis.md"
   - "docs/ci/hosted-runner-migration.md"
   - "docs/ci/wasm-opt-adoption-evaluation.md"
+  - "clippy.toml"
 ---
 
 # CI 規約（WASM と配布物）

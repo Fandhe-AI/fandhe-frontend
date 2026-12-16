@@ -15,6 +15,8 @@ paths:
   - "deny.toml"
   - "**/deny.toml"
   - "docs/ci/a11y-automation-evaluation.md"
+  - "structure.toml"
+  - "docs/policy/cargo-deny-advisories.md"
 ---
 
 # CI 規約（`fw gate` と検査ツール）
