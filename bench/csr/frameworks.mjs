@@ -21,9 +21,7 @@ export const PAYLOAD_FRAMEWORKS = [...ALL_FRAMEWORKS, ...CSR_PAYLOAD_ONLY_FRAMEW
 // run_csr.mjs / payload/measure.mjs が受理する（PROTOCOL.md の比較対象数は変えない）。
 // owned-dom: DOM 所有権モデルの手書きスパイク（#4367、bench/owned-dom/）。dist は bench/owned-dom/build.sh が
 // bench/csr/dist/owned-dom/ へ出力する。
-// fandhe-legacy: fandhe の旧 API（apply_keyed_list 経路）の比較構成（#4378）。`BENCH_FANDHE_API=legacy bash
-// bench/csr/fandhe/build.sh` が bench/csr/dist/fandhe-legacy/ へ出力する。旧 keyed 経路を製品から外すときに一緒に撤去する。
-export const SPIKE_FRAMEWORKS = ["owned-dom", "fandhe-legacy"];
+export const SPIKE_FRAMEWORKS = ["owned-dom"];
 
 // `--framework` の許可リスト（既定実行の対象 + payload 専用 + スパイク）。
 export const EXPLICIT_FRAMEWORKS = [...PAYLOAD_FRAMEWORKS, ...SPIKE_FRAMEWORKS];

@@ -21,9 +21,7 @@
 # `alloc-counter` 付きで bench/csr/dist/fandhe-counters/ へ出力する（dist/fandhe/ は触らない。時間・payload
 # 計測の対象外）。meta.json に "alloc_counter":"enabled" を記録する。0・1 以外の値は停止する。
 #
-# 旧 API の比較構成（#4378）: BENCH_FANDHE_API=legacy のとき feature `legacy-api` で bench/csr/dist/fandhe-legacy/
-# （BENCH_ALLOC_COUNTER=1 併用時は fandhe-legacy-counters/）へ出力する。未設定・owned は新 API（OwnedRuntime、既定）。
-# それ以外の値は停止する。旧 keyed 経路を製品から外すときに撤去する。meta.json に "api" を記録する。
+# BENCH_FANDHE_API は未設定・owned のみ受け付け（OwnedRuntime）、それ以外の値は停止する。meta.json に "api" を記録する。
 #
 # シェル変数はすべてクォートする（.claude/rules/security.md A01/A03）。
 set -euo pipefail
@@ -43,13 +41,8 @@ cargo_features=()
 api_meta="owned"
 case "${BENCH_FANDHE_API:-}" in
   "" | owned) ;;
-  legacy)
-    dist_name="fandhe-legacy"
-    cargo_features=(--no-default-features --features legacy-api)
-    api_meta="legacy"
-    ;;
   *)
-    echo "error: BENCH_FANDHE_API must be unset, owned or legacy (got: ${BENCH_FANDHE_API})." >&2
+    echo "error: BENCH_FANDHE_API must be unset or owned (got: ${BENCH_FANDHE_API})." >&2
     exit 1
     ;;
 esac
@@ -58,11 +51,7 @@ case "${BENCH_ALLOC_COUNTER:-}" in
   "" | 0) ;;
   1)
     dist_name="${dist_name}-counters"
-    if [ "${api_meta}" = "legacy" ]; then
-      cargo_features=(--no-default-features --features legacy-api,alloc-counter)
-    else
-      cargo_features=(--features alloc-counter)
-    fi
+    cargo_features=(--features alloc-counter)
     alloc_counter_meta=',"alloc_counter":"enabled"'
     ;;
   *)
@@ -281,16 +270,13 @@ if [ -z "${wasm_client_version}" ]; then
   echo "error: could not determine fandhe-frontend-wasm-client version from ${wasm_client_manifest}" >&2
   exit 1
 fi
-api_meta_json=",\"api\":\"${api_meta}\""
-if [ "${api_meta}" = "owned" ]; then
-  wasm_full_manifest="${crate_dir}/../../../crates/wasm-full/Cargo.toml"
-  wasm_full_version="$(awk -F'"' '/^version = /{print $2; exit}' "${wasm_full_manifest}")"
-  if [ -z "${wasm_full_version}" ]; then
-    echo "error: could not determine fandhe-frontend-wasm-full version from ${wasm_full_manifest}" >&2
-    exit 1
-  fi
-  api_meta_json="${api_meta_json},\"wasm_full_version\":\"${wasm_full_version}\""
+wasm_full_manifest="${crate_dir}/../../../crates/wasm-full/Cargo.toml"
+wasm_full_version="$(awk -F'"' '/^version = /{print $2; exit}' "${wasm_full_manifest}")"
+if [ -z "${wasm_full_version}" ]; then
+  echo "error: could not determine fandhe-frontend-wasm-full version from ${wasm_full_manifest}" >&2
+  exit 1
 fi
+api_meta_json=",\"api\":\"${api_meta}\",\"wasm_full_version\":\"${wasm_full_version}\""
 printf '{"framework":"fandhe-frontend","version":"%s","wasm_opt":"%s"%s%s}\n' "${wasm_client_version}" "${wasm_opt_meta}" "${api_meta_json}" "${alloc_counter_meta}" >"${out_dir}/meta.json"
 
 echo "fandhe-frontend CSR bench build complete: ${out_dir}"

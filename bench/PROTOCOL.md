@@ -170,10 +170,8 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
 **fandhe の実装（#4378）**: `csr/fandhe/` は既定で新 API（wasm-full の CSR ランタイム `OwnedRuntime`〔#4438 以降は常に有効。bench は配布構成にそろえ既定の配線群を外す〕、feature `owned-api`。
 `template!` の行テンプレートと `dispatch_action` で create/update/clear を行う）をビルドする。
 mount は最初の `bench_*` 呼び出しで遅延して行うため、`run_load.mjs` の初期化時間には含まれない。
-旧 API（`apply_keyed_list` 経路）は比較構成 `fandhe-legacy` として残し、`BENCH_FANDHE_API=legacy bash bench/csr/fandhe/build.sh`
-で `dist/fandhe-legacy/` へ出力する。`fandhe-legacy` は既定実行・payload の既定全種に入れず、`--framework fandhe-legacy` の
-明示指定でだけ受理する（比較対象数は変えない）。`BENCH_FANDHE_API` は未設定・`owned`・`legacy` のみ受け付ける。
-wasm-client の keyed 経路は既定 on の `Runtime`（配線群・dist-server 配布 WASM）の基盤として出荷が続くため、`fandhe-legacy` は同一ハーネスで測れる比較構成として残す。撤去は旧 keyed 経路を製品から外すときに行う（`docs/design/csr-dom-ownership-model.md` の #4402 追補）。
+旧 API（`apply_keyed_list` 経路）の比較構成 `fandhe-legacy` は、旧 keyed 経路の削除（#4439）とともに撤去した。
+`BENCH_FANDHE_API` は未設定・`owned` のみ受け付ける。
 
 ### 2.3 payload（`payload/measure.mjs`）
 
@@ -724,9 +722,7 @@ node bench/csr/run_counters.mjs [--framework <name>]   # 1 フレームワーク
 node bench/csr/lib/counter-stats.test.mjs              # 集計の自己テスト
 ```
 
-旧 API の比較構成は `BENCH_FANDHE_API=legacy BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh`
-（`dist/fandhe-legacy-counters/`）で作り、`--framework fandhe-legacy` で測る。`--stages` の工程別カウンタは旧 API の
-ビルドだけが持ち、新 API に対しては fail-closed で停止する（#4378）。
+`--stages` の工程別カウンタ（§10.6）を持つビルドは現在ない。fandhe に対しては fail-closed で停止する。
 
 `BENCH_ALLOC_COUNTER` は未設定・`0`・`1` のみ受け付ける。未設定のビルドは従来と同一（`.wasm` の
 バイト列も不変）で、feature は既定 off、製品クレート（`crates/*`）には入らない。
@@ -776,8 +772,10 @@ deterministic, unwrapped, rows_ok, escape_ok, notes}`。各操作は `dom_total`
 ### 10.6 工程別の内訳（#4229）
 
 create・clear（update も同じ手順）の境界呼び出しと割り当てを、工程別に数える。診断用で、時間は出さない。
-製品クレート（`crates/*`）は変えない。工程の分割は計測ビルド（feature `alloc-counter`）の
-`csr/fandhe/src/stage_counter.rs` とハーネスだけで行う。
+製品クレート（`crates/*`）は変えない。工程の分割は計測ビルド（feature `alloc-counter`）の工程別入口
+（`bench_stage_name` / `bench_stage_run`）とハーネスだけで行う。工程別入口を持っていた旧 API 用の `stage_counter.rs` は
+旧 keyed 経路とともに撤去したため、現在の fandhe ビルドでは `--stages` が fail-closed で停止する（JS フレームワークの
+`bulk_classes` は出せる）。以下は工程別入口を持つビルドの契約として残す。
 
 ```bash
 BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh
