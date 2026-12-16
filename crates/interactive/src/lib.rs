@@ -895,8 +895,7 @@ pub struct AppState {
     ///
     /// `items[i]` の keyed list 上のキーは `item_ids[i].to_string()`。
     /// index をキーに使うと中間削除時に後続項目のキーがずれ、
-    /// `fandhe_frontend_core::keyed::keyed_list` を消費するクライアント側（#345
-    /// `wasm-client::keyed_diff`）が別項目のノードを誤って再利用してしまう
+    /// `fandhe_frontend_core::keyed::keyed_list` を消費するクライアント側（`TemplateList`）が別項目のノードを誤って再利用してしまう
     /// （フォーカス・入力途中の値が別項目へ飛ぶ事故）ため、生成順に単調増加
     /// する安定 id で置き換える。`dirty` と同様の**描画同期メタデータ**であり
     /// アプリ状態そのものではない（[`PartialEq`] 比較対象外・ハイドレーション
@@ -1132,7 +1131,7 @@ impl Hydrate for AppState {
         // `item_ids` は本来「描画同期メタデータ」（`Self::item_ids` の型
         // ドキュメント参照）だが、SSR が keyed list の `data-key` として
         // 実際に出力した値と一致していなければ、ハイドレーション直後の
-        // 最初の構造変化（追加・削除・並べ替え）で `wasm-client::keyed_diff`
+        // 最初の構造変化（追加・削除・並べ替え）で `TemplateList`
         // が「変更されていない既存ノード」まで誤って破棄・再生成してしまう
         // （`wasm-full` は `BindingTable` の束縛点を再スキャンするのみで、
         // `data-key` ↔ `item_ids` 対応表は再走査しない）。

@@ -780,7 +780,7 @@ mod wiring {
     /// `headless_signature_pad::wire_signature_pad_component` と同型）。
     ///
     /// `on_update` は呼び出し側（`crate::owned_dom::OwnedRuntime::wire_number_input`）が
-    /// 束縛点更新（`BindingTable::apply_dirty`・keyed list 差し替え）を渡す
+    /// 束縛点更新（`BindingTable::apply_dirty`・一覧の差し替え）を渡す
     /// 想定であり、本関数自体は DOM 反映を行わない。
     ///
     /// # Errors

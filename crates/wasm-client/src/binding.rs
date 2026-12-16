@@ -305,7 +305,7 @@ pub fn unresolved_binding_specs<S: BindingSource>(
 ///
 /// `counter`/`draft` の 2 フィールドのみを扱う。`items`（keyed list）は
 /// [`BindingSource`] の対象外（`crate::binding_dom::BindingTable` の
-/// text/attr/class 更新経路ではなく、[`crate::keyed_diff`]/`crate::keyed_dom`
+/// text/attr/class 更新経路ではなく、`TemplateList`
 /// の構造変化専用経路が扱う。設計書 §5 が定める「構造変化を表現できる唯一の
 /// 経路」の原則をクライアント側の型でも保つ）。未知 field は `None`
 /// （fail-closed、`BindingSource` のドキュメント参照）。
@@ -506,7 +506,7 @@ mod tests {
     #[test]
     fn app_state_bound_value_returns_none_for_items_and_unknown_fields() {
         let state = fandhe_frontend_interactive::AppState::new();
-        // items は keyed list 専用経路（`keyed_diff`/`keyed_dom`）が扱うため、
+        // items は keyed list 専用経路（`TemplateList`）が扱うため、
         // BindingSource（text/attr/class 更新経路）の対象外とする。
         assert_eq!(
             state.bound_value(fandhe_frontend_interactive::AppState::FIELD_ITEMS),

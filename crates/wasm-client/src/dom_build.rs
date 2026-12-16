@@ -79,7 +79,7 @@ pub(crate) fn build_dom_node_with_namespace(
             };
             for (name, value) in attrs {
                 if fandhe_frontend_core::is_event_handler_attr(name) {
-                    // イベントハンドラ属性は一律出力しない（不変条件 9 と同一）。
+                    // イベントハンドラ属性は一律出力しない（`lib.rs` 不変条件 1）。
                     continue;
                 }
                 if fandhe_frontend_core::is_url_attr(name)

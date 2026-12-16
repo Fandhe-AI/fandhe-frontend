@@ -88,7 +88,7 @@ path = "crates/server"
 [directories.wasm-client]
 role = "client-entrypoint"
 crate = "fandhe-frontend-wasm-client"
-description = "束縛点更新（BindingTable）・keyed list DOM 適用（keyed_diff/keyed_dom）・最小ハイドレーション方式のクライアントランタイム基盤。イシュー #345 で fandhe-frontend-wasm-full が rlib として消費する"
+description = "束縛点更新（BindingTable）・テンプレートランタイム（ParsedTemplate/TemplateList）・最小ハイドレーション方式のクライアントランタイム基盤。イシュー #345 で fandhe-frontend-wasm-full が rlib として消費する"
 depends_on = ["core", "interactive", "app"]
 allowed_dependents = ["wasm-full"]
 path = "crates/wasm-client"

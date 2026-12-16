@@ -325,8 +325,8 @@ pub struct ContentIds<'a> {
 /// 出力が一致する。呼び出し側 `attrs` に `tabindex`
 /// （大文字小文字を無視）が含まれる場合は `drop_tabindex_attr` で除去
 /// してから合成する。除去しないと SSR は同名属性を重複出力して先頭の
-/// `-1` が有効になる一方、wasm-client の `keyed_dom` は `set_attribute`
-/// の後勝ちで呼び出し側の値が有効になり、描画経路間で結果が食い違うため。
+/// `-1` が有効になる一方、CSR の `set_attribute` は
+/// 後勝ちで呼び出し側の値が有効になり、描画経路間で結果が食い違うため。
 #[must_use]
 pub fn content<'a>(
     state: OpenState,

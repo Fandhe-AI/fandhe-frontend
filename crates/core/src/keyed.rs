@@ -582,8 +582,7 @@ pub enum KeyedOp<'a> {
     /// （設計書 §3.1・§4.2）。
     ///
     /// フィールドは `key` のみで、変更後の `Node` そのものは運ばない。
-    /// [`diff_keyed_items`] の呼び出し側（DOM 適用側、#1324 の
-    /// `apply_keyed_list_with_previous` が想定消費者）は自身の入力である
+    /// [`diff_keyed_items`] の呼び出し側（DOM 適用側）は自身の入力である
     /// 新旧 `(String, Node)` 列を必ず保持しているため、`key` から新旧
     /// `Node` を O(n) の一括 map 構築で解決できる契約とする（`Node` 複製の
     /// 埋め込みは冗長データであり避ける）。`Update` は「保持キー
@@ -1568,7 +1567,6 @@ mod tests {
     }
 
     // --- diff_keys（イシュー #1323 で fandhe-frontend-wasm-client から移管。
-    // テスト内容は移管元 `crates/wasm-client/src/keyed_diff.rs` と完全同一。
     // 挙動不変・op 発行順不変であることの回帰確認、受け入れ条件 2）。
 
     fn keys(items: &[&str]) -> Vec<String> {

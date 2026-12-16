@@ -33,9 +33,7 @@
 //! `Element::children()`（`HtmlCollection`）+ `item(index)` によるランダム
 //! アクセス走査は使わない。`HTMLCollection` は live collection であり
 //! `item(index)` の計算量は仕様上保証されないため、繰り返し呼ぶと退行し
-//! 得る（`crates/wasm-client/Cargo.toml` イシュー #1319 の教訓、
-//! `keyed_dom.rs` の `WebSysKeyedDom` が同じ理由で `first_element_child`/
-//! `next_element_sibling` の 1 パス走査へ切り替えた前例）。本モジュールも
+//! 得る（`crates/wasm-client/Cargo.toml` イシュー #1319 の教訓）。本モジュールも
 //! 同じ sibling 走査（1 パス O(n)）を採用する。
 //!
 //! # セキュリティ不変条件（REQ-1・security.md A03）
@@ -148,9 +146,8 @@ mod wiring {
     ///
     /// `data-key` を持たない要素（`list_presence::play_exit_after` が
     /// 挿入した退場ゴースト。`data-key` は `strip_selector` で必ず剥がされる）
-    /// は走査で無視し index を消費しない。keyed DOM の末尾挿入ロジック
-    /// （`keyed_dom.rs`）も同じく `data-key` 無し要素を「現在の keyed 行」
-    /// として扱わない既存契約であり、両者を揃えないと presence + stagger
+    /// は走査で無視し index を消費しない。一覧の末尾挿入ロジック（`TemplateList`）も
+    /// `data-key` 無し要素を行として扱わない契約であり、両者を揃えないと presence + stagger
     /// 併用時にゴースト存続中の末尾追加行の index がずれ、ゴースト除去後も
     /// 誤った値が残留する。
     ///

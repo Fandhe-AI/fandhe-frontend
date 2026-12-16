@@ -372,3 +372,77 @@ fn nested_bindings_write_to_their_own_positions_only() {
         assert_eq!(element_count(&again), before, "{p}");
     }
 }
+
+const ROW_XSS: Template = template!("li"[("a"("href" = bind)[text])("img"("srcset" = bind)[])]);
+
+/// 一覧の挿入・更新・並べ替えで、script 風テキストはテキストのまま残り、
+/// 危険な `href` / `srcset` 候補は `checked` が拒否して属性が書かれない。
+#[wasm_bindgen_test]
+fn xss_escape_template_list_insert_update_reorder_keeps_payload_inert() {
+    use fandhe_frontend_wasm_client::TemplateList;
+    const PAYLOAD: &str = "<script>alert(1)</script><img src=x onerror=alert(1)>";
+    const BAD_SRCSET: &str = "/ok.png 1x, javascript:alert(1) 2x";
+    let document = doc();
+    let parsed = ParsedTemplate::new(&document, ROW_XSS).unwrap();
+    let host = document.create_element("ul").unwrap();
+    let mut list = TemplateList::new(host.clone(), parsed);
+    let b = ROW_XSS.bindings();
+    let fill = |label: &str,
+                href: &str,
+                srcset: &str,
+                row: &mut TemplateInstance|
+     -> Result<(), JsValue> {
+        match b[0].checked(href) {
+            Some(v) => {
+                row.set(v)?;
+            }
+            None => row.clear(&b[0])?,
+        }
+        row.set(b[1].checked(label).unwrap())?;
+        match b[2].checked(srcset) {
+            Some(v) => {
+                row.set(v)?;
+            }
+            None => row.clear(&b[2])?,
+        }
+        Ok(())
+    };
+    let check = |host: &Element| {
+        assert!(host.query_selector("script").unwrap().is_none());
+        // 静的な img 以外の要素は増えない（各行 a 1・img 1）。
+        assert_eq!(
+            host.query_selector_all("img").unwrap().length(),
+            host.query_selector_all("li").unwrap().length()
+        );
+        assert!(host.query_selector("[onerror]").unwrap().is_none());
+        assert!(host
+            .query_selector("a[href^='javascript']")
+            .unwrap()
+            .is_none());
+        assert!(host
+            .query_selector("img[srcset*='javascript']")
+            .unwrap()
+            .is_none());
+    };
+    let rows = [("k1", PAYLOAD), ("k2", "plain")];
+    list.update(&document, &["k1", "k2"], |i, row| {
+        fill(rows[i].1, "javascript:alert(1)", BAD_SRCSET, row)
+    })
+    .unwrap();
+    check(&host);
+    assert!(host.text_content().unwrap().contains("<script>"));
+    // 更新（同じキー）と並べ替え。
+    list.update(&document, &["k2", "k1"], |_, row| {
+        fill(PAYLOAD, "JaVa\tScRiPt:alert(1)", BAD_SRCSET, row)
+    })
+    .unwrap();
+    check(&host);
+    // 作り直し（空→挿入）。
+    list.update(&document, &[] as &[&str], |_, _| Ok(()))
+        .unwrap();
+    list.update(&document, &["n1"], |_, row| {
+        fill(PAYLOAD, "data:text/html,x", BAD_SRCSET, row)
+    })
+    .unwrap();
+    check(&host);
+}

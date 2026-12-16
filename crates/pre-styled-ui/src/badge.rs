@@ -367,7 +367,7 @@ pub fn badge<'a>(props: &BadgeProps, attrs: Vec<(&'a str, &'a str)>, children: V
 /// （`noopener noreferrer`）を常に保持し、`attrs` の追加トークンをその後ろへ 1 つの `rel` 属性
 /// として統合する（`opener` は `noopener` を無効化するため除外）。`external` が `false` なら
 /// `attrs` の `rel` トークンをそのまま単一の `rel` 属性として出す。統合せず後続連結すると、
-/// CSR 側（`fandhe_frontend_wasm_client::keyed_dom`）は属性を宣言順に `set_attribute` する
+/// CSR 側は属性を宣言順に `set_attribute` する
 /// ため後勝ちで保護トークンが消え、SSR（重複属性は先勝ち）と実効値が食い違い、reverse tabnabbing 対策も無効化され得る。
 ///
 /// # Examples
