@@ -215,6 +215,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - `Runtime` の `apply_keyed_list` / `apply_keyed_list_with_previous` 呼び出しは feature ゲートを持たず、dist-server の配布 WASM と `bench/jfb/fandhe` もこの経路を通る。wasm-client の keyed 系公開 API は製品コードから使われており、`docs/guides/csr-runtime-migration.md` §1・§2 は `Runtime`・`AppState`・`hydrate`・`mount_csr` を常に使えると約束している。
 - 撤去の前提条件: 既定 on の配線群を `OwnedRuntime` へ移すこと、`AppState` と dist-server の配布エントリを `OwnedView` に対応させること、移行の手引き §1・§2 の約束を改訂すること。追跡先は起票候補（未起票、起票にはユーザー承認が要る）「`Runtime` の配線を `OwnedRuntime` へ移し、旧 keyed 照合経路を削除する」。#4400 の起票候補と統合して扱える。
 - bench の `fandhe-legacy`（`legacy-api`・`legacy.rs`・`stage_counter.rs`）は、出荷が続く keyed 経路を同一ハーネスで測る唯一の構成のため残す。撤去は旧経路を製品から外すときに行う。
+  - 旧経路の削除（Phase 12）に合わせて、#4439・#4440 で撤去した。
 - 配布サイズの差分は `docs/reports/perf-baseline-2026-12.md` §39 に記録した。
 
 ## 追補: #4421 の決定
