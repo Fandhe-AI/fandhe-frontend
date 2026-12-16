@@ -6,7 +6,7 @@ Rust 製フロントエンドフレームワーク。AI 時代のセキュリテ
 
 - 正式名称は `fandhe-frontend`（確定、2026-07-19）。決定記録・新旧マッピング表は `docs/design/framework-naming.md` を参照。crate 名は `fandhe-frontend-*`（アニメーション演算基幹のみ `fandhe-animation`）、リポジトリは `Fandhe-AI/fandhe-frontend`。`publish = false` の docs-site・xtask を除く全 14 クレートが crates.io 公開済みで、実体変更時の semver バンプは `version-bump-guard` が強制する（`.claude/rules/coding-rust.md`）。新規クレートの CI 組み込み・初回公開は `docs/ci/version-bump-publish-order-gap.md` §11 の手順に従う
 - 仕様書は [Fandhe-AI/fandhe-frontend-spec](https://github.com/Fandhe-AI/fandhe-frontend-spec) を `docs/spec/` サブモジュールとして取り込み管理。匿名の `cargo install --git` を通すため `.gitmodules` は `update = none`（#3718）で、取得は `git submodule update --init --checkout docs/spec` を使う（`--recurse-submodules` や素の `update --init` はスキップする）。日次 `update-external` の submodule ジョブは wrapper が upstream（`Fandhe-AI/actions`）の `submodule-force-checkout: true` を渡して `update = none` を上書きし、`docs/spec` の pin を自動更新する（#3738）
-- 開発は `docs/spec/06-roadmap.md` のマイルストーン MS-1〜MS-5 に従う（最初のタスクは TASK-1.1: `fandhe-frontend-core` 既定エスケープの製品化）
+- 開発は `docs/spec/06-roadmap.md` のマイルストーン MS-1〜MS-5 に従う
 - クレート一覧は `crates/` と各 `Cargo.toml`、層構造と依存方向は `docs/spec/` と `structure.toml` を参照（`core` 外部依存ゼロ → `interactive` → `app` → `server` / `wasm-*` → `headless-ui` → `pre-styled-ui`。`wireframe-ui`・`animation` は独立した層）
 
 ## Repository Structure
@@ -97,14 +97,14 @@ main セッションは**指揮・統合・ユーザー対話に専念**し、�
 | `security.md` | OWASP Top 10・秘密情報混入防止・サプライチェーン対策 |
 | `japanese-style.md` | 日本語出力スタイル |
 | `conventional-commits.md` | Conventional Commits 詳細規約（scope 一覧含む） |
-| `code-comment-style.md` | コメント規約（役割・契約・理由を短く。経緯は書かない。frontmatter の `paths` によりソースコードを読んだときだけ読み込まれる） |
+| `code-comment-style.md` | コメント規約（役割・契約・理由を短く。経緯は書かない。`paths` 付き） |
 | `out-of-scope-tracking.md` | 実装対象外の追跡規約（スコープ外事項を Issue 化して放置しない） |
-| `git-hooks.md` | Git hooks（lefthook）編集ルール（pre-commit は staged 限定で 1 秒未満・CI と重複する重い検査はフックに置かない。frontmatter の `paths` により `lefthook.yml`・`tools/hooks/**`・`.claude/settings.json` を読んだときだけ読み込まれる） |
-| `makefile.md` | Makefile / scripts 編集ルール（Makefile は薄い入口・レシピは `scripts/*.sh` か言語ネイティブ 1 行・ターゲット追加時の `.PHONY` / `## ` / `scripts/help.sh` 同期。frontmatter の `paths` により `Makefile`・`scripts/**` を読んだときだけ読み込まれる） |
+| `git-hooks.md` | Git hooks（lefthook）編集ルール（pre-commit は staged 限定で 1 秒未満・CI と重複する重い検査はフックに置かない。`paths` 付き） |
+| `makefile.md` | Makefile / scripts 編集ルール（Makefile は薄い入口・レシピは `scripts/*.sh` か言語ネイティブ 1 行・ターゲット追加時の `.PHONY` / `## ` / `scripts/help.sh` 同期。`paths` 付き） |
 | `specialist-delegation.md` | スペシャリスト委譲規約（専門領域の相談は `.claude/agents/specialists/` の該当 agent へ委譲し、main は統合・報告のみ） |
-| `ci.md` | CI 規約（runner 方針・一時領域・ツール前提の原則・YAML の規約と、分割先の索引。frontmatter の `paths` により `.github/**`・`tools/ci/**` 等を読んだときだけ読み込まれる） |
-| `ci-workflow-guide.md`・`ci-required-checks.md`・`ci-docs-site.md`・`ci-gate.md`・`ci-examples-templates.md`・`ci-release.md`・`ci-wasm-dist.md` | `ci.md` から主題別に分けた CI 規約（索引は `ci.md`。各 `paths` は対象のワークフロー・クレート・テストを読んだときだけ読み込まれる） |
-| `context-budget.md` | context 予算規約（常時ロードの予算・書き足すときの原則・読み方と出力の扱い） |
+| `ci.md` | CI 規約（runner 方針・一時領域・ツール前提の原則・YAML の規約と、分割先の索引。`paths` 付き） |
+| `ci-workflow-guide.md`・`ci-required-checks.md`・`ci-docs-site.md`・`ci-gate.md`・`ci-examples-templates.md`・`ci-release.md`・`ci-wasm-dist.md` | `ci.md` から主題別に分けた CI 規約（索引は `ci.md`。`paths` 付き） |
+| `context-budget.md` | context 予算規約 |
 
 ## Current Skills
 
