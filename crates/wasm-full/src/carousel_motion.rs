@@ -108,7 +108,7 @@ mod wiring {
     /// 一致要素の中で何番目か（文書順）を返す（[`replacement_item_group`]
     /// と対で「再描画後も同じ位置の carousel」を突き合わせるための位置
     /// ヒューリスティック）。要素の同一性ではなく位置で
-    /// 突き合わせるのは、`OwnedRuntime::apply` が `root` 配下を
+    /// 突き合わせるのは、`Refresher::apply` が `root` 配下を
     /// 丸ごと新規ノードへ差し替えるため旧要素と新要素の間に DOM
     /// レベルの同一性が一切残らないため（`drag_gesture.rs::
     /// resync_drag_gesture_attachments` が新規要素を「常に新規」として
@@ -152,7 +152,7 @@ mod wiring {
     /// `old_carousel_root` の再描画後の置き換え先（carousel root/`item-group` の組）を解決する。
     ///
     /// `old_carousel_root` が `root`（mount root）自身の場合は特別扱いする:
-    /// `OwnedRuntime::apply` は `root` を保持したまま子ノードだけを差し替えるため、
+    /// `Refresher::apply` は `root` を保持したまま子ノードだけを差し替えるため、
     /// `root` は子孫のみを走査する `query_selector_all` では見つからず常に `is_connected()` のまま。
     /// この場合は位置ヒューリスティックを使わず、`root` 自身を新 root として `item-group` だけ再解決する。
     ///
@@ -223,7 +223,7 @@ mod wiring {
     ///
     /// # 切り離された root の遅延回収
     ///
-    /// `OwnedRuntime::apply` 等で DOM が置換されると旧 root は文書から切断される
+    /// `Refresher::apply` 等で DOM が置換されると旧 root は文書から切断される
     /// （`Element::is_connected()` が偽）が、`TrackRegistry` は強参照で保持するため、放置
     /// すると `CarouselTrack`（settle 中の `AnimationLoop` を含む）ごと残り続ける
     /// （メモリリーク・線形探索の劣化）。そこで毎回の解決前に切断済みエントリを間引く
@@ -677,7 +677,7 @@ mod wiring {
             .filter(|value| !value.is_empty())
             .unwrap_or_else(|| "goto".to_string());
         let carousel_root = meta.carousel_root.clone();
-        // `on_action` dispatch（同期）が `OwnedRuntime::apply` を
+        // `on_action` dispatch（同期）が `Refresher::apply` を
         // 経由すると `carousel_root`/`item_group` が文書から切断され得る
         // ため、切断前の位置を控えておく。
         let carousel_position = position_of_carousel_root(root, &meta.carousel_root);

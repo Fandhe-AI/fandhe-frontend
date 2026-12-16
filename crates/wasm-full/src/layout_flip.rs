@@ -17,55 +17,9 @@
 //! 持たないリストは、keyed list 構造変化のたびに無条件で計測・アニメー
 //! ションされることがない。
 //!
-//! `OwnedRuntime` は `data-key` を使わず、キー列と行の根の対（`capture_before_rows`・`play_after_rows`）
-//! で同じ計測・再生を行う。領域は入れ子にならないため、次節の入れ子の契約は `data-key` を使う経路だけに当てはまる。
-//!
-//! # 入れ子 FLIP リストの所有権契約
-//!
-//! [`FLIP_AUTO_ATTR`] リストが同属性の**祖先リストを持つ場合**、その
-//! 内側リストは**自分では capture/play しない**。**最外側の FLIP リスト
-//! がサブツリー全体のアニメーションを所有する**（内側リストの子孫は、
-//! 外側リストの Invert 変形にまとめて追従する。内側リスト自身の並べ替え
-//! 差分は、外側リストの行（内側リストを含む）の Before/Last 矩形の変化
-//! として自然に取り込まれるため、内側リスト単独の FLIP は不要）。
-//!
-//! 具体的な処理契約（`OwnedRuntime::apply` 側の実装）:
-//!
-//! 1. 内側リスト（またはその配下の束縛要素）が dirty のときは、
-//!    祖先方向の [`FLIP_AUTO_ATTR`] 付き
-//!    リストを**全件**列挙し、そのすべてを `capture_before` で停止・
-//!    捕捉する（重複排除のみで、field の列挙順には依存しない）。
-//! 2. 列挙した祖先チェーンの**最後の要素**（root に最も近い、真の最外側）
-//!    だけを「実際に play する対象」として記録する。内側リストは停止・
-//!    捕捉こそされるが、二度と play されない。
-//! 3. dirty field ごとの走査は「field 自身の keyed list」「field に
-//!    束縛された要素」の両方を**常に**行う（同じ field 名が「リスト
-//!    自体」と「別リストの行の束縛」の両方に使われる構成でも、後者の
-//!    走査が抜けない）。
-//! 4. 実際の Last 計測・Invert・Play は、全 dirty field の構造変化
-//!    コミットが完了した後に、2 で決定した最外側リストの集合へ対して
-//!    のみ行う（`flip_target_lists` の実装は `OwnedRuntime::
-//!    apply` 側）。
-//!
-//! 本契約は「入れ子リストそれぞれが独立にアニメーションする」ことを
-//! 目指すものではない（それは本 PR のスコープ外——最外側リストが
-//! サブツリー全体の Invert 変形を所有する設計上、内側リスト単独の
-//! 動きを外側から分離して表現するには別途アーキテクチャが必要であり、
-//! 将来の課題として扱う）。
-//!
-//! この 4 点により、`dirty` の列挙順（例: 内側→外側 か 外側→内側 か）に
-//! 関わらず「実際に play されるリストの集合」は同じに収束する。入れ子
-//! リストを内側から処理すると Invert 変形が二重適用され、子の視覚位置が
-//! 跳ぶ（外側の Move が内側 DOM を保持するため実際の更新経路でも発生
-//! し得る）問題は、そもそも内側リストを play 対象に含めないことで構造的
-//! に起こらない。
-//!
-//! # 走査方法についての注記
-//!
-//! `stagger_index.rs` と同じ理由（`HTMLCollection` のランダムアクセスは
-//! 使わない）で `first_element_child`/`next_element_sibling` による
-//! 1 パス（本モジュールは 4 パス、§「4 パス走査」参照）sibling 走査を
-//! 用いる。
+//! `OwnedRuntime` は `data-key` を使わず、キー列と行の根の対（`capture_before_rows`・
+//! `play_after_rows`）で同じ計測・再生を行う。領域は入れ子にならないため、入れ子リストの
+//! 所有権を調停する処理は持たない。
 //!
 //! # 計測・合成の再設計
 //!
@@ -75,13 +29,13 @@
 //! 「計測・合成の再設計」節・`flip::anchor_correct` の rustdoc を正と
 //! する）。本モジュールが計測するタイミング・矩形の種類は次のとおり:
 //!
-//! - **First**（`capture_before`）: 進行中の FLIP 補正込みの「現在の
+//! - **First**（`capture_before_rows`）: 進行中の FLIP 補正込みの「現在の
 //!   視覚矩形」（`flip::measure`）を測る。現在の視覚矩形を直接測る
 //!   だけで連続性・スクロール反映の両方を自動的に満たすため、
 //!   `flip::measure_clearing_transform` による layout 矩形計測 +
 //!   `current_viewport_delta`/`apply_delta_to_rect` による引き継ぎ計算は
 //!   不要である。
-//! - **Last**（`play_after`）: 視覚矩形（`last_visual`、要素自身の
+//! - **Last**（`play_after_rows`）: 視覚矩形（`last_visual`、要素自身の
 //!   変形を含む）と layout 矩形（`last_layout`、`flip::
 //!   measure_clearing_transform` で要素自身の変形を一時的に無効化して
 //!   測る）の**両方**を測る。後者は要素自身の変形の基準点のずれを補正
@@ -89,7 +43,7 @@
 //!
 //! # 4 パス走査（reflow 削減 + 旧アニメーションの決定的停止）
 //!
-//! `play_after` は対象行を 4 回走査する。
+//! `play_after_rows` は対象行を 4 回走査する。
 //!
 //! **捕捉順の契約**: `flip::OriginalStyle::capture` と Last **視覚**
 //! 矩形（`flip::measure`）は必ず `flip::measure_layout_batch`
@@ -105,7 +59,7 @@
 //!
 //! 1. **パス 0**（reflow なし）: 対象行を 1 パス走査して `(key,
 //!    HtmlElement)` を収集しつつ、進行中の旧 `AnimationLoop`（あれば）を
-//!    停止する。通常は `capture_before` が構造変化コミット前に停止
+//!    停止する。通常は `capture_before_rows` が構造変化コミット前に停止
 //!    済みのため、ここでの `remove` は防御的な二重停止に留まる。
 //!    **`OriginalStyle::capture` はまだ行わない**（パス 2 の後、上記契約
 //!    参照）。旧アニメーションの停止は他の計測より先に行う必要がある:
@@ -151,11 +105,11 @@
 //! （または `Drop`）が呼ばれるまで rAF コールバックの `Closure` を保持し
 //! 続ける（`raf_driver.rs` doc 参照）。本モジュールは `FLIP_LOOPS`
 //! （`(リスト識別子, data-key)` → `FlipEntry`）に所有者を持たせ、
-//! `play_after` が同じキーへ新しいアニメーションを開始する（あるいは
+//! `play_after_rows` が同じキーへ新しいアニメーションを開始する（あるいは
 //! 再生を省略する）たびに、パス 0 で旧エントリを `remove` して即座に
 //! drop する（`Drop::stop()`）。加えて、収束予定時刻（`settle_duration`
 //! 経過後）に `window.setTimeout` でエントリ自体を除去する自己クリーン
-//! アップをスケジュールし、二度と並べ替えられない `data-key` が
+//! アップをスケジュールし、二度と並べ替えられない 行キー が
 //! `FLIP_LOOPS` へ無制限に蓄積しないようにする。除去はトークン一致を
 //! 条件とする（タイムアウト発火前に同じキーへ新しいアニメーションが
 //! 始まっていた場合、古いタイムアウトが新しいエントリを誤って消さない
@@ -168,8 +122,8 @@
 //!
 //! # リスト識別子によるキー空間分離
 //!
-//! `FLIP_LOOPS` のキーを `data-key` の値のみにすると、[`FLIP_AUTO_ATTR`]
-//! を持つ 2 つの独立したリストが同じ `data-key` 値集合（例:
+//! `FLIP_LOOPS` のキーを 行キー の値のみにすると、[`FLIP_AUTO_ATTR`]
+//! を持つ 2 つの独立したリストが同じ 行キー 値集合（例:
 //! "1"/"2"/"3"）を使った場合、片方のリストの `start_flip` がもう片方の
 //! 進行中 `AnimationLoop` を誤って `insert` 置き換え・drop してしまう
 //! （`AnimationLoop::stop`/`Drop` は rAF キャンセルのみで DOM の
@@ -183,7 +137,7 @@
 //! # セキュリティ不変条件（REQ-1・security.md A03）
 //!
 //! [`FLIP_AUTO_ATTR`] は存在のみを見る opt-in 属性であり値を使わない
-//! （`STAGGER_AUTO_FIRST_ATTR` と同型）。`data-key` の値は
+//! （`STAGGER_AUTO_FIRST_ATTR` と同型）。行キー の値は
 //! `FLIP_LOOPS` の `HashMap` キーとしてのみ使用し、CSS/セレクタへ
 //! 混入しない。
 
@@ -215,7 +169,7 @@ mod wiring {
         token: u64,
         // `flip::FlipAnimation` の `Drop` 実装（未収束なら元のスタイルへ
         // 復元する）を発火させるためだけに保持するフィールド。フィールド
-        // 自体を読むことはない（`schedule_cleanup`/`play_after` パス 0 は
+        // 自体を読むことはない（`schedule_cleanup`/`play_after_rows` パス 0 は
         // `remove` して drop するだけで復元判断を `Drop` に委ねる、モジュール
         // doc「リーク対策」参照）。
         #[allow(dead_code)]
@@ -262,14 +216,14 @@ mod wiring {
     }
 
     /// `(list_id, key)` 行の進行中 FLIP を無条件で停止する唯一の関数
-    /// （停止を `capture_before`/`play_after` パス 0 に個別実装すると、
+    /// （停止を `capture_before_rows`/`play_after_rows` パス 0 に個別実装すると、
     /// 経路追加のたびに片方だけ更新されて停止漏れが起きるため一元化
     /// する）。[`FLIP_LOOPS`] から該当エントリを `remove` して戻り値ごと
     /// `drop` する。未収束であれば [`flip::FlipAnimation`] の [`Drop`]
     /// が元のスタイルへ即座に復元する（モジュール doc「リーク対策」参照。
     /// この関数自体は復元の要否を判断しない——判断は常に `Drop` に委ねる）。
     ///
-    /// [`capture_before`]・[`play_after`] パス 0 は共にこの関数だけを
+    /// `capture_before_rows`・`play_after_rows` パス 0 は共にこの関数だけを
     /// 呼ぶ（`FLIP_LOOPS` への直接 `remove` はこの関数の内部に限定する）。
     /// [`schedule_cleanup`] の条件付き `remove`（`token` 一致時のみ）は
     /// 「割り込みによる停止」ではなく「自然収束後の GC」であり意味論が
@@ -284,7 +238,7 @@ mod wiring {
     /// `pairs`（キー, 行の要素）の現在の視覚矩形を測り、進行中の FLIP を止める。
     ///
     /// opt-in の確認はしない（呼び出し側が決める）。測定は必ず停止より前に行う
-    /// （[`capture_before`] doc 参照）。`OwnedRuntime` の前段が使う。
+    /// （`capture_before_rows` 参照）。`OwnedRuntime` の前段が使う。
     #[must_use]
     pub(crate) fn capture_before_rows(
         list_element: &Element,
@@ -325,7 +279,7 @@ mod wiring {
         let list_id = list_instance_id(list_element);
 
         // パス 0（reflow なし）: 対象行を集め、進行中の旧アニメーションを止める
-        // （モジュール doc「4 パス走査」「リーク対策」参照）。
+        // （モジュール doc「4 パス」「リーク対策」参照）。
         // `OriginalStyle::capture` はパス 2 で行う（捕捉順の契約）。
         let mut targets: Vec<(String, HtmlElement)> = Vec::new();
         for (key, el) in pairs {
@@ -400,7 +354,7 @@ mod wiring {
     }
 
     /// `(list_id, key)` 行の FLIP 再生を開始し、[`FLIP_LOOPS`] へ登録する
-    /// （呼び出し元の `play_after` パス 0 が旧エントリを既に `remove`
+    /// （呼び出し元の `play_after_rows` パス 0 が旧エントリを既に `remove`
     /// 済みであるため、ここでの `insert` が旧エントリを上書きすることは
     /// ない）。収束予定時刻後に自己クリーンアップの `setTimeout` を 1 回
     /// スケジュールする（モジュール doc「リーク対策」参照）。
@@ -452,7 +406,7 @@ mod wiring {
     /// doc「リーク対策」参照）。`window`/`setTimeout` の取得に失敗した
     /// 場合はスケジュール自体が成立せず、エントリは [`FLIP_LOOPS`] に
     /// 残り続けるが、次回同じキーでアニメーションが始まった際に
-    /// `play_after` パス 0 の `remove` が置き換える（fail-safe、蓄積は
+    /// `play_after_rows` パス 0 の `remove` が置き換える（fail-safe、蓄積は
     /// 「同一キーが再度アニメーションされるまで」に留まる）。
     fn schedule_cleanup(list_id: u64, key: String, token: u64, settle_ms: f64) {
         let Some(window) = web_sys::window() else {

@@ -68,7 +68,7 @@
 //! （`event.target()`）へ `set_pointer_capture` を掛けるが、signature-pad は
 //! `pointermove` では dispatch しない（`pointerup` でのみ `add-stroke` を
 //! dispatch する）ため、ストローク中の再描画は外部要因（同じ `root` 配下の
-//! 別配線の `on_update`・`OwnedRuntime::apply` の明示呼び出し等）で起きる。
+//! 別配線の `on_update`・`Refresher::apply` の明示呼び出し等）で起きる。
 //! `crate::owned_dom::Refresher::apply` による構造フォールバックは
 //! `root` 配下の全子ノードを作り直すため、
 //! capture を持っていた要素が detach され、ブラウザ側の capture は暗黙に

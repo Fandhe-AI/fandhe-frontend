@@ -54,8 +54,8 @@
 //! # DOM 再描画後の再同期
 //!
 //! `dispatch` チャネルを持たない属性専用配線（doc 冒頭「OwnedRuntime への
-//! 統合」節）のため、`OwnedRuntime::apply`/構造フォールバック再描画
-//! （`OwnedRuntime::apply`、`root` 自身は差し替えず子だけを
+//! 統合」節）のため、`Refresher::apply`/構造フォールバック再描画
+//! （`Refresher::apply`、`root` 自身は差し替えず子だけを
 //! 丸ごと入れ替える）が起きても本モジュールへは一切通知されない。
 //! `wire_cursor_with_env` 配線時に一度だけ解決した [`CURSOR_SELECTOR`]
 //! 要素・`CursorAnimator` をクロージャへ固定保持すると、再描画後は
@@ -467,7 +467,7 @@ mod wiring {
         )?;
         pointerout_closure.forget();
 
-        // `MutationObserver`: `OwnedRuntime::apply`/構造フォールバック再描画
+        // `MutationObserver`: `Refresher::apply`/構造フォールバック再描画
         // （`root` 自身は差し替えず子だけを入れ替える）でカーソル要素が
         // 作り直されるのを検知し、`CursorState` を再解決する
         // （`sidebar.rs::wire_mobile` と同型、モジュール doc「DOM 再描画後の

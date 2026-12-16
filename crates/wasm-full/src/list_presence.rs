@@ -22,7 +22,7 @@
 //! 差分アルゴリズムが読む識別子）・`data-bind-*`（束縛点）・`data-action`
 //! （イベント委譲）を [`strip_selector`] で剥がす。これにより:
 //!
-//! - `OwnedRuntime::apply` の次回コミットで `dom_item_keys`/
+//! - `Refresher::apply` の次回コミットで `dom_item_keys`/
 //!   `ensure_children_cache` がゴーストを「現在の keyed 行」と誤認しない
 //!   （`data-key` 無し要素は無視される既存契約）。
 //! - `layout_flip::flip_lists_containing`/`capture_before` がゴーストを

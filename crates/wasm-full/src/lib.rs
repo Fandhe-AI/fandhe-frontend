@@ -7,8 +7,8 @@
 //! 本クレートは [`events`]（イベント委譲配線）・
 //! [`dom::render_component_html`]（DOM 非依存の描画純粋関数）・[`hydration`]
 //! （`data-hydrate-*` 属性からの状態復元、`docs/api/hydration-state-format.md`
-//! 第 5 節）に加え、`OwnedRuntime`（`mount`/`hydrate` の公開 API・`set_inner_html`
-//! を伴う `dom::mount_initial`（旧 paint）本体・イベント配線・ハイドレーション関数群の統合、
+//! 第 5 節）に加え、`OwnedRuntime`（`mount`/`hydrate` の公開 API・テンプレートの実体化と
+//! `BoundValue` の直接書き込みによる DOM 更新・イベント配線・ハイドレーション関数群の統合、
 //! `docs/design/wasm-full-architecture.md` 第 3.2 節の公開 API 凍結表）と
 //! [`dispatch_and_render_headless`]（DOM 非依存のヘッドレス補助 API）を提供する。
 //!
@@ -240,7 +240,7 @@
 //! のまま、この自動呼び出しのみを off にできる。
 //!
 //! [`stagger_index`] モジュールも `position` と同型の
-//! 別枠 feature を持つ。`OwnedRuntime::apply` 内、keyed list の
+//! 別枠 feature を持つ。`Refresher::apply` 内、keyed list の
 //! 構造変化（`Insert`/`Move`）を DOM へ反映した直後の
 //! `stagger_index::sync_stagger_index` 呼び出しのみを feature
 //! `"stagger"`（既定 on）でゲートし、`stagger_index` モジュール自体・
@@ -279,7 +279,7 @@
 //! 無関係なため）。
 //!
 //! [`list_presence`] モジュールも [`stagger_index`] と
-//! 同型の別枠 feature を持つ。`OwnedRuntime::apply` 内、keyed
+//! 同型の別枠 feature を持つ。`Refresher::apply` 内、keyed
 //! list の構造変化コミットの前後（Before スナップショット・Remove 後の
 //! ゴースト挿入）のみを feature `"presence"`（既定 on）でゲートし、
 //! `list_presence` モジュール自体はゲート対象外のまま維持する。本呼び
@@ -554,8 +554,8 @@ use fandhe_frontend_interactive::Component;
 /// 経由しない。native の単体テスト・Node 計測（TASK-11.5/11.6）が
 /// wasm32 ターゲット・実 DOM を介さずに「dispatch 後の状態」を検証できるように
 /// するためのヘルパーであり、`OwnedRuntime::mount`/`hydrate` の
-/// 内部実装（`dom::mount_initial` 経由で `fandhe_frontend_core::render()` の既定エスケープ済み
-/// 出力のみを DOM へ渡す）とは別経路である。
+/// 内部実装（テンプレートの実体化と `BoundValue` 経由の書き込みのみで DOM を更新する）とは
+/// 別経路である。
 ///
 /// 未知のアクション名（`fandhe_frontend_interactive::dispatch` が `false` を返す場合）でも
 /// 状態は変更されず、その時点の `component.view()` を返す（安全側 no-op、

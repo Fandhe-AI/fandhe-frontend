@@ -6,7 +6,7 @@
 //!
 //! 突合（id ごとの旧要素・新要素の対応付け）・計測・Invert・Play は
 //! すべて [`fandhe_frontend_animation::shared_layout`] の責務であり、本
-//! モジュールはそれを `OwnedRuntime::apply`/`rerender`/
+//! モジュールはそれを `Refresher::apply`/`rerender`/
 //! `view_transition_swap` という「いつ呼ぶか」にのみ関与する
 //! （`layout_flip.rs` モジュール doc「責務境界」節と同じ設計）。DOM
 //! 計測・transform 計算のロジックは一切持たない。
@@ -22,7 +22,7 @@
 //!
 //! `capture_before` は構造変化が DOM へ適用される**前**、`play_after`
 //! は適用された**後**に呼ぶ（`layout_flip::capture_before`/`play_after`
-//! と同じ契約）。`OwnedRuntime::apply`/`rerender`/
+//! と同じ契約）。`Refresher::apply`/`rerender`/
 //! `view_transition_swap` の該当箇所から呼ばれる。
 //!
 //! `OwnedRuntime` は領域のコンテナの子孫だけを対象にする版（`*_in`・`stop_elements`）を、反映の前段と
@@ -404,7 +404,7 @@ mod wiring {
         // 再度呼ばれた時にのみ走るため、ルート自体が DOM から除去され
         // 破棄されて二度と呼ばれなくなると、それが保持する `HtmlElement`
         // 強参照が回収されず残り続ける（メモリリーク）。`capture_before`
-        // は `OwnedRuntime::apply`/`rerender` から更新のたび
+        // は `Refresher::apply`/`rerender` から更新のたび
         // 呼ばれるため、ここで DOM から切断済み（`is_connected() == false`）
         // の要素を全ルート横断で掃除する（`ACTIVE` の prune と同じ設計：
         // 判定は要素固有の状態のみで、他ルートへの書き込み・削除は行わない）。
@@ -474,7 +474,7 @@ mod wiring {
     /// `excluded` に含まれる要素配下の [`LAYOUT_ID_ATTR`] 付き要素は、
     /// この呼び出しでは共有レイアウト遷移の候補（`after` 集合）に含めない。
     ///
-    /// `OwnedRuntime::apply` は本関数を、同一更新内で先に走らせた
+    /// `Refresher::apply` は本関数を、同一更新内で先に走らせた
     /// `crate::layout_flip::play_after_rows` が transform を適用済みの行要素を
     /// `excluded` に渡して呼ぶ。`layout_flip::play_after_rows` は Invert 変形を
     /// 要素へ**同期的に**書き込むため、後段の本関数が素朴に現在の視覚矩形を

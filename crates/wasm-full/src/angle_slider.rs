@@ -343,7 +343,7 @@ mod wiring {
     /// `on_action` は `"set"`/`"increment"`/`"decrement"` の dispatch 依頼を呼び出し側
     /// （`OwnedRuntime::wire_angle_slider`）へ渡す。本関数自体は状態更新・DOM 反映を
     /// 行わないが、呼び出し側が `OwnedRuntime::wire` と同じ閉包（dispatch 後の
-    /// `dirty_fields()` → `OwnedRuntime::apply`）を渡すため、DOM 反映は
+    /// `dirty_fields()` → `Refresher::apply`）を渡すため、DOM 反映は
     /// pointer/keydown 経路でも実行される。
     ///
     /// # Errors

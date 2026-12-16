@@ -31,12 +31,11 @@
 //! # 読み戻しの契約（`BindingSource` の予約 field）
 //!
 //! 正準ビューは `focused` を持たず、`OwnedRuntime<C>` の `C` はアプリ固有のホスト型のため、
-//! 状態の読み戻しは `OwnedRuntime` が既に `C` へ要求している
-//! [`fandhe_frontend_wasm_client::BindingSource`] の予約 field で行う
-//! （新しい trait 境界を `OwnedRuntime` に足さない）。ホストは `bound_value` から
-//! [`parse_field`] で field 名を解釈し [`bound_value_for`] へ委譲する。
-//! `OwnedRuntime` では `BindingSource` の代わりに `OwnedView::read_back` が同じ役割を担う
-//! （既定 `None` は DOM を書かない）。
+//! 状態の読み戻しは予約 field で行う（新しい trait 境界を足さない）。
+//! `OwnedRuntime` 経路では `OwnedView::read_back` が読み戻し口で、既定の `None` は DOM を書かない。
+//! [`fandhe_frontend_wasm_client::BindingSource`] は `OwnedRuntime` を介さない直接利用 API
+//! （[`wire_pin_input_component`]）が `C` へ要求する。どちらもホストは field 名を
+//! [`parse_field`] で解釈し [`bound_value_for`] へ委譲する。
 //!
 //! | field（[`field_name`]） | 値 |
 //! |---|---|

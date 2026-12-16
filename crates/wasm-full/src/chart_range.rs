@@ -718,7 +718,7 @@ pub(crate) mod wiring {
         handle_range_item_click(root, &target);
     }
 
-    /// `root` 配下の構造変化（`OwnedRuntime::apply` によるアプリ
+    /// `root` 配下の構造変化（`Refresher::apply` によるアプリ
     /// 再描画等）を検知して [`sync_all`] を再適用する（`chart.rs::
     /// wiring::wire_rerender_observer` と同型。`attributes` は監視せず
     /// `childList`/`subtree` のみのため、本モジュール自身の属性書き込みが

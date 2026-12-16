@@ -32,7 +32,7 @@
 //! **リスナー登録先（`root`）は任意の祖先でよい**（インスタンスは click
 //! 位置から解決するため）。[`crate::headless_timer`] が「`root` 自身が
 //! Timer root でなければ no-op」という制約を持つのと対照的であり、
-//! `OwnedRuntime::mount`（`set_inner_html` で子として流し込む構成）と
+//! `OwnedRuntime::mount`（テンプレートから子として実体化する構成）と
 //! `OwnedRuntime::hydrate` の双方で機能する。
 //!
 //! 同一 `root` 配下の複数インスタンス・入れ子インスタンスは「click 位置

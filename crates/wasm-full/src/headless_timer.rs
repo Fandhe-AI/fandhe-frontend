@@ -51,7 +51,7 @@
 //! パーツ（`data-scope="timer" data-part="root"`）要素そのものである必要が
 //! ある。`OwnedRuntime::hydrate` で `root_id` 要素自身が Timer root である構成
 //! でのみ click/tick 経路（本再描画接続を含む）が成立し、`OwnedRuntime::mount`
-//! （`set_inner_html` で `C.view()` を子として流し込む）では Timer root が
+//! （テンプレートから子として実体化する）では Timer root が
 //! 子要素になるため `read_timer` が `None` を返し no-op になる。
 //!
 //! # `data-action` の allowlist 変換

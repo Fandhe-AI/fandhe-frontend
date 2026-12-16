@@ -312,10 +312,8 @@ fn setup_dom_update_scenario(document: &Document, root_id: &str) -> Element {
 /// 同期実行（イベント委譲 → `dispatch` → 差分反映）の所要時間
 /// （ミリ秒）を計測する。
 ///
-/// `OwnedRuntime::mount`/`hydrate` の `on_action` は dispatch 成功かつ再描画対象
-/// （`increment` アクション）の場合に `dom::paint` で `set_inner_html` を
-/// 呼び直す（`OwnedRuntime::wire` 参照）ため、直前の
-/// ボタン要素参照は次回発火前に無効化されうる。毎回 `query_selector` で
+/// 再描画で行の要素が差し替わる構成でも、直前のボタン要素参照が
+/// 次回発火前に無効化されうる。毎回 `query_selector` で
 /// 再取得することで、テスト実行順序・再描画有無に依存しない自己完結な
 /// 計測にする（クエリ自体は計測区間の外側で行う）。
 fn run_dom_update_iteration(placeholder: &Element) -> f64 {

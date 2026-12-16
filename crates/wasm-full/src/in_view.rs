@@ -106,7 +106,7 @@ mod wiring {
     /// 対応ブラウザでは単一 `IntersectionObserver` で初期候補を `observe()`
     /// したうえで、`root` を対象に `childList: true` + `subtree: true` の
     /// `MutationObserver`（[`wire_in_view_mutation_observer`]）を追加登録する。
-    /// `OwnedRuntime::apply` の DOM 一括差し替え・
+    /// `Refresher::apply` の DOM 一括差し替え・
     /// keyed list の Insert
     /// は `root` 配下のノード追加・削除として現れるため、`IntersectionObserver`
     /// 自体を毎回作り直さず「`root` を監視し続ける 1 個の `MutationObserver`
