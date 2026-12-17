@@ -545,7 +545,7 @@ ai-review がバンプ PR の stale lock を P1 にすることがある（結�
 
 #### 公開の実行
 
-`APPROVED_SHA` は公開時点の `main` の SHA とする。`VERSION` は公開する版。
+`R=Fandhe-AI/fandhe-frontend` とする。`CRATE` は公開するクレート名、`APPROVED_SHA` は公開時点の `main` の SHA、`VERSION` は公開する版とする。
 
 1. **確認**: `gh run list -R "$R" --workflow ci.yml --commit "$APPROVED_SHA" --event push --json status,conclusion` で、`APPROVED_SHA` の `main` の CI が完了して成功していること。cli の場合は、さらに次をすべて確認する。満たさない場合は公開しない。
    - `gh api "repos/$R/compare/$MERGE_SHA...$APPROVED_SHA" --jq .status` が `identical` または `ahead` であること（`main` が対象 PR のマージを含む）。`MERGE_SHA` は lock 再生成 PR のマージコミット
