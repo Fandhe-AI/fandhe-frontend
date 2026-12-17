@@ -244,33 +244,69 @@ fn plan_paths<'a>(paths: impl IntoIterator<Item = &'a [u16]>) -> Vec<WalkStep> {
     plan
 }
 
-/// 走査手順を実行し、各束縛の位置のノードを返す。範囲外なら `Err(())`。
+/// 走査スタックの最大の深さ（先に確保する容量の見積もり）。
+fn stack_depth(plan: &[WalkStep]) -> usize {
+    plan.iter()
+        .map(|s| s.keep + s.descend.len())
+        .max()
+        .unwrap_or(0)
+        .max(1)
+}
+
+/// 走査手順を実行し、各束縛の位置のノードを順に `visit(index, node)` へ渡す。
+/// - 範囲外なら `range_err()` を返す。`visit` の `Err` はその場で打ち切って返す
+/// - 中間の `Vec` を作らず、呼び出し側が出力先へ直接書ける
+pub(crate) fn walk_visit<N: Clone, E>(
+    plan: &[WalkStep],
+    root: N,
+    first_child: impl Fn(&N) -> Option<N>,
+    next_sibling: impl Fn(&N) -> Option<N>,
+    mut visit: impl FnMut(usize, &N) -> Result<(), E>,
+    range_err: impl Fn() -> E,
+) -> Result<(), E> {
+    let mut stack = Vec::with_capacity(stack_depth(plan));
+    stack.push(root);
+    for (i, s) in plan.iter().enumerate() {
+        stack.truncate(s.keep);
+        if s.advance > 0 {
+            let mut n = stack.pop().ok_or_else(&range_err)?;
+            for _ in 0..s.advance {
+                n = next_sibling(&n).ok_or_else(&range_err)?;
+            }
+            stack.push(n);
+        }
+        for &idx in &s.descend {
+            let mut n = first_child(stack.last().ok_or_else(&range_err)?).ok_or_else(&range_err)?;
+            for _ in 0..idx {
+                n = next_sibling(&n).ok_or_else(&range_err)?;
+            }
+            stack.push(n);
+        }
+        visit(i, stack.last().ok_or_else(&range_err)?)?;
+    }
+    Ok(())
+}
+
+/// `walk_visit` の結果を `Vec` に集める（テスト用）。
+#[cfg(test)]
 pub(crate) fn run_walk<N: Clone>(
     plan: &[WalkStep],
     root: N,
     first_child: impl Fn(&N) -> Option<N>,
     next_sibling: impl Fn(&N) -> Option<N>,
 ) -> Result<Vec<N>, ()> {
-    let mut stack = vec![root];
     let mut out = Vec::with_capacity(plan.len());
-    for s in plan {
-        stack.truncate(s.keep);
-        if s.advance > 0 {
-            let mut n = stack.pop().ok_or(())?;
-            for _ in 0..s.advance {
-                n = next_sibling(&n).ok_or(())?;
-            }
-            stack.push(n);
-        }
-        for &idx in &s.descend {
-            let mut n = first_child(stack.last().ok_or(())?).ok_or(())?;
-            for _ in 0..idx {
-                n = next_sibling(&n).ok_or(())?;
-            }
-            stack.push(n);
-        }
-        out.push(stack.last().ok_or(())?.clone());
-    }
+    walk_visit(
+        plan,
+        root,
+        first_child,
+        next_sibling,
+        |_, n| {
+            out.push(n.clone());
+            Ok(())
+        },
+        || (),
+    )?;
     Ok(out)
 }
 
@@ -557,6 +593,14 @@ mod tests {
         for (p, g) in paths.iter().zip(got) {
             assert_eq!(Some(g), tree.naive(p));
         }
+    }
+
+    #[test]
+    fn stack_depth_bounds_actual_stack() {
+        let plan = walk_plan(DEEP.bindings());
+        let max = plan.iter().map(|s| s.keep + s.descend.len()).max().unwrap();
+        assert!(stack_depth(&plan) >= max);
+        assert_eq!(stack_depth(&[]), 1);
     }
 
     #[test]

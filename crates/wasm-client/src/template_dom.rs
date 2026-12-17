@@ -10,7 +10,7 @@
 use crate::template_list::{TemplateList, TemplateListError};
 use crate::template_slot::{
     drop_prev, find_slot, find_slot_at, is_rcdata_tag, needs_clear, needs_write, read_prev,
-    run_walk, set_prev, walk_plan, Span, SpanSlot, WalkStep,
+    set_prev, walk_plan, walk_visit, Span, SpanSlot, WalkStep,
 };
 use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
 use std::rc::Rc;
@@ -81,11 +81,7 @@ impl ParsedTemplate {
             .clone_node_with_deep(true)?
             .dyn_into::<Element>()
             .map_err(|_| err("template: clone is not an element"))?;
-        let slots = self
-            .resolve_all(&root)?
-            .into_iter()
-            .map(|target| Slot { target, prev: None })
-            .collect();
+        let slots = self.resolve_all(&root)?;
         let slot = resolve_rows_slot(&self.template, &root)?;
         Ok(TemplateInstance {
             template: self.template,
@@ -97,21 +93,29 @@ impl ParsedTemplate {
         })
     }
 
-    /// 全束縛点を走査手順で解決する。束縛ごとに型を確かめ、位置か型が合わなければ `Err`。
-    fn resolve_all(&self, root: &Element) -> Result<Vec<SlotTarget>, JsValue> {
-        let nodes = run_walk(
+    /// 全束縛点を走査手順で解決し、`Slot` を直接組み立てる。束縛ごとに型を確かめ、位置か型が合わなければ `Err`。
+    /// 型確認は走査と交互に行うが、どちらの失敗でも DOM には触れず `Err` になる。
+    fn resolve_all(&self, root: &Element) -> Result<Vec<Slot>, JsValue> {
+        let bindings = self.template.bindings();
+        let mut slots = Vec::with_capacity(bindings.len());
+        walk_visit(
             &self.plan,
             Node::from(root.clone()),
             Node::first_child,
             Node::next_sibling,
-        )
-        .map_err(|()| err("template: binding path out of range"))?;
-        self.template
-            .bindings()
-            .iter()
-            .zip(nodes)
-            .map(|(b, n)| typed(n, b))
-            .collect()
+            |i, n| {
+                let b = bindings
+                    .get(i)
+                    .ok_or_else(|| err("template: binding path out of range"))?;
+                slots.push(Slot {
+                    target: typed(n.clone(), b)?,
+                    prev: None,
+                });
+                Ok(())
+            },
+            || err("template: binding path out of range"),
+        )?;
+        Ok(slots)
     }
 
     /// 描画済みの SSR の `root` を部分木全体の等価（`isEqualNode`）で検証して採用する。
@@ -280,11 +284,7 @@ impl ParsedTemplate {
         values: &[Option<BoundValue<'_, '_>>],
     ) -> Result<(Vec<Slot>, String), JsValue> {
         let bindings = self.template.bindings();
-        let mut slots: Vec<Slot> = self
-            .resolve_all(root)?
-            .into_iter()
-            .map(|target| Slot { target, prev: None })
-            .collect();
+        let mut slots = self.resolve_all(root)?;
         let mut buf = String::new();
         for (i, (b, v)) in bindings.iter().zip(values).enumerate() {
             let init = match (v, b.kind()) {

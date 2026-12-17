@@ -128,3 +128,32 @@ node bench/create-stage-timing/layout-probe.mjs bench/.tmp/create-stage-timing/f
 ### 50.11 計測の経過
 
 共有計測機での 3 セッションは未実施。手元機で全 11 構成のビルド・短い試行（無効ランの判定を含む）・集計の通しを確認した。判定規則は計測値を見る前に §50.1 へ書き、変更していない。
+
+## 51. create の確保・再確保を減らす実装（#4533）
+
+wasm-client 0.14.1（内部実装のみ。公開 API は不変）で、束縛点の解決が行ごとに作る中間データを減らした。
+
+### 51.1 採った変更
+
+| 変更 | 内容 | 見込み（行あたり） |
+|---|---|---|
+| 走査の出力を `Slot` へ直接書く | `walk_visit` が各束縛のノードを訪問関数へ渡し、`resolve_all` が `Vec<Slot>` を直接作る。ノードの `Vec` と `SlotTarget` の `Vec` の 2 本をなくす | 確保 2 減 |
+| 走査スタックの容量を先に確保 | plan から最大の深さを求めて `Vec::with_capacity` する | 再確保 1 減 |
+
+数値は §50 の BASE（`4cf722c34`）のカウンタ（行あたり確保 8・再確保 2）と、コードを読んだ推定に基づく見込みで、**実測していない**。
+
+### 51.2 採らなかった変更
+
+- `typed()` の `nodeType` 確認の省略、`dyn_into::<Element>` から `unchecked_into` への置き換え、`BoundValue` の迂回、`is_attr_write_rejected` の省略、URL 属性の毎回の書き込みの省略、前回値の保持の省略: 安全機構を弱めるため採らない（§50.7）。
+- 前回値バッファの容量の目安の記録: 差分が小さく収まらないため見送った。再確保 1 が残る。
+- 外部クレート（smallvec 等）の追加: 承認が要るため採らない。
+
+### 51.3 安全性
+
+書き込みの経路（`BoundValue` → `set_at`・`apply_slot`）、型確認、属性ガード、`TemplateList` の検証後の失敗でコンテナを空に戻す動作は変えていない。変わるのは、走査と型確認が交互に行われる順序だけで、どちらの失敗でも `Err` になり DOM には触れない（fail-closed）。
+
+### 51.4 検証の範囲
+
+- 実施: `cargo fmt`・ネイティブと wasm32 の clippy（`-D warnings`）・`cargo test -p fandhe-frontend-wasm-client`・テンプレートの同梱コピーの乖離テスト。
+- **未検証**: 削減前後のカウンタ、create・create_op の時間（手元機は静かさの規則を満たさない）、ブラウザテスト。Mac mini での判定は #4534。
+- 限界: `bench/create-stage-timing/*.patch` は固定 BASE にだけ当たり、新しい main では当たらない可能性がある。
