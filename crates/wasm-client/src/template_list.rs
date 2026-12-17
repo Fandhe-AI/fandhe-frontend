@@ -165,12 +165,23 @@ impl TemplateList {
         K: AsRef<str>,
         F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
     {
-        validate_keys(keys)?;
+        // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
+        // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
+        let same = !keys.is_empty()
+            && self.keys.len() == keys.len()
+            && self.keys.iter().zip(keys).all(|(a, b)| a == b.as_ref());
+        if !same {
+            validate_keys(keys)?;
+        }
         let old_keys = std::mem::take(&mut self.keys);
         let old_rows = std::mem::take(&mut self.rows);
         match self.apply(document, &old_keys, old_rows, keys, &mut fill) {
             Ok(rows) => {
-                self.keys = keys.iter().map(|k| k.as_ref().to_owned()).collect();
+                self.keys = if same {
+                    old_keys
+                } else {
+                    keys.iter().map(|k| k.as_ref().to_owned()).collect()
+                };
                 self.rows = rows;
                 Ok(())
             }
