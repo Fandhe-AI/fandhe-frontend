@@ -1,0 +1,22 @@
+== before (5 ランの p50_ms の下側中央値・範囲・p95 の中央値・mean_ms の中央値・ラン別 p50)
+rows_ok all: True  escape_ok all: True  versions: ['0.12.2']
+create_ms         p50_lowmed=6.800 range=[6.800,6.900] p95_med=8.000 mean_med=7.004 runs_p50=[6.9, 6.8, 6.8, 6.9, 6.8] runs_mean=[7.052, 7.008, 7.004, 6.964, 6.984]
+update_ms         p50_lowmed=1.600 range=[1.600,1.700] p95_med=1.900 mean_med=1.668 runs_p50=[1.6, 1.6, 1.7, 1.6, 1.6] runs_mean=[1.736, 1.668, 1.776, 1.628, 1.648]
+clear_ms          p50_lowmed=0.500 range=[0.500,0.600] p95_med=0.700 mean_med=0.548 runs_p50=[0.6, 0.5, 0.6, 0.5, 0.5] runs_mean=[0.576, 0.548, 0.56, 0.54, 0.548]
+create_op_ms      p50_lowmed=1.400 range=[1.400,1.400] p95_med=1.600 mean_med=1.440 runs_p50=[1.4, 1.4, 1.4, 1.4, 1.4] runs_mean=[1.46, 1.44, 1.444, 1.416, 1.424]
+update_op_ms      p50_lowmed=0.100 range=[0.100,0.100] p95_med=0.200 mean_med=0.112 runs_p50=[0.1, 0.1, 0.1, 0.1, 0.1] runs_mean=[0.128, 0.112, 0.112, 0.108, 0.14]
+clear_op_ms       p50_lowmed=0.500 range=[0.500,0.600] p95_med=0.700 mean_med=0.540 runs_p50=[0.6, 0.5, 0.6, 0.5, 0.5] runs_mean=[0.564, 0.528, 0.556, 0.528, 0.54]
+create_layout_ms  p50_lowmed=5.300 range=[5.200,5.400] p95_med=6.500 mean_med=5.560 runs_p50=[5.3, 5.2, 5.2, 5.4, 5.3] runs_mean=[5.592, 5.568, 5.56, 5.548, 5.56]
+== after (5 ランの p50_ms の下側中央値・範囲・p95 の中央値・mean_ms の中央値・ラン別 p50)
+rows_ok all: True  escape_ok all: True  versions: ['0.12.3']
+create_ms         p50_lowmed=6.800 range=[6.700,6.900] p95_med=7.800 mean_med=6.956 runs_p50=[6.8, 6.7, 6.9, 6.7, 6.8] runs_mean=[7.044, 6.976, 6.944, 6.956, 6.92]  limit=7.100 -> PASS
+update_ms         p50_lowmed=1.600 range=[1.500,1.700] p95_med=1.900 mean_med=1.664 runs_p50=[1.6, 1.5, 1.7, 1.6, 1.6] runs_mean=[1.664, 1.608, 1.716, 1.616, 1.696]  limit=1.600 -> PASS
+clear_ms          p50_lowmed=0.500 range=[0.500,0.600] p95_med=0.700 mean_med=0.548 runs_p50=[0.6, 0.6, 0.5, 0.5, 0.5] runs_mean=[0.56, 0.568, 0.548, 0.532, 0.52]  limit=0.600 -> PASS
+create_op_ms      p50_lowmed=1.400 range=[1.300,1.400] p95_med=1.700 mean_med=1.412 runs_p50=[1.4, 1.4, 1.3, 1.4, 1.3] runs_mean=[1.448, 1.452, 1.396, 1.412, 1.404]  limit=1.400 -> PASS
+update_op_ms      p50_lowmed=0.100 range=[0.100,0.100] p95_med=0.200 mean_med=0.108 runs_p50=[0.1, 0.1, 0.1, 0.1, 0.1] runs_mean=[0.088, 0.096, 0.14, 0.112, 0.108]  limit=0.200 -> PASS
+clear_op_ms       p50_lowmed=0.500 range=[0.500,0.500] p95_med=0.600 mean_med=0.520 runs_p50=[0.5, 0.5, 0.5, 0.5, 0.5] runs_mean=[0.536, 0.556, 0.516, 0.516, 0.52]  limit=0.500 -> PASS
+create_layout_ms  p50_lowmed=5.300 range=[5.200,5.400] p95_med=6.400 mean_med=5.544 runs_p50=[5.4, 5.2, 5.4, 5.2, 5.3] runs_mean=[5.596, 5.524, 5.548, 5.544, 5.516]
+== after の合格閾値（事前固定。上限とは別）
+create_op_ms      p50_lowmed=1.400  threshold=1.300 -> FAIL（上限 1.400 は満たす）
+update_op_ms      p50_lowmed=0.100  threshold=0.100 -> PASS
+create_op_ms      mean_med=1.412  target_mean=1.330 -> 0.082 超

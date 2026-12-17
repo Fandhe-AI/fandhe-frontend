@@ -1,0 +1,15 @@
+2026-12-17 15:33:44 BUILD before start
+2026-12-17 15:34:01 BUILD before done meta: {"framework":"fandhe-frontend","version":"0.12.2","wasm_opt":"116","api":"owned","wasm_full_version":"0.58.3"}
+2026-12-17 15:35:01 BUILD after start
+2026-12-17 15:35:17 BUILD after done meta: {"framework":"fandhe-frontend","version":"0.12.3","wasm_opt":"116","api":"owned","wasm_full_version":"0.58.4"}
+2026-12-17 15:36:19 run round=1 side=before rc=0 attempt=1 "version":"0.12.2" "rows_ok":true "escape_ok":true
+2026-12-17 15:37:20 run round=1 side=after rc=0 attempt=1 "version":"0.12.3" "rows_ok":true "escape_ok":true
+2026-12-17 15:38:22 run round=2 side=after rc=0 attempt=1 "version":"0.12.3" "rows_ok":true "escape_ok":true
+2026-12-17 15:39:23 run round=2 side=before rc=0 attempt=1 "version":"0.12.2" "rows_ok":true "escape_ok":true
+2026-12-17 15:40:25 run round=3 side=before rc=0 attempt=1 "version":"0.12.2" "rows_ok":true "escape_ok":true
+2026-12-17 15:41:27 run round=3 side=after rc=0 attempt=1 "version":"0.12.3" "rows_ok":true "escape_ok":true
+2026-12-17 15:42:28 run round=4 side=after rc=0 attempt=1 "version":"0.12.3" "rows_ok":true "escape_ok":true
+2026-12-17 15:43:30 run round=4 side=before rc=0 attempt=1 "version":"0.12.2" "rows_ok":true "escape_ok":true
+2026-12-17 15:44:31 run round=5 side=before rc=0 attempt=1 "version":"0.12.2" "rows_ok":true "escape_ok":true
+2026-12-17 15:45:33 run round=5 side=after rc=0 attempt=1 "version":"0.12.3" "rows_ok":true "escape_ok":true
+2026-12-17 15:45:33 MEASURE_DONE
