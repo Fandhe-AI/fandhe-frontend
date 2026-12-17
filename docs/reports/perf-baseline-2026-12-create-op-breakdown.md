@@ -68,7 +68,7 @@
 | 確保・解放・再確保（Rust） | 8,007・3,004・2,008 | – |
 | 確保バイト（Rust） | 734,978 | – |
 
-- fandhe の full の import 回数（1 op あたり）は clone 1,000・resolve 7,000・write 2,000・insert 1,002 で、カウンタの DOM 呼び出しと一致する（手元の短い試行。`unclassified` は 0）
+- fandhe の full の import 回数（1 op あたり）は clone 1,000・resolve 7,000・write 2,000・insert 1,002 （手元の短い試行。`unclassified` は 0）。clone・write・insert はカウンタの DOM 呼び出しと一致する（insert 1,002 = `appendChild` 1,000 + `insertBefore` 1 + `createDocumentFragment` 1）。resolve はカウンタの走査系 6,000（`firstChild` 3,000 + `nextSibling` 1,000 + `nodeType` 2,000）より 1,000 回（行あたり 1 回）多い。resolve 分類には DOM 呼び出しに数えない型確認の import（`instanceof_Element` 等）も入るため、差はそれと読めるが、どの import かの特定は未検証
 - 行ごとの走査 `firstChild` 3 + `nextSibling` 1 は、`tr > td > text` が 2 組ある雛形で 2 つの束縛点へ着く最短の手順で、ここから回数は減らせない
 - 再確保 2,008（行あたり 2）は `prev_buf` の伸長が主因と読めるが、内訳の特定は未検証
 
