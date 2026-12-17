@@ -176,7 +176,7 @@ fn random_transitions_match_expected_order_and_reuse_rows() {
         let before: Vec<(String, Element)> = list
             .keys()
             .iter()
-            .cloned()
+            .map(str::to_owned)
             .zip(list.rows().iter().map(|r| r.root().clone()))
             .collect();
         update(&mut list, &next).unwrap();

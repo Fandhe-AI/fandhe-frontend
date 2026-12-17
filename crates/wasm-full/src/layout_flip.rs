@@ -258,10 +258,10 @@ mod wiring {
     }
 
     /// `keys` の行の進行中の FLIP を測らずに止める（`OwnedRuntime` の UA に任せる VT の前段用）。
-    pub(crate) fn stop_rows<K: AsRef<str>>(list_element: &Element, keys: &[K]) {
+    pub(crate) fn stop_rows<'a>(list_element: &Element, keys: impl IntoIterator<Item = &'a str>) {
         let list_id = list_instance_id(list_element);
         for key in keys {
-            stop_flip(list_id, key.as_ref());
+            stop_flip(list_id, key);
         }
     }
 

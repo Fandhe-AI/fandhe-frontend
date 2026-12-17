@@ -165,3 +165,20 @@
 - 決定的カウンタ（手元、`BENCH_ALLOC_COUNTER=1 BENCH_SKIP_WASM_OPT=1`、Chrome 159、5 反復すべて同値）: clear の解放は main（`d89a2fb82`、wasm-client 0.13.0）の 6,003 件から本変更（0.13.1）の 5,003 件へ減った。clear の確保 0 件・DOM 呼び出し 1 回（`textContent` の set）は変わらない。create は確保 9,007→8,007 件、再確保 1,008→2,008 件（バッファの伸長）、update の確保・解放は 4 件で変わらず、確保バイトは 420,000→444,000 だった。採り方は §48.5 と同じく、`run_counters.mjs` の clear の確保 0 件の確認だけを外した一時コピーを使った
 - 時間（手元、参考値）: 同じ機械で main と本変更を交互に 6 ラウンド（`run_csr.mjs --framework fandhe --reps 100`）。clear_op の平均の差（main − 本変更）の中央値は 0.007 ms（本変更が速いラウンド 4 / 6）、clear は 0.009 ms（5 / 6）。6 ラウンドの符号検定では有意でない。update_op は本変更が 0.009 ms 遅い側に出た（1 / 6）。手元に pin の wasm-opt（116）が無く（入っているのは 129）、`BENCH_SKIP_WASM_OPT=1` のビルドで測ったため、§48 と同じ条件の数値ではない。計測中の 1 分 load average は 5〜6 で、他の作業と同時だった。時間の効果の判定は #4534 が行う
 - 削減の上限は、§48 の差 0.066 ms のうち `row_drop`・`keys_drop` の約 0.031 ms で、本実装はその一部にしか届かない。`textContent` の 0.028 ms と `state_drop` の 0.013 ms は残る
+
+## 50. キー列の一括格納（#4544）
+
+### 50.1 変更
+
+`TemplateList` のキー列を `Vec<String>`（キー 1 個につき 1 回の確保）から、全キーを 1 本の連続バッファと終端オフセットの列で持つ `KeyList` へ変えた（wasm-client 0.14.0、`keys()` の戻り値が `&KeyList`。破壊的変更）。容量は総バイト数と件数にちょうど合わせ、再確保しない。取り出しは `str::get` / `slice::get` だけで `unsafe` は使わない。`reconcile` は一時の `Vec<&str>` を作らず `KeyList` の区間走査で旧列を読む。
+
+### 50.2 安全性
+
+キーは DOM へ書かれず照合にだけ使う。`validate_keys`（件数・総バイト数・空キー・重複）の順序と呼び出し位置、書き込み経路（`BoundValue` のみ）、URL 属性の検証は変えていない。`KeyList` は検証済みの列からだけ作る。
+
+### 50.3 検証と未検証
+
+- 検証済み: `KeyList` と `reconcile` の単体テスト、wasm-client・wasm-full の native テスト、wasm32 向け clippy（wasm-full は関係 feature 全部入りも）、ワークスペースの clippy・fmt、テンプレート同梱の drift テスト、`bench/csr`・`bench/jfb` の release ビルド
+- 見込み（未検証）: clear の解放は 5,003 件から約 4,004 件（キー 1,000 件の String と Vec 1 件が、バッファとオフセットの 2 件になる）。clear の確保 0 件・update の確保 4 件は不変。create の確保は約 1,000 件減る
+- 未検証: この環境では playwright-core と、`Cargo.lock` が指す版の wasm-bindgen-cli（0.2.127）が無く、決定的カウンタ（`run_counters.mjs`）を採れなかった。ブラウザテスト（`template_list_browser` ほか）も実行しておらず、CI の browser-test で確認する
+- 時間: Mac mini の対の差は採っていない。clear_op の判定は #4534 で行う。受け入れ条件のうち時間の確認は未了

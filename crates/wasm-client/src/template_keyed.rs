@@ -4,6 +4,7 @@
 //! キーの引き当ては整列済み `Vec` + 二分探索で行い、`HashMap` を使わない（ハッシュ衝突の攻撃面を持たない）。
 //! 新規行は連続区間ごとに [`Host::insert_new_run`] 1 回（高速経路は区間が全体になる）。
 
+use crate::key_list::KeyList;
 use fandhe_frontend_core::keyed::{KeyedListError, MAX_KEYED_LIST_ITEMS, MAX_KEYED_LIST_KEY_BYTES};
 use std::ops::Range;
 
@@ -92,7 +93,7 @@ fn same<K: AsRef<str>>(a: &str, b: &K) -> bool {
 /// 前提: 両列とも [`validate_keys`] 済み（キーは一意）。
 pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
     host: &mut H,
-    old: &[String],
+    old: &KeyList,
     new: &[K],
 ) -> Result<Vec<Option<usize>>, H::Error> {
     if new.is_empty() {
@@ -107,12 +108,9 @@ pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
     }
 
     let start = old.iter().zip(new).take_while(|(a, b)| same(a, b)).count();
-    let (old_rest, new_rest) = (
-        old.get(start..).unwrap_or(&[]),
-        new.get(start..).unwrap_or(&[]),
-    );
-    let suffix = old_rest
-        .iter()
+    let new_rest = new.get(start..).unwrap_or(&[]);
+    let suffix = old
+        .range_iter(start..old.len())
         .rev()
         .zip(new_rest.iter().rev())
         .take_while(|(a, b)| same(a, b))
@@ -130,10 +128,10 @@ pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
     }
     // 中間区間の末尾側の次行。なければ末尾へ接続する。
     let tail_anchor = (old_end < old.len()).then_some(Ref::Old(old_end));
-    let old_mid = old.get(start..old_end).unwrap_or(&[]);
+    let old_mid = old.range_iter(start..old_end);
     let new_mid = new.get(start..new_end).unwrap_or(&[]);
 
-    if old_mid.is_empty() {
+    if old_end <= start {
         if !new_mid.is_empty() {
             host.insert_new_run(start..new_end, tail_anchor)?;
         }
@@ -146,7 +144,7 @@ pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
         return Ok(mapping);
     }
 
-    if is_swap(old_mid, new_mid) {
+    if is_swap(old_mid.clone(), new_mid) {
         host.move_before(old_end - 1, Some(Ref::Old(start)))?;
         host.move_before(start, tail_anchor)?;
         for (i, slot) in mapping.iter_mut().enumerate() {
@@ -162,12 +160,11 @@ pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
     }
 
     let mut index: Vec<(&str, usize)> = old_mid
-        .iter()
         .enumerate()
-        .map(|(k, key)| (key.as_str(), start + k))
+        .map(|(k, key)| (key, start + k))
         .collect();
     index.sort_unstable();
-    let mut used = vec![false; old_mid.len()];
+    let mut used = vec![false; old_end - start];
     let mut sources: Vec<Option<usize>> = Vec::with_capacity(new_mid.len());
     for key in new_mid {
         let key = key.as_ref();
@@ -237,14 +234,14 @@ pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
 }
 
 /// 中間区間が「両端の入れ替え + 内側は同順」なら `true`。
-fn is_swap<K: AsRef<str>>(old_mid: &[String], new_mid: &[K]) -> bool {
+fn is_swap<K: AsRef<str>>(mut old_mid: crate::key_list::Iter<'_>, new_mid: &[K]) -> bool {
     let n = old_mid.len();
     if n < 2 || new_mid.len() != n {
         return false;
     }
     let (Some(of), Some(ol), Some(nf), Some(nl)) = (
-        old_mid.first(),
-        old_mid.last(),
+        old_mid.next(),
+        old_mid.next_back(),
         new_mid.first(),
         new_mid.last(),
     ) else {
@@ -253,9 +250,8 @@ fn is_swap<K: AsRef<str>>(old_mid: &[String], new_mid: &[K]) -> bool {
     if !(same(of, nl) && same(ol, nf)) {
         return false;
     }
-    let inner_old = old_mid.get(1..n - 1).unwrap_or(&[]);
     let inner_new = new_mid.get(1..n - 1).unwrap_or(&[]);
-    inner_old.iter().zip(inner_new).all(|(a, b)| same(a, b))
+    old_mid.zip(inner_new).all(|(a, b)| same(a, b))
 }
 
 /// 相異なる値の列に対する最長増加部分列。残す要素に `true` を立てる（O(n log n)）。
@@ -353,7 +349,7 @@ mod tests {
     }
 
     fn run(old: &[u32], new: &[u32]) -> Mock {
-        let (old, new) = (keys(old), keys(new));
+        let (old, new) = (KeyList::from_keys(&keys(old)), keys(new));
         let mut mock = Mock {
             dom: (0..old.len()).map(Ref::Old).collect(),
             ..Mock::default()
@@ -368,7 +364,7 @@ mod tests {
         assert_eq!(mock.dom, expected);
         for (i, m) in mapping.iter().enumerate() {
             if let Some(j) = m {
-                assert_eq!(old[*j], new[i]);
+                assert_eq!(old.get(*j), Some(new[i].as_str()));
             }
         }
         mock
