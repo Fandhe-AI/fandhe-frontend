@@ -1,0 +1,21 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index b0849c4..423e372 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -86,6 +86,16 @@ impl ParsedTemplate {
+             .map(|target| Slot { target, prev: None })
+             .collect();
+         let slot = resolve_rows_slot(&self.template, &root)?;
++        // alloc_x8: 束縛点の個数ぶんの Vec 3 本と前回値用の String を、7 回余分に確保して捨てる。
++        for _ in 0..7 {
++            let n = self.template.bindings().len();
++            core::hint::black_box(Vec::<Node>::with_capacity(n));
++            core::hint::black_box(Vec::<SlotTarget>::with_capacity(n));
++            core::hint::black_box(Vec::<Slot>::with_capacity(n));
++            for _ in 0..n {
++                core::hint::black_box(String::with_capacity(8));
++            }
++        }
+         Ok(TemplateInstance {
+             template: self.template,
+             root,

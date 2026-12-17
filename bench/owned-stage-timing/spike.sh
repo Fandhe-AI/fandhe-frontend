@@ -5,20 +5,21 @@
 # - 除去・増幅の構成は安全機構を外すので、dist へ置けるのは base だけ（`use base`）。
 #
 # 使い方:
+#   bash bench/owned-stage-timing/spike.sh check      # ビルドせず、全パッチが BASE に当たるかだけ確かめる
 #   bash bench/owned-stage-timing/spike.sh build      # 全構成をビルドし sha256 を表示
 #   bash bench/owned-stage-timing/spike.sh use base   # dist/fandhe を owned-base へ差し替え
 # 前提: bench/stage-timing/spike.sh と同じ（pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts）。
 set -euo pipefail
 
-BASE="207b79f7b4298238137f138dc2625ed473848a18"
+BASE="3107b820d287799f4eb997aeca5ff3d4ae214412"
 # 構成名:パッチ（+ 区切り）。パッチ無しは -。
 VARIANTS=(
   "owned-base:-"
   "owned-timed:stage-marks"
   "owned-nochecked:no-checked"
   "owned-checkedx8:checked-x8"
-  "owned-nostrip:no-strip"
-  "owned-nochecked-nostrip:no-checked+no-strip"
+  "owned-findslotx8:find-slot-x8"
+  "owned-allocx8:instantiate-alloc-x8"
 )
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -27,7 +28,7 @@ stash_dir="${repo_root}/bench/.tmp/owned-stage-timing"
 dist_dir="${repo_root}/bench/csr/dist"
 
 usage() {
-  echo "usage: spike.sh build | spike.sh use base" >&2
+  echo "usage: spike.sh check | spike.sh build | spike.sh use base" >&2
   exit 2
 }
 
@@ -38,30 +39,38 @@ fi
 
 sha() { shasum -a 256 "$1" | awk '{print $1}'; }
 
-build_one() {
-  local name="$1" patches="$2" tmp="$3"
+# BASE を ${tmp}/work へ展開し、構成のパッチを当てる。mode=check なら当たるかの確認だけ（--check）。
+prepare_work() {
+  local patches="$1" tmp="$2" mode="${3:-apply}"
   rm -rf "${tmp:?}/work"
   mkdir -p "${tmp}/work"
   git -C "${repo_root}" archive "${BASE}" crates bench/csr/fandhe bench/wasm-opt-pin.sh bench/wasm-sections.mjs \
     Cargo.toml Cargo.lock rust-toolchain.toml .cargo | tar -x -C "${tmp}/work"
-  ln -s "${node_modules}" "${tmp}/work/bench/csr/node_modules"
   # 展開先を独立した repo にする（親の作業ツリー配下だと git apply が対象外パスを黙って飛ばす）。
   git -C "${tmp}/work" init -q
   local p
   if [ "${patches}" != "-" ]; then
     IFS='+' read -r -a plist <<<"${patches}"
     for p in "${plist[@]}"; do
-      git -C "${tmp}/work" apply "${script_dir}/${p}.patch"
+      if [ "${mode}" = check ]; then
+        git -C "${tmp}/work" apply --check "${script_dir}/${p}.patch"
+      else
+        git -C "${tmp}/work" apply "${script_dir}/${p}.patch"
+      fi
     done
   fi
+}
+
+build_one() {
+  local name="$1" patches="$2" tmp="$3"
+  prepare_work "${patches}" "${tmp}"
+  ln -s "${node_modules}" "${tmp}/work/bench/csr/node_modules"
   case "${name}" in
     owned-timed) [ -f "${tmp}/work/crates/wasm-client/src/stage_mark.rs" ] || { echo "error: stage-marks not applied." >&2; exit 1; } ;;
     owned-checkedx8) grep -q 'for _ in 0..7' "${tmp}/work/crates/wasm-full/src/owned_dom.rs" || { echo "error: checked-x8 not applied." >&2; exit 1; } ;;
     owned-nochecked) grep -q 'let ok = true;' "${tmp}/work/crates/core/src/template.rs" || { echo "error: no-checked not applied." >&2; exit 1; } ;;
-    owned-nostrip) [ "$(grep -c 'strip_dangerous_attrs(' "${tmp}/work/crates/wasm-full/src/owned_dom.rs")" -le 2 ] || { echo "error: no-strip not applied." >&2; exit 1; } ;;
-    owned-nochecked-nostrip)
-      grep -q 'let ok = true;' "${tmp}/work/crates/core/src/template.rs" || { echo "error: no-checked not applied." >&2; exit 1; }
-      [ "$(grep -c 'strip_dangerous_attrs(' "${tmp}/work/crates/wasm-full/src/owned_dom.rs")" -le 2 ] || { echo "error: no-strip not applied." >&2; exit 1; } ;;
+    owned-findslotx8) grep -q 'for _ in 0..7' "${tmp}/work/crates/wasm-client/src/template_dom.rs" || { echo "error: find-slot-x8 not applied." >&2; exit 1; } ;;
+    owned-allocx8) grep -q 'alloc_x8' "${tmp}/work/crates/wasm-client/src/template_dom.rs" || { echo "error: instantiate-alloc-x8 not applied." >&2; exit 1; } ;;
   esac
   (cd "${tmp}/work" && env -u CARGO_TARGET_DIR bash bench/csr/fandhe/build.sh)
   local out="${stash_dir}/${name}"
@@ -77,6 +86,14 @@ build_one() {
 }
 
 case "${1:-}" in
+  check)
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "${tmp:?}"' EXIT
+    for v in "${VARIANTS[@]}"; do
+      prepare_work "${v#*:}" "${tmp}" check
+      echo "ok: ${v%%:*} (${v#*:}) applies to ${BASE:0:9}"
+    done
+    ;;
   build)
     node_modules="${BENCH_NODE_MODULES:-${repo_root}/bench/csr/node_modules}"
     if [ ! -x "${node_modules}/.bin/esbuild" ]; then
