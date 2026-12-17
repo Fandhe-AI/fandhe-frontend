@@ -18,17 +18,33 @@ _bench_remap_reject_unsafe() {
   esac
 }
 
-_bench_remap_ere_escape() {
-  # ERE のメタ文字を 1 文字ずつ `\` で逃がす（sed のブラケット解釈は BSD と GNU で揃わないため使わない）。
-  local in="$1" out="" c i
-  for ((i = 0; i < ${#in}; i++)); do
-    c="${in:i:1}"
-    case "${c}" in
-      [].[*^\$+?\(\){}\|]) out="${out}\\${c}" ;;
-      *) out="${out}${c}" ;;
-    esac
+_bench_remap_needle_patterns() {
+  # 照合に使う grep の -e 引数を BENCH_WASM_NEEDLE_PATTERNS へ組み立てる。
+  # 単一セグメントの needle（`/root/` 等）は相対パスの途中にも現れうるため、照合時点の直下の項目ごとの
+  # 2 セグメントへ広げる（漏れるパスは実在する項目を通る）。列挙できなければ needle のまま照合する。
+  local needle="$1" inner dir e
+  inner="${needle#/}"
+  inner="${inner%/}"
+  BENCH_WASM_NEEDLE_PATTERNS=()
+  case "${inner}" in
+    */*)
+      BENCH_WASM_NEEDLE_PATTERNS=(-e "${needle}")
+      return 0
+      ;;
+  esac
+  dir="${needle%/}"
+  if [ ! -d "${dir}" ] || [ ! -r "${dir}" ] || [ ! -x "${dir}" ]; then
+    BENCH_WASM_NEEDLE_PATTERNS=(-e "${needle}")
+    return 0
+  fi
+  for e in "${dir}"/* "${dir}"/.[!.]* "${dir}"/..?*; do
+    if [ ! -e "${e}" ] && [ ! -L "${e}" ]; then continue; fi
+    if [ -d "${e}" ]; then
+      BENCH_WASM_NEEDLE_PATTERNS+=(-e "${e}/")
+    else
+      BENCH_WASM_NEEDLE_PATTERNS+=(-e "${e}")
+    fi
   done
-  printf '%s' "${out}"
 }
 
 _bench_remap_needle_collides() {
@@ -120,24 +136,15 @@ bench_wasm_path_remap_init() {
 }
 
 bench_wasm_assert_no_build_paths() {
-  # 2 セグメント以上の needle は位置を問わず一致とみなす（`&'static str` は NUL 終端されず他の文字列と隣接しうる）。
-  # 単一セグメントの needle だけ、直前が先頭かパスに使わないバイトのときに漏れとみなす
-  # （`/src` に置いた root が相対パス `crates/core/src/` に一致して止まらないため）。
+  # 照合は位置を問わない部分一致（`&'static str` は NUL 終端されず他の文字列と隣接しうる）。
   # grep の終了コードは 1 だけを漏れなしとし、2 以上（読み取り失敗等）は検査エラーで止める。
-  local wasm="$1" entry label needle inner escaped rc
+  local wasm="$1" entry label rc
   for entry in ${BENCH_WASM_LEAK_NEEDLES[@]+"${BENCH_WASM_LEAK_NEEDLES[@]}"}; do
     label="${entry%%:*}"
-    needle="${entry#*:}"
-    inner="${needle#/}"
-    inner="${inner%/}"
+    _bench_remap_needle_patterns "${entry#*:}"
+    if [ "${#BENCH_WASM_NEEDLE_PATTERNS[@]}" -eq 0 ]; then continue; fi
     rc=0
-    case "${inner}" in
-      */*) LC_ALL=C grep -a -F -q -e "${needle}" -- "${wasm}" || rc=$? ;;
-      *)
-        escaped="$(_bench_remap_ere_escape "${needle}")"
-        LC_ALL=C grep -a -E -q -e "(^|[^[:alnum:]._~+@/-])${escaped}" -- "${wasm}" || rc=$?
-        ;;
-    esac
+    LC_ALL=C grep -a -F -q "${BENCH_WASM_NEEDLE_PATTERNS[@]}" -- "${wasm}" || rc=$?
     case "${rc}" in
       0)
         echo "error: a build machine path (${label}) remains in ${wasm}." >&2

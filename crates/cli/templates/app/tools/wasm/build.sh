@@ -331,28 +331,32 @@ else
 fi
 
 # --- (f) ビルド機の絶対パスが残っていないこと（fail-closed。wasm-opt を skip した経路も検査） ---
-# 2 セグメント以上の needle は位置を問わず一致とみなす（`&'static str` は NUL 終端されず他の文字列と隣接しうる）。
-# 単一セグメントの needle だけ、直前が先頭かパスに使わないバイトのときに漏れとみなす（`/src` に置いた
-# プロジェクトが相対パス `wasm/src/` に一致して止まらないため）。grep は 1 だけを漏れなしとし、2 以上は検査エラーで止める。
+# 照合は位置を問わない部分一致（`&'static str` は NUL 終端されず他の文字列と隣接しうる）。
+# 単一セグメントの needle（`/root/` 等）は相対パスの途中にも現れうるため、照合時点の直下の項目ごとの
+# 2 セグメントへ広げる（漏れるパスは実在する項目を通る。列挙できなければ needle のまま照合する）。
+# grep は 1 だけを漏れなしとし、2 以上は検査エラーで止める。
 for entry in ${kept_needles[@]+"${kept_needles[@]}"}; do
   needle="${entry#*:}"
   inner="${needle#/}"
   inner="${inner%/}"
-  rc=0
+  patterns=()
   case "${inner}" in
-    */*) LC_ALL=C grep -a -F -q -e "${needle}" -- "${bg_wasm}" || rc=$? ;;
+    */*) patterns=(-e "${needle}") ;;
     *)
-      escaped=""
-      for ((i = 0; i < ${#needle}; i++)); do
-        c="${needle:i:1}"
-        case "${c}" in
-          [].[*^\$+?\(\){}\|]) escaped="${escaped}\\${c}" ;;
-          *) escaped="${escaped}${c}" ;;
-        esac
-      done
-      LC_ALL=C grep -a -E -q -e "(^|[^[:alnum:]._~+@/-])${escaped}" -- "${bg_wasm}" || rc=$?
+      dir="${needle%/}"
+      if [ ! -d "${dir}" ] || [ ! -r "${dir}" ] || [ ! -x "${dir}" ]; then
+        patterns=(-e "${needle}")
+      else
+        for e in "${dir}"/* "${dir}"/.[!.]* "${dir}"/..?*; do
+          if [ ! -e "${e}" ] && [ ! -L "${e}" ]; then continue; fi
+          if [ -d "${e}" ]; then patterns+=(-e "${e}/"); else patterns+=(-e "${e}"); fi
+        done
+      fi
       ;;
   esac
+  if [ "${#patterns[@]}" -eq 0 ]; then continue; fi
+  rc=0
+  LC_ALL=C grep -a -F -q "${patterns[@]}" -- "${bg_wasm}" || rc=$?
   case "${rc}" in
     0)
       echo "error: a build machine path (${entry%%:*}) remains in ${bg_wasm}." >&2

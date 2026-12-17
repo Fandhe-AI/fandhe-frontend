@@ -200,32 +200,65 @@ pub fn leak_needles(inputs: &RemapInputs) -> Vec<(&'static str, Vec<u8>)> {
     needles
 }
 
-/// パスの一部になりうるバイトか。単一セグメントの needle の直前がこれなら長いパスの途中とみなし、漏れに数えない。
-fn is_path_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b"._~+@/-".contains(&b)
-}
-
-/// needle が `/src/` のような単一セグメントか。相対パスの途中に現れうるため、これだけ境界を要求する。
+/// needle が `/root/` のような単一セグメントか。相対パスの途中にも現れうるため、そのままでは照合しない。
 fn is_single_segment(needle: &[u8]) -> bool {
     let inner = needle.strip_prefix(b"/").unwrap_or(needle);
     let inner = inner.strip_suffix(b"/").unwrap_or(inner);
     !inner.contains(&b'/')
 }
 
+/// ディレクトリ直下の項目名（ディレクトリは末尾 `/` 付き）。読めない・非 UTF-8 の名前があれば `None`。
+fn list_dir(dir: &Path) -> Option<Vec<String>> {
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(dir).ok()? {
+        let entry = entry.ok()?;
+        let mut name = entry.file_name().into_string().ok()?;
+        if entry.path().is_dir() {
+            name.push('/');
+        }
+        names.push(name);
+    }
+    Some(names)
+}
+
+/// 照合に使う needle の並び。単一セグメントの needle はビルド機上の直下の項目ごとの 2 セグメントへ広げる。
+/// 漏れるパスは実在する項目を通るため、相対パスの途中の `/root/` 等とは区別できる。列挙できなければ元の needle のまま照合する。
+fn expand_needle(needle: &[u8], list: &dyn Fn(&Path) -> Option<Vec<String>>) -> Vec<Vec<u8>> {
+    if !is_single_segment(needle) {
+        return vec![needle.to_vec()];
+    }
+    let Ok(s) = std::str::from_utf8(needle) else {
+        return vec![needle.to_vec()];
+    };
+    let dir = s.trim_end_matches('/');
+    match list(Path::new(dir)) {
+        Some(names) => names
+            .iter()
+            .map(|n| format!("{dir}/{n}").into_bytes())
+            .collect(),
+        None => vec![needle.to_vec()],
+    }
+}
+
 /// `bytes` に needle が含まれればそのラベルを返す（値は返さない）。
-/// 2 セグメント以上の needle は位置を問わず一致とみなす（`&'static str` は NUL 終端されず他の文字列と隣接しうる）。
-/// 単一セグメントの needle だけ、先頭か直前がパスに使わないバイトのときに一致とみなす（`/src` に置いた root が `crates/core/src/` に一致しないため）。
+/// 照合は位置を問わない部分一致（`&'static str` は NUL 終端されず他の文字列と隣接しうる）。
+/// 単一セグメントの needle は照合時点のファイルシステムで広げる（`expand_needle`）。
 pub fn find_leak(bytes: &[u8], needles: &[(&'static str, Vec<u8>)]) -> Option<&'static str> {
+    find_leak_with(bytes, needles, &list_dir)
+}
+
+fn find_leak_with(
+    bytes: &[u8],
+    needles: &[(&'static str, Vec<u8>)],
+    list: &dyn Fn(&Path) -> Option<Vec<String>>,
+) -> Option<&'static str> {
     needles
         .iter()
         .find(|(_, n)| {
-            if n.is_empty() {
-                return false;
-            }
-            let needs_boundary = is_single_segment(n);
-            bytes.windows(n.len()).enumerate().any(|(i, w)| {
-                w == n.as_slice() && (!needs_boundary || i == 0 || !is_path_byte(bytes[i - 1]))
-            })
+            !n.is_empty()
+                && expand_needle(n, list)
+                    .iter()
+                    .any(|e| !e.is_empty() && bytes.windows(e.len()).any(|w| w == e.as_slice()))
         })
         .map(|(label, _)| *label)
 }
@@ -328,44 +361,64 @@ mod tests {
         );
     }
 
-    #[test]
-    fn single_segment_needles_require_a_boundary() {
-        let mut i = inputs();
-        i.roots = vec!["/src".into()];
-        let needles = leak_needles(&i);
-        assert_eq!(find_leak(b"x/src/lib.rs", &needles), None);
-        assert_eq!(
-            find_leak(b"x\0/src/lib.rs", &needles),
-            Some("WORKSPACE_ROOT")
-        );
-        assert_eq!(find_leak(b"/src/lib.rs", &needles), Some("WORKSPACE_ROOT"));
-    }
-
-    #[test]
-    fn short_roots_do_not_match_remapped_relative_paths() {
-        for root in ["/src", "/core", "/crates"] {
-            let mut i = inputs();
-            i.roots = vec![root.into()];
-            let needles = leak_needles(&i);
-            let remapped = b"crates/core/src/lib.rs\0crates/wasm-full/src/core/mod.rs\0";
-            assert_eq!(find_leak(remapped, &needles), None, "root {root}");
-            let leaked = format!("x.rs\0{root}/crates/core/src/lib.rs");
-            assert_eq!(
-                find_leak(leaked.as_bytes(), &needles),
-                Some("WORKSPACE_ROOT"),
-                "root {root}"
-            );
+    /// テスト用の列挙: `/root` と `/src` だけが実在し、それ以外は列挙できない。
+    fn fake_list(dir: &Path) -> Option<Vec<String>> {
+        match dir.to_str()? {
+            "/root" => Some(vec![
+                "private/".into(),
+                ".cargo/".into(),
+                "notes.txt".into(),
+            ]),
+            "/src" => Some(vec!["crates/".into(), "Cargo.toml".into()]),
+            "/empty" => Some(vec![]),
+            _ => None,
         }
     }
 
     #[test]
-    fn short_home_does_not_match_inside_a_relative_path() {
+    fn short_home_leak_is_found_after_an_unterminated_string() {
         let mut i = inputs();
         i.home = Some("/root".into());
         i.cargo_home = Some("/root/.cargo".into());
         let needles = leak_needles(&i);
-        assert_eq!(find_leak(b"crates/a/src/root/mod.rs\0", &needles), None);
-        assert_eq!(find_leak(b"\0/root/x/a.rs", &needles), Some("HOME"));
+        let find = |b: &[u8]| find_leak_with(b, &needles, &fake_list);
+        assert_eq!(find(b"abc/root/private/a.rs"), Some("HOME"));
+        assert_eq!(find(b"\0/root/notes.txt"), Some("HOME"));
+        assert_eq!(find(b"crates/a/src/root/mod.rs\0"), None);
+    }
+
+    #[test]
+    fn short_root_leak_is_found_and_relative_paths_are_not() {
+        let mut i = inputs();
+        i.roots = vec!["/src".into()];
+        let needles = leak_needles(&i);
+        let find = |b: &[u8]| find_leak_with(b, &needles, &fake_list);
+        let remapped = b"crates/core/src/lib.rs\0/cargo/registry/src/i/a/src/lib.rs\0/rustc/abc123/library/core/src/x.rs";
+        assert_eq!(find(remapped), None);
+        assert_eq!(
+            find(b"x/src/crates/core/src/lib.rs"),
+            Some("WORKSPACE_ROOT")
+        );
+        assert_eq!(find(b"x/src/Cargo.toml"), Some("WORKSPACE_ROOT"));
+    }
+
+    #[test]
+    fn unlistable_single_segment_needle_matches_anywhere() {
+        let mut i = inputs();
+        i.roots = vec!["/core".into()];
+        let needles = leak_needles(&i);
+        assert_eq!(
+            find_leak_with(b"crates/core/src/lib.rs", &needles, &fake_list),
+            Some("WORKSPACE_ROOT")
+        );
+    }
+
+    #[test]
+    fn empty_single_segment_dir_has_nothing_to_leak() {
+        let mut i = inputs();
+        i.roots = vec!["/empty".into()];
+        let needles = leak_needles(&i);
+        assert_eq!(find_leak_with(b"/empty/", &needles, &fake_list), None);
     }
 
     #[test]
