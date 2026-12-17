@@ -41,7 +41,8 @@ ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
 quiet_once() {
   local l top busy
   l="$(uptime | sed 's/.*load averages*: //' | awk '{print $1}' | tr -d ,)"
-  top="$(ps -Ao user,pcpu,comm -r | awk -v me="${ME}" 'NR>1 && NR<=6 {n=split($3,a,"/"); printf "%s %s %s; ", ($1==me?"self":"other"), $2, a[n]}')"
+  # 他の利用者のプロセスは名前を出さず CPU だけを残す（quiet.log をそのままコミットできるように）。
+  top="$(ps -Ao user,pcpu,comm -r | awk -v me="${ME}" 'NR>1 && NR<=6 {n=split($3,a,"/"); if ($1==me) printf "self %s %s; ", $2, a[n]; else printf "other %s; ", $2}')"
   busy="$(ps -Ao pcpu,comm -r | awk 'NR>1 && $1>=20 && $2 !~ /(sshd|sshd-session|\/ps)$/' | wc -l | tr -d ' ')"
   echo "$(date '+%F %T') $1 load1=${l} busy=${busy} top=[${top}]" >> "${QL}"
   awk -v l="${l}" 'BEGIN{exit !(l<3)}' && [ "${busy}" -eq 0 ]
@@ -205,7 +206,7 @@ if [ "${#good[@]}" -ge 2 ]; then
   assemble "${good[@]}"
   G="${OUT}/agg"
   node "${script_dir}/aggregate.mjs" --fandhe-base "${G}/fandhe-base-plain.jsonl" --fandhe-marks "${G}/fandhe-timed-marks.jsonl" \
-    --fandhe-full "${G}/fandhe-timed-full.jsonl" --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
+    --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
     --vanilla-retain "${G}/vanilla-retain-plain.jsonl" --deferdrop "${G}/fandhe-deferdrop-plain.jsonl" --dropfirst "${G}/fandhe-dropfirst-plain.jsonl" \
     --fastpath "${G}/fandhe-fastpath-plain.jsonl" --statedefer "${G}/fandhe-statedefer-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
   ev "AGGREGATE rc=$?"

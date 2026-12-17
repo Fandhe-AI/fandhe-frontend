@@ -15,7 +15,7 @@ index be73e9d..309a622 100644
                  }
              }
 -            Act::Clear => self.rows = Vec::new(),
-+            // 計測専用: 状態の Vec は次の create・update の冒頭へ回す（アプリ側の同期解放の費用を測る）。
++            // 計測専用: 状態の Vec は次の create の冒頭へ回す（アプリ側の同期解放の費用を測る）。
 +            Act::Clear => DEFERRED.with(|d| d.borrow_mut().push(std::mem::take(&mut self.rows))),
          }
      }

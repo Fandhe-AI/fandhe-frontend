@@ -18,7 +18,7 @@
 
 - 計測機は Mac mini（Apple M4・10 コア・16 GiB、macOS 27.0.1、AC 電源、低電力モード無効）。rustc / cargo 1.100.0、node v24.21.0・npm 11.11.1、wasm-bindgen 0.2.127、wasm-opt 116（pin）、Chrome 155.0.8059.80。`BENCH_SKIP_WASM_OPT` は使っていない
 - ビルドは BASE `9b12ae44c` に各パッチを当てた 9 構成。採ったセッションはすべて 01:47 のビルド（`build-sha.txt`）を使った。wasm・bundle の sha256 は各試行の開始時と、成立した試行 4・5 の終了時に照合し、すべて一致した（`events.log` の `SHA_OK`）。最初の試行の 00:19 のビルドは別の一時パスで作ったため fandhe の wasm の sha256 が違う（vanilla は同じ）。そのビルドでの時間の値は採っていない。fandhe は wasm-client 0.13.0 / wasm-full 0.60.1
-- ドライバーは `bench/clear-stage-timing/session.sh`（計測で使ったものと、本変更でコミットしたものの差はコメント 1 行だけ）。各ラン 100 反復で、無効ランは 0 件（全 100 ランで終了コード 0、`rows_ok`・`escape_ok` 真、反復 100、版数の印一致、マークの恒等式 1% 以内、full の clear に `unclassified` 0 件）。full の clear の import 呼び出しは `text_content` 区間の `clear` 分類 1 回 × 100 反復だけだった
+- ドライバーは `bench/clear-stage-timing/session.sh`（計測で使ったものとの差は、コメント、`quiet.log` に他の利用者のプロセス名を出さないこと、集計で使わない `--fandhe-full` を渡さないことだけ。計測時の `quiet.log` は他の利用者のプロセス名を後から除いた）。各ラン 100 反復で、無効ランは 0 件（全 100 ランで終了コード 0、`rows_ok`・`escape_ok` 真、反復 100、版数の印一致、マークの恒等式 1% 以内、full の clear に `unclassified` 0 件）。full の clear の import 呼び出しは `text_content` 区間の `clear` 分類 1 回 × 100 反復だけだった
 - 手元機の負荷が高かったため、手元では数値を採っていない。決定的なカウンタ（§48.3）は手元で `BENCH_SKIP_WASM_OPT=1` で採った
 
 ### 48.1 判定規則（計測前に固定）

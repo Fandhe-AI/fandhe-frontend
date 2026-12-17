@@ -2,7 +2,7 @@
 // clear の内訳（run.mjs --profile clear / vanilla-clear の JSONL）を markdown へ集計する（#4531）。
 //
 //   node bench/clear-stage-timing/aggregate.mjs --fandhe-base f --fandhe-marks f --vanilla-base f --vanilla-marks f \
-//     [--fandhe-full f] [--vanilla-retain f] [--deferdrop f] [--dropfirst f] [--fastpath f] [--statedefer f]
+//     [--vanilla-retain f] [--deferdrop f] [--dropfirst f] [--fastpath f] [--statedefer f]
 //
 // 各ファイルは 1 行 = 1 ラン（ラウンド順）。値は反復の平均をランごとに出し、ラウンド間の下側中央値と範囲で示す。
 // 対はラウンド単位（同じ行番号どうし）で組み、正確な両側の符号検定（p < 0.05）で判定する。判定規則は報告の §N.1 が正。
@@ -132,7 +132,7 @@ export function render(r) {
 }
 
 function parse(argv) {
-  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--fandhe-full": "ff", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-retain": "vr", "--deferdrop": "deferdrop", "--dropfirst": "dropfirst", "--fastpath": "fastpath", "--statedefer": "statedefer" };
+  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-retain": "vr", "--deferdrop": "deferdrop", "--dropfirst": "dropfirst", "--fastpath": "fastpath", "--statedefer": "statedefer" };
   const out = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = m[argv[i]];
