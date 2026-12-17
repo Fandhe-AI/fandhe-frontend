@@ -14,6 +14,7 @@ export const SECTIONS = [
   "assemble",
   "commit_keys",
   "tail",
+  "fresh_alloc",
   "exit",
 ];
 

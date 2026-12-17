@@ -1,0 +1,17 @@
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index 5a980fd..d4ee146 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -207,6 +207,12 @@ impl TemplateList {
+         if old_keys.len() != old_rows.len() {
+             return Err(err("template list: state mismatch"));
+         }
++        // vec_x8: fresh・old_slots・rows 相当の Vec 3 本を、7 回余分に確保して捨てる。
++        for _ in 0..7 {
++            core::hint::black_box((0..keys.len()).map(|_| None).collect::<Vec<Option<TemplateInstance>>>());
++            core::hint::black_box((0..old_rows.len()).map(|_| None).collect::<Vec<Option<TemplateInstance>>>());
++            core::hint::black_box(Vec::<TemplateInstance>::with_capacity(keys.len()));
++        }
+         let mut host = DomHost {
+             container: &self.container,
+             document,

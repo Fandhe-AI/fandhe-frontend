@@ -11,7 +11,7 @@
 # 前提: bench/stage-timing/spike.sh と同じ（pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts）。
 set -euo pipefail
 
-BASE="3107b820d287799f4eb997aeca5ff3d4ae214412"
+BASE="56fd5212394e90a0d630eea5f9766c672dc56216"
 # 構成名:パッチ（+ 区切り）。パッチ無しは -。
 VARIANTS=(
   "owned-base:-"
@@ -20,6 +20,7 @@ VARIANTS=(
   "owned-checkedx8:checked-x8"
   "owned-findslotx8:find-slot-x8"
   "owned-allocx8:instantiate-alloc-x8"
+  "owned-vecx8:vec-x8"
 )
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -71,6 +72,7 @@ build_one() {
     owned-nochecked) grep -q 'let ok = true;' "${tmp}/work/crates/core/src/template.rs" || { echo "error: no-checked not applied." >&2; exit 1; } ;;
     owned-findslotx8) grep -q 'for _ in 0..7' "${tmp}/work/crates/wasm-client/src/template_dom.rs" || { echo "error: find-slot-x8 not applied." >&2; exit 1; } ;;
     owned-allocx8) grep -q 'alloc_x8' "${tmp}/work/crates/wasm-client/src/template_dom.rs" || { echo "error: instantiate-alloc-x8 not applied." >&2; exit 1; } ;;
+    owned-vecx8) grep -q 'vec_x8' "${tmp}/work/crates/wasm-client/src/template_list.rs" || { echo "error: vec-x8 not applied." >&2; exit 1; } ;;
   esac
   (cd "${tmp}/work" && env -u CARGO_TARGET_DIR bash bench/csr/fandhe/build.sh)
   local out="${stash_dir}/${name}"

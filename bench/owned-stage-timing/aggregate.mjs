@@ -2,7 +2,7 @@
 // 新 API の工程別計測（run.mjs --profile owned の JSONL）を markdown の表へ集計する。
 //
 //   node bench/owned-stage-timing/aggregate.mjs --plain f --marks f --full f \
-//     [--nochecked f] [--checkedx8 f] [--findslotx8 f] [--allocx8 f]
+//     [--nochecked f] [--checkedx8 f] [--findslotx8 f] [--allocx8 f] [--vecx8 f]
 //
 // 行の順がラウンド順。値は反復の平均をラウンドごとに出し、ラウンド間の中央値と範囲で示す。
 // 除去構成の差は同じラウンドの plain との対で取る（run_csr の p50 は 0.1 ms 刻みで差を分解できない）。
@@ -17,12 +17,13 @@ export const X8_EXTRA = 7;
 /**
  * op あたりの呼び出し回数（行 1,000 × 束縛 2。束縛は `bench/csr/fandhe/src/owned.rs` の ROW の id・label）。
  * create・update とも全行・全束縛で `write` → `checked` → `set`（`find_slot` を 1 回）が走る。
- * instantiate は create の新規 1,000 行だけ（update は新規行なし）。
+ * instantiate は create の新規 1,000 行だけ（update は新規行なし）。apply は op あたり 1 回。
  */
 export const CALLS = {
   checked: { create: 2000, update: 2000 },
   findslot: { create: 2000, update: 2000 },
   instantiate: { create: 1000, update: 0 },
+  applyvec: { create: 1, update: 1 },
 };
 
 export function opMean(run, op) {
@@ -71,7 +72,8 @@ export function buildStages(marksRun, fullRun, op) {
     },
     { key: "rb_rust", label: "行の実体化: Rust のみ・推定（checked・find_slot・前回値コピー・確保）", ms: resid("rows_build") },
     { key: "insert", label: "DOM への挿入（insertBefore）", ms: t[si("insert")] },
-    { key: "assemble_prep", label: "apply の Vec 準備（fresh 取り出し・old_slots・rows の確保）", ms: t[si("assemble_prep")] },
+    { key: "fresh_alloc", label: "apply の fresh の確保（host.fresh）", ms: t[si("fresh_alloc")] },
+    { key: "assemble_prep", label: "apply の Vec 準備（old_slots・rows の確保と fresh の受け取り）", ms: t[si("assemble_prep")] },
     { key: "asm_write", label: "行の組み立て: 残る行の書き込み（DOM）", ms: dom(asm, ci("write")), calls: cn(asm, ci("write")) },
     {
       key: "asm_other",
@@ -144,6 +146,7 @@ export function render(input) {
     ["checkedx8", "owned-checkedx8"],
     ["findslotx8", "owned-findslotx8"],
     ["allocx8", "owned-allocx8"],
+    ["vecx8", "owned-vecx8"],
   ];
   for (const [k, v] of opt) if (input[k]?.length) validateRuns(input[k], k, { mode: "plain", version: `+spike-${v}` });
   const out = [];
@@ -198,6 +201,7 @@ export function render(input) {
     ["checkedx8", "checked", "checked（検証の呼び出し）"],
     ["findslotx8", "findslot", "C2 find_slot"],
     ["allocx8", "instantiate", "C3 instantiate の確保（上限の目安）"],
+    ["vecx8", "applyvec", "C4 apply の Vec 3 本（fresh・old_slots・rows）"],
   ].filter(([k]) => input[k]?.length);
   if (amp.length) {
     out.push("");
@@ -221,19 +225,19 @@ export function render(input) {
   out.push("| 候補 | op | 推定 ms（中央値） | 範囲 | 割合 | 備考 |");
   out.push("|---|---|---|---|---|---|");
   const cands = [];
-  for (const [k, c, label] of [["findslotx8", "findslot", "C2 find_slot の添字渡し"], ["allocx8", "instantiate", "C3 instantiate の確保集約（上限）"]]) {
+  for (const [k, c, label] of [["findslotx8", "findslot", "C2 find_slot の添字渡し"], ["allocx8", "instantiate", "C3 instantiate の確保集約（上限）"], ["vecx8", "applyvec", "C4 apply の Vec 削減（判定値）"]]) {
     if (!input[k]?.length) continue;
     for (const op of ["create", "update"]) {
       const e = contribution(plain, input[k], op, CALLS[c][op]);
-      if (e) cands.push({ label, op, v: e, note: "増幅の傾き" });
+      if (e) cands.push({ label, op, v: e, note: k === "vecx8" ? "増幅の傾き（判定に使う）" : "増幅の傾き" });
     }
   }
   for (const op of ["create", "update"]) {
     const v = across(
       Array.from({ length: nr }, (_, k) => buildStages(marks[k], full[k], op)),
-      (r) => r.sections.assemble_prep,
+      (r) => r.sections.assemble_prep + r.sections.fresh_alloc,
     );
-    cands.push({ label: "C4 apply の Vec 削減（assemble_prep 区間）", op, v: { median: v.median, range: v.range }, note: "区間の直接計時" });
+    cands.push({ label: "C4 区間の直接計時（fresh_alloc + assemble_prep）", op, v: { median: v.median, range: v.range }, note: "照合用（判定に使わない）" });
   }
   for (const { label, op, v, note } of cands) {
     const base = median(plain.map((r) => opMean(r, op)));
@@ -265,7 +269,7 @@ function main() {
     return a[i + 1];
   };
   const input = { plain: readJsonl(get("--plain", true)), marks: readJsonl(get("--marks", true)), full: readJsonl(get("--full", true)) };
-  for (const k of ["nochecked", "checkedx8", "findslotx8", "allocx8"]) {
+  for (const k of ["nochecked", "checkedx8", "findslotx8", "allocx8", "vecx8"]) {
     const p = get(`--${k}`, false);
     if (p) input[k] = readJsonl(p);
   }

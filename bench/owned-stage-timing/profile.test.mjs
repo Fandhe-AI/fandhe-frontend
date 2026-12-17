@@ -5,6 +5,7 @@ import { CATEGORIES, IGNORED, RULES, SECTIONS } from "./profile.mjs";
 assert.equal(new Set(SECTIONS).size, SECTIONS.length);
 assert.equal(SECTIONS[0], "entry");
 assert.equal(SECTIONS[SECTIONS.length - 1], "exit");
+assert.ok(SECTIONS.includes("fresh_alloc"));
 assert.equal(CATEGORIES[CATEGORIES.length - 1], "unclassified");
 const seen = new Map();
 for (const [cat, names] of Object.entries(RULES)) {
