@@ -37,6 +37,7 @@
 | §48 | clear_op の fandhe と vanilla の差の内訳（#4531） | [`perf-baseline-2026-12-clear-op-breakdown.md`](perf-baseline-2026-12-clear-op-breakdown.md) |
 | §49 | clear_op の解放を減らす実装（#4532） | [`perf-baseline-2026-12-clear-op-breakdown.md`](perf-baseline-2026-12-clear-op-breakdown.md) |
 | §50 | create_op の fandhe と vanilla の差の内訳（#4530） | [`perf-baseline-2026-12-create-op-breakdown.md`](perf-baseline-2026-12-create-op-breakdown.md) |
+| §51 | create の確保・再確保を減らす実装（#4533） | [`perf-baseline-2026-12-create-op-breakdown.md`](perf-baseline-2026-12-create-op-breakdown.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 
