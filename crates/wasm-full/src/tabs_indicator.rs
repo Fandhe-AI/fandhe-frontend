@@ -190,12 +190,16 @@ pub fn format_px(value: f64) -> Option<String> {
         return None;
     }
     let rounded = (value * 100.0).round() / 100.0;
+    // |value| > f64::MAX / 100 では value * 100 が無限大になるため、出力せず None にする。
+    if !rounded.is_finite() {
+        return None;
+    }
     // -0.0 を "-0px" として出力しないよう正規化する。
     let rounded = if rounded == 0.0 { 0.0 } else { rounded };
     if rounded.fract() == 0.0 {
         Some(format!("{}px", rounded as i64))
     } else {
-        // 非整数になるのは |scaled| < 2^53 のときだけなので、整数演算で小数 2 桁を組む。
+        // 非整数になるのは |rounded| < 2^53 のときだけで、|scaled| は 100 * 2^53 未満（i64 に収まる）。整数演算で小数 2 桁を組む。
         // `{:.2}` の f64 整形（約 10 KB の dragon 系ルーチン）を wasm へリンクしないための実装。
         let scaled = (value * 100.0).round() as i64;
         let sign = if scaled < 0 { "-" } else { "" };
@@ -371,6 +375,10 @@ mod tests {
         assert_eq!(format_px(f64::NAN), None);
         assert_eq!(format_px(f64::INFINITY), None);
         assert_eq!(format_px(f64::NEG_INFINITY), None);
+        // value * 100 が無限大へ溢れる巨大な有限値も出力しない。
+        assert_eq!(format_px(1e308), None);
+        assert_eq!(format_px(f64::MAX), None);
+        assert_eq!(format_px(-f64::MAX), None);
     }
 
     #[test]
