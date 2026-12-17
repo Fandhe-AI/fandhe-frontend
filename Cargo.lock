@@ -154,7 +154,7 @@ version = "0.8.0"
 
 [[package]]
 name = "fandhe-frontend-dist-server"
-version = "0.10.9"
+version = "0.10.10"
 dependencies = [
  "brotli",
  "fandhe-frontend-app",
@@ -227,7 +227,7 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-wasm-full"
-version = "0.59.0"
+version = "0.60.0"
 dependencies = [
  "fandhe-frontend-animation",
  "fandhe-frontend-app",

@@ -287,11 +287,16 @@ fn scope_features_referenced_in_source_are_declared_and_defaulted_in_cargo_toml(
     let features_section = &cargo_toml[features_section_start..];
 
     for feature in &scope_features {
-        let decl = format!("\n{feature} = []\n");
+        // `listbox` は keynav 専用で配線に関与しないため `headless-wiring` を含意しない。
+        let decl = if feature == "listbox" {
+            format!("\n{feature} = []\n")
+        } else {
+            format!("\n{feature} = [\"headless-wiring\"]\n")
+        };
         assert!(
             features_section.contains(&decl),
             "feature_gating_contract: Cargo.toml の [features] に \
-             \"{feature} = []\" 宣言が見つからない"
+             {decl:?} 宣言が見つからない"
         );
         let default_entry = format!("\"{feature}\",\n");
         assert!(
@@ -440,7 +445,7 @@ const OWNED_WIRE_METHODS: &[(&str, &str)] = &[
 ];
 
 /// `OwnedRuntime::wire` の feature ゲート付き配線は直前行が対応する cfg、
-/// readonly click guard は常時配線（cfg なし）であること。
+/// headless クリック配線は `headless-wiring` の cfg、readonly click guard は cfg なしの常時配線であること。
 #[test]
 fn owned_runtime_wire_calls_are_cfg_gated() {
     let src = fs::read_to_string(crate_root().join("src/owned_dom.rs")).expect("owned_dom.rs");
@@ -477,10 +482,27 @@ fn owned_runtime_wire_calls_are_cfg_gated() {
         );
     }
 
+    // guard は `wire_events` の直後に cfg なしで置く（どの feature 構成でも登録される）。
     let guard = expect_once("crate::keynav::wire_readonly_click_guard(root.clone())?;");
+    assert_eq!(
+        trimmed[guard - 1],
+        "})?;",
+        "readonly click guard は `wire_events` の直後に cfg なしで置くこと（feature に依存させない常時配線）"
+    );
+    assert_eq!(
+        trimmed[guard - 3],
+        "wire_events(root.clone(), move |a: ActionRef| {",
+        "readonly click guard の直前は `wire_events` の呼び出しであること"
+    );
+    let headless = expect_once("crate::headless::wire_headless_component(");
+    assert_eq!(
+        trimmed[headless - 1],
+        "#[cfg(feature = \"headless-wiring\")]",
+        "headless クリック配線は `headless-wiring` でゲートされること"
+    );
     assert!(
-        !trimmed[guard - 1].starts_with("#[cfg("),
-        "readonly click guard は feature に依存させない常時配線であること"
+        cargo.contains("\nheadless-wiring = []\n") && cargo.contains("  \"headless-wiring\","),
+        "`headless-wiring` が Cargo.toml の [features] と default に存在すること"
     );
 }
 
@@ -617,10 +639,10 @@ fn owned_runtime_component_wiring_is_cfg_gated() {
     }
 }
 
-/// `OwnedRuntime::wire` の headless クリック配線と readonly click guard は常時配線、
-/// `wire_keynav` は `keynav` feature 付きの 1 文であること（旧 `Runtime` と同じ不変条件）。
+/// `OwnedRuntime::wire` の headless クリック配線は `headless-wiring`、readonly click guard は常時、
+/// `wire_keynav` は `keynav` feature 付きの 1 文であること。
 #[test]
-fn owned_runtime_wire_keeps_headless_ungated_and_keynav_gated() {
+fn owned_runtime_wire_gates_headless_by_wiring_feature_and_keynav_by_keynav() {
     let src = fs::read_to_string(crate_root().join("src/owned_dom.rs"))
         .expect("src/owned_dom.rs must be readable");
     let lines = meaningful_lines(&src);
@@ -634,15 +656,15 @@ fn owned_runtime_wire_keeps_headless_ungated_and_keynav_gated() {
         assert_eq!(hits.len(), 1, "{needle} must appear exactly once");
         lines[hits[0] - 1].1.trim().to_string()
     };
-    for ungated in [
-        "crate::headless::wire_headless_component(",
-        "crate::keynav::wire_readonly_click_guard(root.clone())?;",
-    ] {
-        assert!(
-            !prev_of(ungated).starts_with("#[cfg("),
-            "{ungated} must not be feature-gated"
-        );
-    }
+    assert_eq!(
+        prev_of("crate::headless::wire_headless_component("),
+        "#[cfg(feature = \"headless-wiring\")]",
+        "wire_headless_component must be gated by headless-wiring"
+    );
+    assert!(
+        !prev_of("crate::keynav::wire_readonly_click_guard(root.clone())?;").starts_with("#[cfg("),
+        "wire_readonly_click_guard must not be feature-gated"
+    );
     assert_eq!(
         prev_of("crate::keynav::wire_keynav(root.clone())?;"),
         "#[cfg(feature = \"keynav\")]"

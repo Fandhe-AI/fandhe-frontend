@@ -958,6 +958,16 @@ jobs:
         if: steps.check-wasm-full.outputs.exists == 'true'
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_headless_browser
 
+      # イシュー #4519: 束縛点の XSS 回帰を `dispatch_action` で確かめる。クリック配線（`headless-wiring`）に
+      # 依存しないため、既定構成と bench 相当の `--no-default-features` の両方で実行する。後者では
+      # `owned_dom_headless_browser` の配線に依存しないテスト（XSS 回帰を含む）も実行する。changed-paths の if は付けない。
+      - name: Run wasm-full owned-dom headless XSS browser tests (headless Chrome)
+        if: steps.check-wasm-full.outputs.exists == 'true'
+        run: |
+          CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_headless_xss_browser
+          CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --no-default-features --features wasm-bindgen-exports --test owned_dom_headless_xss_browser
+          CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --no-default-features --features wasm-bindgen-exports --test owned_dom_headless_browser
+
       # イシュー #4462: `OwnedRuntime` の position 配線（配線時の配置・dispatch 後の再配置・global controller）。
       # `position` は既定 on のため既定の feature で対象になる（無効構成ではファイルごとコンパイル対象外）。
       - name: Run wasm-full owned-dom position browser tests (headless Chrome)
@@ -3109,6 +3119,8 @@ jobs:
 
       - name: "cargo clippy (wasm32-unknown-unknown, feature: perf-assert, issue #2328)"
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,perf-assert --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
+      - name: "cargo clippy (wasm32-unknown-unknown, feature: headless-wiring, issue #4519)"
+        run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,headless-wiring --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: keynav, issue #2328)"
         run: cargo clippy -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports,keynav --target wasm32-unknown-unknown --all-targets --locked -- -D warnings
       - name: "cargo clippy (wasm32-unknown-unknown, feature: focus-visible, issue #2328)"

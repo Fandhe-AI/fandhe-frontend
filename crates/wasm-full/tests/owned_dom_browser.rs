@@ -659,6 +659,35 @@ fn find(host: &Element, selector: &str) -> Element {
     host.query_selector(selector).unwrap().unwrap()
 }
 
+/// readonly RadioGroup のネイティブ radio への click は `OwnedRuntime` が feature に関わらず張る
+/// `wire_readonly_click_guard` で打ち消され、readonly でない項目への click は打ち消されないこと。
+/// cfg を付けないので、`headless-wiring` などを外した縮小構成でも同じ確認が走る。
+#[wasm_bindgen_test]
+fn readonly_radio_click_is_prevented_in_every_feature_configuration() {
+    let (rt, host) = mount_with(
+        r#"<div data-scope="radio-group" data-part="root" role="radiogroup">
+        <label data-scope="radio-group" data-part="item" data-value="ro" data-readonly=""><input data-scope="radio-group" data-part="item-hidden-input" type="radio" name="rg" value="ro" data-action="pick"></label>
+        <label data-scope="radio-group" data-part="item" data-value="rw"><input data-scope="radio-group" data-part="item-hidden-input" type="radio" name="rg" value="rw"></label>
+        </div>"#,
+    );
+    let cancelable_click = || {
+        let init = EventInit::new();
+        init.set_bubbles(true);
+        init.set_cancelable(true);
+        Event::new_with_event_init_dict("click", &init).unwrap()
+    };
+    let ro = find(&host, "input[value=ro]");
+    assert!(!ro.dispatch_event(&cancelable_click()).unwrap());
+    assert!(!ro.dyn_into::<HtmlInputElement>().unwrap().checked());
+    assert!(
+        rt.component().seen.is_empty(),
+        "readonly item の data-action は dispatch されないこと"
+    );
+    assert!(find(&host, "input[value=rw]")
+        .dispatch_event(&cancelable_click())
+        .unwrap());
+}
+
 #[cfg(any(
     feature = "focus-visible",
     feature = "clipboard",

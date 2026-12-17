@@ -1,8 +1,8 @@
 # wasm-full feature 選択ガイド
 
 本ドキュメントはイシュー #2330 を契機に作成しました。`fandhe-frontend-wasm-full`
-（イシュー #2326/#2327）が持つ 2 軸の Cargo feature（配線群別 33 件・
-scope 別 16 件、いずれも既定 on。このほか別枠 9 件も既定 on で、既定の合計は 58 件。
+（イシュー #2326/#2327）が持つ 2 軸の Cargo feature（配線群別 34 件・
+scope 別 16 件、いずれも既定 on。このほか別枠 9 件も既定 on で、既定の合計は 59 件。
 `OwnedRuntime` は feature を持たず常に有効〔§15〕）と、`fandhe-frontend-dist-server`
 （イシュー #2329）が配布する最小構成を、利用者向けに一箇所へ集約します。
 機械可読な一次情報（対応表そのもの）は `crates/wasm-full/src/lib.rs`
@@ -44,7 +44,7 @@ scope 別 16 件、いずれも既定 on。このほか別枠 9 件も既定 on 
 |---|---|
 | `events::wire_events` | ゲートしない（`data-action` 委譲、全構成必須） |
 | `keynav::wire_readonly_click_guard` | ゲートしない（readonly RadioGroup の click capture 保護） |
-| `headless::wire_headless_component` | ゲートしない（`headless::MAPPING_TABLE` 全行のクリック dispatch） |
+| `headless::wire_headless_component` | `headless-wiring`（`headless::MAPPING_TABLE` 全行のクリック dispatch、content_height・tabs_indicator の同期） |
 | `keynav::wire_keynav` | `keynav` |
 | `focus_visible::wire_focus_visible` | `focus-visible` |
 | `OwnedRuntime` の `wire_avatar` | `avatar` |
@@ -370,15 +370,28 @@ feature 名は `headless::MAPPING_TABLE` の `scope` 文字列と一致します
 （同 1 行）・`pin-input`（同 1 行、境界行）も、それぞれ同名 feature で MAPPING_TABLE 行を追加ゲートします
 （上表とは別枠）。
 
+scope feature 15 件（`listbox` を除く）と配線群別 feature `sidebar`・`signature-pad`・`pin-input`
+の計 18 件が `headless-wiring` を含意します。
 readonly RadioGroup の click capture 保護（`keynav::wire_readonly_click_guard`）
-はいずれの scope feature にも依存しない常時配線です。`radio-group` を off
+はいずれの feature にも依存しない常時配線です。`radio-group` や `headless-wiring` を off
 にしても、この保護は失われません。
 
-## 5. feature に関わらず常時有効な配線
+## 5. 常時有効な配線と `headless-wiring`
+
+feature に関わらず常時有効な配線は次の 2 つです。
 
 - `events::wire_events`（`data-action` 委譲）
 - `keynav::wire_readonly_click_guard`（readonly RadioGroup の click capture 保護）
-- `headless::wire_headless_component`（`headless::MAPPING_TABLE` 全行のクリック dispatch）。`OwnedRuntime` が常時配線する
+
+feature `headless-wiring`（既定 on）は、`OwnedRuntime` の `headless::wire_headless_component`
+（`headless::MAPPING_TABLE` 全行のクリック dispatch、content_height・tabs_indicator の同期、
+`position` の自動再配置）をゲートします（設計は `docs/design/wasm-full-headless-wiring-gate.md`）。
+
+`headless-wiring` を含意する 18 件（scope feature 15 件と `sidebar`・`signature-pad`・`pin-input`）を
+1 つも選ばない `default-features = false` 構成では、この配線は張られません。クリック dispatch が
+必要なら `headless-wiring` を明示します。`position` は `headless-wiring` を含意しないため、
+自動再配置には両方が要ります。`wire_headless_component` は直接利用の公開 API で、
+`headless-wiring` が無くても呼べます。
 
 ## 6. gating 対象外の直接利用 API
 
@@ -450,19 +463,21 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.54.0 | `OwnedRuntime` が feature `layout-animation` の一覧の FLIP と shared-layout を動かす（イシュー #4426）。既定 on の挙動の追加 |
 | 0.57.0 | `entry` の `mount`・`hydrate` が `OwnedRuntime` で動く（イシュー #4435）。`hydrate` は `data-hydrate-*` を復元し、骨格が無ければ作る（`owned_app_state::hydrate_app_state` を追加）。`wasm-bindgen-exports` が `owned-dom` を含意する |
 | 0.58.0 | 旧 `Runtime` を削除し（wasm-client 0.12.0 で旧 keyed 照合も削除、#4439）、feature `owned-dom` を廃止（常時有効）。`default` 配列は 58 件。`default-features = false` の利用者は `features` から `owned-dom` を外す |
+| 0.60.0 | feature `headless-wiring` を追加（イシュー #4519）。`OwnedRuntime` の headless クリック配線をゲートし（readonly click guard は常時配線のまま）、scope feature 15 件と配線群別 feature `sidebar`・`signature-pad`・`pin-input` の計 18 件が含意する。これらを選ばない `default-features = false` 構成では配線されなくなる（`headless-wiring` を明示する）。`default` 配列は 59 件 |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
 従来どおりの挙動を維持するには、`Cargo.toml` の依存指定へ `default` 配列
-と同じ 58 件を明示してください（`entry` 機能を使わないアプリは
+と同じ 59 件を明示してください（`entry` 機能を使わないアプリは
 `wasm-bindgen-exports` を省略できます）。
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.52.0"
+version = "0.60.0"
 default-features = false
 features = [
   "wasm-bindgen-exports",
+  "headless-wiring",
   "keynav",
   "focus-visible",
   "avatar",
@@ -535,12 +550,12 @@ features = [
 ## 8. dist-server 最小構成
 
 `fandhe-frontend-dist-server`（配布 WASM）は「最小インタラクティブ
-コンポーネント」として次の 7 feature のみを有効にして配布します
+コンポーネント」として次の 8 feature のみを有効にして配布します
 （イシュー #2329、単一定義は `crates/dist-server/src/wasm_dist_features.rs`
 の `WASM_DIST_FEATURES`）。
 
 ```
-wasm-bindgen-exports, collapsible, dialog, popover, tooltip, position, action-keydown
+wasm-bindgen-exports, headless-wiring, collapsible, dialog, popover, tooltip, position, action-keydown
 ```
 
 判断根拠:
@@ -594,7 +609,7 @@ files=2 result=PASS`（上限余裕 75,444 B）。CI は wasm-opt 未導入の�
 ```bash
 cargo check -p fandhe-frontend-wasm-full \
   --no-default-features \
-  --features wasm-bindgen-exports,collapsible,dialog,popover,tooltip,position,action-keydown \
+  --features wasm-bindgen-exports,headless-wiring,collapsible,dialog,popover,tooltip,position,action-keydown \
   --target wasm32-unknown-unknown --locked
 ```
 
@@ -620,8 +635,8 @@ feature を含む）で `fandhe-frontend-wasm-full` へ feature を追加する�
 
 ### 11.1 共通チェックリスト（配線群別 feature・scope feature 共通）
 
-1. `crates/wasm-full/Cargo.toml` の `[features]` へ `<name> = []` を追加
-   し、`default` 配列にも追加する（配線群か scope かで見出しコメントの
+1. `crates/wasm-full/Cargo.toml` の `[features]` へ `<name> = []`（scope
+   feature は `<name> = ["headless-wiring"]`）を追加し、`default` 配列にも追加する（配線群か scope かで見出しコメントの
    表を選ぶ）。
 2. `crates/wasm-full/src/lib.rs` クレート doc の該当対応表（配線群別
    feature 表／scope feature 対応表）と、直前の件数記述（「配線群別
@@ -639,7 +654,7 @@ feature を含む）で `fandhe-frontend-wasm-full` へ feature を追加する�
    `bundle-size:` 1 行サマリの実測値を PR 本文に記録する
    （`.claude/rules/ci.md` 既定要件）。
 7. `crates/dist-server/src/wasm_dist_features.rs` の `WASM_DIST_FEATURES`
-   （7 feature の最小インタラクティブ構成）へ新規 feature を**追加しな
+   （8 feature の最小インタラクティブ構成）へ新規 feature を**追加しな
    い**ことを確認する（既定は非追加。追加が必要な場合は同ファイル冒頭
    コメントへ判断根拠を追記する重い変更になる）。
 

@@ -1469,7 +1469,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4485: wasm-client 0.12.2 へ追随（内部実装のみ、main の 0.58.1 から 0.58.2）。
 # イシュー #4484: `format_px` の f64 整形を整数演算へ置き換えて wasm の浮動小数点整形を外す（内部実装のみ、main の 0.58.2 から 0.58.3）。
 # イシュー #4503: wasm-client 0.12.3 へ追随し set_at を使う（内部実装のみ、main の 0.58.3 から 0.58.4）。
-version = "0.59.0"
+# イシュー #4519: `OwnedRuntime` の headless クリック配線を feature `headless-wiring` でゲート（破壊的変更、main の 0.59.0 から 0.60.0）。
+version = "0.60.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
@@ -1924,6 +1925,7 @@ crate-type = ["cdylib", "rlib"]
 #   keynav::wire_readonly_click_guard -> ゲートしない（readonly RadioGroup の click
 #                                          capture 保護、イシュー #2326 codex-review 是正で
 #                                          `keynav::wire_keynav` から分離済み）
+#   headless::wire_headless_component -> "headless-wiring"（scope feature が含意）
 #   keynav::wire_keynav            -> "keynav"
 #   focus_visible::wire_focus_visible -> "focus-visible"
 #   Self::wire_avatar              -> "avatar"
@@ -2029,7 +2031,7 @@ crate-type = ["cdylib", "rlib"]
 #
 # 新規 MAPPING_TABLE 行・keynav match arm を追加する場合の規約:
 #   (a') 対象 scope の feature が既存であればそれを、無ければ本ブロックへ
-#        同名 feature（`= []`）を追加し `default` へ列挙する
+#        同名 feature（`= ["headless-wiring"]`）を追加し `default` へ列挙する
 #   (b') `headless::MAPPING_TABLE` の行・`keynav::wire_keynav` の
 #        `match scope` arm へ `#[cfg(feature = "...")]` を付ける
 #   (c') 本コメントの対応表・`lib.rs` クレートドキュメントの対応表・
@@ -2039,6 +2041,7 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = [
   "wasm-bindgen-exports",
+  "headless-wiring",
   "keynav",
   "focus-visible",
   "avatar",
@@ -2100,6 +2103,8 @@ default = [
 ]
 # `entry` のエクスポート面（`OwnedRuntime` 入口）。
 wasm-bindgen-exports = []
+# `OwnedRuntime` の headless クリック配線（content_height・tabs_indicator・position の再配置を含む）。scope feature が含意する。readonly RadioGroup の click guard はゲートしない。
+headless-wiring = []
 perf-assert = []
 keynav = []
 focus-visible = []
@@ -2108,14 +2113,14 @@ clipboard = []
 timer = []
 angle-slider = []
 splitter = []
-signature-pad = []
+signature-pad = ["headless-wiring"]
 number-input = []
 # イシュー #3834（親 #3831）: pin-input の入力・フォーカス移動配線（`pin_input` モジュールと
 # `Runtime::wire_pin_input`）と `MAPPING_TABLE` の境界行専用の feature（既定 on）。
 # モジュール自体を cfg ゲートし、off では配線コードをビルドに含めない。
-pin-input = []
+pin-input = ["headless-wiring"]
 command = []
-sidebar = []
+sidebar = ["headless-wiring"]
 chart = []
 chart-range = []
 questionnaire = []
@@ -2350,22 +2355,22 @@ presence = ["dep:fandhe-frontend-animation"]
 # `headless_select`/`overlay`/`position`/`focus_trap` モジュール
 # （アプリ直接利用 API）はこれらの feature では gate しない
 # （#2326 の既存方針を踏襲）。
-accordion = []
-calendar = []
-collapsible = []
-combobox = []
-dialog = []
+accordion = ["headless-wiring"]
+calendar = ["headless-wiring"]
+collapsible = ["headless-wiring"]
+combobox = ["headless-wiring"]
+dialog = ["headless-wiring"]
 listbox = []
-menu = []
-menubar = []
-navigation-menu = []
-popover = []
-radio-group = []
-select = []
-tabs = []
-toggle-group = []
-tooltip = []
-tree-view = []
+menu = ["headless-wiring"]
+menubar = ["headless-wiring"]
+navigation-menu = ["headless-wiring"]
+popover = ["headless-wiring"]
+radio-group = ["headless-wiring"]
+select = ["headless-wiring"]
+tabs = ["headless-wiring"]
+toggle-group = ["headless-wiring"]
+tooltip = ["headless-wiring"]
+tree-view = ["headless-wiring"]
 
 # TASK-11.5a（#86）: 実ブラウザ性能計測ハーネス（wasm-full/tests/perf_browser.rs）の
 # 実行に必要な dev 依存。dev-dependency のため製品バイナリ・標準サーバー構成

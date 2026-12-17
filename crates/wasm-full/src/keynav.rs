@@ -8507,14 +8507,12 @@ pub(crate) mod wiring {
     /// 退行を招く（`docs/design/wasm-full-feature-gating-evaluation.md`
     /// §9/§11 条件 4 参照）。
     ///
-    /// 本関数は `Self::wire`（`lib.rs`、`events::wire_events` の bubble
-    /// リスナー登録）より先に発火する capture フェーズリスナーとして、
-    /// この保護部分のみを複製し、`OwnedRuntime::mount`/`hydrate` から
-    /// `keynav` feature に関わらず無条件に呼び出す（`wire_keynav` 有効時
-    /// は同種の判定が二重登録されるが、`stop_propagation`/
-    /// `prevent_default` は冪等であり実害はない）。TreeView 復元
-    /// （`tree_click_pending`）はキーボード操作前提の keynav 固有機能の
-    /// ため本関数には含めない。
+    /// 本関数は `events::wire_events` の bubble リスナーより先に発火する
+    /// capture フェーズリスナーとして、この保護部分のみを複製する。
+    /// `OwnedRuntime` の `wire`（`owned_dom.rs`）はどの feature 構成でも
+    /// 無条件に呼ぶ（`wire_keynav` 有効時は同種の判定が二重登録されるが、
+    /// `stop_propagation`/`prevent_default` は冪等であり実害はない）。
+    /// TreeView 復元（`tree_click_pending`）は本関数に含めない。
     ///
     /// # Errors
     ///

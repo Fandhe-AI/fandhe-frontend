@@ -3794,7 +3794,7 @@ fn radio_group_readonly_click_on_item_control_blocks_wire_events_action() {
 /// `keynav::wiring::wire_keynav` 内の `"radio"` match arm・`change`
 /// リスナーが cfg で失われた構成を模す）。`wire_readonly_click_guard` は
 /// これらの feature いずれにも依存せず常時配線される
-/// （`crates/wasm-full/src/lib.rs::OwnedRuntime::mount`/`hydrate` 参照）ため、
+/// （`crates/wasm-full/src/owned_dom.rs` の `wire` 参照）ため、
 /// 保護は失われない。
 #[wasm_bindgen_test]
 fn radio_group_readonly_click_is_suppressed_by_readonly_click_guard_without_wire_keynav() {
