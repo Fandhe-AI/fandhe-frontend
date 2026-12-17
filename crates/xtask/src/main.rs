@@ -73,6 +73,10 @@ mod json;
 mod list_build_scripts;
 mod patch_template_smoke;
 mod wasm_node_smoke;
+// 配布物と同じ絶対パス remap と漏れ検査を使うためソースを共有する（依存は足さない）。
+#[allow(dead_code)]
+#[path = "../../dist-server/src/wasm_path_remap.rs"]
+mod wasm_path_remap;
 
 use std::process::ExitCode;
 
