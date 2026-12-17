@@ -77,6 +77,8 @@ fn public_surface_is_exactly_the_reviewed_set() {
             "pub fn adopt( &self, root: &Element, values: &[Option<BoundValue<'_, '_>>], ) -> Result<Option<TemplateInstance>, JsValue> {",
             "pub fn adopt_nested<'b, 'v, K, R>( &self, root: &Element, values: &[Option<BoundValue<'_, '_>>], child: &ParsedTemplate, keys: &[K], rows: &[R], ) -> Result<Option<TemplateInstance>, JsValue> where K: AsRef<str>, R: AsRef<[Option<BoundValue<'b, 'v>>]>, {",
             "pub(crate) fn same_as(&self, other: &ParsedTemplate) -> bool {",
+            // crate 内 trait の実装。前回値の範囲を返すだけで実行時の文字列を受けない。
+            "impl SpanSlot for Slot {",
             "pub struct TemplateInstance {",
             "impl TemplateInstance {",
             "pub fn root(&self) -> &Element {",
