@@ -2,22 +2,16 @@
 //!
 //! クリックは `owned_dom_headless_app` のテンプレート（束縛点は `data-probe`）で、
 //! keynav は領域外 `#extra` へ手組みした DOM で確かめる。
+//! 配線依存の確認だけを `headless-wiring` でゲートし、XSS 回帰と readonly guard はどの構成でも走らせる。
 
-#![cfg(all(target_arch = "wasm32", feature = "headless-wiring"))]
+#![cfg(target_arch = "wasm32")]
 
 #[path = "support/owned_dom_headless_app.rs"]
 mod app;
 
-use app::{empty_page, ssr_page, HeadlessView, Parts};
-use fandhe_frontend_headless_ui::data_attrs::Orientation;
-use fandhe_frontend_headless_ui::date::{PlainDate, Weekday};
-use fandhe_frontend_headless_ui::state::SingleSelect;
-use fandhe_frontend_headless_ui::{
-    Calendar, Combobox, Dialog, Menu, Menubar, NavigationMenu, RadioGroup,
-};
-use fandhe_frontend_interactive::Component;
+use app::{empty_page, HeadlessView, Parts};
+use fandhe_frontend_headless_ui::RadioGroup;
 use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
-use std::fmt::Debug;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
 use web_sys::{Document, Element, Event, EventInit, HtmlInputElement};
@@ -28,6 +22,7 @@ fn doc() -> Document {
     web_sys::window().unwrap().document().unwrap()
 }
 
+#[cfg(feature = "headless-wiring")]
 fn click(el: &Element) {
     let init = EventInit::new();
     init.set_bubbles(true);
@@ -70,224 +65,238 @@ fn view<C>(inner: C, scope: &'static str, parts: Parts) -> View<C> {
 
 const NONE3: Parts = [("", None), ("", None), ("", None)];
 
-/// 各ボタンを順にクリックし、そのたびに状態の Debug 表現と DOM の束縛が一致することを返す。
-/// 戻り値は各クリック前後で状態が変わったか。
-fn click_each<C>(rt: &OwnedRuntime<View<C>>) -> Vec<bool>
-where
-    C: Component + Debug + Clone + PartialEq + 'static,
-{
-    let mut changed = Vec::new();
-    for b in buttons() {
-        let before = rt.shared_component().borrow().inner.clone();
-        click(&b);
-        let after = rt.shared_component().borrow().inner.clone();
-        assert_eq!(probe(), format!("{after:?}"), "DOM must follow state");
-        changed.push(before != after);
+/// headless クリック配線（feature `headless-wiring`）に依存する操作確認。
+#[cfg(feature = "headless-wiring")]
+mod wiring {
+    use super::*;
+    use app::ssr_page;
+    use fandhe_frontend_headless_ui::data_attrs::Orientation;
+    use fandhe_frontend_headless_ui::date::{PlainDate, Weekday};
+    use fandhe_frontend_headless_ui::state::SingleSelect;
+    use fandhe_frontend_headless_ui::{Calendar, Combobox, Dialog, Menu, Menubar, NavigationMenu};
+    use fandhe_frontend_interactive::Component;
+    use std::fmt::Debug;
+
+    /// 各ボタンを順にクリックし、そのたびに状態の Debug 表現と DOM の束縛が一致することを返す。
+    /// 戻り値は各クリック前後で状態が変わったか。
+    fn click_each<C>(rt: &OwnedRuntime<View<C>>) -> Vec<bool>
+    where
+        C: Component + Debug + Clone + PartialEq + 'static,
+    {
+        let mut changed = Vec::new();
+        for b in buttons() {
+            let before = rt.shared_component().borrow().inner.clone();
+            click(&b);
+            let after = rt.shared_component().borrow().inner.clone();
+            assert_eq!(probe(), format!("{after:?}"), "DOM must follow state");
+            changed.push(before != after);
+        }
+        changed
     }
-    changed
-}
 
-fn mount_clicks<C>(inner: C, scope: &'static str, parts: Parts) -> Vec<bool>
-where
-    C: Component + Debug + Clone + PartialEq + 'static,
-{
-    empty_page(&doc());
-    let rt = OwnedRuntime::mount("root", view(inner, scope, parts)).unwrap();
-    // 要素が作り直されていないこと。
-    let first = buttons()[0].clone();
-    let out = click_each(&rt);
-    assert!(first.is_same_node(Some(&buttons()[0])));
-    out
-}
+    fn mount_clicks<C>(inner: C, scope: &'static str, parts: Parts) -> Vec<bool>
+    where
+        C: Component + Debug + Clone + PartialEq + 'static,
+    {
+        empty_page(&doc());
+        let rt = OwnedRuntime::mount("root", view(inner, scope, parts)).unwrap();
+        // 要素が作り直されていないこと。
+        let first = buttons()[0].clone();
+        let out = click_each(&rt);
+        assert!(first.is_same_node(Some(&buttons()[0])));
+        out
+    }
 
-#[wasm_bindgen_test]
-fn collapsible_trigger_toggles_and_reflects() {
-    let parts = [("trigger", None), ("trigger", None), ("", None)];
-    let ch = mount_clicks(
-        fandhe_frontend_headless_ui::collapsible::Collapsible::default(),
-        "collapsible",
-        parts,
-    );
-    assert_eq!(ch, [true, true, false]);
-}
-
-#[wasm_bindgen_test]
-fn dialog_trigger_and_close_trigger() {
-    let parts = [("trigger", None), ("close-trigger", None), ("", None)];
-    let ch = mount_clicks(Dialog::default(), "dialog", parts);
-    assert_eq!(ch, [true, true, false]);
-}
-
-#[wasm_bindgen_test]
-fn popover_trigger_and_close_trigger() {
-    let parts = [("trigger", None), ("close-trigger", None), ("", None)];
-    let ch = mount_clicks(
-        fandhe_frontend_headless_ui::popover::Popover::default(),
-        "popover",
-        parts,
-    );
-    assert_eq!(ch, [true, true, false]);
-}
-
-#[wasm_bindgen_test]
-fn tooltip_trigger_toggles() {
-    let parts = [("trigger", None), ("", None), ("", None)];
-    let ch = mount_clicks(
-        fandhe_frontend_headless_ui::tooltip::Tooltip::default(),
-        "tooltip",
-        parts,
-    );
-    assert!(ch[0]);
-}
-
-#[wasm_bindgen_test]
-fn menu_trigger_toggles() {
-    let parts = [("trigger", None), ("", None), ("", None)];
-    let ch = mount_clicks(Menu::default(), "menu", parts);
-    assert!(ch[0]);
-}
-
-#[wasm_bindgen_test]
-fn tabs_trigger_selects_value() {
-    let parts = [("trigger", Some("a")), ("trigger", Some("b")), ("", None)];
-    let ch = mount_clicks(SingleSelect::default(), "tabs", parts);
-    assert_eq!(ch, [true, true, false]);
-}
-
-#[wasm_bindgen_test]
-fn radio_group_item_selects_value() {
-    let parts = [("item", Some("red")), ("item", Some("blue")), ("", None)];
-    empty_page(&doc());
-    let rt =
-        OwnedRuntime::mount("root", view(RadioGroup::default(), "radio-group", parts)).unwrap();
-    let bs = buttons();
-    click(&bs[0]);
-    assert!(rt.shared_component().borrow().inner.is_checked("red"));
-    click(&bs[1]);
-    let c = rt.shared_component();
-    assert!(c.borrow().inner.is_checked("blue"));
-    assert!(!c.borrow().inner.is_checked("red"));
-}
-
-#[wasm_bindgen_test]
-fn select_trigger_item_and_clear() {
-    let parts = [
-        ("trigger", None),
-        ("item", Some("a")),
-        ("clear-trigger", None),
-    ];
-    let ch = mount_clicks(
-        fandhe_frontend_headless_ui::select::Select::default(),
-        "select",
-        parts,
-    );
-    assert_eq!(ch, [true, true, true]);
-}
-
-#[wasm_bindgen_test]
-fn combobox_trigger_item_and_clear() {
-    let parts = [
-        ("trigger", None),
-        ("item", Some("a")),
-        ("clear-trigger", None),
-    ];
-    let ch = mount_clicks(Combobox::default(), "combobox", parts);
-    assert!(ch[0]);
-}
-
-#[wasm_bindgen_test]
-fn toggle_group_item_toggles() {
-    let parts = [("item", Some("a")), ("item", Some("a")), ("", None)];
-    let ch = mount_clicks(
-        fandhe_frontend_headless_ui::toggle_group::ToggleGroup::default(),
-        "toggle-group",
-        parts,
-    );
-    assert_eq!(ch, [true, true, false]);
-}
-
-#[wasm_bindgen_test]
-fn accordion_item_trigger_toggles() {
-    let parts = [
-        ("item-trigger", Some("a")),
-        ("item-trigger", Some("a")),
-        ("", None),
-    ];
-    let ch = mount_clicks(
-        fandhe_frontend_headless_ui::accordion::Accordion::default(),
-        "accordion",
-        parts,
-    );
-    assert_eq!(ch, [true, true, false]);
-}
-
-#[wasm_bindgen_test]
-fn navigation_menu_trigger_toggles() {
-    let parts = [("trigger", Some("a")), ("trigger", Some("a")), ("", None)];
-    let ch = mount_clicks(NavigationMenu::default(), "navigation-menu", parts);
-    assert_eq!(ch, [true, true, false]);
-}
-
-#[wasm_bindgen_test]
-fn menubar_trigger_toggles() {
-    let parts = [("trigger", Some("0")), ("trigger", Some("0")), ("", None)];
-    let inner = Menubar::new(0, 3, None, false, Orientation::Horizontal);
-    let ch = mount_clicks(inner, "menubar", parts);
-    assert_eq!(ch, [true, true, false]);
-}
-
-#[wasm_bindgen_test]
-fn tree_view_branch_and_item() {
-    let parts = [("branch", Some("b")), ("item", Some("i")), ("", None)];
-    let ch = mount_clicks(
-        fandhe_frontend_headless_ui::tree_view::TreeView::default(),
-        "tree-view",
-        parts,
-    );
-    assert_eq!(ch, [true, true, false]);
-}
-
-#[wasm_bindgen_test]
-fn calendar_prev_next_and_day() {
-    let today = PlainDate::new(2026, 3, 15).unwrap();
-    let inner = Calendar::new(2026, 3, today, None, None, None, Weekday::Sunday).unwrap();
-    let parts = [
-        ("next-trigger", None),
-        ("prev-trigger", None),
-        ("day-trigger", Some("2026-03-05")),
-    ];
-    let ch = mount_clicks(inner, "calendar", parts);
-    assert_eq!(ch, [true, true, true]);
-}
-
-#[wasm_bindgen_test]
-fn hydrate_wires_headless_clicks() {
-    let parts = [("trigger", None), ("", None), ("", None)];
-    let v = view(
-        fandhe_frontend_headless_ui::collapsible::Collapsible::default(),
-        "collapsible",
-        parts,
-    );
-    ssr_page(&doc(), &v);
-    let ssr_probe = probe();
-    let rt = OwnedRuntime::hydrate(
-        "root",
-        view(
+    #[wasm_bindgen_test]
+    fn collapsible_trigger_toggles_and_reflects() {
+        let parts = [("trigger", None), ("trigger", None), ("", None)];
+        let ch = mount_clicks(
             fandhe_frontend_headless_ui::collapsible::Collapsible::default(),
             "collapsible",
             parts,
-        ),
-    )
-    .unwrap();
-    let ssr_button = buttons()[0].clone();
-    click(&ssr_button);
-    assert!(rt.shared_component().borrow().inner.is_open());
-    assert_ne!(probe(), ssr_probe);
-    assert!(ssr_button.is_same_node(Some(&buttons()[0])));
+        );
+        assert_eq!(ch, [true, true, false]);
+    }
+
+    #[wasm_bindgen_test]
+    fn dialog_trigger_and_close_trigger() {
+        let parts = [("trigger", None), ("close-trigger", None), ("", None)];
+        let ch = mount_clicks(Dialog::default(), "dialog", parts);
+        assert_eq!(ch, [true, true, false]);
+    }
+
+    #[wasm_bindgen_test]
+    fn popover_trigger_and_close_trigger() {
+        let parts = [("trigger", None), ("close-trigger", None), ("", None)];
+        let ch = mount_clicks(
+            fandhe_frontend_headless_ui::popover::Popover::default(),
+            "popover",
+            parts,
+        );
+        assert_eq!(ch, [true, true, false]);
+    }
+
+    #[wasm_bindgen_test]
+    fn tooltip_trigger_toggles() {
+        let parts = [("trigger", None), ("", None), ("", None)];
+        let ch = mount_clicks(
+            fandhe_frontend_headless_ui::tooltip::Tooltip::default(),
+            "tooltip",
+            parts,
+        );
+        assert!(ch[0]);
+    }
+
+    #[wasm_bindgen_test]
+    fn menu_trigger_toggles() {
+        let parts = [("trigger", None), ("", None), ("", None)];
+        let ch = mount_clicks(Menu::default(), "menu", parts);
+        assert!(ch[0]);
+    }
+
+    #[wasm_bindgen_test]
+    fn tabs_trigger_selects_value() {
+        let parts = [("trigger", Some("a")), ("trigger", Some("b")), ("", None)];
+        let ch = mount_clicks(SingleSelect::default(), "tabs", parts);
+        assert_eq!(ch, [true, true, false]);
+    }
+
+    #[wasm_bindgen_test]
+    fn radio_group_item_selects_value() {
+        let parts = [("item", Some("red")), ("item", Some("blue")), ("", None)];
+        empty_page(&doc());
+        let rt =
+            OwnedRuntime::mount("root", view(RadioGroup::default(), "radio-group", parts)).unwrap();
+        let bs = buttons();
+        click(&bs[0]);
+        assert!(rt.shared_component().borrow().inner.is_checked("red"));
+        click(&bs[1]);
+        let c = rt.shared_component();
+        assert!(c.borrow().inner.is_checked("blue"));
+        assert!(!c.borrow().inner.is_checked("red"));
+    }
+
+    #[wasm_bindgen_test]
+    fn select_trigger_item_and_clear() {
+        let parts = [
+            ("trigger", None),
+            ("item", Some("a")),
+            ("clear-trigger", None),
+        ];
+        let ch = mount_clicks(
+            fandhe_frontend_headless_ui::select::Select::default(),
+            "select",
+            parts,
+        );
+        assert_eq!(ch, [true, true, true]);
+    }
+
+    #[wasm_bindgen_test]
+    fn combobox_trigger_item_and_clear() {
+        let parts = [
+            ("trigger", None),
+            ("item", Some("a")),
+            ("clear-trigger", None),
+        ];
+        let ch = mount_clicks(Combobox::default(), "combobox", parts);
+        assert!(ch[0]);
+    }
+
+    #[wasm_bindgen_test]
+    fn toggle_group_item_toggles() {
+        let parts = [("item", Some("a")), ("item", Some("a")), ("", None)];
+        let ch = mount_clicks(
+            fandhe_frontend_headless_ui::toggle_group::ToggleGroup::default(),
+            "toggle-group",
+            parts,
+        );
+        assert_eq!(ch, [true, true, false]);
+    }
+
+    #[wasm_bindgen_test]
+    fn accordion_item_trigger_toggles() {
+        let parts = [
+            ("item-trigger", Some("a")),
+            ("item-trigger", Some("a")),
+            ("", None),
+        ];
+        let ch = mount_clicks(
+            fandhe_frontend_headless_ui::accordion::Accordion::default(),
+            "accordion",
+            parts,
+        );
+        assert_eq!(ch, [true, true, false]);
+    }
+
+    #[wasm_bindgen_test]
+    fn navigation_menu_trigger_toggles() {
+        let parts = [("trigger", Some("a")), ("trigger", Some("a")), ("", None)];
+        let ch = mount_clicks(NavigationMenu::default(), "navigation-menu", parts);
+        assert_eq!(ch, [true, true, false]);
+    }
+
+    #[wasm_bindgen_test]
+    fn menubar_trigger_toggles() {
+        let parts = [("trigger", Some("0")), ("trigger", Some("0")), ("", None)];
+        let inner = Menubar::new(0, 3, None, false, Orientation::Horizontal);
+        let ch = mount_clicks(inner, "menubar", parts);
+        assert_eq!(ch, [true, true, false]);
+    }
+
+    #[wasm_bindgen_test]
+    fn tree_view_branch_and_item() {
+        let parts = [("branch", Some("b")), ("item", Some("i")), ("", None)];
+        let ch = mount_clicks(
+            fandhe_frontend_headless_ui::tree_view::TreeView::default(),
+            "tree-view",
+            parts,
+        );
+        assert_eq!(ch, [true, true, false]);
+    }
+
+    #[wasm_bindgen_test]
+    fn calendar_prev_next_and_day() {
+        let today = PlainDate::new(2026, 3, 15).unwrap();
+        let inner = Calendar::new(2026, 3, today, None, None, None, Weekday::Sunday).unwrap();
+        let parts = [
+            ("next-trigger", None),
+            ("prev-trigger", None),
+            ("day-trigger", Some("2026-03-05")),
+        ];
+        let ch = mount_clicks(inner, "calendar", parts);
+        assert_eq!(ch, [true, true, true]);
+    }
+
+    #[wasm_bindgen_test]
+    fn hydrate_wires_headless_clicks() {
+        let parts = [("trigger", None), ("", None), ("", None)];
+        let v = view(
+            fandhe_frontend_headless_ui::collapsible::Collapsible::default(),
+            "collapsible",
+            parts,
+        );
+        ssr_page(&doc(), &v);
+        let ssr_probe = probe();
+        let rt = OwnedRuntime::hydrate(
+            "root",
+            view(
+                fandhe_frontend_headless_ui::collapsible::Collapsible::default(),
+                "collapsible",
+                parts,
+            ),
+        )
+        .unwrap();
+        let ssr_button = buttons()[0].clone();
+        click(&ssr_button);
+        assert!(rt.shared_component().borrow().inner.is_open());
+        assert_ne!(probe(), ssr_probe);
+        assert!(ssr_button.is_same_node(Some(&buttons()[0])));
+    }
 }
 
 /// 属性（`data-value`・`data-probe`）とテキストの束縛点を通るペイロードが、文字どおりの
-/// 値として入り、要素として解釈されないこと。
+/// 値として入り、要素として解釈されないこと。cfg を付けず、配線が無い構成では click の代わりに
+/// `dispatch_action` で同じ select を当てる。
 #[wasm_bindgen_test]
 fn xss_payload_stays_literal_in_attribute_and_text_bindings() {
     let payload = "<script>window.__x=1</script><img src=x onerror=\"window.__x=1\">";
@@ -297,7 +306,13 @@ fn xss_payload_stays_literal_in_attribute_and_text_bindings() {
         OwnedRuntime::mount("root", view(RadioGroup::default(), "radio-group", parts)).unwrap();
     let item = buttons()[0].clone();
     assert_eq!(item.get_attribute("data-value").as_deref(), Some(payload));
+    #[cfg(feature = "headless-wiring")]
     click(&item);
+    #[cfg(not(feature = "headless-wiring"))]
+    assert!(matches!(
+        rt.dispatch_action("select", payload).unwrap(),
+        fandhe_frontend_wasm_full::DispatchOutcome::Dispatched
+    ));
     assert!(rt.shared_component().borrow().inner.is_checked(payload));
     let debug = format!("{:?}", rt.shared_component().borrow().inner);
     assert!(probe().contains("<script>"), "attribute must keep payload");
@@ -343,10 +358,12 @@ fn by(id: &str) -> Element {
     doc().get_element_by_id(id).unwrap()
 }
 
-/// keynav（feature `keynav`）の検査。keynav 無効の構成で補助関数と import が未使用にならないようまとめる。
-#[cfg(feature = "keynav")]
+/// keynav（feature `keynav`）の検査。keynav の対象 scope の feature は `headless-wiring` を含意するため、
+/// 両方が有効な構成だけで走らせる。
+#[cfg(all(feature = "keynav", feature = "headless-wiring"))]
 mod keynav {
     use super::*;
+    use fandhe_frontend_headless_ui::state::SingleSelect;
     use web_sys::{HtmlElement, KeyboardEvent, KeyboardEventInit};
 
     fn keydown(el: &Element, key: &str) {

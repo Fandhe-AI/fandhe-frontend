@@ -35,5 +35,5 @@
 
 - `feature_gating_contract` が、`wire_headless_component` の呼び出しの直前行が `#[cfg(feature = "headless-wiring")]` であること、guard の呼び出しが cfg なしであること、`[features]`・`default` への登録、scope feature が `["headless-wiring"]` を含意することを固定する
 - CI の `wasm-full-feature-matrix-wiring` に `wasm-bindgen-exports,headless-wiring` の 1 行を足した
-- XSS 回帰テスト（`owned_dom_xss_browser`・`xss_escape_wasm`）には cfg を足さず、どちらの構成でも動く
+- XSS 回帰テスト（`owned_dom_xss_browser`・`xss_escape_wasm`・`owned_dom_headless_browser` の `xss_payload_stays_literal_in_attribute_and_text_bindings`）には cfg を足さず、どちらの構成でも動く。同ファイルは配線依存の確認だけを `headless-wiring` でゲートする
 - 削減量は `docs/reports/perf-baseline-2026-12-headless-wiring-gate.md`
