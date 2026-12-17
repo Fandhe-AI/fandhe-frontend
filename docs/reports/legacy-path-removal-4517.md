@@ -34,10 +34,11 @@
 
 | 対象 | 理由 |
 |---|---|
-| detach 後の再解決・フォーカス復元（`angle_slider.rs:150`・`:311`・`:646`、`command.rs:774`・`:1067`・`:2138`、`sidebar.rs:378`・`:717`、`splitter.rs` の resize-trigger 再解決） | `OwnedRuntime` でも要素は差し替わる。`Region::List` の行の削除・再挿入と、`on_action` で DOM を置き換えるアプリがある（`command_browser.rs`・`sidebar_browser.rs` はこの形で detach を起こす）。コードは残し、コメントの「構造フォールバック」を実際に起きることへ書き直した |
+| detach 後の再解決・フォーカス復元（`angle_slider.rs:150`・`:311`・`:646`、`command.rs:774`・`:1067`・`:2138`、`sidebar.rs:378`・`:717`、`splitter.rs` の resize-trigger 再解決） | `OwnedRuntime` でも要素は差し替わる。`Region::List` の行の削除・再挿入と、`on_action` で DOM を置き換えるアプリがある（`keyed_list_drag_gesture_resync_browser.rs` は `OwnedRuntime` の一覧で行を差し替え、`command_browser.rs`・`sidebar_browser.rs` はアプリによる置き換えを模して detach を起こす）。コードは残し、コメントの「構造フォールバック」を実際に起きることへ書き直した |
 | wasm-client `hydrate`・`mount_csr`・`build_dom_node` | REQ-6 デモと `OwnedRuntime` が使う |
 | `render_for_hydration` | examples・pre-styled-ui の doc が参照 |
 | 履歴の記録・固定 BASE 用の bench スパイク | 現行コードに依存しない再現手順 |
+| `bench/node-borrow` の `data-bind-list`・`data-key` | 計測時点の出力を再現するため、値を bench 内の定数へ写した（core には無い） |
 
 ## 4. XSS 回帰テストの対応
 

@@ -214,7 +214,7 @@ pub(crate) mod wiring {
     /// 文字列は書き込まない、`security.md` A03）。凡例に管理されていない
     /// 系列/カテゴリの非表示状態を [`sync_chart`] の複数回の同期を跨いで
     /// 保持するために使う（[`super::decompose_declared_hidden`] の
-    /// `declared_combined` 引数 rustdoc 参照）。構造再描画で要素が丸ごと
+    /// `declared_combined` 引数 rustdoc 参照）。再描画で要素が
     /// 再生成されるたびに、その時点のフレッシュな SSR 出力から再度
     /// 記録される（本モジュールは内部にミュータブルな状態を持たない設計
     /// のため、DOM 上のこの属性が唯一の永続化先）。
@@ -718,8 +718,8 @@ pub(crate) mod wiring {
         handle_range_item_click(root, &target);
     }
 
-    /// `root` 配下の構造変化（`Refresher::apply` によるアプリ
-    /// 再描画等）を検知して [`sync_all`] を再適用する（`chart.rs::
+    /// `root` 配下の構造変化（一覧行の挿入・削除、アプリによる DOM の
+    /// 置き換え等）を検知して [`sync_all`] を再適用する（`chart.rs::
     /// wiring::wire_rerender_observer` と同型。`attributes` は監視せず
     /// `childList`/`subtree` のみのため、本モジュール自身の属性書き込みが
     /// 再度自分自身を呼び出す自己発火ループは起きない）。

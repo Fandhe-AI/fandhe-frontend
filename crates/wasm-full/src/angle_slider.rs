@@ -173,11 +173,10 @@ mod wiring {
     /// `root` 配下の AngleSlider Thumb 要素を列挙する CSS セレクタ。
     const THUMB_SELECTOR: &str = "[data-scope='angle-slider'][data-part='thumb']";
 
-    /// 再描画（[`crate::owned_dom::Refresher::apply`] による `root` 配下の丸ごと
-    /// 差し替え）を挟んで「同じパーツ」を再解決するための識別子。
+    /// 要素の差し替え（一覧行の削除・再挿入、`on_action` による DOM の置き換え）を
+    /// 挟んで「同じパーツ」を再解決するための識別子。
     ///
-    /// 要素の差し替えは `state.view()` から DOM を作り直すため、要素参照も
-    /// 同一性も再描画をまたいで保持できない。再解決に使えるのは `view()` が
+    /// 差し替えでは要素参照も同一性も保持できない。再解決に使えるのは描画が
     /// 再現する属性だけで、本 enum はその候補を安定性の高い順に並べたもの。
     ///
     /// 位置ベースの識別（文書順の添字・要素数）は使わない。出現順・個数は状態で
@@ -419,8 +418,8 @@ mod wiring {
     /// pointer に固定する（`setPointerCapture` + [`DragState`] の記録）
     /// うえで最初の座標を反映する。
     ///
-    /// dispatch は `root` 配下を丸ごと差し替える要素の差し替えを誘発
-    /// し得るため、dispatch 後に [`reattach_pointer_capture`] で新しい
+    /// dispatch は Control を差し替える更新（一覧行の再挿入・アプリによる DOM の
+    /// 置き換え）を誘発し得るため、dispatch 後に [`reattach_pointer_capture`] で新しい
     /// Control へ capture を掛け直す（[`DragState`] doc 参照）。
     fn handle_pointerdown(
         root: &Element,

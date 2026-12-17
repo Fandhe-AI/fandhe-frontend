@@ -4,8 +4,10 @@
 //! `bench/csr/fandhe` の `build_tbody_node` と同一の構造・ラベルである。
 //! 変更すると他計測との比較が崩れるため、構造は固定する。
 
-use crate::{el_cow, el_owned, keyed_list_g, text_cow, text_owned, KeyedErr, OwnedNode, ProtoNode};
-use fandhe_frontend_core::keyed::keyed_list;
+use crate::{
+    el_cow, el_owned, keyed_list_g, text_cow, text_owned, KeyedErr, OwnedNode, ProtoNode,
+    BIND_LIST_ATTR, KEY_ATTR,
+};
 use fandhe_frontend_core::{el, footer, h1, header, p, table, tbody, td, text, tr, Node};
 use std::borrow::Cow;
 
@@ -244,23 +246,26 @@ pub fn csr_rows(update: bool) -> Vec<(u32, String)> {
         .collect()
 }
 
-/// CSR 形（core の `keyed_list`）。
+/// CSR 形（core の `Node` で、計測時点の `keyed_list` と同じ木を組む。`keyed_list` は #4517 で削除）。
 pub fn csr_core(rows: &[(u32, String)]) -> Option<Node> {
-    let items: Vec<(String, Node)> = rows
+    let items: Vec<Node> = rows
         .iter()
         .map(|(id, l)| {
             let key = id.to_string();
-            let row = tr(
-                vec![],
+            tr(
+                vec![(KEY_ATTR, key.as_str())],
                 vec![
                     td(vec![], vec![text(id.to_string())]),
                     td(vec![], vec![text(l.clone())]),
                 ],
-            );
-            (key, row)
+            )
         })
         .collect();
-    keyed_list("tbody", vec![("id", TBODY_ID)], "rows", items).ok()
+    Some(el(
+        "tbody",
+        vec![("id", TBODY_ID), (BIND_LIST_ATTR, "rows")],
+        items,
+    ))
 }
 
 /// CSR 形（所有版の写し）。

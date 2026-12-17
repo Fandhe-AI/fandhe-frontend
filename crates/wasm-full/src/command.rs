@@ -69,8 +69,8 @@
 //!
 //! # DOM 同期契約
 //!
-//! dispatch（`on_action` 呼び出し）はアプリの再描画（要素の差し替え
-//! による配線 `root` 配下の丸ごと差し替え）を誘発し得る。dispatch 前に
+//! dispatch（`on_action` 呼び出し）はアプリの再描画（一覧行の再挿入・
+//! アプリによる `root` 配下の DOM の置き換え）を誘発し得る。dispatch 前に
 //! 解決した `Element` 参照（instance_root/list/input/item 等）は、その
 //! dispatch の後には detach されている可能性があり、そのまま DOM へ書き
 //! 込んでも表示に反映されない（`crate::angle_slider` の `PartKey`/
@@ -1087,8 +1087,8 @@ mod wiring {
     ///
     /// # DOM 同期契約
     ///
-    /// dispatch（`on_action` 呼び出し）はアプリの再描画（構造フォール
-    /// バックによる `root` 配下の丸ごと差し替え）を誘発し得るため、要素
+    /// dispatch（`on_action` 呼び出し）はアプリの再描画（一覧行の再挿入・
+    /// アプリによる `root` 配下の DOM の置き換え）を誘発し得るため、要素
     /// 参照は dispatch をまたいで使い回さない（`crate::angle_slider` の
     /// `PartKey`/`resolve_part` と同型）。本関数は
     ///
@@ -1477,7 +1477,7 @@ mod wiring {
         // `root` 自身の属性は `has_disabled_ancestor` の走査に頼らず直接
         // 確認する: `data-action-input` を持つ input では、本チェックの
         // 直前に既に `crate::events::wire_events` の "input" dispatch が
-        // 走り、`root` の子だけを要素の差し替えで差し替えている場合が
+        // 走り、その再描画が `root` の子だけを差し替えている場合が
         // ある（`root` 自体は document から切り離されない）。その場合
         // `target_element` は旧 DOM に属したまま `root` から detach 済み
         // であり、`parent_element()` を辿っても新しい `root` の部分木には
@@ -1505,8 +1505,8 @@ mod wiring {
         // [`wire_command_events`] が capture phase で記録したスナップショット
         // を優先的に使う。`data-action-input` を持つ input では、同一
         // `root` へ先に登録された `crate::events::wire_events` の
-        // bubble-phase dispatch が本ハンドラより先に走り、構造フォール
-        // バック再描画を誘発し得るため、この時点で改めて
+        // bubble-phase dispatch が本ハンドラより先に走り、要素を差し替える
+        // 再描画を誘発し得るため、この時点で改めて
         // `capture_focus_state(target_element)` すると `target_element` は
         // 既に detach 済みで `focused=false` が確定してしまう。
         // capture phase での記録は `wire_events` の
@@ -2198,8 +2198,8 @@ mod wiring {
             reflect_filter(root, list_id, on_action, None);
         }
         // `reflect_filter` 自身の内部 dispatch（絞り込み後の選択整合を
-        // 取るための `ACTION_SELECT`/`ACTION_DESELECT`）が構造フォール
-        // バック再描画を誘発した場合、上の `reflect_filter` 呼び出しより
+        // 取るための `ACTION_SELECT`/`ACTION_DESELECT`）が要素を差し替える
+        // 再描画を誘発した場合、上の `reflect_filter` 呼び出しより
         // 前に解決した `dialog`/`input` 参照はもう detach 済みで、それへ
         // `focus()` しても表示中の入力欄には作用せず、Ctrl/Cmd+K で開いた
         // 直後に検索入力を開始できない。
