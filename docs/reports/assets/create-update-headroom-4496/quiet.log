@@ -1,0 +1,109 @@
+2026-12-17 11:14:19 build-before load=[2.50 3.67 3.55] check=1/3 ok
+2026-12-17 11:14:49 build-before load=[1.91 3.41 3.46] BUSY xctrace:86.8 ReportCrashService:81.4  waited=0s -> wait 180s
+2026-12-17 11:17:49 build-before load=[1.39 2.47 3.05] check=1/3 ok
+2026-12-17 11:18:19 build-before load=[1.38 2.36 2.99] check=2/3 ok
+2026-12-17 11:18:50 build-before load=[1.60 2.31 2.94] BUSY xctrace:80.9  waited=180s -> wait 180s
+2026-12-17 11:21:50 build-before load=[0.91 1.70 2.57] check=1/3 ok
+2026-12-17 11:22:20 build-before load=[1.05 1.66 2.53] check=2/3 ok
+2026-12-17 11:22:50 build-before load=[1.25 1.65 2.49] check=3/3 ok
+2026-12-17 11:22:50 build-before PASSED waited=360s
+2026-12-17 11:23:07 build-after load=[1.49 1.68 2.49] BUSY XprotectService:23.3  waited=0s -> wait 180s
+2026-12-17 11:26:08 build-after load=[1.75 2.01 2.50] check=1/3 ok
+2026-12-17 11:26:38 build-after load=[1.53 1.93 2.45] check=2/3 ok
+2026-12-17 11:27:08 build-after load=[1.37 1.85 2.40] check=3/3 ok
+2026-12-17 11:27:08 build-after PASSED waited=180s
+2026-12-17 11:27:24 payload-before load=[1.70 1.91 2.41] check=1/3 ok
+2026-12-17 11:27:54 payload-before load=[1.42 1.82 2.36] check=2/3 ok
+2026-12-17 11:28:24 payload-before load=[1.19 1.72 2.31] check=3/3 ok
+2026-12-17 11:28:24 payload-before PASSED waited=0s
+2026-12-17 11:28:24 payload-after load=[1.19 1.72 2.31] check=1/3 ok
+2026-12-17 11:28:55 payload-after load=[2.98 2.05 2.40] BUSY rustc:80.6 rustc:80.6 rustc:78.2 rustc:75.7 rustc:30.3  waited=0s -> wait 180s
+2026-12-17 11:31:55 payload-after load=[25.70 13.21 7.04] BUSY mdworker_shared:60.7 mdworker_shared:58.5 mds:57.3 (mdworker_shared):55.6 (mdworker_shared):53.6 mdworker_shared:50.5 mdworker_shared:49.8 mds_stores:42.1 mdworker_shared:34.2  waited=180s -> wait 180s
+2026-12-17 11:34:55 payload-after load=[4.90 9.37 6.65] BUSY  waited=360s -> wait 180s
+2026-12-17 11:37:55 payload-after load=[1.42 5.76 5.64] check=1/3 ok
+2026-12-17 11:38:25 payload-after load=[1.38 5.34 5.48] check=2/3 ok
+2026-12-17 11:38:55 payload-after load=[1.47 4.98 5.35] check=3/3 ok
+2026-12-17 11:38:55 payload-after PASSED waited=540s
+2026-12-17 11:38:55 round1-before-run-before load=[1.47 4.98 5.35] check=1/3 ok
+2026-12-17 11:39:25 round1-before-run-before load=[1.15 4.57 5.19] check=2/3 ok
+2026-12-17 11:39:55 round1-before-run-before load=[1.50 4.32 5.08] check=3/3 ok
+2026-12-17 11:39:55 round1-before-run-before PASSED waited=0s
+2026-12-17 11:40:00 round1-before-run after load=[1.54 4.28 5.06]
+2026-12-17 11:40:01 round1-after-run-before load=[1.54 4.28 5.06] check=1/3 ok
+2026-12-17 11:40:31 round1-after-run-before load=[13.36 6.72 5.90] BUSY rustc:406.2 rustc:250.9  waited=0s -> wait 180s
+2026-12-17 11:43:31 round1-after-run-before load=[12.87 11.50 8.18] BUSY  waited=180s -> wait 180s
+2026-12-17 11:46:31 round1-after-run-before load=[2.14 7.04 6.93] check=1/3 ok
+2026-12-17 11:47:01 round1-after-run-before load=[1.76 6.48 6.73] check=2/3 ok
+2026-12-17 11:47:31 round1-after-run-before load=[1.60 5.99 6.54] check=3/3 ok
+2026-12-17 11:47:31 round1-after-run-before PASSED waited=360s
+2026-12-17 11:47:33 round1-after-run after load=[1.60 5.99 6.54]
+2026-12-17 11:47:33 round2-after-run-before load=[1.60 5.99 6.54] check=1/3 ok
+2026-12-17 11:48:03 round2-after-run-before load=[1.62 5.57 6.37] check=2/3 ok
+2026-12-17 11:48:33 round2-after-run-before load=[1.61 5.20 6.20] check=3/3 ok
+2026-12-17 11:48:33 round2-after-run-before PASSED waited=0s
+2026-12-17 11:48:34 round2-after-run after load=[1.88 5.19 6.19]
+2026-12-17 11:48:34 round2-before-run-before load=[1.88 5.19 6.19] check=1/3 ok
+2026-12-17 11:49:04 round2-before-run-before load=[1.63 4.87 6.05] check=2/3 ok
+2026-12-17 11:49:35 round2-before-run-before load=[1.46 4.52 5.88] check=3/3 ok
+2026-12-17 11:49:35 round2-before-run-before PASSED waited=0s
+2026-12-17 11:49:36 round2-before-run after load=[1.58 4.49 5.86]
+2026-12-17 11:49:36 round3-before-run-before load=[1.58 4.49 5.86] check=1/3 ok
+2026-12-17 11:50:06 round3-before-run-before load=[2.22 4.36 5.77] check=2/3 ok
+2026-12-17 11:50:36 round3-before-run-before load=[2.14 4.17 5.66] check=3/3 ok
+2026-12-17 11:50:36 round3-before-run-before PASSED waited=0s
+2026-12-17 11:50:38 round3-before-run after load=[2.37 4.19 5.65]
+2026-12-17 11:50:38 round3-after-run-before load=[2.37 4.19 5.65] check=1/3 ok
+2026-12-17 11:51:08 round3-after-run-before load=[2.46 4.03 5.54] check=2/3 ok
+2026-12-17 11:51:38 round3-after-run-before load=[2.06 3.78 5.40] BUSY xctrace:31.2  waited=0s -> wait 180s
+2026-12-17 11:54:38 round3-after-run-before load=[5.12 3.49 4.92] BUSY rustc:98.4 rustc:97.6 rustc:96.4 rustc:96.0 (rustc):82.5 rustc:60.8  waited=180s -> wait 180s
+2026-12-17 11:57:38 round3-after-run-before load=[8.06 9.29 7.39] BUSY  waited=360s -> wait 180s
+2026-12-17 12:00:38 round3-after-run-before load=[1.82 5.80 6.27] check=1/3 ok
+2026-12-17 12:01:08 round3-after-run-before load=[1.97 5.47 6.13] check=2/3 ok
+2026-12-17 12:01:38 round3-after-run-before load=[1.79 5.09 5.97] check=3/3 ok
+2026-12-17 12:01:38 round3-after-run-before PASSED waited=540s
+2026-12-17 12:01:40 round3-after-run after load=[1.73 5.02 5.94]
+2026-12-17 12:01:40 round4-after-run-before load=[1.73 5.02 5.94] check=1/3 ok
+2026-12-17 12:02:10 round4-after-run-before load=[1.44 4.63 5.77] check=2/3 ok
+2026-12-17 12:02:40 round4-after-run-before load=[1.63 4.37 5.63] BUSY mds_stores:92.6 mds:43.5 mdworker_shared:39.4 mdworker_shared:35.0 grep:33.0 mdworker_shared:32.1 mdworker_shared:30.9 mdworker_shared:30.4 mdworker_shared:29.4 mdworker_shared:28.6 mdworker_shared:27.9 mdworker_shared:25.5  waited=0s -> wait 180s
+2026-12-17 12:05:40 round4-after-run-before load=[10.54 10.21 8.06] BUSY logd:95.3  waited=180s -> wait 180s
+2026-12-17 12:08:40 round4-after-run-before load=[2.04 6.53 6.94] check=1/3 ok
+2026-12-17 12:09:11 round4-after-run-before load=[1.69 6.02 6.74] check=2/3 ok
+2026-12-17 12:09:41 round4-after-run-before load=[6.60 6.65 6.94] BUSY rustc:100.0 rustc:83.3 rustc:83.1 mdworker_shared:73.0 mdworker_shared:63.6 mdworker_shared:49.1 mds_stores:48.3 mdworker_shared:47.8 mdworker_shared:46.1 mdworker_shared:45.6 mdworker_shared:45.0 mdworker_shared:43.4 mdworker_shared:39.5 mds:39.3 WindowServer:20.4  waited=360s -> wait 180s
+2026-12-17 12:12:41 round4-after-run-before load=[7.54 10.35 8.71] BUSY MTLCompilerService:54.3 ReportCrashService:25.4 xctrace:22.6 coresymbolicationd:20.9  waited=540s -> wait 180s
+2026-12-17 12:15:41 round4-after-run-before load=[2.22 6.62 7.45] check=1/3 ok
+2026-12-17 12:16:11 round4-after-run-before load=[1.80 6.10 7.23] check=2/3 ok
+2026-12-17 12:16:41 round4-after-run-before load=[2.01 5.72 7.05] BUSY xctrace:38.5  waited=720s -> wait 180s
+2026-12-17 12:19:41 round4-after-run-before load=[1.36 3.73 5.96] check=1/3 ok
+2026-12-17 12:20:11 round4-after-run-before load=[1.33 3.50 5.80] BUSY xctrace:90.2  waited=900s -> wait 180s
+2026-12-17 12:23:11 round4-after-run-before load=[1.46 2.60 4.98] check=1/3 ok
+2026-12-17 12:23:41 round4-after-run-before load=[5.67 3.37 5.17] BUSY rustc:62.0 rustc:27.7 rustc:26.2 rustc:23.7  waited=1080s -> wait 180s
+2026-12-17 12:26:41 round4-after-run-before load=[2.06 3.51 4.98] BUSY fandhe_ai_backend_metal-f1e716cd6068cee2:49.7  waited=1260s -> wait 180s
+2026-12-17 12:29:41 round4-after-run-before load=[1.26 2.44 4.26] check=1/3 ok
+2026-12-17 12:30:11 round4-after-run-before load=[1.09 2.29 4.14] check=2/3 ok
+2026-12-17 12:30:42 round4-after-run-before load=[0.94 2.13 4.02] check=3/3 ok
+2026-12-17 12:30:42 round4-after-run-before PASSED waited=1440s
+2026-12-17 12:30:44 round4-after-run after load=[0.95 2.11 4.00]
+2026-12-17 12:30:44 round4-before-run-before load=[0.95 2.11 4.00] check=1/3 ok
+2026-12-17 12:31:14 round4-before-run-before load=[1.04 2.02 3.90] check=2/3 ok
+2026-12-17 12:31:44 round4-before-run-before load=[1.19 1.96 3.81] BUSY fandhe_ai_backend_metal-f1e716cd6068cee2:25.0  waited=0s -> wait 180s
+2026-12-17 12:34:44 round4-before-run-before load=[1.28 1.69 3.35] BUSY fandhe_ai_backend_metal-f1e716cd6068cee2:20.6  waited=180s -> wait 180s
+2026-12-17 12:37:44 round4-before-run-before load=[1.36 1.57 2.98] check=1/3 ok
+2026-12-17 12:38:14 round4-before-run-before load=[1.24 1.51 2.91] check=2/3 ok
+2026-12-17 12:38:44 round4-before-run-before load=[1.02 1.43 2.83] check=3/3 ok
+2026-12-17 12:38:44 round4-before-run-before PASSED waited=360s
+2026-12-17 12:38:46 round4-before-run after load=[1.02 1.43 2.83]
+2026-12-17 12:38:46 round5-before-run-before load=[1.02 1.43 2.83] check=1/3 ok
+2026-12-17 12:39:16 round5-before-run-before load=[1.36 1.47 2.79] check=2/3 ok
+2026-12-17 12:39:46 round5-before-run-before load=[1.09 1.39 2.72] check=3/3 ok
+2026-12-17 12:39:46 round5-before-run-before PASSED waited=0s
+2026-12-17 12:39:48 round5-before-run after load=[1.32 1.44 2.73]
+2026-12-17 12:39:48 round5-after-run-before load=[1.32 1.44 2.73] BUSY fandhe_ai_backend_metal-f1e716cd6068cee2:44.9  waited=0s -> wait 180s
+2026-12-17 12:42:48 round5-after-run-before load=[0.78 1.14 2.36] BUSY fandhe_ai_backend_metal-f1e716cd6068cee2:92.4  waited=180s -> wait 180s
+2026-12-17 12:45:48 round5-after-run-before load=[9.54 3.44 2.99] BUSY activation_soft_model_exhaustive-2dce8b01adea011d:988.5  waited=360s -> wait 180s
+2026-12-17 12:48:48 round5-after-run-before load=[3.28 4.37 3.58] BUSY  waited=540s -> wait 180s
+2026-12-17 12:51:48 round5-after-run-before load=[1.37 3.02 3.15] BUSY rm:84.0 mds_stores:73.0 mds:26.1  waited=720s -> wait 180s
+2026-12-17 12:54:48 round5-after-run-before load=[1.52 2.31 2.82] check=1/3 ok
+2026-12-17 12:55:19 round5-after-run-before load=[1.31 2.18 2.76] check=2/3 ok
+2026-12-17 12:55:49 round5-after-run-before load=[1.19 2.07 2.70] check=3/3 ok
+2026-12-17 12:55:49 round5-after-run-before PASSED waited=900s
+2026-12-17 12:55:50 round5-after-run after load=[1.19 2.07 2.70]
