@@ -16,7 +16,7 @@
 
 ## 3. コミットごとの増分
 
-`e7923bdb..BASE` の `core`・`interactive`・`wasm-client`・`wasm-full`・`bench/csr/fandhe` を変えた 21 コミット（`7030b11f`〜`1d2c32d9`）を順にビルドした。`payload-bisect.log` は、この 21 行の前に `e7923bdb`、後ろに `d0b5c45f`（BASE）と `after`（変更後）の行を置いている。`after` は `d56f6f30` と同じ `tabs_indicator.rs` を持つ version バンプ前の作業ツリーのビルドである。1 KB 以上の変化だけを示す。「直前との差」は `payload-bisect.log` で 1 行上のコミットとの差（表にない行を含む）。
+`e7923bdb..BASE` の `core`・`interactive`・`wasm-client`・`wasm-full`・`bench/csr/fandhe` を変えた 21 コミット（`7030b11f`〜`1d2c32d9`）を順にビルドした。`payload-bisect.log` は、この 21 行の前に `e7923bdb`、後ろに `d0b5c45f`（BASE）と `after`（変更後）の行を置いている。`after` は `d56f6f30` と同じ `tabs_indicator.rs` を持つ version バンプ前の作業ツリーのビルドである。表には、始点 `e7923bdb` と BASE の行に加えて、直前との差が 0.5 KB を超えたコミット（`71f52726`・`095e565b`・`6107111a`・`d7b8a351`）と、#4462 の直前の値を示す `89ea1fe4` だけを載せる。「直前との差」は `payload-bisect.log` で 1 行上のコミットとの差（表にない行を含む）。
 
 | コミット | PR | wasm gzip | 直前との差 | glue gzip |
 |---|---|---|---|---|
@@ -29,7 +29,7 @@
 | BASE d0b5c45f | #4486 | 51,176 | 0 | 3,840 |
 
 - BASE 行は `d0b5c45f` のビルド。対象パスを最後に変えたのは `1d2c32d9`（#4479、51,176 B）で、そこから `d0b5c45f` までは対象パスを変えていない
-- 増分の約 98% は #4462（`OwnedRuntime` の配線を旧 `Runtime` と揃える）と #4467（入れ子の一覧）の 2 つ。ほかは ±0.4 KB 以内
+- 増分（+22,159 B）のほぼ全量（約 100%）は #4462（`OwnedRuntime` の配線を旧 `Runtime` と揃える、+13,745 B）と #4467（入れ子の一覧、+8,445 B）の 2 つで、合計 +22,190 B。残りのコミットは合計 -31 B で、1 つずつは ±1 KB 未満
 - glue の +401 B は #4462（+501 B）の追加 import、#4465（+19 B）、#4469（-119 B）による
 
 ## 4. 関数単位の内訳
