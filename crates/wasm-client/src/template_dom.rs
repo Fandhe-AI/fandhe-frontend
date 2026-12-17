@@ -9,7 +9,7 @@
 
 use crate::template_list::{TemplateList, TemplateListError};
 use crate::template_slot::{
-    find_slot, is_rcdata_tag, needs_clear, needs_write, run_walk, walk_plan, WalkStep,
+    find_slot, find_slot_at, is_rcdata_tag, needs_clear, needs_write, run_walk, walk_plan, WalkStep,
 };
 use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
 use std::rc::Rc;
@@ -464,9 +464,23 @@ impl TemplateInstance {
     ///
     /// 引数は検証済みの `BoundValue` だけで、未検証の `&str` を書く経路は無い。
     pub fn set(&mut self, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {
-        let binding = value.binding();
-        let idx = find_slot(self.template.bindings(), binding)
+        let idx = find_slot(self.template.bindings(), value.binding())
             .ok_or_else(|| err("template: unknown binding"))?;
+        self.apply_slot(idx, value)
+    }
+
+    /// `set` と同じ書き込みをする。`index` は `bindings()` 上の位置の目安。
+    ///
+    /// その位置の束縛が `value.binding()` と値で等しければ探索を省き、違えば `set` と同じく探し直す。
+    /// 結果・エラー・DOM への作用は `set` と同じ。
+    pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {
+        let idx = find_slot_at(self.template.bindings(), index, value.binding())
+            .ok_or_else(|| err("template: unknown binding"))?;
+        self.apply_slot(idx, value)
+    }
+
+    fn apply_slot(&mut self, idx: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {
+        let binding = value.binding();
         let slot = self
             .slots
             .get_mut(idx)

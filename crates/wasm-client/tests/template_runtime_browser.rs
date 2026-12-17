@@ -165,6 +165,42 @@ fn foreign_binding_is_rejected_without_dom_change() {
     assert_eq!(i.root().outer_html(), before);
 }
 
+#[wasm_bindgen_test]
+fn set_at_rejects_foreign_binding_without_dom_change() {
+    let mut i = inst(ROW);
+    let before = i.root().outer_html();
+    let foreign = &OTHER.bindings()[0];
+    for hint in 0..=ROW.bindings().len() {
+        assert!(i.set_at(hint, foreign.checked("zzz").unwrap()).is_err());
+    }
+    assert_eq!(i.root().outer_html(), before);
+}
+
+#[wasm_bindgen_test]
+fn set_at_with_correct_index_matches_set() {
+    let mut i = inst(ROW);
+    let b = i.bindings()[0];
+    assert!(i.set_at(0, b.checked("x").unwrap()).unwrap());
+    let root = i.root().clone();
+    let n = count_records(&root, || {
+        assert!(!i.set_at(0, b.checked("x").unwrap()).unwrap());
+    });
+    assert_eq!(n, 0);
+}
+
+#[wasm_bindgen_test]
+fn set_at_with_wrong_index_writes_the_matching_slot() {
+    let len = ROW.bindings().len();
+    for hint in 0..=len + 1 {
+        let mut a = inst(ROW);
+        let mut b = inst(ROW);
+        assert!(set(&mut a, 1, "v"));
+        let bind = b.bindings()[1];
+        assert!(b.set_at(hint, bind.checked("v").unwrap()).unwrap());
+        assert_eq!(a.root().outer_html(), b.root().outer_html());
+    }
+}
+
 const FIELD: Template = template!("div"[("input"("value" = bind)[])]);
 
 fn input_of(i: &TemplateInstance) -> web_sys::HtmlInputElement {

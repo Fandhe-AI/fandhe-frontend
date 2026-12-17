@@ -174,7 +174,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 ## 追補: #4374 の決定（`fandhe-frontend-wasm-client` の template ランタイム）
 
 - HTML のパース入口は `ParsedTemplate::new` の 1 か所で、入力は core の `Template::html()` だけ。実行時の文字列を受ける API は作らない。パースは雛形ごとに 1 回で、以後は `cloneNode(true)` で複製する。
-- 束縛点への書き込みは `BoundValue` を受ける `TemplateInstance::set` だけ。テキストは `nodeValue`、属性は `setAttribute` で書く。DOM は読み戻さず、前回値は Rust 側が持つ。
+- 束縛点への書き込みは `BoundValue` を受ける `TemplateInstance::set`・`set_at` だけ。テキストは `nodeValue`、属性は `setAttribute` で書く。DOM は読み戻さず、前回値は Rust 側が持つ。
 - 同値スキップはテキストと通常の属性だけに適用する。URL 属性（`href`・`src`・`srcset` 等）は §3.1 のとおり同値でも毎回書き戻す。
 - 検証不合格の URL は `TemplateInstance::clear` で属性ごと外す（SSR が不合格の URL 属性を出力しないのと同じ扱い）。
 - 書き込み先の束縛点は `Binding` の値の等価で探す。見つからなければ `Err` で DOM は変えない。path の解決失敗や種別の不一致も `Err`（fail-closed）。
@@ -187,7 +187,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - 高速経路は、空から N 件・先頭/末尾/中間への連続挿入・全消去（`textContent` の消去 1 回）・同順（構造の操作 0 回）・swap（移動 2 回）・remove・前回のキーが 1 つも残らない全置換。それ以外は最長増加部分列で動かさない行を決め、残りを `insertBefore` で動かす。
 - 新規行は連続区間ごとに 1 回で挿入する。高速経路では新規行全体が 1 つの `DocumentFragment` になり、一般の場合は挿入位置が分かれるため区間ごとになる。長さ 1 の区間は fragment を作らず直接挿入する。
 - 検証後に DOM 操作や `fill` が失敗したら、読み戻して直せないためコンテナを `textContent` の消去で空にし、キー列と行の表も空へ戻す（fail-closed）。次の `update` は空から作り直す。
-- 行の値は `TemplateInstance::set(BoundValue)` だけで書く。`&str` を DOM へ直接書く口は作らない。
+- 行の値は `TemplateInstance::set(BoundValue)`・`set_at(index, BoundValue)` だけで書く。`&str` を DOM へ直接書く口は作らない。
 - 範囲外: 行要素・親要素に外部が付けた危険属性の除去（属性の読み出しを伴う。既定経路を切り替える #4377/#4379 の前に担当を決める）、wasm-full への配線（#4377）、XSS 回帰の網羅（#4376）。
 
 ## 追補: #4377 の決定（`owned-dom` feature による wasm-full への配線）
