@@ -34,6 +34,8 @@
 
 本項のルールは計測後も変えていない。
 
+別記（文言は変えない）: CSR の合格条件の 2 つ目（代表値が 1 位と同じ値で、かつ範囲が重なる）は 1 つ目（代表値が 1 位の値と一致）に含まれ、判定には効かない。範囲の重なりは判定に使っていない。
+
 ### 44.2 計測条件
 
 - 計測コミットは `9f95680c87e7a8065499e56ca0f5cc30d850545c` で、計測時点の origin/main の HEAD である。ルールの確定は計測の前で、ルールのコミット（`0b72b68fc`）の時刻は 2026-12-17 16:50（+0900）、ビルド開始は 17:07:57、計測は 17:16:25〜17:19:45 である
@@ -41,7 +43,7 @@
   - 新 CSR ランタイム（`OwnedRuntime`）の採用・既定化と旧経路の削除（§34〜§41）
   - 外部が付けた属性の除去の撤去（#4469）
   - C2（判定で採った場合の `find_slot` への添字渡し、§42、#4508）
-  - 版は wasm-client 0.12.3、wasm-full 0.58.4。bench の fandhe は owned API（meta の `api: owned`）
+  - 版は wasm-client 0.12.3、wasm-full 0.58.4。bench の fandhe は owned API（下の `meta.json` の項を参照）
 - 計測機は Mac mini（§2 の条件）である。環境は §32 と同じで、Apple M4・10 コア・16 GiB、macOS 27.0.1、rustc / cargo 1.100.0、node v24.21.0・npm 11.11.1、wasm-bindgen 0.2.127、wasm-opt 116（PATH 先頭、pin）、Chrome 155.0.8059.80、AC 電源、低電力モード無効である。変わった環境項目は無い
 - 各 FW の版は lockfile のままで §32 と同じである（lit 3.3.3、preact 10.29.8、react 19.2.8、svelte 5.56.10、vue 3.5.43、leptos 0.8.23）。fandhe は wasm-client 0.12.3 / wasm-full 0.58.4、fandhe-thin は wasm-thin 0.4.6 である。vanilla は版なしである
 - wasm の sha256 は、fandhe が `587c231f6dcc585bb81d5749516d041be611dbacf48ee18e31aabc2803a5dac9`（§32 は `23d6bba9…`）、leptos が `fdfb7813828c0624808edd9270421f3e2ce078bb0cde80a91ad8bac157a04323`（§32 と一致）、fandhe-thin が `659ec8868ba4b9523888618ddb355f061d86252bcc13ae5e82fd5bd325a974d5` である
@@ -52,7 +54,8 @@
   - 出力ディレクトリの名前の末尾を `.noindex` にして、索引処理を避けた
   - 静かさの確認は、他の利用者でなく自分の ssh の監視プロセスを数えないよう、`sshd` を除外した
 - 計測は 1 組だけで、捨てていない。ビルド前の確認は、他の利用者のプロセス（CPU 10% 以上）と短い負荷の山で 5 回待ち直し、累計 900 秒待った。ビルドの後に 420 秒置いてから確認し、待ち直しは 0 回だった。計測中の待ち直しは 0 回で、無効ランは 0 件、やり直しは 0 回である
-- 各ラン直前の 1 分 load average は 1.57〜2.37 だった。CSR のランの直前に、索引処理の CPU は合計 20% 未満（`mds` 8〜10%、`mds_stores` 7〜9%）、他の利用者の重いプロセスは無く、§44.1 の組を捨てる基準には当たらなかった。fandhe-thin のランの直前に `fseventsd` が 21〜27% 出た（直前の CSR の dist 読み出しへの反応と考えられるが確かめていない）。詳細は `quiet.log`
+- 各ラン直前の 1 分 load average は 1.57〜2.37 だった。CSR 7 種のランの直前（`quiet.log` の `csr-run_csr` run=1〜5）は、索引処理が上位 7 プロセスに入らず（入ったのは run=1 の `mdworker_shared` 1.2% だけ）、他の利用者の重いプロセスも無く、§44.1 の組を捨てる基準には当たらなかった。fandhe-thin のランの直前（`csr-thin`）は、run=4 を除く 4 ランで `fseventsd` 21〜27%、`mds` 7〜10%、`mds_stores` 7〜9% が出た（直前の CSR の dist 読み出しへの反応と考えられるが確かめていない）。fandhe-thin は参考値で、組を捨てる基準の対象外である。詳細は `quiet.log`
+- `meta.json` は assets に保存していない。生データで確かめられるのは CSR の `version` だけで、`csr-run1〜5.jsonl` の fandhe は 5 ランとも `0.12.3` である。`api`・`wasm_full_version`・`wasm_opt` は生データに無く、計測コミットの `bench/csr/fandhe/build.sh` と manifest から導いた値である。`api` は `owned` だけを受け付けて固定で書く、`wasm_full_version` は `crates/wasm-full/Cargo.toml` の 0.58.4 を書く、`wasm_opt` は 116 以外なら停止する（`env-and-sha.txt` の wasm-opt は 116）。§44.1 の無効ランの基準のうち `wasm_full_version` の照合は、この導出によるもので、保存した記録で照合したものではない
 - 全ランで終了コードは 0、`rows_ok`・`escape_ok`（SSR は `row_count_ok`・`escape_ok`）は真だった。既定エスケープの回帰は無い
 
 ### 44.3 CSR
