@@ -1633,22 +1633,23 @@ mod angle_slider_owned {
         control
             .set_attribute("style", "display:block;width:100px;height:100px")
             .unwrap();
+        // 追跡（DragState）は id で Control を再解決できるときだけ記録される。
+        control.set_id("wcontrol");
         let rect = control.get_bounding_client_rect();
         let (cx, cy) = (
             rect.left() + rect.width() / 2.0,
             rect.top() + rect.height() / 2.0,
         );
-        let wroot = root.clone();
         pointerdown(&control, cx + 30.0, cy);
         assert_eq!(rt.component().0, 90, "pointerdown (right = 90)");
         // 対照: 追跡中の buttons=1 の移動は値を動かす。
-        pointer(&wroot, "pointermove", cx, cy + 30.0, 1);
+        pointer(&root, "pointermove", cx, cy + 30.0, 1);
         assert_eq!(rt.component().0, 180, "tracked move (down = 180)");
         // buttons=0 の移動は無視される。
-        pointer(&wroot, "pointermove", cx - 30.0, cy, 0);
+        pointer(&root, "pointermove", cx - 30.0, cy, 0);
         assert_eq!(rt.component().0, 180, "buttons=0 move must be ignored");
         // 追跡は解除済みなので、buttons=1 でも動かない。
-        pointer(&wroot, "pointermove", cx - 30.0, cy, 1);
+        pointer(&root, "pointermove", cx - 30.0, cy, 1);
         assert_eq!(rt.component().0, 180, "tracking must be released");
         assert_eq!(
             part(&root, "angle-slider", "thumb")
