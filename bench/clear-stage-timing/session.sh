@@ -37,7 +37,7 @@ RUNS=(
 
 ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
 
-# 1 回の確認: 1 分 load average < 3 かつ CPU 20% 以上のプロセスが無い（ps と sshd は除く）。
+# 1 回の確認: 1 分 load average < 3 かつ CPU 20% 以上のプロセスが無い（ps 自身と、名前が sshd で終わるものは除く。`sshd-session:` は対象に残る）。
 quiet_once() {
   local l top busy
   l="$(uptime | sed 's/.*load averages*: //' | awk '{print $1}' | tr -d ,)"
