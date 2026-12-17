@@ -148,9 +148,9 @@ main の wasm（raw 89,866 B、gzip 38,453 B）の大きな項目を分類する
 - `cargo test -p fandhe-frontend-wasm-full -p fandhe-frontend-wasm-client`、`cargo clippy`（既定と `--no-default-features`）が通る。`bundle_size` は total_gzip_bytes=109,405（上限 200,000）
 - Firefox の `wasm-bindgen-test` で `owned_dom_browser`（入れ子一覧を含む）・`owned_dom_xss_browser`・`hydration_browser`・`owned_dom_position_browser` が通る
 
-### 12.5 未検証・後続の課題候補（未起票）
+### 12.5 未検証・後続の課題候補
 
 - Mac mini での判定（#4520）。CSR の create・update の p50 の A/B は取っていない。反映経路の分岐が const で決まるだけなので、入れ子を使わないビューの実行経路は変わらないが、未検証
 - 実行時の fmt の除去と `(&str, usize)` の整列の置換は、採否を測っていない。後続で単独 300 B 以上の削減を測ってから判断する
-- 配布 wasm とビルド機の絶対パス: panic の位置情報に `crates/wasm-full/src/...` や rustc・cargo registry のパスが入り、パスの長さで payload が機械ごとに変わる。ユーザー名を含むパスが配布物に入りうる。`--remap-path-prefix` を build 構成へ入れる案は、計測条件と配布構成の変更にあたるため本記録では実装していない。別 issue として起票する候補で、起票はユーザー承認後に行い、その時点で issue 番号をここへ紐付ける（`.claude/rules/out-of-scope-tracking.md`）
+- 配布 wasm とビルド機の絶対パス: panic の位置情報に `crates/wasm-full/src/...` や rustc・cargo registry のパスが入り、パスの長さで payload が機械ごとに変わる。ユーザー名を含むパスが配布物に入りうる。`--remap-path-prefix` を build 構成へ入れる案は、計測条件と配布構成の変更にあたるため本記録では実装していない。#4527 で扱う
 - wasm-opt は 129 での測定。pin の 116 での再測定は CI・#4520 に委ねる
