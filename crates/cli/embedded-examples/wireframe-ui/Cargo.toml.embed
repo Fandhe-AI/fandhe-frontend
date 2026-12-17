@@ -14,8 +14,8 @@ publish = false
 # として追加する（`examples/headless-pre-styled-ui` がイシュー #609 で
 # 前提クレート公開を受けてバージョン依存へ切り替えた前例と同型）。
 [dependencies]
-fandhe-frontend-core = "0.7.0"
-fandhe-frontend-wireframe-ui = "0.53.5"
+fandhe-frontend-core = "0.8.0"
+fandhe-frontend-wireframe-ui = "0.53.6"
 
 [dev-dependencies]
 
