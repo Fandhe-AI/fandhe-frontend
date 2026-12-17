@@ -29,7 +29,7 @@
 | §38〜§40 | create を詰めた新 CSR ランタイムの計測・旧経路の扱い・フック費用 | [`perf-baseline-2026-12-owned-runtime-adoption.md`](perf-baseline-2026-12-owned-runtime-adoption.md) |
 | §41 | 旧経路を削除した後の配布サイズと CSR | [`perf-baseline-2026-12-legacy-removal.md`](perf-baseline-2026-12-legacy-removal.md) |
 | §42 | create_op・update_op を上限から下げる余地（#4485） | [`perf-baseline-2026-12-create-update-headroom.md`](perf-baseline-2026-12-create-update-headroom.md) |
-| §43 | bench の fandhe wasm の増分の切り分け（#4484） | [`bench-wasm-size-growth-4484.md`](bench-wasm-size-growth-4484.md) |
+| §43 | bench の fandhe wasm の増分の切り分け（#4484。#4518 の追記を含む） | [`bench-wasm-size-growth-4484.md`](bench-wasm-size-growth-4484.md) |
 | §44 | 他フレームワークとの同一セッション再計測と受入基準の再判定（#4512） | [`perf-baseline-2026-12-cross-framework-remeasure.md`](perf-baseline-2026-12-cross-framework-remeasure.md) |
 | §45 | clear の差が揺れかの確認と #4181 の clear の再判定（#4515） | [`perf-baseline-2026-12-clear-jitter.md`](perf-baseline-2026-12-clear-jitter.md) |
 | §46 | headless-wiring のゲート化と bench の削減量（#4519） | [`perf-baseline-2026-12-headless-wiring-gate.md`](perf-baseline-2026-12-headless-wiring-gate.md) |

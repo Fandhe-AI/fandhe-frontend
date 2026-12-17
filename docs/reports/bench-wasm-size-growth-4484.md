@@ -99,3 +99,58 @@ BASE と変更後を交互に 3 ラン（各 25 反復）走らせた（手順�
 2. 各コミットを `git archive` で展開し、PATH の先頭に `<tmp>/bin` を置いて `bash bench/csr/fandhe/build.sh`
 3. `fandhe_bench_bg.wasm` と glue を zlib level 9 で gzip して測る
 4. 関数単位は `wasm-bindgen --keep-debug` → `wasm-opt -Os -g` → `twiggy top` / `twiggy diff`
+
+## 12. 未分類の内訳と削減（#4518）
+
+§7 の未分類（約 17.7 KB raw）を、main（`9ef42c218`、#4521・#4522 反映後）の bench wasm の関数単位の内訳で突き合わせ、契約を変えない削減を 1 件入れた。生データは `assets/bench-wasm-growth-4484/` の `*-4518*`。
+
+### 12.1 計測条件
+
+- 手元のローカル機。wasm-bindgen 0.2.127（bench の lock と一致）、wasm-opt は Homebrew の 129（pin の 116 ではない）。絶対値は §1 と比べず、同じ展開パス・同じツールで取った前後の差だけを使う。Mac mini での判定は #4520
+- 変換は `cargo build --release --locked`、`wasm-bindgen --target web --remove-name-section --remove-producers-section`、`wasm-opt -Os --strip-debug --strip-producers`。gzip は zlib level 9、Brotli は q11。関数単位は `--keep-debug` と `wasm-opt -Os -g` の後に `twiggy` で取った
+
+### 12.2 未分類の内訳
+
+main の wasm（raw 89,866 B、gzip 38,453 B）の大きな項目を分類する。
+
+| 項目 | 大きさ（raw） | 区分 |
+|---|---|---|
+| `Inner::apply_nested` とその `DomHost` 単相化、`child_allowed`・`check_in`・`anc_conflict`・`static_url_ok` など入れ子一覧の検証と構築 | 約 17 KB | 残存・候補。bench は `Region::List` だけを使うが、`REGIONS` が実行時の値のためリンクされていた。12.3 の C1 で削除 |
+| `ParsedTemplate::instantiate`・`validate_keys`・`lis_flags` の入れ子側の単相化 | 約 4 KB | C1 に伴い消えた（上と同じ保持元） |
+| `.rodata.6` の入れ子の検証エラー文字列・タグ表 | 約 2.4 KB | C1 に伴い消えた |
+| dlmalloc 一式 | 約 7.3 KB | 削れない（別アロケータは依存追加。`perf-baseline-2026-12-talc-create-batch.md`） |
+| `(&str, usize)` の `sort_unstable` 単相化（quicksort・smallsort・ipnsort） | 約 4.9 KB | 残存・不採用。キー照合のホットパスで、CSR の非退行を満たす置換を測っていない |
+| `is_safe_url`・`is_safe_srcset` | 約 3 KB | 削れない（REQ-1。URL スキーム検証） |
+| `wire_readonly_click_guard` | 約 1.5 KB | 削れない（readonly の防御。#4521 の設計で常時配線） |
+| `wire_events`・`classify_interactive_boundary`・`dispatch` | 約 4 KB | 削れない（機能） |
+| fmt 系（`Formatter::pad`・`usize` の `Display`・`fmt::write` など） | 約 3 KB | 残存・不採用。panic の payload も `fmt::write` を保持するため、実行時の fmt を消しても全量は減らない見込み。測っていない |
+| panic の位置情報（ビルド機の絶対パスを含む） | data に含まれる | 削れない（`-Zlocation-detail` は nightly）。12.5 を参照 |
+
+`__rustc` 系の割り当て・`write`・`create` は機能で、削れない。
+
+### 12.3 採った削減
+
+- C1: `OwnedView::REGIONS` に `NestedList` が無いビューでは、入れ子一覧の反映・構築・検証を const で外す。`Inner::HAS_NESTED` を `REGIONS` から const 評価し、`apply_with` と `start` の NestedList の分岐をそれで守る。公開 API・既定 feature は変えず、入れ子を使うビューの検証（`nest_check`・キー検証・上限検査）は変わらない
+- 同じ構成の比較（手元、bench の構成）
+
+| | wasm raw | wasm gzip | wasm Brotli | glue gzip |
+|---|---|---|---|---|
+| main（`9ef42c218`） | 89,866 | 38,453 | 32,451 | 4,755 |
+| C1 適用後 | 65,873 | 29,861 | 25,656 | 4,755 |
+| 差 | -23,993 | -8,592 | -6,795 | 0 |
+
+- wasm + glue の gzip は 43,208 B から 34,616 B へ（-8,592 B）、Brotli は 36,556 B から 29,761 B へ（-6,795 B）。§2 の採用基準（300 B 以上）を満たす
+- 関数単位の差は `twiggy-diff-base-c1-4518.txt` に置いた。主なものは `apply_nested::{closure#0}` -6,134 B、`apply_with` -3,442 B、`child_allowed` -2,589 B、`check_in` -2,573 B、`instantiate` -2,198 B
+- §2 は「入れ子の一覧の機能の除外」を行わないとした。C1 は機能を残し、使わないビューでだけ到達しない経路をリンクしない変更である
+
+### 12.4 検証
+
+- `cargo test -p fandhe-frontend-wasm-full -p fandhe-frontend-wasm-client`、`cargo clippy`（既定と `--no-default-features`）が通る。`bundle_size` は total_gzip_bytes=109,405（上限 200,000）
+- Firefox の `wasm-bindgen-test` で `owned_dom_browser`（入れ子一覧を含む）・`owned_dom_xss_browser`・`hydration_browser`・`owned_dom_position_browser` が通る
+
+### 12.5 未検証・後続の課題候補（未起票）
+
+- Mac mini での判定（#4520）。CSR の create・update の p50 の A/B は取っていない。反映経路の分岐が const で決まるだけなので、入れ子を使わないビューの実行経路は変わらないが、未検証
+- 実行時の fmt の除去と `(&str, usize)` の整列の置換は、採否を測っていない。後続で単独 300 B 以上の削減を測ってから判断する
+- 配布 wasm とビルド機の絶対パス: panic の位置情報に `crates/wasm-full/src/...` や rustc・cargo registry のパスが入り、パスの長さで payload が機械ごとに変わる。ユーザー名を含むパスが配布物に入りうる。`--remap-path-prefix` を build 構成へ入れる案は、計測条件と配布構成の変更にあたるため本記録では実装していない
+- wasm-opt は 129 での測定。pin の 116 での再測定は CI・#4520 に委ねる

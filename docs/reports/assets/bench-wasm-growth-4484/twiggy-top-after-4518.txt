@@ -1,0 +1,44 @@
+ Shallow Bytes │ Shallow % │ Item
+───────────────┼───────────┼────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+         35127 ┊    34.66% ┊ "function names" subsection
+          7925 ┊     7.82% ┊ <fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_with
+          4807 ┊     4.74% ┊ <dlmalloc[a925a4162214e278]::dlmalloc::Dlmalloc<dlmalloc[a925a4162214e278]::sys::System>>::malloc
+          3891 ┊     3.84% ┊ fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::run
+          2944 ┊     2.90% ┊ data segment ".rodata.6"
+          2812 ┊     2.77% ┊ core[6a51abefd5362b2]::slice::sort::unstable::quicksort::quicksort::<(&str, usize), <(&str, usize) as core[6a51abefd5362b2]::cmp::PartialOrd>::lt>
+          2545 ┊     2.51% ┊ <fandhe_frontend_wasm_client[b2b2abc693051acd]::template_list::DomHost<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_with::{closure#1}>>::crea
+          2331 ┊     2.30% ┊ fandhe_frontend_core[e35c209c54b896bf]::url::is_safe_url
+          2191 ┊     2.16% ┊ fandhe_frontend_wasm_full[c3276a8a7e042cb6]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::wire::{closure#0}>::
+          1838 ┊     1.81% ┊ data segment ".rodata"
+          1694 ┊     1.67% ┊ fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::write
+          1485 ┊     1.47% ┊ fandhe_frontend_wasm_full[c3276a8a7e042cb6]::keynav::wiring::wire_readonly_click_guard::{closure#0}
+          1395 ┊     1.38% ┊ <fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Refresher<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::dispatch
+           996 ┊     0.98% ┊ fandhe_frontend_wasm_full[c3276a8a7e042cb6]::events::classify_interactive_boundary
+           980 ┊     0.97% ┊ <core[6a51abefd5362b2]::fmt::Formatter>::pad
+           903 ┊     0.89% ┊ __rustc[488137f9e312a25f]::__rust_realloc
+           864 ┊     0.85% ┊ <dlmalloc[a925a4162214e278]::dlmalloc::Dlmalloc<dlmalloc[a925a4162214e278]::sys::System>>::free
+           842 ┊     0.83% ┊ fandhe_frontend_wasm_full[c3276a8a7e042cb6]::events::wiring::dispatch_input_action::<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::wire::{clo
+           788 ┊     0.78% ┊ <fandhe_frontend_wasm_client[b2b2abc693051acd]::template_list::DomHost<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_with::{closure#1}> as fan
+           751 ┊     0.74% ┊ fandhe_frontend_core[e35c209c54b896bf]::url::is_safe_srcset
+           748 ┊     0.74% ┊ <usize as core[6a51abefd5362b2]::fmt::Display>::fmt
+           652 ┊     0.64% ┊ fandhe_frontend_wasm_full[c3276a8a7e042cb6]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::wire::{closure#0}>::
+           531 ┊     0.52% ┊ core[6a51abefd5362b2]::slice::sort::shared::smallsort::sort4_stable::<(&str, usize), <(&str, usize) as core[6a51abefd5362b2]::cmp::PartialOrd>::lt>
+           529 ┊     0.52% ┊ <dlmalloc[a925a4162214e278]::dlmalloc::Dlmalloc<dlmalloc[a925a4162214e278]::sys::System>>::dispose_chunk
+           510 ┊     0.50% ┊ core[6a51abefd5362b2]::fmt::write
+           507 ┊     0.50% ┊ core[6a51abefd5362b2]::slice::sort::unstable::ipnsort::<(&str, usize), <(&str, usize) as core[6a51abefd5362b2]::cmp::PartialOrd>::lt>
+           450 ┊     0.44% ┊ data segment ".rodata.11"
+           439 ┊     0.43% ┊ fandhe_frontend_wasm_full[c3276a8a7e042cb6]::events::wiring::extract_form_value
+           436 ┊     0.43% ┊ alloc[e55a19737d9c830c]::fmt::format::format_inner
+           423 ┊     0.42% ┊ fandhe_frontend_wasm_full[c3276a8a7e042cb6]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::wire::{closure#0}>::
+           416 ┊     0.41% ┊ core[6a51abefd5362b2]::slice::sort::shared::smallsort::bidirectional_merge::<(&str, usize), <(&str, usize) as core[6a51abefd5362b2]::cmp::PartialOrd>::lt>
+           389 ┊     0.38% ┊ <dlmalloc[a925a4162214e278]::dlmalloc::Dlmalloc<dlmalloc[a925a4162214e278]::sys::System>>::unlink_chunk
+           386 ┊     0.38% ┊ __externref_table_alloc
+           385 ┊     0.38% ┊ <dlmalloc[a925a4162214e278]::dlmalloc::Dlmalloc<dlmalloc[a925a4162214e278]::sys::System>>::memalign
+           345 ┊     0.34% ┊ fandhe_frontend_wasm_full[c3276a8a7e042cb6]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::wire::{closure#0}>::
+           336 ┊     0.33% ┊ fandhe_frontend_wasm_client[b2b2abc693051acd]::template_dom::sync_input_value
+           336 ┊     0.33% ┊ <<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::events::wiring::wire_events<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::wire::{closure#0}>::
+           317 ┊     0.31% ┊ <dlmalloc[a925a4162214e278]::dlmalloc::Dlmalloc<dlmalloc[a925a4162214e278]::sys::System>>::insert_large_chunk
+           299 ┊     0.29% ┊ core[6a51abefd5362b2]::slice::sort::shared::smallsort::insert_tail::<(&str, usize), <(&str, usize) as core[6a51abefd5362b2]::cmp::PartialOrd>::lt>
+           295 ┊     0.29% ┊ core[6a51abefd5362b2]::ptr::drop_glue::<fandhe_frontend_wasm_client[b2b2abc693051acd]::template_dom::TemplateInstance>
+         15522 ┊    15.31% ┊ ... and 302 more.
+        101360 ┊   100.00% ┊ Σ [342 Total Rows]
