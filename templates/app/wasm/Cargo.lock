@@ -38,9 +38,9 @@ checksum = "a5ca13aa76772f9fc1045fb8b81b49de7bda8120d41878cb572921101877ec5b"
 
 [[package]]
 name = "fandhe-frontend-wasm-client"
-version = "0.13.0"
+version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d41c4e76a92c563476b2593df10fd72a25f99c81ee9fbea566e661dfcde2398b"
+checksum = "d0f70b7dff23e411363cc2667bec6503a632c26842e66f5eef80b206bc144b86"
 dependencies = [
  "fandhe-frontend-app",
  "fandhe-frontend-core",
