@@ -2145,8 +2145,8 @@ gating 対象外（feature を持たない）。ゲートの粒度は (a) `mount
 ### 33.4 `keynav` off 時の制約（分離完了、イシュー #2326 codex-review 是正）
 
 readonly RadioGroup の click capture 保護（イシュー #1616）は
-`keynav::wire_readonly_click_guard`（feature `headless-wiring` で配線。
-`docs/design/wasm-full-headless-wiring-gate.md`）へ `keynav::wire_keynav` から分離済みである。したがって
+`keynav::wire_readonly_click_guard`（上記 33.2 対応表のとおりゲートしない
+常時配線）へ `keynav::wire_keynav` から分離済みである。したがって
 `keynav` を off にしてもこの保護は失われない。本節は当初「保護コードの
 分離は行わず後続 issue へ引き継ぐ」としていたが、イシュー #2326 の
 codex-review 指摘を受けて分離を実装したため、記述を更新した（分離前の
@@ -2403,7 +2403,7 @@ MAPPING_TABLE の行・keynav の match arm をそれぞれ cfg ゲートする�
   はいずれも「新設 16 feature が全 on」または「全 off」のいずれかで
   あり、この単純化で当該構成群のカバレッジは失われない）。
 - readonly RadioGroup の click capture 保護（`keynav::wire_readonly_click_guard`）
-  は `keynav` に依存せず `headless-wiring`（全 scope feature が含意）で配線される
+  はいずれの scope feature にも依存しない常時配線のまま
   （`crates/wasm-full/tests/keynav_browser.rs` の
   `radio_group_readonly_click_is_suppressed_by_readonly_click_guard_without_wire_keynav`
   が `wire_keynav` を一切呼ばずに保護が機能することを実測で固定する）。
@@ -2418,7 +2418,7 @@ MAPPING_TABLE の行・keynav の match arm をそれぞれ cfg ゲートする�
 
 `crates/wasm-full/tests/feature_gating_contract.rs`（native）が、
 MAPPING_TABLE 各行・keynav 各 arm の cfg 付与、Cargo.toml への feature
-宣言・`default` 列挙、readonly click guard の `headless-wiring` ゲートを機械検知する。
+宣言・`default` 列挙、readonly click guard の常時配線を機械検知する。
 
 ### 35.6 スコープ外
 

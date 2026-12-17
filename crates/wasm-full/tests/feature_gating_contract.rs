@@ -24,9 +24,9 @@
 //!    不変条件、`.claude/rules/coding-rust.md` #638 系の semver 方針とも
 //!    整合）。
 //! 4. `keynav.rs` の `pub fn wire_readonly_click_guard` 定義に `#[cfg(feature`
-//!    が付与されていないこと（直接利用の公開 API）。`owned_dom.rs` の自動配線の呼び出し側は
-//!    feature `headless-wiring` でゲートされ、全 scope feature（`listbox` 除く）が
-//!    `headless-wiring` を含意する。呼び出し側は `owned_runtime_wire_calls_are_cfg_gated` が固定する。
+//!    が付与されていないこと（readonly RadioGroup の click capture 保護が
+//!    いかなる feature にも依存しない常時配線であるという不変条件、イシュー #2333）。
+//!    `owned_dom.rs` の呼び出し側は `owned_runtime_wire_calls_are_cfg_gated` が固定する。
 
 use std::fs;
 use std::path::PathBuf;
@@ -321,7 +321,7 @@ fn scope_features_referenced_in_source_are_declared_and_defaulted_in_cargo_toml(
 }
 
 #[test]
-fn readonly_click_guard_definition_is_never_feature_gated() {
+fn readonly_click_guard_wiring_is_never_feature_gated() {
     let keynav_path = crate_root().join("src/keynav.rs");
     let keynav_src = fs::read_to_string(&keynav_path).expect("src/keynav.rs must be readable");
     let keynav_lines: Vec<&str> = keynav_src.lines().collect();
@@ -348,7 +348,7 @@ fn readonly_click_guard_definition_is_never_feature_gated() {
             !prev_line.starts_with("#[cfg(feature"),
             "feature_gating_contract: keynav.rs の \
              pub fn wire_readonly_click_guard 定義自体に feature cfg が \
-             付与されている（直接利用の公開 API は cfg なしであること）"
+             付与されている（常時配線の不変条件への違反）"
         );
     }
 }
@@ -445,7 +445,7 @@ const OWNED_WIRE_METHODS: &[(&str, &str)] = &[
 ];
 
 /// `OwnedRuntime::wire` の feature ゲート付き配線は直前行が対応する cfg、
-/// headless クリック配線と readonly click guard は `headless-wiring` の cfg であること。
+/// headless クリック配線は `headless-wiring` の cfg、readonly click guard は cfg なしの常時配線であること。
 #[test]
 fn owned_runtime_wire_calls_are_cfg_gated() {
     let src = fs::read_to_string(crate_root().join("src/owned_dom.rs")).expect("owned_dom.rs");
@@ -482,11 +482,23 @@ fn owned_runtime_wire_calls_are_cfg_gated() {
         );
     }
 
+    // guard は `wire_events` の直後に cfg なしで置く（どの feature 構成でも登録される）。
     let guard = expect_once("crate::keynav::wire_readonly_click_guard(root.clone())?;");
     assert_eq!(
         trimmed[guard - 1],
+        "})?;",
+        "readonly click guard は `wire_events` の直後に cfg なしで置くこと（feature に依存させない常時配線）"
+    );
+    assert_eq!(
+        trimmed[guard - 3],
+        "wire_events(root.clone(), move |a: ActionRef| {",
+        "readonly click guard の直前は `wire_events` の呼び出しであること"
+    );
+    let headless = expect_once("crate::headless::wire_headless_component(");
+    assert_eq!(
+        trimmed[headless - 1],
         "#[cfg(feature = \"headless-wiring\")]",
-        "readonly click guard は `headless-wiring` でゲートされること"
+        "headless クリック配線は `headless-wiring` でゲートされること"
     );
     assert!(
         cargo.contains("\nheadless-wiring = []\n") && cargo.contains("  \"headless-wiring\","),
@@ -627,7 +639,7 @@ fn owned_runtime_component_wiring_is_cfg_gated() {
     }
 }
 
-/// `OwnedRuntime::wire` の headless クリック配線と readonly click guard は `headless-wiring`、
+/// `OwnedRuntime::wire` の headless クリック配線は `headless-wiring`、readonly click guard は常時、
 /// `wire_keynav` は `keynav` feature 付きの 1 文であること。
 #[test]
 fn owned_runtime_wire_gates_headless_by_wiring_feature_and_keynav_by_keynav() {
@@ -644,16 +656,15 @@ fn owned_runtime_wire_gates_headless_by_wiring_feature_and_keynav_by_keynav() {
         assert_eq!(hits.len(), 1, "{needle} must appear exactly once");
         lines[hits[0] - 1].1.trim().to_string()
     };
-    for gated in [
-        "crate::headless::wire_headless_component(",
-        "crate::keynav::wire_readonly_click_guard(root.clone())?;",
-    ] {
-        assert_eq!(
-            prev_of(gated),
-            "#[cfg(feature = \"headless-wiring\")]",
-            "{gated} must be gated by headless-wiring"
-        );
-    }
+    assert_eq!(
+        prev_of("crate::headless::wire_headless_component("),
+        "#[cfg(feature = \"headless-wiring\")]",
+        "wire_headless_component must be gated by headless-wiring"
+    );
+    assert!(
+        !prev_of("crate::keynav::wire_readonly_click_guard(root.clone())?;").starts_with("#[cfg("),
+        "wire_readonly_click_guard must not be feature-gated"
+    );
     assert_eq!(
         prev_of("crate::keynav::wire_keynav(root.clone())?;"),
         "#[cfg(feature = \"keynav\")]"

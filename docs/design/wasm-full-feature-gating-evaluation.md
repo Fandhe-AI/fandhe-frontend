@@ -649,4 +649,4 @@ PR #2341（#2329）・本イシュー #2330（利用者向けドキュメント�
 - `crates/wasm-full/src/lib.rs`（`Runtime::mount`/`hydrate` の配線列）
 - `crates/wasm-full/src/headless.rs`（`MAPPING_TABLE`）
 - `crates/wasm-full/src/keynav.rs`（scope 別キーボード操作分岐）
-- `docs/design/wasm-full-headless-wiring-gate.md`（#4519: §11 条件 4 の常時配線を `headless-wiring` でのゲートへ見直した記録）
+- `docs/design/wasm-full-headless-wiring-gate.md`（#4519: headless クリック配線を `headless-wiring` でゲートした記録。§11 条件 4 の readonly guard は常時配線のまま）

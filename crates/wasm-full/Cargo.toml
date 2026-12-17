@@ -1469,7 +1469,7 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4485: wasm-client 0.12.2 へ追随（内部実装のみ、main の 0.58.1 から 0.58.2）。
 # イシュー #4484: `format_px` の f64 整形を整数演算へ置き換えて wasm の浮動小数点整形を外す（内部実装のみ、main の 0.58.2 から 0.58.3）。
 # イシュー #4503: wasm-client 0.12.3 へ追随し set_at を使う（内部実装のみ、main の 0.58.3 から 0.58.4）。
-# イシュー #4519: `OwnedRuntime` の headless クリック配線と readonly click guard を feature `headless-wiring` でゲート（破壊的変更、main の 0.58.4 から 0.59.0）。
+# イシュー #4519: `OwnedRuntime` の headless クリック配線を feature `headless-wiring` でゲート（破壊的変更、main の 0.58.4 から 0.59.0）。
 version = "0.59.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
@@ -1925,6 +1925,7 @@ crate-type = ["cdylib", "rlib"]
 #   keynav::wire_readonly_click_guard -> ゲートしない（readonly RadioGroup の click
 #                                          capture 保護、イシュー #2326 codex-review 是正で
 #                                          `keynav::wire_keynav` から分離済み）
+#   headless::wire_headless_component -> "headless-wiring"（scope feature が含意）
 #   keynav::wire_keynav            -> "keynav"
 #   focus_visible::wire_focus_visible -> "focus-visible"
 #   Self::wire_avatar              -> "avatar"
@@ -2030,7 +2031,7 @@ crate-type = ["cdylib", "rlib"]
 #
 # 新規 MAPPING_TABLE 行・keynav match arm を追加する場合の規約:
 #   (a') 対象 scope の feature が既存であればそれを、無ければ本ブロックへ
-#        同名 feature（`= []`）を追加し `default` へ列挙する
+#        同名 feature（`= ["headless-wiring"]`）を追加し `default` へ列挙する
 #   (b') `headless::MAPPING_TABLE` の行・`keynav::wire_keynav` の
 #        `match scope` arm へ `#[cfg(feature = "...")]` を付ける
 #   (c') 本コメントの対応表・`lib.rs` クレートドキュメントの対応表・
@@ -2102,7 +2103,7 @@ default = [
 ]
 # `entry` のエクスポート面（`OwnedRuntime` 入口）。
 wasm-bindgen-exports = []
-# `OwnedRuntime` の headless クリック配線（content_height・tabs_indicator・position の再配置を含む）と readonly RadioGroup の click guard。scope feature が含意する。
+# `OwnedRuntime` の headless クリック配線（content_height・tabs_indicator・position の再配置を含む）。scope feature が含意する。readonly RadioGroup の click guard はゲートしない。
 headless-wiring = []
 perf-assert = []
 keynav = []

@@ -313,8 +313,8 @@ fn xss_payload_stays_literal_in_attribute_and_text_bindings() {
 }
 
 /// readonly RadioGroup のネイティブ radio への click は `OwnedRuntime` の配線
-/// （`wire_readonly_click_guard`、keynav feature に依存しない）で打ち消され、
-/// readonly でない項目への click は打ち消されないこと。
+/// （`wire_readonly_click_guard`、feature に依存しない常時配線）で打ち消され、headless の select も
+/// 走らないこと。readonly でない項目への click は打ち消されないこと。
 #[wasm_bindgen_test]
 fn readonly_radio_click_is_prevented() {
     empty_page(&doc());

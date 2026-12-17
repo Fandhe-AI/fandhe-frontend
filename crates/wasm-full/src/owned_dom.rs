@@ -773,11 +773,10 @@ mod runtime {
         /// 配線の追加はここへ足せば両経路に効く。値を保持する配線は `&mut self` 経由で
         /// [`OwnedRuntime::retain`] へ渡す。
         ///
-        /// - 先頭は `events::wire_events`（feature に関わらず常時）。続けて feature `headless-wiring` で
-        ///   ゲートした `keynav::wire_readonly_click_guard` と `headless::wire_headless_component`
+        /// - 先頭は `events::wire_events` と `keynav::wire_readonly_click_guard`（どちらも feature に
+        ///   関わらず常時）。続けて feature `headless-wiring` でゲートした `headless::wire_headless_component`
         ///   （クリック dispatch、反映は `on_update`。content_height・tabs_indicator の同期と、`position`
-        ///   feature 有効時の再配置も後者が担う）を足す。`headless-wiring` が無い構成では両方とも配線されない。
-        ///   `keynav::wire_keynav` は `keynav` feature 付き
+        ///   feature 有効時の再配置も担う）を足す。`keynav::wire_keynav` は `keynav` feature 付き
         /// - feature ゲート付きの配線は `#[cfg(feature = "...")]` 付きの 1 文として `Cargo.toml` の
         ///   `default` 配列の順に足す
         /// - `action-keydown` の汎用 keydown 配線は最後に足す（部品専用の keydown が
@@ -789,8 +788,7 @@ mod runtime {
             wire_events(root.clone(), move |a: ActionRef| {
                 let _ = handler.dispatch(&a.action, &a.payload);
             })?;
-            // readonly RadioGroup の click capture 保護は keynav feature に依存させない。
-            #[cfg(feature = "headless-wiring")]
+            // readonly RadioGroup の click capture 保護。どの feature 構成でも外さない。
             crate::keynav::wire_readonly_click_guard(root.clone())?;
             #[cfg(feature = "headless-wiring")]
             crate::headless::wire_headless_component(

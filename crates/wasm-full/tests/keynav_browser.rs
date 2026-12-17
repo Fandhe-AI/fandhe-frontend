@@ -3793,7 +3793,7 @@ fn radio_group_readonly_click_on_item_control_blocks_wire_events_action() {
 /// 構成、または `radio-group` scope feature が off で
 /// `keynav::wiring::wire_keynav` 内の `"radio"` match arm・`change`
 /// リスナーが cfg で失われた構成を模す）。`wire_readonly_click_guard` は
-/// これらの feature いずれにも依存せず、`headless-wiring` で配線される
+/// これらの feature いずれにも依存せず常時配線される
 /// （`crates/wasm-full/src/owned_dom.rs` の `wire` 参照）ため、
 /// 保護は失われない。
 #[wasm_bindgen_test]

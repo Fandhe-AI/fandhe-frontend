@@ -8276,7 +8276,7 @@ pub(crate) mod wiring {
         //
         // この capture リスナーは TreeView 復元専用で、readonly RadioGroup の
         // click 保護の正本は `keynav::wire_readonly_click_guard`（`keynav`
-        // feature に依存せず、`headless-wiring` で配線）であり、本リスナー内の同判定は
+        // feature に関わらず常時配線）であり、本リスナー内の同判定は
         // defense-in-depth に過ぎないため、`tree-view` feature で丸ごと gate
         // する。`tree-view` を off にしても readonly RadioGroup の保護は
         // `wire_readonly_click_guard` により失われない。
@@ -8493,8 +8493,7 @@ pub(crate) mod wiring {
     }
 
     /// readonly な RadioGroup に対する click capture 保護だけを、`keynav`
-    /// feature に依存させずに登録する専用配線。`OwnedRuntime` は feature
-    /// `headless-wiring`（scope feature が含意）が有効なときだけ自動で呼ぶ。
+    /// feature の有効/無効に関わらず常時登録する専用配線。
     ///
     /// [`wire_keynav`] は `keynav` feature でゲートされるが、同関数内の
     /// capture フェーズ click リスナーは TreeView roving tabindex 復元
@@ -8509,14 +8508,11 @@ pub(crate) mod wiring {
     /// §9/§11 条件 4 参照）。
     ///
     /// 本関数は `events::wire_events` の bubble リスナーより先に発火する
-    /// capture フェーズリスナーとして、この保護部分のみを複製する
-    /// （`wire_keynav` 有効時は同種の判定が二重登録されるが、
+    /// capture フェーズリスナーとして、この保護部分のみを複製する。
+    /// `OwnedRuntime` の `wire`（`owned_dom.rs`）はどの feature 構成でも
+    /// 無条件に呼ぶ（`wire_keynav` 有効時は同種の判定が二重登録されるが、
     /// `stop_propagation`/`prevent_default` は冪等であり実害はない）。
     /// TreeView 復元（`tree_click_pending`）は本関数に含めない。
-    ///
-    /// 直接利用の公開 API のため定義には cfg を付けない。`headless-wiring`
-    /// 無効時は readonly item の click で checked が変わるが、信頼境界では
-    /// ない（`docs/design/wasm-full-headless-wiring-gate.md`）。
     ///
     /// # Errors
     ///

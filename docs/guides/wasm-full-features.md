@@ -43,7 +43,7 @@ scope 別 16 件、いずれも既定 on。このほか別枠 9 件も既定 on 
 | 配線 | feature |
 |---|---|
 | `events::wire_events` | ゲートしない（`data-action` 委譲、全構成必須） |
-| `keynav::wire_readonly_click_guard` | `headless-wiring`（readonly RadioGroup の click capture 保護） |
+| `keynav::wire_readonly_click_guard` | ゲートしない（readonly RadioGroup の click capture 保護） |
 | `headless::wire_headless_component` | `headless-wiring`（`headless::MAPPING_TABLE` 全行のクリック dispatch、content_height・tabs_indicator の同期） |
 | `keynav::wire_keynav` | `keynav` |
 | `focus_visible::wire_focus_visible` | `focus-visible` |
@@ -374,27 +374,25 @@ feature 名は `headless::MAPPING_TABLE` の `scope` 文字列と一致します
 scope feature 15 件（`listbox` を除く）と配線群別 feature `sidebar`・`signature-pad`・`pin-input`
 の計 18 件が `headless-wiring` を含意します。
 readonly RadioGroup の click capture 保護（`keynav::wire_readonly_click_guard`）
-は `keynav` に依存せず `headless-wiring` で配線されるため、`radio-group` を off
-にしても上記 18 件のいずれかが有効なら失われません。
+はいずれの feature にも依存しない常時配線です。`radio-group` や `headless-wiring` を off
+にしても、この保護は失われません。
 
 ## 5. 常時有効な配線と `headless-wiring`
 
-feature に関わらず常時有効なのは `events::wire_events`（`data-action` 委譲）だけです。
+feature に関わらず常時有効な配線は次の 2 つです。
 
-feature `headless-wiring`（既定 on）は、`OwnedRuntime` の次の配線をゲートします
-（設計は `docs/design/wasm-full-headless-wiring-gate.md`）。
-
-- `headless::wire_headless_component`（`headless::MAPPING_TABLE` 全行のクリック dispatch、
-  content_height・tabs_indicator の同期、`position` の自動再配置）
+- `events::wire_events`（`data-action` 委譲）
 - `keynav::wire_readonly_click_guard`（readonly RadioGroup の click capture 保護）
 
+feature `headless-wiring`（既定 on）は、`OwnedRuntime` の `headless::wire_headless_component`
+（`headless::MAPPING_TABLE` 全行のクリック dispatch、content_height・tabs_indicator の同期、
+`position` の自動再配置）をゲートします（設計は `docs/design/wasm-full-headless-wiring-gate.md`）。
+
 `headless-wiring` を含意する 18 件（scope feature 15 件と `sidebar`・`signature-pad`・`pin-input`）を
-1 つも選ばない `default-features = false` 構成では、これらは配線されません。
-その構成で SSR が readonly RadioGroup を出力すると、item への click でネイティブ
-`<input type="radio">` の checked が変わり、`data-action` は `wire_events` が dispatch します。
-UI の整合性の問題で信頼境界ではなく、検証はサーバー側が担います。クリック dispatch や保護が
+1 つも選ばない `default-features = false` 構成では、この配線は張られません。クリック dispatch が
 必要なら `headless-wiring` を明示します。`position` は `headless-wiring` を含意しないため、
-自動再配置には両方が要ります。両関数は直接利用の公開 API で、`headless-wiring` が無くても呼べます。
+自動再配置には両方が要ります。`wire_headless_component` は直接利用の公開 API で、
+`headless-wiring` が無くても呼べます。
 
 ## 6. gating 対象外の直接利用 API
 
@@ -466,7 +464,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.54.0 | `OwnedRuntime` が feature `layout-animation` の一覧の FLIP と shared-layout を動かす（イシュー #4426）。既定 on の挙動の追加 |
 | 0.57.0 | `entry` の `mount`・`hydrate` が `OwnedRuntime` で動く（イシュー #4435）。`hydrate` は `data-hydrate-*` を復元し、骨格が無ければ作る（`owned_app_state::hydrate_app_state` を追加）。`wasm-bindgen-exports` が `owned-dom` を含意する |
 | 0.58.0 | 旧 `Runtime` を削除し（wasm-client 0.12.0 で旧 keyed 照合も削除、#4439）、feature `owned-dom` を廃止（常時有効）。`default` 配列は 58 件。`default-features = false` の利用者は `features` から `owned-dom` を外す |
-| 0.59.0 | feature `headless-wiring` を追加（イシュー #4519）。`OwnedRuntime` の headless クリック配線と readonly click guard をゲートし、scope feature 15 件と配線群別 feature `sidebar`・`signature-pad`・`pin-input` の計 18 件が含意する。これらを選ばない `default-features = false` 構成では配線されなくなる（`headless-wiring` を明示する）。`default` 配列は 59 件 |
+| 0.59.0 | feature `headless-wiring` を追加（イシュー #4519）。`OwnedRuntime` の headless クリック配線をゲートし（readonly click guard は常時配線のまま）、scope feature 15 件と配線群別 feature `sidebar`・`signature-pad`・`pin-input` の計 18 件が含意する。これらを選ばない `default-features = false` 構成では配線されなくなる（`headless-wiring` を明示する）。`default` 配列は 59 件 |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
@@ -476,7 +474,7 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 
 ```toml
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.52.0"
+version = "0.59.0"
 default-features = false
 features = [
   "wasm-bindgen-exports",

@@ -192,7 +192,7 @@
 //! | 配線 | feature |
 //! |---|---|
 //! | `events::wire_events` | ゲートしない（`data-action` 委譲、全構成必須） |
-//! | `keynav::wire_readonly_click_guard` | `headless-wiring`（readonly RadioGroup の click capture 保護） |
+//! | `keynav::wire_readonly_click_guard` | ゲートしない（readonly RadioGroup の click capture 保護） |
 //! | `headless::wire_headless_component` | `headless-wiring`（`headless::MAPPING_TABLE` 全行のクリック dispatch、content_height・tabs_indicator の同期） |
 //! | `keynav::wire_keynav` | `keynav` |
 //! | `focus_visible::wire_focus_visible` | `focus-visible` |
@@ -336,19 +336,20 @@
 //! ## `headless-wiring`
 //!
 //! feature `headless-wiring`（既定 on）が `OwnedRuntime` の headless クリック配線
-//! （`headless::wire_headless_component`。content_height・tabs_indicator の同期を含む）と
-//! readonly RadioGroup の click guard の配線をゲートする。scope feature 15 件
-//! （`listbox` を除く）と配線群別 feature `sidebar`・`signature-pad`・`pin-input` の
-//! 計 18 件が含意する。`default-features = false` でこれらを選ばない構成では
-//! 配線されず、`position` の自動再配置も働かない。
-//! `events::wire_events` だけが feature に関わらず常時配線される。
+//! （`headless::wire_headless_component`。content_height・tabs_indicator の同期を含む）を
+//! ゲートする。scope feature 15 件（`listbox` を除く）と配線群別 feature
+//! `sidebar`・`signature-pad`・`pin-input` の計 18 件が含意する。
+//! `default-features = false` でこれらを選ばない構成では配線されず、
+//! `position` の自動再配置も働かない。`events::wire_events` と
+//! readonly RadioGroup の click guard は feature に関わらず常時配線される。
 //!
 //! ## `keynav` off 時の注意
 //!
 //! readonly RadioGroup の click capture 保護は
 //! `keynav::wire_readonly_click_guard` へ分離済みで、`keynav` の
-//! 有効/無効に関わらず `headless-wiring` で登録される
-//! （`docs/design/wasm-full-headless-wiring-gate.md`）。`keynav` を off にした場合に失われるのはキーボード操作
+//! 有効/無効に関わらず常時登録される
+//! （`docs/design/wasm-full-feature-gating-evaluation.md` §11
+//! 条件 4）。`keynav` を off にした場合に失われるのはキーボード操作
 //! （Arrow/Home/End/typeahead 等）のみである。
 //!
 //! ## 新規配線を追加する場合の規約
@@ -413,9 +414,8 @@
 //! 節と同じ境界）。
 //!
 //! readonly RadioGroup の click capture 保護（`keynav::wire_readonly_click_guard`）
-//! は `keynav` に依存せず `headless-wiring`（`headless-wiring` 節の 18 件が含意）で配線される
-//! （`keynav::wire_keynav` から分離済みで、`radio-group` を off にしても `headless-wiring` が
-//! 有効な限り保護は失われない。
+//! はいずれの feature にも依存しない常時配線のまま（`keynav::wire_keynav`
+//! から分離済みで、`radio-group` や `headless-wiring` を off にしても保護は失われない。
 //! `crates/wasm-full/tests/keynav_browser.rs` の
 //! `radio_group_readonly_click_is_suppressed_by_readonly_click_guard_without_wire_keynav`
 //! が実測で固定する）。
