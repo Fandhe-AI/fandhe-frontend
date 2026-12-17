@@ -1,0 +1,20 @@
+16:50:57 pre-build load1=1.24 busy=[113.2 mediaanalysisd; 24.6 mds_stores; 22.9 mdworker_shared; 13.1 mdworker_shared]
+16:50:57 pre-build WAIT waited=180s
+16:53:57 pre-build load1=0.81 busy=[]
+16:54:27 pre-build load1=0.85 busy=[]
+16:54:57 pre-build load1=0.74 busy=[15.3 other-user-release-binary]
+16:54:57 pre-build WAIT waited=360s
+16:57:57 pre-build load1=4.07 busy=[]
+16:57:57 pre-build WAIT waited=540s
+17:00:57 pre-build load1=4.60 busy=[]
+17:00:57 pre-build WAIT waited=720s
+17:03:57 pre-build load1=1.51 busy=[11.0 airportd]
+17:03:57 pre-build WAIT waited=900s
+17:06:57 pre-build load1=1.48 busy=[]
+17:07:27 pre-build load1=1.36 busy=[]
+17:07:57 pre-build load1=1.33 busy=[]
+pre-build QUIET_OK tries=6 waited=900s max_load1=4.60
+17:15:24 pre-measure load1=1.52 busy=[]
+17:15:54 pre-measure load1=1.50 busy=[]
+17:16:24 pre-measure load1=1.60 busy=[]
+pre-measure QUIET_OK tries=1 waited=0s max_load1=1.60
