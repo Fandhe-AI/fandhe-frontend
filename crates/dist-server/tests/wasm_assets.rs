@@ -20,6 +20,7 @@
 use fandhe_frontend_dist_server::encoding::AcceptEncoding;
 use fandhe_frontend_dist_server::routes;
 use fandhe_frontend_dist_server::speculation::SpeculationMode;
+use fandhe_frontend_dist_server::wasm_path_remap;
 
 fn route_request(path: &str) -> routes::RouteResponse {
     routes::route_request(path, AcceptEncoding::IDENTITY, SpeculationMode::Off)
@@ -166,4 +167,21 @@ fn served_wasm_binary_has_no_name_or_producers_custom_sections() {
         !names.iter().any(|n| n == "producers"),
         "expected no `producers` custom section, found sections: {names:?}"
     );
+}
+
+#[test]
+fn served_wasm_binary_has_no_build_machine_paths() {
+    // 配布 wasm にビルド機のホーム・checkout 先の絶対パスが残らないこと（値は出さずラベルだけ報告する）。
+    let response = route_request("/static/wasm/fandhe_frontend_wasm_full_bg.wasm");
+    assert_eq!(response.status, 200);
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .expect("workspace root");
+    let inputs = wasm_path_remap::RemapInputs::detect(root, &wasm_path_remap::nested_build_env())
+        .unwrap_or_else(|message| panic!("{message}"));
+    let needles = wasm_path_remap::leak_needles(&inputs);
+    if let Some(label) = wasm_path_remap::find_leak(&response.body, &needles) {
+        panic!("wasm binary still contains a build machine path ({label})");
+    }
 }

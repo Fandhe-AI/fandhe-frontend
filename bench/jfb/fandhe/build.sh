@@ -14,6 +14,9 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 # wasm-opt の版 pin は bench/wasm-opt-pin.sh が唯一の定義（csr/fandhe/build.sh と共有）。
 # shellcheck source=../../wasm-opt-pin.sh
 . "${script_dir}/../../wasm-opt-pin.sh"
+# ビルド機の絶対パスを wasm へ残さない remap と漏れ検査（bench/wasm-path-remap.sh）。
+# shellcheck source=../../wasm-path-remap.sh
+. "${script_dir}/../../wasm-path-remap.sh"
 manifest="${script_dir}/Cargo.toml"
 lock="${script_dir}/Cargo.lock"
 out_dir="${script_dir}/dist"
@@ -52,7 +55,8 @@ else
   echo "warning: BENCH_SKIP_WASM_OPT=1 — the artifact is NOT production-equivalent." >&2
 fi
 
-cargo build --locked --manifest-path "${manifest}" --target wasm32-unknown-unknown --release
+bench_wasm_path_remap_init "${script_dir}/../../.." "${target_dir}"
+cargo build "${BENCH_WASM_REMAP_CARGO_ARGS[@]}" --locked --manifest-path "${manifest}" --target wasm32-unknown-unknown --release
 wasm_artifact="${target_dir}/wasm32-unknown-unknown/release/${out_name}.wasm"
 [ -f "${wasm_artifact}" ] || fail "build artifact not found: ${wasm_artifact}"
 
@@ -75,6 +79,9 @@ cp "${out_dir}/${out_name}.js" "${work_dir}/glue.js"
 sed "s/__WASM_GLUE__/${out_name}.js/" "${script_dir}/bootstrap.js" >"${work_dir}/bootstrap.js"
 "${esbuild_bin}" "${work_dir}/bootstrap.js" --minify --format=esm --outfile="${out_dir}/bootstrap.js" --log-level=warning
 cp "${script_dir}/index.html" "${out_dir}/index.html"
+
+# ビルド機の絶対パスが残っていないこと（wasm-opt を skip した経路も検査する）。
+bench_wasm_assert_no_build_paths "${out_dir}/${out_name}_bg.wasm"
 
 # dist/ は JFB のサイズ計測対象になるため、メタ情報は dist/ の外へ置く。
 printf '{"wasm_opt":"%s"}\n' "${wasm_opt_meta}" >"${script_dir}/target-meta.json.tmp"

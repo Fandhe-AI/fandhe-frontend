@@ -240,6 +240,11 @@ fail-closed でエラー終了、`"skipped"` の場合は fandhe の結果 JSON 
 `node bench/wasm-sections.test.mjs`。app テンプレート（`templates/app/tools/wasm/build.sh`）も同じ
 フラグだが、利用者環境に node を要求しないため検査は build.sh に持たず、
 `node bench/wasm-sections.mjs --forbid name,producers <static/wasm/*_bg.wasm>` を手動で当てる。
+**ビルド機の絶対パス（#4527）**: 4 構成の `build.sh`（csr の fandhe・fandhe-thin・leptos、jfb の fandhe）は
+`bench/wasm-path-remap.sh` を source し、cargo へ `--config target.wasm32-unknown-unknown.rustflags=[--remap-path-prefix...]`
+を渡して、ホーム・cargo home・rust-src・リポジトリの絶対パスを wasm へ残さない（payload が機械のパス長に依存しない）。
+wasm-opt の後に最終 `_bg.wasm` を検査し、残っていれば停止する（値は出さずラベルだけ報告）。
+`RUSTFLAGS`・`CARGO_ENCODED_RUSTFLAGS` が設定されていれば、config の rustflags が無視されるため停止する。
 
 `dist/fandhe-counters/`（§10 の割り当てカウンタ入りビルド）は `ALL_FRAMEWORKS` に含まれず、
 payload 計測の対象外である。`meta.json` に `alloc_counter` があるビルドは
@@ -444,6 +449,7 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
   `cargo metadata --manifest-path bench/jfb/fandhe/Cargo.toml --format-version 1`
   で再生成する（`check-bench-locks.sh` が自動で対象にする）。wasm-bindgen の版は
   `csr/fandhe/Cargo.lock` と揃える
+- スパイクの `BASE` を #4527 以降へ進めるときは、`git archive` の対象に `bench/wasm-path-remap.sh` を加える（build.sh が source する）。古い `BASE` のリストへは足さない（存在しないパスで失敗する）
 
 ## 6. 指標定義（スコアボードとの対応）
 
