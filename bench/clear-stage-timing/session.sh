@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# bench/clear-stage-timing/session.sh: 報告 §48.1 の規則どおりに静かさの確認・ビルド・セッションを回す計測ドライバー（#4531）。
+# - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
+# - 使い方: bash bench/clear-stage-timing/session.sh <出力ディレクトリ>（WAITED_S=<起動前に待った秒> で待ちの上限に含める）
+# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）
+# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗
+# - 他の利用者のプロセスは止めない。quiet.log は利用者名・パスを残さず、自分か他かと実行ファイル名だけを書く
+set -uo pipefail
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
+OUT="${1:?usage: session.sh <out-dir>}"
+RAW="${OUT}/raw"
+EV="${RAW}/events.log"
+QL="${RAW}/quiet.log"
+D="${repo_root}/bench/.tmp/clear-stage-timing"
+WAIT_BUDGET_S=14400
+GAP_S=1260
+waited="${WAITED_S:-0}"
+ME="$(id -un)"
+mkdir -p "${RAW}" "${OUT}/agg"
+
+# 1 ラウンドのラン（構成:profile:mode）。ラウンド k では k−1 回転させる。
+RUNS=(
+  "fandhe-base:clear:plain"
+  "fandhe-timed:clear:marks"
+  "fandhe-timed:clear:full"
+  "vanilla-base:vanilla-clear:plain"
+  "vanilla-timed:vanilla-clear:marks"
+  "vanilla-retain:vanilla-clear:plain"
+  "fandhe-deferdrop:clear:plain"
+  "fandhe-dropfirst:clear:plain"
+  "fandhe-fastpath:clear:plain"
+  "fandhe-statedefer:clear:plain"
+)
+
+ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
+
+# 1 回の確認: 1 分 load average < 3 かつ CPU 20% 以上のプロセスが無い（ps と sshd は除く）。
+quiet_once() {
+  local l top busy
+  l="$(uptime | sed 's/.*load averages*: //' | awk '{print $1}' | tr -d ,)"
+  top="$(ps -Ao user,pcpu,comm -r | awk -v me="${ME}" 'NR>1 && NR<=6 {n=split($3,a,"/"); printf "%s %s %s; ", ($1==me?"self":"other"), $2, a[n]}')"
+  busy="$(ps -Ao pcpu,comm -r | awk 'NR>1 && $1>=20 && $2 !~ /(sshd|sshd-session|\/ps)$/' | wc -l | tr -d ' ')"
+  echo "$(date '+%F %T') $1 load1=${l} busy=${busy} top=[${top}]" >> "${QL}"
+  awk -v l="${l}" 'BEGIN{exit !(l<3)}' && [ "${busy}" -eq 0 ]
+}
+
+# 3 回続けて静かなら 0。
+quiet3() {
+  local i
+  for i in 1 2 3; do
+    quiet_once "$1#${i}" || return 1
+    [ "${i}" -lt 3 ] && sleep 5
+  done
+  return 0
+}
+
+# 静かになるまで待つ。待ちの合計が上限に達したら 3 で終える。
+gate() {
+  until quiet3 "$1"; do
+    if [ "${waited}" -ge "${WAIT_BUDGET_S}" ]; then ev "GATE_ABORT $1 waited=${waited}s"; exit 3; fi
+    sleep 60
+    waited=$((waited + 60))
+  done
+  ev "QUIET_OK $1 waited=${waited}s"
+}
+
+sha_of() {
+  local f="${D}/$1/fandhe_bench_bg.wasm"
+  [ -f "${f}" ] || f="${D}/$1/bundle.js"
+  shasum -a 256 "${f}" | awk '{print $1}'
+}
+sha_all() { local v; for v in fandhe-base fandhe-timed fandhe-deferdrop fandhe-dropfirst fandhe-fastpath fandhe-statedefer vanilla-base vanilla-timed vanilla-retain; do echo "${v} $(sha_of "${v}")"; done; }
+sha_ok() {
+  if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
+  ev "SHA_MISMATCH $1"; return 1
+}
+
+# one_run <attempt> <round> <spec> <sfx>: 0 = 有効、1 = 静かさに当たった、2 = 無効
+one_run() {
+  local a="$1" k="$2" sfx="$4" name profile mode f rc
+  IFS=: read -r name profile mode <<<"$3"
+  f="${RAW}/t${a}-r${k}-${name}-${mode}${sfx}.jsonl"
+  quiet3 "t${a} r${k} ${name}-${mode}${sfx}" || return 1
+  rm -f "${f}"
+  node "${repo_root}/bench/stage-timing/run.mjs" --profile "${profile}" --mode "${mode}" --reps 100 \
+    --dist "${D}/${name}" --out "${f}" 2> "${f%.jsonl}.stderr"
+  rc=$?
+  ev "RUN t${a} r${k} ${name}-${mode}${sfx} rc=${rc}"
+  if [ "${rc}" -ne 0 ] || ! node "${script_dir}/validate-run.mjs" "${f}" "${name}" "${mode}" 2>> "${f%.jsonl}.stderr"; then
+    ev "INVALID t${a} r${k} ${name}-${mode}${sfx}"
+    return 2
+  fi
+  echo "t${a}-r${k}-${name}-${mode} ${f}" >> "${RAW}/valid.list"
+  return 0
+}
+
+# round <attempt> <round> <sfx>: 0 = 完了、1 = 静かさに当たった、2 = 無効が 2 回続いた
+round() {
+  local a="$1" k="$2" sfx="$3" n="${#RUNS[@]}" i r spec
+  for ((i = 0; i < n; i++)); do
+    spec="${RUNS[$(((i + k - 1) % n))]}"
+    one_run "${a}" "${k}" "${spec}" "${sfx}"; r=$?
+    if [ "${r}" -eq 2 ]; then
+      one_run "${a}" "${k}" "${spec}" "${sfx}-redo"; r=$?
+      [ "${r}" -eq 2 ] && return 2
+    fi
+    [ "${r}" -ne 0 ] && return 1
+  done
+  return 0
+}
+
+# 採ったラウンドの有効なラン（valid.list の最後の行）を、構成ごとに (セッション, ラウンド) 順で 1 ファイルへ集める。
+assemble() {
+  local a k spec name mode f
+  for spec in "${RUNS[@]}"; do
+    IFS=: read -r name _ mode <<<"${spec}"
+    : > "${OUT}/agg/${name}-${mode}.jsonl"
+  done
+  for a in "$@"; do
+    for k in 1 2 3 4 5; do
+      for spec in "${RUNS[@]}"; do
+        IFS=: read -r name _ mode <<<"${spec}"
+        f="$(awk -v key="t${a}-r${k}-${name}-${mode}" '$1==key {f=$2} END{print f}' "${RAW}/valid.list")"
+        cat "${f}" >> "${OUT}/agg/${name}-${mode}.jsonl"
+      done
+    done
+  done
+}
+
+gate pre-build
+ev "BUILD_START"
+if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
+  ev "BUILD_FAIL"; exit 4
+fi
+sha_all > "${OUT}/build-sha.txt"
+ev "BUILD_DONE"
+
+good=()
+last_end=0
+for a in 1 2 3 4 5; do
+  [ "${#good[@]}" -ge 3 ] && break
+  if [ "${last_end}" -ne 0 ]; then
+    need=$((last_end + GAP_S - $(date +%s)))
+    [ "${need}" -gt 0 ] && { ev "GAP wait ${need}s"; sleep "${need}"; }
+  fi
+  gate "attempt${a}-pre"
+  sha_ok "attempt${a}-start" || { last_end=$(date +%s); ev "SESSION_DISCARD attempt=${a} (sha)"; continue; }
+  ev "SESSION_START attempt=${a}"
+  fail=0
+  deferred=""
+  for k in 1 2 3 4 5; do
+    round "${a}" "${k}" ""; r=$?
+    if [ "${r}" -eq 1 ]; then
+      ev "ROUND_DISCARD t${a} r${k} (quiet)"
+      for f in "${RAW}/t${a}-r${k}-"*.jsonl; do [ -e "${f}" ] && mv "${f}" "${f}.discarded"; done
+      deferred="${deferred} ${k}"
+    elif [ "${r}" -eq 2 ]; then
+      ev "SESSION_ABORT t${a} r${k} (invalid x2)"; fail=1; break
+    fi
+  done
+  if [ "${fail}" -eq 0 ]; then
+    for k in ${deferred}; do
+      ev "ROUND_RETRY t${a} r${k}"
+      round "${a}" "${k}" "-retry" || { ev "SESSION_ABORT t${a} r${k} (retry failed)"; fail=1; break; }
+    done
+  fi
+  last_end=$(date +%s)
+  if [ "${fail}" -eq 0 ] && sha_ok "attempt${a}-end"; then
+    good+=("${a}")
+    ev "SESSION_OK attempt=${a} session=${#good[@]}"
+  else
+    ev "SESSION_DISCARD attempt=${a}"
+  fi
+done
+ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
+
+if [ "${#good[@]}" -ge 2 ]; then
+  assemble "${good[@]}"
+  G="${OUT}/agg"
+  node "${script_dir}/aggregate.mjs" --fandhe-base "${G}/fandhe-base-plain.jsonl" --fandhe-marks "${G}/fandhe-timed-marks.jsonl" \
+    --fandhe-full "${G}/fandhe-timed-full.jsonl" --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
+    --vanilla-retain "${G}/vanilla-retain-plain.jsonl" --deferdrop "${G}/fandhe-deferdrop-plain.jsonl" --dropfirst "${G}/fandhe-dropfirst-plain.jsonl" \
+    --fastpath "${G}/fandhe-fastpath-plain.jsonl" --statedefer "${G}/fandhe-statedefer-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
+  ev "AGGREGATE rc=$?"
+fi
+ev "ALL_DONE"
