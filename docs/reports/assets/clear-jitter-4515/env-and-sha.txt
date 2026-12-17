@@ -1,0 +1,14 @@
+date: 2026-12-17 18:35:09 +0900
+model: Mac16,10  cpu: Apple M4  ncpu: 10  mem_bytes: 17179869184
+os: Darwin 27.0.0  macOS 27.0.1 (26A434)
+commit: 2a0f71f04e16e4c286423cb43938340d6cbd3d91
+rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+cargo: cargo 1.100.0 (3acc79c0c 2026-11-05)
+node: v24.21.0  npm: 11.11.1
+wasm-bindgen-cli: wasm-bindgen 0.2.127
+wasm-opt (PATH first, used): wasm-opt version 116 (version_116)
+chrome: Google Chrome 155.0.8059.80
+power: Now drawing from 'AC Power'
+ lowpowermode         0
+dist wasm sha256: 819016b505cfd3c952189fe68e31a525dbb8e1459f95ecb096032e01b0bd7fa8
+meta.json: {"framework":"fandhe-frontend","version":"0.12.3","wasm_opt":"116","api":"owned","wasm_full_version":"0.58.4"}
