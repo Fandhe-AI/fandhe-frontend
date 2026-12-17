@@ -22,10 +22,10 @@ publish = false
 # 実演追加、詳細は wasm/Cargo.toml・README.md 参照）。root example が依存する
 # 4 クレートも wasm-full 0.33.0 が要求するバージョンへ揃える。
 [dependencies]
-fandhe-frontend-core = "0.7.0"
-fandhe-frontend-app = "0.4.5"
-fandhe-frontend-interactive = "0.3.6"
-fandhe-frontend-headless-ui = "0.74.6"
+fandhe-frontend-core = "0.8.0"
+fandhe-frontend-app = "0.4.6"
+fandhe-frontend-interactive = "0.4.0"
+fandhe-frontend-headless-ui = "0.75.0"
 
 [dev-dependencies]
 

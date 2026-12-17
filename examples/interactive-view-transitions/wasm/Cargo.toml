@@ -38,7 +38,7 @@ members = ["."]
 # 既に View Transitions を使うため実演コード上の追加呼び出しはない。
 # README.md §学べること参照）を含める。
 [dependencies.fandhe-frontend-wasm-full]
-version = "0.58.4"
+version = "0.59.0"
 default-features = false
 features = [
   "wasm-bindgen-exports",
@@ -64,9 +64,9 @@ features = [
 # `fandhe-frontend-wasm-full` が既に normal 依存として同一バージョンを
 # 引き込み済みであり、推移依存の閉包は広げない（外部クレート増ゼロ）。
 [dependencies]
-fandhe-frontend-headless-ui = "0.74.6"
-fandhe-frontend-core = "0.7.0"
-fandhe-frontend-interactive = "0.3.6"
+fandhe-frontend-headless-ui = "0.75.0"
+fandhe-frontend-core = "0.8.0"
+fandhe-frontend-interactive = "0.4.0"
 wasm-bindgen = "0.2"
 
 [dependencies.web-sys]

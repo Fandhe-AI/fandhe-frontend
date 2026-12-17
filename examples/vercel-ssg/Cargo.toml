@@ -10,8 +10,8 @@ publish = false
 # templates/（`fw new` が展開する雛形）とは異なりバージョン依存で完結する。
 # examples/ssg-blog と同じバージョン方針で crates.io 最新（着手時点）に揃える。
 [dependencies]
-fandhe-frontend-core = "0.7.0"
-fandhe-frontend-server = "0.5.5"
+fandhe-frontend-core = "0.8.0"
+fandhe-frontend-server = "0.5.6"
 
 [dev-dependencies]
 
