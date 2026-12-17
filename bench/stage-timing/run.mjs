@@ -24,6 +24,7 @@ import {
 import { CATEGORIES as LEGACY_CATEGORIES, IGNORED as LEGACY_IGNORED, RULES as LEGACY_RULES, baseName } from "./classify.mjs";
 import * as owned from "../owned-stage-timing/profile.mjs";
 import * as clear from "../clear-stage-timing/profile.mjs";
+import * as create from "../create-stage-timing/profile.mjs";
 
 // playwright-core は bench/csr の node_modules（npm ci --ignore-scripts 済み）から解決する。
 const { chromium } = createRequire(new URL("../csr/", import.meta.url))("playwright-core");
@@ -52,6 +53,9 @@ const PROFILES = {
   // clear の内訳（bench/clear-stage-timing）。fandhe と vanilla は区間表が違うので別名にする。
   clear: { sections: clear.SECTIONS, categories: clear.CATEGORIES, rules: clear.RULES, ignored: clear.IGNORED, timedMark: clear.TIMED_MARK },
   "vanilla-clear": { sections: clear.VANILLA_SECTIONS, categories: clear.CATEGORIES, rules: clear.RULES, ignored: clear.IGNORED, timedMark: clear.VANILLA_TIMED_MARK },
+  // create の内訳（bench/create-stage-timing）。
+  create: { sections: create.SECTIONS, categories: create.CATEGORIES, rules: create.RULES, ignored: create.IGNORED, timedMark: create.TIMED_MARK },
+  "vanilla-create": { sections: create.VANILLA_SECTIONS, categories: create.CATEGORIES, rules: create.RULES, ignored: create.IGNORED, timedMark: create.VANILLA_TIMED_MARK },
 };
 
 function parseArgs(argv) {
@@ -68,7 +72,7 @@ function parseArgs(argv) {
     else throw new Error(`unknown argument: ${k}`);
   }
   if (!["plain", "marks", "full"].includes(out.mode)) throw new Error("--mode must be plain|marks|full");
-  if (!Object.hasOwn(PROFILES, out.profile)) throw new Error("--profile must be legacy|owned|clear|vanilla-clear");
+  if (!Object.hasOwn(PROFILES, out.profile)) throw new Error("--profile must be legacy|owned|clear|vanilla-clear|create|vanilla-create");
   if (!out.dist) throw new Error("--dist is required");
   if (!Number.isInteger(out.reps) || out.reps < 1) throw new Error("--reps must be a positive integer");
   return out;
@@ -87,6 +91,8 @@ function pageInit({ mode, sections, categories, rules, baseNameSrc, ignoredNames
     unclassified: {},
   };
   window.__stageState = S;
+  // call-x8 の構成が呼ぶ空の import（`__fwStage` とは別の名前空間。他の構成は参照しない）。
+  window.__fwNoop = { noop() {}, noopStr() {} };
   if (mode !== "plain") {
     window.__fwStage = {
       mark(id) {

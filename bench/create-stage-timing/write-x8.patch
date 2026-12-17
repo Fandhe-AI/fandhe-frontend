@@ -1,0 +1,38 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index e0cf4a9..1ebc2c1 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -385,6 +385,21 @@ impl SpanSlot for Slot {
+     }
+ }
+ 
++/// 計測専用: 切り離した使い捨ての Text へ値を 7 回余分に書く（ライブ DOM は変えない）。
++fn scratch_writes(next: &str) {
++    thread_local! {
++        static SCRATCH: web_sys::Text = web_sys::window()
++            .and_then(|w| w.document())
++            .expect("document")
++            .create_text_node("");
++    }
++    SCRATCH.with(|t| {
++        for i in 0..7 {
++            t.set_node_value(Some(if i % 2 == 0 { next } else { "" }));
++        }
++    });
++}
++
+ fn mismatch() -> JsValue {
+     err("template: prev state mismatch")
+ }
+@@ -516,7 +531,10 @@ impl TemplateInstance {
+             return Ok(false);
+         }
+         match (&slot.target, binding.kind()) {
+-            (SlotTarget::Text(t), BindKind::Text) => t.set_node_value(Some(next)),
++            (SlotTarget::Text(t), BindKind::Text) => {
++                scratch_writes(next);
++                t.set_node_value(Some(next))
++            }
+             (SlotTarget::Element(e), BindKind::Attr(name) | BindKind::UrlAttr(name)) => {
+                 if is_attr_write_rejected(name, next) {
+                     e.remove_attribute(name)?;

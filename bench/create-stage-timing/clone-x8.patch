@@ -1,0 +1,14 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index e0cf4a9..70afac7 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -76,6 +76,9 @@ impl ParsedTemplate {
+ 
+     /// 雛形を複製し、全束縛点を解決する。解決できなければ `Err`（fail-closed）。
+     pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {
++        for _ in 0..7 {
++            std::hint::black_box(self.root.clone_node_with_deep(true)?);
++        }
+         let root = self
+             .root
+             .clone_node_with_deep(true)?
