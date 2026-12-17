@@ -193,8 +193,8 @@ fandhe-frontend-pre-styled-ui = { version = "0.192", features = ["motion"] }
     アニメーションを適用します（`recipe::stagger_delay_declaration` を
     再利用、`stagger` feature 無効時は既定 `--fandhe-motion-stagger-
     index: 0` のため遅延なしで動きます）。
-  - `list_motion::exit_css()`: `fandhe-frontend-wasm-full::
-    list_presence::play_exit_after` が挿入するゴースト（`data-state=
+  - `list_motion::exit_css()`: `OwnedRuntime` の
+    一覧フックが挿入するゴースト（`data-state=
     "exiting"`）へ exit アニメーションを適用します（`animation-delay:
     0s` で stagger を打ち消し、退場は一斉に行います）。
   - `list_motion::list_motion_css()`/`Theme::to_css_with_list_motion()`:

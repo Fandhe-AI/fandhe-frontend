@@ -8,7 +8,7 @@
 //!   描画のみ（`rows*`）は [`fandhe_frontend_core::render`] の HTML 文字列化だけ、木構築込み（`with_tree_rows*`）は
 //!   `page(rows)` の木構築と `render()` を [`std::time::Instant`] でミリ秒計測する。木と HTML の drop は
 //!   どちらの系列にも含めない（`bench/PROTOCOL.md` §6）。`rows` と `render()` の戻り値に
-//!   [`std::hint::black_box`] を通す（`bench_binding_update` と同じ対策）。
+//!   [`std::hint::black_box`] を通す（最適化で消されない対策）。
 //! - 出力（stdout・JSON 1 行）: `framework` / `version`（core の実バージョン。[`resolve_core_version`] が
 //!   `cargo metadata --no-deps` のみで解決しネットワークに触れない）/ `mode`（常に `"ssr"`）/
 //!   `workload_schema_version`（[`WORKLOAD_SCHEMA_VERSION`]）/ `rows1k`・`rows10k`（描画のみ）/

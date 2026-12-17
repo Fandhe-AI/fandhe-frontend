@@ -4,19 +4,16 @@
 //! イベント処理・DOM 更新を Rust + WASM の safe な範囲に収める」方式の
 //! 実装クレート。
 //!
-//! 本クレートは [`events`]（イベント委譲配線）・
-//! [`dom::render_component_html`]（DOM 非依存の描画純粋関数）・[`hydration`]
+//! 本クレートは [`events`]（イベント委譲配線）・[`hydration`]
 //! （`data-hydrate-*` 属性からの状態復元、`docs/api/hydration-state-format.md`
 //! 第 5 節）に加え、`OwnedRuntime`（`mount`/`hydrate` の公開 API・テンプレートの実体化と
 //! `BoundValue` の直接書き込みによる DOM 更新・イベント配線・ハイドレーション関数群の統合、
-//! `docs/design/wasm-full-architecture.md` 第 3.2 節の公開 API 凍結表）と
-//! [`dispatch_and_render_headless`]（DOM 非依存のヘッドレス補助 API）を提供する。
+//! `docs/design/wasm-full-architecture.md` 第 3.2 節の公開 API 凍結表）を提供する。
 //!
 //! `OwnedRuntime` 自体・`mount`/`hydrate` は `web_sys::Element` を扱うため
 //! `#[cfg(target_arch = "wasm32")]` でゲートし、native の
 //! `cargo test --workspace` には持ち込まない（`events.rs`/`hydration.rs`/
-//! `dom.rs` と同じ 2 層構成方針）。[`dispatch_and_render_headless`] は
-//! DOM 非依存のためゲートせず、native から直接呼べる。
+//! `dom.rs` と同じ 2 層構成方針）。
 //!
 //! 具象 `Component` 実装（例: `fandhe_frontend_interactive::AppState`）に対して
 //! `#[wasm_bindgen]` エクスポートを薄く書き出すアプリ側エントリポイントの
@@ -537,41 +534,6 @@ pub mod entry;
 pub use fandhe_frontend_animation;
 
 mod dom;
-
-// integration test（`tests/dom_update.rs`・`tests/runtime_headless.rs`）から
-// 呼べるよう再エクスポートする。`dom` モジュール自体は crate 内部実装
-// （`docs/design/wasm-full-architecture.md` 第 3.1 節の「内部」区分）のため非 pub の
-// ままとし、公開面はこの再エクスポートのみに絞る。
-pub use dom::render_component_html;
-
-use fandhe_frontend_interactive::Component;
-
-/// DOM 非依存のヘッドレス補助 API（`docs/design/wasm-full-architecture.md` 第 3.2 節の
-/// 公開 API 凍結表）。
-///
-/// `fandhe_frontend_interactive::dispatch` で状態を更新し、`component.view()`（描画前の
-/// `fandhe_frontend_core::Node` 木）を返すのみで、`fandhe_frontend_core::render()`・DOM のいずれも
-/// 経由しない。native の単体テスト・Node 計測（TASK-11.5/11.6）が
-/// wasm32 ターゲット・実 DOM を介さずに「dispatch 後の状態」を検証できるように
-/// するためのヘルパーであり、`OwnedRuntime::mount`/`hydrate` の
-/// 内部実装（テンプレートの実体化と `BoundValue` 経由の書き込みのみで DOM を更新する）とは
-/// 別経路である。
-///
-/// 未知のアクション名（`fandhe_frontend_interactive::dispatch` が `false` を返す場合）でも
-/// 状態は変更されず、その時点の `component.view()` を返す（安全側 no-op、
-/// 不変条件 4）。
-///
-/// DOM・`web-sys` に一切依存しないため、native の
-/// `cargo test --workspace`（`tests/runtime_headless.rs`）から wasm32
-/// ターゲット・実 DOM を介さずそのまま呼べる（ゲートしない）。
-pub fn dispatch_and_render_headless<C: Component>(
-    component: &mut C,
-    name: &str,
-    payload: &str,
-) -> fandhe_frontend_core::Node {
-    fandhe_frontend_interactive::dispatch(component, name, payload);
-    component.view()
-}
 
 /// `OwnedRuntime::dispatch_action` の結果。DOM 非依存のため
 /// native からも参照できる（ゲートしない）。

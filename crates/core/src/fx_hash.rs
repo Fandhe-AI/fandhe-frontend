@@ -12,46 +12,13 @@
 //! # 追加防御
 //!
 //! - `keyed_list` は項目数・キー総バイト数に上限を設け超過を fail-closed に拒否する（全ターゲット共通）。
-//! - [`FxStrMap`]/[`FxStrSet`] は一次ハッシュ衝突を [`KeyHashCollisionError`] で即拒否し、意図的な衝突の被害を
+//! - [`FxStrMap`] は一次ハッシュ衝突を [`KeyHashCollisionError`] で即拒否し、意図的な衝突の被害を
 //!   「決定的な即時エラー」に有界化する（衝突自体は防がない）。
 //! - 対象マップは `get`/`insert`/`entry` のみでイテレートしないため、ハッシャが op 順序・出力に影響しない。
 //! - `Hasher::write` は毎回バイト列の長さを先に混合する（`"a"` と `"a\0"` の衝突を防ぐ）。
 //! - `forbid(unsafe_code)` 域のため、バイト列 → `u64` は `u64::from_le_bytes` と配列コピーで行う（REQ-2）。
 
 use std::collections::HashMap;
-
-/// [`FxStrMap`]/[`FxStrSet`] の構築回数を数えるテスト専用カウンタ
-///
-/// `crates/core/src/keyed.rs` の前段スキップ（共通接頭辞・接尾辞トリム）
-/// が「キー列不変ケースで `HashMap`/`HashSet` を一切構築しない」ことを、
-/// ベンチ実測に頼らずユニットテストで機械検証するための計測点。
-/// `#[cfg(test)]` 限定であり、prod ビルドには一切残らない（コード自体が
-/// コンパイル対象から除外される。`thread_local!` の実行時オーバーヘッドも
-/// テストバイナリのみに閉じる）。
-#[cfg(test)]
-pub(crate) mod build_counter {
-    use std::cell::Cell;
-
-    thread_local! {
-        static COUNT: Cell<usize> = const { Cell::new(0) };
-    }
-
-    /// カウンタを 0 へリセットする（各テストの計測区間の開始点）。
-    pub(crate) fn reset() {
-        COUNT.with(|c| c.set(0));
-    }
-
-    /// 現在の構築回数を返す。
-    pub(crate) fn get() -> usize {
-        COUNT.with(|c| c.get())
-    }
-
-    /// [`super::FxStrMap`]/[`super::FxStrSet`] の `with_capacity_and_hasher`
-    /// から呼ばれる、構築 1 回ぶんの計上（重複検査ゲートの表は対象外）。
-    pub(crate) fn increment() {
-        COUNT.with(|c| c.set(c.get() + 1));
-    }
-}
 
 /// ターゲット別のハッシャ実体・[`FxBuildHasher`] 定義（理由はモジュール doc 参照）。
 ///
@@ -151,7 +118,7 @@ mod backend {
 /// 軽量 `FxHasher`）。`keyed.rs` はターゲット差を意識せずこの型を使う。
 pub(crate) type FxBuildHasher = backend::FxBuildHasher;
 
-/// キー型を `&str` に限らない一般形。[`FxStrMap`]/[`FxStrSet`]
+/// キー型を `&str` に限らない一般形。[`FxStrMap`]
 /// （`keyed.rs` が実際に使う 64bit 一次ハッシュ間接テーブル）の内側実装
 /// として使われる（`FxStrMap` の型 doc「設計上の前提」節参照）。
 pub(crate) type FxHashMap<K, V> = HashMap<K, V, FxBuildHasher>;
@@ -160,14 +127,14 @@ pub(crate) type FxHashMap<K, V> = HashMap<K, V, FxBuildHasher>;
 ///
 /// `HashMap::with_capacity` は既定ハッシャ（`RandomState`）専用のため、
 /// カスタムハッシャでの容量確保には `with_capacity_and_hasher` を使う
-/// 薄いラッパとして提供する（[`FxStrMap`]/[`FxStrSet`] の内側マップ構築を
+/// 薄いラッパとして提供する（[`FxStrMap`] の内側マップ構築を
 /// 簡潔に保つ）。
 #[inline]
 pub(crate) fn map_with_capacity<K, V>(capacity: usize) -> FxHashMap<K, V> {
     FxHashMap::with_capacity_and_hasher(capacity, FxBuildHasher::default())
 }
 
-/// [`FxStrMap`]/[`FxStrSet`] が「同一の 64bit ハッシュ値を持つが中身の
+/// [`FxStrMap`] が「同一の 64bit ハッシュ値を持つが中身の
 /// 異なる 2 つの文字列キー」を検出したときに返す fail-closed エラー。
 ///
 /// # 意図的にキー文字列を含めない理由
@@ -215,20 +182,6 @@ impl<'a, V, S: std::hash::BuildHasher> FxStrMap<'a, V, S> {
     /// （テスト用の衝突ハッシャ注入経路、型 doc 参照）。
     #[inline]
     pub(crate) fn with_capacity_and_hasher(capacity: usize, hasher: S) -> Self {
-        // テスト専用の構築回数カウンタ（`build_counter`
-        // doc 参照）。prod ビルドには一切残らない。
-        #[cfg(test)]
-        build_counter::increment();
-        FxStrMap {
-            entries: map_with_capacity(capacity),
-            hasher,
-        }
-    }
-
-    /// [`Self::with_capacity_and_hasher`] と同じ空マップを、`build_counter` の計上なしで作る。
-    /// 前段スキップのゲート（`keyed.rs` の重複検査）専用で、遅い経路の表の構築数を汚さない。
-    #[inline]
-    pub(crate) fn for_duplicate_check(capacity: usize, hasher: S) -> Self {
         FxStrMap {
             entries: map_with_capacity(capacity),
             hasher,
@@ -249,16 +202,6 @@ impl<'a, V, S: std::hash::BuildHasher> FxStrMap<'a, V, S> {
     #[inline]
     pub(crate) fn get(&self, key: &str) -> Result<Option<&V>, KeyHashCollisionError> {
         match self.entries.get(&self.primary_hash(key)) {
-            None => Ok(None),
-            Some((stored_key, value)) if *stored_key == key => Ok(Some(value)),
-            Some(_) => Err(KeyHashCollisionError),
-        }
-    }
-
-    /// `key` に対応する値への可変参照を返す（[`Self::get`] の `&mut` 版）。
-    #[inline]
-    pub(crate) fn get_mut(&mut self, key: &str) -> Result<Option<&mut V>, KeyHashCollisionError> {
-        match self.entries.get_mut(&self.primary_hash(key)) {
             None => Ok(None),
             Some((stored_key, value)) if *stored_key == key => Ok(Some(value)),
             Some(_) => Err(KeyHashCollisionError),
@@ -294,66 +237,6 @@ impl<'a, V, S: std::hash::BuildHasher> FxStrMap<'a, V, S> {
             }
         }
     }
-
-    /// `key` の値が既にあればその可変参照を返し、なければ `default()` で
-    /// 生成した値を挿入してその可変参照を返す（`entry(..).or_insert_with`
-    /// 相当。`keyed.rs` の `queue` 構築で使う）。
-    #[inline]
-    pub(crate) fn get_or_insert_with(
-        &mut self,
-        key: &'a str,
-        default: impl FnOnce() -> V,
-    ) -> Result<&mut V, KeyHashCollisionError> {
-        let slot = self
-            .entries
-            .entry(self.hasher.hash_one(key))
-            .or_insert_with(|| (key, default()));
-        if slot.0 == key {
-            Ok(&mut slot.1)
-        } else {
-            Err(KeyHashCollisionError)
-        }
-    }
-}
-
-/// [`FxStrMap`] の集合版（`FxStrMap<'a, ()>` の薄いラッパではなく、
-/// `contains`/`insert` の呼び出し側可読性のため専用の型として提供する）。
-/// 設計・脅威モデルは [`FxStrMap`] の型 doc と完全に同一。
-pub(crate) struct FxStrSet<'a, S = FxBuildHasher> {
-    // 値型 `usize` の `FxStrMap` へ載せ、内側ハッシュ表の単相化を共有する。
-    inner: FxStrMap<'a, usize, S>,
-}
-
-impl<'a> FxStrSet<'a, FxBuildHasher> {
-    /// 既定ハッシャ（[`FxBuildHasher`]）で容量指定付きの空集合を作る。
-    #[inline]
-    pub(crate) fn with_capacity(capacity: usize) -> Self {
-        Self::with_capacity_and_hasher(capacity, FxBuildHasher::default())
-    }
-}
-
-impl<'a, S: std::hash::BuildHasher> FxStrSet<'a, S> {
-    /// 一次ハッシュに使うハッシャ `S` を明示指定して空集合を作る
-    /// （テスト用の衝突ハッシャ注入経路、[`FxStrMap`] 型 doc 参照）。
-    #[inline]
-    pub(crate) fn with_capacity_and_hasher(capacity: usize, hasher: S) -> Self {
-        FxStrSet {
-            inner: FxStrMap::with_capacity_and_hasher(capacity, hasher),
-        }
-    }
-
-    /// `key` が集合に含まれるかを返す（[`FxStrMap::get`] と同じ衝突判定）。
-    #[inline]
-    pub(crate) fn contains(&self, key: &str) -> Result<bool, KeyHashCollisionError> {
-        self.inner.get(key).map(|v| v.is_some())
-    }
-
-    /// `key` を集合へ追加する。新規追加なら `Ok(true)`、既に同一文字列の
-    /// キーが存在していたなら `Ok(false)`、一次ハッシュ衝突は [`KeyHashCollisionError`]。
-    #[inline]
-    pub(crate) fn insert(&mut self, key: &'a str) -> Result<bool, KeyHashCollisionError> {
-        self.inner.insert(key, 0).map(|old| old.is_none())
-    }
 }
 
 #[cfg(test)]
@@ -361,7 +244,7 @@ mod tests {
     use super::*;
 
     /// [`map_with_capacity`] が通常の get/insert 操作で機能することを
-    /// 確認する（[`FxStrMap`]/[`FxStrSet`] が内側マップとして使う際の
+    /// 確認する（[`FxStrMap`] が内側マップとして使う際の
     /// 最小再現。ネイティブ・wasm32 いずれのハッシャ実体でも成立する）。
     #[test]
     fn map_basic_operations() {
@@ -374,7 +257,7 @@ mod tests {
 
     /// テスト専用 `BuildHasher`: 入力に関わらず常に同一の `u64` を返す
     /// （全キーが同一バケットへ強制的に衝突する状況を [`FxStrMap`]/
-    /// [`FxStrSet`] に対して再現するための注入用ハッシャ）。
+    /// [`FxStrMap`] に対して再現するための注入用ハッシャ）。
     #[derive(Clone, Default)]
     struct ConstantHasher;
 
@@ -406,11 +289,6 @@ mod tests {
         // される。
         assert_eq!(map.insert("beta", 2), Err(KeyHashCollisionError));
         assert_eq!(map.get("beta"), Err(KeyHashCollisionError));
-        assert_eq!(map.get_mut("beta"), Err(KeyHashCollisionError));
-        assert_eq!(
-            map.get_or_insert_with("beta", || 99),
-            Err(KeyHashCollisionError)
-        );
         // 衝突拒否後も先着の "alpha" エントリは書き換えられていない
         // （fail-closed: 拒否時に既存状態を変更しない）。
         assert_eq!(map.get("alpha"), Ok(Some(&1)));
@@ -425,42 +303,6 @@ mod tests {
         assert_eq!(map.insert("alpha", 1), Ok(None));
         assert_eq!(map.insert("alpha", 2), Ok(Some(1)));
         assert_eq!(map.get("alpha"), Ok(Some(&2)));
-        // "missing" は未挿入だが `ConstantHasher` の下では "alpha" と同一
-        // スロットへ写像されるため、空スロットの `Ok(None)` ではなく
-        // 衝突として `Err` になる（これは意図した仕様どおりの挙動: 空か
-        // どうかの判定もスロット占有状況に依存するため）。
-
-        let value = map.get_or_insert_with("alpha", || 999).unwrap();
-        assert_eq!(*value, 2);
-        *value = 3;
-        assert_eq!(map.get("alpha"), Ok(Some(&3)));
-    }
-
-    /// (a) [`FxStrSet`]: 一次ハッシュが衝突する異なる文字列キーは
-    /// [`KeyHashCollisionError`] で拒否される。
-    #[test]
-    fn str_set_rejects_different_keys_that_collide_on_primary_hash() {
-        let mut set: FxStrSet<'_, ConstantHasher> =
-            FxStrSet::with_capacity_and_hasher(4, ConstantHasher);
-        assert_eq!(set.insert("alpha"), Ok(true));
-        assert_eq!(set.insert("beta"), Err(KeyHashCollisionError));
-        assert_eq!(set.contains("beta"), Err(KeyHashCollisionError));
-        // 衝突拒否後も先着の "alpha" は影響を受けない。
-        assert_eq!(set.contains("alpha"), Ok(true));
-    }
-
-    /// (b) [`FxStrSet`]: 一次ハッシュが衝突しても同一文字列キーであれば
-    /// 従来の `HashSet` と同じ重複判定セマンティクスのまま動作する。
-    #[test]
-    fn str_set_same_key_reuses_normal_semantics_even_under_forced_collision() {
-        let mut set: FxStrSet<'_, ConstantHasher> =
-            FxStrSet::with_capacity_and_hasher(4, ConstantHasher);
-        assert_eq!(set.insert("alpha"), Ok(true));
-        assert_eq!(set.insert("alpha"), Ok(false));
-        assert_eq!(set.contains("alpha"), Ok(true));
-        // "missing" は "alpha" と同一スロットへ写像されるため衝突として
-        // `Err` になる（上の [`FxStrMap`] 版テストの注記と同じ理由）。
-        assert_eq!(set.contains("missing"), Err(KeyHashCollisionError));
     }
 }
 

@@ -13,8 +13,9 @@ feature の一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md
 - 0.57.0: `entry` の `mount`・`hydrate` を `OwnedRuntime` で動かすようにしました。
 - 0.58.0: 旧 `Runtime` と feature `owned-dom` を削除しました。`OwnedRuntime` は feature を持たず常に有効です。
 - wasm-client 0.12.0: 旧 keyed 照合の公開 API とモジュールを削除しました。
+- wasm-full 0.59.0 / core 0.8.0 / frontend-animation 0.19.0: 旧経路の入力形式を前提にした公開関数（下表）を削除しました。削除量と残したものの理由は [旧経路の削除記録](https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/reports/legacy-path-removal-4517.md) にあります。
 - dist-server の最小構成（`WASM_DIST_FEATURES`）は変わりません。
-- 残っているもの: wasm-client の `hydrate`・`mount_csr`（REQ-6 デモ、feature `wasm-bindgen-exports`）、`BindingTable`、`build_dom_node`、interactive の `AppState` は削除していません。
+- 残っているもの: wasm-client の `hydrate`・`mount_csr`（REQ-6 デモ、feature `wasm-bindgen-exports`）、`BindingTable`・`BindingSource`、`build_dom_node`、interactive の `AppState`・`DirtyTracked`、core の `bind_*`・`keyed_list` は削除していません（読み手が残るため。一覧は削除記録を参照）。
 
 ## 2. 削除された API と移し先
 
@@ -29,6 +30,12 @@ feature の一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md
 | `AppState` を `Runtime` で使う構成 | `owned_app_state` の `mount_app_state`・`hydrate_app_state`、または `entry` の `mount`・`hydrate` |
 | `default-features = false` の `features` に書いた `owned-dom` | 列挙から外します（存在しない feature です） |
 | wasm-client の旧 keyed API（`apply_keyed_list` など） | `TemplateList`、または `OwnedRuntime` の `Region::List` |
+| core の `keyed::{diff_keys, diff_keyed_items, KeyedOp}`・`keyed::template` | `TemplateList`、または `OwnedRuntime` の `Region::List` |
+| wasm-full の `stagger_index::sync_stagger_index` | `sync_stagger_index_rows`（`OwnedRuntime` が自動で呼びます） |
+| wasm-full の `list_presence::{capture_before, play_exit_after, strip_selector, STRIPPED_ATTRS}` | `OwnedRuntime` の一覧フックが自動で扱います。`PRESENCE_AUTO_ATTR` は残しています |
+| wasm-full の `shared_layout::{capture_before, play_after, play_after_excluding}` | `OwnedRuntime` が自動で呼びます |
+| wasm-full の `render_component_html`・`dispatch_and_render_headless` | `fandhe_frontend_core::render(&component.view())` と `fandhe_frontend_interactive::dispatch` を直接呼びます |
+| frontend-animation の `presence::snapshot_rows` | `presence::snapshot_keyed_rows` |
 
 `examples/interactive-view-transitions` は crates.io の wasm-full 0.40.4 に依存しており、旧 `Runtime` を使うコードが残っています。このサンプルを手本にしている場合も、自分のコードは本節の表と §3 の手順で `OwnedRuntime` へ移します。
 

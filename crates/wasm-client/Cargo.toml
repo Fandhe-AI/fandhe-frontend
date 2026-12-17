@@ -2,7 +2,7 @@
 name = "fandhe-frontend-wasm-client"
 # 同じキー列の update で検証と再確保を省く。空列は省かない（内部実装のみ。0.12.0 から 0.12.2）。
 # イシュー #4503: `TemplateInstance::set_at` を追加（公開 API の加算のみ、0.12.2 から 0.12.3）。
-version = "0.12.3"
+version = "0.12.4"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"
@@ -15,9 +15,9 @@ categories = ["wasm", "web-programming"]
 # `unsafe` は wasm-bindgen / web-sys の FFI 境界（依存クレート内部・自動生成
 # グルーコード）に限定して許容する（`wasm-full`/`wasm-thin` と同方針）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.7.0" }
-fandhe-frontend-app = { path = "../app", version = "0.4.5" }
-fandhe-frontend-interactive = { path = "../interactive", version = "0.3.6" }
+fandhe-frontend-core = { path = "../core", version = "0.8.0" }
+fandhe-frontend-app = { path = "../app", version = "0.4.6" }
+fandhe-frontend-interactive = { path = "../interactive", version = "0.3.7" }
 
 # wasm-bindgen と web-sys は wasm32 だけでコンパイルする DOM 操作のモジュール
 # （`dom_build`・`template_dom`・`template_list`・`binding_dom`・`subtree`・`timer` ほか）

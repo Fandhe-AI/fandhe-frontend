@@ -38,11 +38,11 @@
 //!
 //! ## 収束後の自己回収
 //!
-//! `ACTIVE` の prune は `capture_before` からしか走らないが、
+//! `ACTIVE` の prune は `capture_before_in` からしか走らないが、
 //! `OwnedRuntime::apply_with_view_transition` の UA 委譲経路は
-//! `capture_before` を呼ばない。共有レイアウト遷移の再生後に VT 委譲
+//! `capture_before_in` を呼ばない。共有レイアウト遷移の再生後に VT 委譲
 //! 経路だけが続く構成では、収束済みハンドルが保持する切断済み要素への
-//! 強参照が回収されずに残る。そのため `play_after_excluding` は
+//! 強参照が回収されずに残る。そのため `play_after_excluding_in` は
 //! `insert` のたびに spring の `settle_duration`（+ 余裕）経過後に
 //! 同じ `token` のエントリだけを除去する `setTimeout` を仕掛ける
 //! （`layout_flip::schedule_cleanup` と同じ設計。復元の要否は
@@ -54,7 +54,7 @@
 //! 同じ id・同じ DOM 要素が旧要素・新要素の両方として残る更新（構造変化
 //! を伴わない更新、あるいは [`fandhe_frontend_animation::shared_layout::
 //! pair_by_id`] が `same_node` として除外する「id を維持したまま残る
-//! 要素」）では、`play_after`/`play_after_excluding` は当該 id の
+//! 要素」）では、`play_after_excluding_in` は当該 id の
 //! ハンドルを新規に `insert` しない。この場合、停止しなかった旧ハンドル
 //! は DOM 更新後も rAF ループで書き込みを続けてしまい、その間に構造変化
 //! コミット（`apply_dirty` 等）が同じ要素へ新しい `transform`/
@@ -213,38 +213,6 @@ mod wiring {
         })
     }
 
-    /// `root` 配下（`root` 自身も含む）で [`LAYOUT_ID_ATTR`] を持つ要素を
-    /// すべて収集し、`(id, HtmlElement)` の一覧を返す（[`capture_before`]/
-    /// [`play_after`] 共通の走査。`root` 自身を含めるのは、共有レイアウト
-    /// 遷移の対象が `root` 直下ではなく `root` 自身になる構成
-    /// 〔単一要素をまるごと差し替える `rerender`〕にも対応するため）。
-    fn collect(root: &Element) -> Vec<(String, HtmlElement)> {
-        let mut result = Vec::new();
-        if let Some(id) = root.get_attribute(LAYOUT_ID_ATTR) {
-            if let Ok(html) = root.clone().dyn_into::<HtmlElement>() {
-                result.push((id, html));
-            }
-        }
-        let Ok(node_list) = root.query_selector_all(&format!("[{LAYOUT_ID_ATTR}]")) else {
-            return result;
-        };
-        for i in 0..node_list.length() {
-            let Some(node) = node_list.get(i) else {
-                continue;
-            };
-            let Ok(element) = node.dyn_into::<Element>() else {
-                continue;
-            };
-            let Some(id) = element.get_attribute(LAYOUT_ID_ATTR) else {
-                continue;
-            };
-            if let Ok(html) = element.dyn_into::<HtmlElement>() {
-                result.push((id, html));
-            }
-        }
-        result
-    }
-
     /// `scopes` の各要素の子孫（スコープ自身は含めない）で [`LAYOUT_ID_ATTR`] を持つ要素を集める。
     /// コンテナ自身は利用者の HTML なので対象にしない（`OwnedRuntime` 用）。
     fn collect_in(scopes: &[Element]) -> Vec<(String, HtmlElement)> {
@@ -382,17 +350,7 @@ mod wiring {
         });
     }
 
-    /// `root` 配下の [`LAYOUT_ID_ATTR`] 付き要素の現在の視覚矩形を捕捉する
-    /// （構造変化を DOM へ適用する**前**に呼ぶ想定、モジュール doc
-    /// 「呼び出しタイミング」参照）。0 件なら `query_selector_all` の
-    /// reflow のみで測定コストは発生しない（[`shared_layout::snapshot`]
-    /// は空の iterator に対して `measure` を 0 回呼ぶ）。
-    #[must_use]
-    pub fn capture_before(root: &Element) -> Option<SharedSnapshot> {
-        capture_entries(collect(root))
-    }
-
-    /// [`capture_before`] の、`scopes` の子孫だけを対象にする版（`OwnedRuntime` 用）。
+    /// `scopes` の子孫の [`LAYOUT_ID_ATTR`] 付き要素の視覚矩形を捕捉する（構造変化の適用前に呼ぶ）。
     #[must_use]
     pub(crate) fn capture_before_in(scopes: &[Element]) -> Option<SharedSnapshot> {
         capture_entries(collect_in(scopes))
@@ -461,54 +419,8 @@ mod wiring {
         });
     }
 
-    /// `snapshot`（[`capture_before`] の結果）と `root` 配下の構造変化
-    /// 反映後の現在の要素を突き合わせ、共有レイアウト遷移を再生する
-    /// （構造変化を DOM へ適用した**後**に呼ぶ想定）。`snapshot` が `None`
-    /// （[`capture_before`] が対象なしと判定した）場合は no-op。
-    pub fn play_after(root: &Element, snapshot: Option<SharedSnapshot>) {
-        play_after_excluding(root, snapshot, &[]);
-    }
-
-    /// [`play_after`] に、対象から除外する要素（とその子孫）を追加した版。
-    ///
-    /// `excluded` に含まれる要素配下の [`LAYOUT_ID_ATTR`] 付き要素は、
-    /// この呼び出しでは共有レイアウト遷移の候補（`after` 集合）に含めない。
-    ///
-    /// `Refresher::apply` は本関数を、同一更新内で先に走らせた
-    /// `crate::layout_flip::play_after_rows` が transform を適用済みの行要素を
-    /// `excluded` に渡して呼ぶ。`layout_flip::play_after_rows` は Invert 変形を
-    /// 要素へ**同期的に**書き込むため、後段の本関数が素朴に現在の視覚矩形を
-    /// 測ると、その transform 込みの（Last ではなく First 寄りの）位置を Last
-    /// として誤って捕捉し、[`flip::OriginalStyle::capture`] が保持する
-    /// 「復元先」も `layout_flip` の transform を含んだ値になる。結果として、
-    /// (1) `flip::invert` の delta 計算が狂う、(2) 本モジュールの
-    /// アニメーション完了・破棄時の復元が `layout_flip` の transform を
-    /// 巻き戻さないまま固定してしまう、の二重の破綻が起きる（`data-
-    /// fandhe-flip-auto` 付きリストで `data-fandhe-layout-id` 付きの行を
-    /// 同じキーのままタグ変更する置換ケースで顕在化。同一ノード判定
-    /// （`shared_layout::pair_by_id` の `same_node` 除外）では新規ノード
-    /// のため検知できない）。対象範囲は `layout_flip::play_after_rows` が実際に
-    /// transform を適用した行要素（とその子孫）のみに限定する。
-    /// `list_element` サブツリー全体を渡すと、今回の更新で動かなかった
-    /// （`delta == flip::IDENTITY` で Play を起動しなかった）行に含まれる
-    /// `data-fandhe-layout-id` 要素——新規挿入された行、別行へ移動した
-    /// 行のうち FLIP 対象にならなかったもの——まで丸ごと除外してしまい、
-    /// 共有レイアウト遷移を一度も受け取れなくなる。
-    ///
-    /// なお除外の粒度自体は要素単位（`excluded` に渡された行要素とその
-    /// 子孫）のままとし、行の中の個々の `data-fandhe-layout-id` 要素が
-    /// transform の影響を受けたかまでは追跡しない（fail-safe: 曖昧な
-    /// 状況では何もしない側へ倒す、モジュール doc「突合ルール」節と同じ
-    /// 方針）。
-    pub fn play_after_excluding(
-        root: &Element,
-        snapshot: Option<SharedSnapshot>,
-        excluded: &[Element],
-    ) {
-        play_entries(root, snapshot, collect(root), excluded);
-    }
-
-    /// [`play_after_excluding`] の、`scopes` の子孫だけを対象にする版（`OwnedRuntime` 用）。
+    /// `snapshot` と `scopes` の子孫の現在の要素を突き合わせ、共有レイアウト遷移を再生する（適用後に呼ぶ）。
+    /// `excluded`（先に FLIP の transform を適用した行要素）配下の要素は候補にしない。
     pub(crate) fn play_after_excluding_in(
         root: &Element,
         scopes: &[Element],
@@ -718,7 +630,7 @@ mod wiring {
             .unwrap();
             root.append_child(&x1).unwrap();
 
-            let snapshot1 = capture_before(root);
+            let snapshot1 = capture_before_in(std::slice::from_ref(root));
             assert!(snapshot1.is_some(), "初回 capture は対象要素を捕捉するはず");
 
             x1.remove();
@@ -732,7 +644,7 @@ mod wiring {
             .unwrap();
             root.append_child(&x2).unwrap();
 
-            play_after(root, snapshot1);
+            play_after_excluding_in(root, std::slice::from_ref(root), snapshot1, &[]);
 
             let x2_html = x2.dyn_into::<HtmlElement>().unwrap();
             assert!(
@@ -758,7 +670,7 @@ mod wiring {
 
             // 2 回目の更新サイクル（DOM 更新自体はまだ起きていない）:
             // 本テストの検証対象。`root` 全体が書き換わる更新を模す。
-            let _snapshot2 = capture_before(&root);
+            let _snapshot2 = capture_before_in(std::slice::from_ref(&root));
             stop_within(&root, &root);
 
             assert!(
@@ -787,7 +699,7 @@ mod wiring {
             root.append_child(&unrelated).unwrap();
             let x2_html = start_in_progress_handoff(&root);
 
-            let _snapshot2 = capture_before(&root);
+            let _snapshot2 = capture_before_in(std::slice::from_ref(&root));
             stop_within(&root, &unrelated);
 
             assert!(
@@ -856,6 +768,6 @@ mod wiring {
 ))]
 pub(crate) use wiring::assign_transition_names_in;
 #[cfg(target_arch = "wasm32")]
-pub use wiring::{capture_before, play_after, play_after_excluding, stop_within};
+pub use wiring::stop_within;
 #[cfg(target_arch = "wasm32")]
 pub(crate) use wiring::{capture_before_in, play_after_excluding_in, stop_elements};

@@ -318,8 +318,7 @@ feature は上記の同一要素向け layout FLIP に加え、`crate::shared_la
 `presence` feature（イシュー #2544、既定 on）も `layout-animation` と
 同型の別枠です。`OwnedRuntime` の一覧の前後のフック（`owned_list_hooks`）から、`fandhe_frontend_animation::presence`（削除行の
 座標スナップショット撮影・退場ゴースト配置・実測 CSS アニメーション時間
-経過後の除去）を起動する呼び出し（`list_presence::capture_before`/
-`play_exit_after`）をゲートします。`list_presence` モジュール自体・
+経過後の除去）を起動する呼び出しをゲートします。`list_presence` モジュールはオプトイン属性名だけを持ち、
 座標計測やタイマー処理のロジックは `fandhe-frontend-animation` 側の
 責務であり、本クレートはいつ呼ぶかのみを担います。対象リストは親要素に
 `data-fandhe-flip-auto` と同型の `data-fandhe-presence-auto` 属性を持つ
