@@ -33,6 +33,7 @@
 | §44 | 他フレームワークとの同一セッション再計測と受入基準の再判定（#4512） | [`perf-baseline-2026-12-cross-framework-remeasure.md`](perf-baseline-2026-12-cross-framework-remeasure.md) |
 | §45 | clear の差が揺れかの確認と #4181 の clear の再判定（#4515） | [`perf-baseline-2026-12-clear-jitter.md`](perf-baseline-2026-12-clear-jitter.md) |
 | §46 | headless-wiring のゲート化と bench の削減量（#4519） | [`perf-baseline-2026-12-headless-wiring-gate.md`](perf-baseline-2026-12-headless-wiring-gate.md) |
+| §47 | 配布サイズ削減後の payload の再判定（#4520） | [`perf-baseline-2026-12-payload-rejudge.md`](perf-baseline-2026-12-payload-rejudge.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 

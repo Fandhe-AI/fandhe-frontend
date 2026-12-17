@@ -1,0 +1,19 @@
+date: 2026-12-17 22:57:26 +0900
+model: Mac16,10  cpu: Apple M4  ncpu: 10  mem_bytes: 17179869184
+os: Darwin 27.0.0  macOS 27.0.1 (26A434)
+commit: 1073651f23d17287582959ab8748e9fb1f35e0d1  (Thu Dec 17 22:42:03 2026 +0900)
+rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+cargo: cargo 1.100.0 (3acc79c0c 2026-11-05)
+node: v24.21.0  npm: 11.11.1
+wasm-bindgen-cli (PATH, used): wasm-bindgen 0.2.127
+wasm-opt (PATH first, used): wasm-opt version 116 (version_116)
+chrome: Google Chrome 155.0.8059.80 
+power: Now drawing from 'AC Power'
+ lowpowermode         0
+fandhe: {"framework":"fandhe-frontend","version":"0.13.0","wasm_opt":"116","api":"owned","wasm_full_version":"0.60.1"}
+fandhe-thin: {"framework":"fandhe-frontend","version":"0.4.7","wasm_opt":"116"}
+leptos: {"framework":"leptos","version":"0.8.23","wasm_opt":"116","profile":"opt-level=s,lto=true,codegen-units=1,panic=abort,strip=debuginfo"}
+wasm-full-version: version = "0.60.1"  wasm-client-version: version = "0.13.0"
+8d7212af4e815b5d739f6823e32d39d491952222c113f4780710327fc4638cd6  fandhe_bench_bg.wasm
+fdfb7813828c0624808edd9270421f3e2ce078bb0cde80a91ad8bac157a04323  leptos_bench_bg.wasm
+28563a9a0362ebdc06c84491e301b725a6646a52050a855571e5bd1c4895cd43  fandhe_thin_bench_bg.wasm
