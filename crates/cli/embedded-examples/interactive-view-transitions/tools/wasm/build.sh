@@ -171,12 +171,14 @@ for entry in "${leak_needles[@]}"; do
   if [ "${collides}" -eq 0 ]; then kept_needles+=("${entry}"); fi
 done
 # 設定ファイルの `build.rustflags` を持つか（`[build]` 表の `rustflags`・最上位の `build.rustflags`・インライン表）。
+# 行末コメント・空白・キーの引用符（`[build] # x`・`["build"]`・`"rustflags" =`）を除いてから照合する。
 config_has_build_rustflags() {
   awk '
-    /^[[:space:]]*\[/ { header = $0; gsub(/[[:space:]]/, "", header); seen = 1; in_build = (header == "[build]"); next }
-    in_build && /^[[:space:]]*rustflags[[:space:]]*=/ { found = 1 }
-    !seen && /^[[:space:]]*build[[:space:]]*\.[[:space:]]*rustflags[[:space:]]*=/ { found = 1 }
-    !seen && /^[[:space:]]*build[[:space:]]*=[[:space:]]*\{.*rustflags/ { found = 1 }
+    { line = $0; sub(/#.*/, "", line); gsub(/[[:space:]"\047]/, "", line) }
+    line ~ /^\[/ { seen = 1; in_build = (line == "[build]"); next }
+    in_build && line ~ /^rustflags=/ { found = 1 }
+    !seen && line ~ /^build\.rustflags=/ { found = 1 }
+    !seen && line ~ /^build=\{.*rustflags/ { found = 1 }
     END { exit found ? 0 : 1 }
   ' "$1"
 }
