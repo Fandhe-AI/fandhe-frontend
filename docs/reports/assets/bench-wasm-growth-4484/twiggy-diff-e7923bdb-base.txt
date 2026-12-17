@@ -1,0 +1,64 @@
+ Delta Bytes │ Item
+─────────────┼──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      +13855 ┊ "function names" subsection
+      +10471 ┊ <fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::apply_with
+       +9644 ┊ <f64 as core[6a51abefd5362b2]::fmt::Display>::fmt
+       +7575 ┊ data segment ".rodata.8"
+       -7378 ┊ <fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[dfd08c73bff1bbaa]::owned::Bench>>::refresh
+       +5739 ┊ <fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::apply_nested::{closure#0}
+       +4269 ┊ fandhe_bench_csr_wasm[5097b1361ae62578]::owned::run
+       -3380 ┊ fandhe_bench_csr_wasm[dfd08c73bff1bbaa]::owned::run
+       -2954 ┊ fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[dfd08c73bff1bbaa]::owned::Bench>>::start::{closure#5}>::{closure#0}
+       +2589 ┊ fandhe_frontend_core[2d4d03acd920dcdd]::template::build::child_allowed
+       +2573 ┊ fandhe_frontend_core[2d4d03acd920dcdd]::template::build::check_in
+       -2502 ┊ data segment ".rodata.5"
+       +2215 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::wire::{closure#0}>::{closure#0}
+       +2211 ┊ fandhe_frontend_core[2d4d03acd920dcdd]::url::is_safe_url
+       -2209 ┊ fandhe_frontend_core[5f1264f178a1f181]::url::is_safe_url
+       +2202 ┊ <fandhe_frontend_wasm_client[7f6617122d95de44]::template_dom::ParsedTemplate>::instantiate
+       -2152 ┊ <fandhe_frontend_wasm_client[2beb65c554c4fa2b]::template_list::DomHost<<fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[dfd08c73bff1bbaa]::owned::Bench>>::refresh::{closure#1}>>::create
+       +2088 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::headless::wiring::wire_headless_events_scoped::<fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::headless::wiring::wire_headless_events<fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::headless::wire_headless
+       +1497 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::keynav::wiring::wire_readonly_click_guard::{closure#0}
+       +1429 ┊ data segment ".rodata.6"
+       +1367 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::write
+       -1351 ┊ <fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[dfd08c73bff1bbaa]::owned::Bench>>::dispatch
+       -1319 ┊ fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::write
+       +1238 ┊ fandhe_frontend_interactive[b81728c8bfea4e40]::dispatch::<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>
+       +1200 ┊ data segment ".rodata"
+       +1111 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::tabs_indicator::wiring::sync_indicator_element
+       +1100 ┊ fandhe_frontend_wasm_client[7f6617122d95de44]::template_keyed::validate_keys::<alloc[e55a19737d9c830c]::borrow::Cow<str>>
+       +1005 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::content_height::wiring::sync_content_height
+       +1001 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::events::classify_interactive_boundary
+        -953 ┊ fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::strip_dangerous_attrs
+        +853 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::events::wiring::dispatch_input_action::<<fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::wire::{closure#0}>
+        -818 ┊ fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::events::wiring::dispatch_input_action::<<fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[dfd08c73bff1bbaa]::owned::Bench>>::start::{closure#5}>
+        -801 ┊ <fandhe_frontend_wasm_client[2beb65c554c4fa2b]::template_list::DomHost<<fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[dfd08c73bff1bbaa]::owned::Bench>>::refresh::{closure#1}> as fandhe_frontend_wasm
+        +752 ┊ fandhe_frontend_core[2d4d03acd920dcdd]::url::is_safe_srcset
+        -751 ┊ fandhe_frontend_core[5f1264f178a1f181]::url::is_safe_srcset
+        -748 ┊ <usize as core[6a51abefd5362b2]::fmt::Display>::fmt
+        +720 ┊ <fandhe_frontend_wasm_client[7f6617122d95de44]::template_list::DomHost<<fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::apply_nested::{closure#0}> as fandhe_frontend
+        +720 ┊ <fandhe_frontend_wasm_client[7f6617122d95de44]::template_list::DomHost<<fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::apply_with::{closure#1}> as fandhe_frontend_w
+        +702 ┊ <fandhe_frontend_wasm_client[7f6617122d95de44]::template_list::DomHost<<fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::apply_nested::{closure#0}::{closure#1}> as fa
+        +656 ┊ fandhe_frontend_core[2d4d03acd920dcdd]::template::build::anc_conflict
+        +647 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::wire::{closure#0}>::{closure#2}
+        +645 ┊ <core[6a51abefd5362b2]::num::imp::bignum::Big32x40>::mul_digits
+        -644 ┊ fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[dfd08c73bff1bbaa]::owned::Bench>>::start::{closure#5}>::{closure#2}
+        +610 ┊ fandhe_frontend_wasm_client[7f6617122d95de44]::template_keyed::lis_flags
+        +600 ┊ <core[6a51abefd5362b2]::fmt::Formatter>::pad_formatted_parts
+        +595 ┊ core[6a51abefd5362b2]::num::imp::flt2dec::strategy::dragon::mul_pow10
+        +585 ┊ <core[6a51abefd5362b2]::fmt::Formatter>::pad_integral
+        +489 ┊ fandhe_frontend_core[2d4d03acd920dcdd]::template::build::static_url_ok
+        +487 ┊ <&u64 as core[6a51abefd5362b2]::fmt::Debug>::fmt
+        +451 ┊ <core[6a51abefd5362b2]::num::imp::bignum::Big32x40>::mul_pow2
+        +450 ┊ data segment ".rodata.13"
+        -441 ┊ data segment ".rodata.10"
+        +440 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::events::wiring::extract_form_value
+        -440 ┊ fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::events::wiring::extract_form_value
+        +429 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::wire::{closure#0}>::{closure#1}
+        -423 ┊ fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[dfd08c73bff1bbaa]::owned::Bench>>::start::{closure#5}>::{closure#1}
+        -406 ┊ fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[fb1fa6e6a26a3ca7]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[dfd08c73bff1bbaa]::owned::Bench>>::start::{closure#5}>::{closure#3}
+        +401 ┊ <core[6a51abefd5362b2]::fmt::Formatter>::write_formatted_parts
+        +400 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::content_height::wiring::sync_one
+        +393 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::tabs_indicator::wiring::sync_tabs_indicator
+       +8607 ┊ ... and 267 more.
+      +67341 ┊ Σ [327 Total Rows]

@@ -1467,7 +1467,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4438: 旧 `Runtime` と専用の keyed 経路を削除し、feature `owned-dom` を廃止して `OwnedRuntime` を常時有効にする（破壊的変更、main の 0.57.2 から 0.58.0）。
 # イシュー #4439: wasm-client 0.12.0 への追随（内部実装のみ、main の 0.58.0 から 0.58.1）。
 # イシュー #4485: wasm-client 0.12.2 へ追随（内部実装のみ、main の 0.58.1 から 0.58.2）。
-version = "0.58.2"
+# イシュー #4484: `format_px` の f64 整形を整数演算へ置き換えて wasm の浮動小数点整形を外す（内部実装のみ、main の 0.58.2 から 0.58.3）。
+version = "0.58.3"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"

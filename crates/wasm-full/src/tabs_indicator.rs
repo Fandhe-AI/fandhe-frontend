@@ -190,14 +190,26 @@ pub fn format_px(value: f64) -> Option<String> {
         return None;
     }
     let rounded = (value * 100.0).round() / 100.0;
+    // |value| > f64::MAX / 100 では value * 100 が無限大になるため、出力せず None にする。
+    if !rounded.is_finite() {
+        return None;
+    }
     // -0.0 を "-0px" として出力しないよう正規化する。
     let rounded = if rounded == 0.0 { 0.0 } else { rounded };
     if rounded.fract() == 0.0 {
         Some(format!("{}px", rounded as i64))
     } else {
-        let formatted = format!("{rounded:.2}");
-        let trimmed = formatted.trim_end_matches('0').trim_end_matches('.');
-        Some(format!("{trimmed}px"))
+        // 非整数になるのは |rounded| < 2^53 のときだけで、|scaled| は 100 * 2^53 未満（i64 に収まる）。整数演算で小数 2 桁を組む。
+        // `{:.2}` の f64 整形（約 10 KB の dragon 系ルーチン）を wasm へリンクしないための実装。
+        let scaled = (value * 100.0).round() as i64;
+        let sign = if scaled < 0 { "-" } else { "" };
+        let abs = scaled.unsigned_abs();
+        let (int, frac) = (abs / 100, abs % 100);
+        if frac % 10 == 0 {
+            Some(format!("{sign}{int}.{}px", frac / 10))
+        } else {
+            Some(format!("{sign}{int}.{frac:02}px"))
+        }
     }
 }
 
@@ -363,6 +375,10 @@ mod tests {
         assert_eq!(format_px(f64::NAN), None);
         assert_eq!(format_px(f64::INFINITY), None);
         assert_eq!(format_px(f64::NEG_INFINITY), None);
+        // value * 100 が無限大へ溢れる巨大な有限値も出力しない。
+        assert_eq!(format_px(1e308), None);
+        assert_eq!(format_px(f64::MAX), None);
+        assert_eq!(format_px(-f64::MAX), None);
     }
 
     #[test]
@@ -384,6 +400,24 @@ mod tests {
         // `clippy::approx_constant`（π近似値）を避けるため符号・値を
         // ずらした非境界値を使う。
         assert_eq!(format_px(-3.24159), Some("-3.24px".to_string()));
+    }
+
+    #[test]
+    fn format_px_matches_decimal_formatting_for_fractions() {
+        // 整数演算の組み立てが `{:.2}` 整形 + 末尾 0 除去と一致することを走査で固定する。
+        for i in -5000_i32..5000 {
+            let value = f64::from(i) * 0.037;
+            let rounded = (value * 100.0).round() / 100.0;
+            let expected = if rounded.fract() == 0.0 {
+                format!("{}px", rounded as i64)
+            } else {
+                let f = format!("{rounded:.2}");
+                format!("{}px", f.trim_end_matches('0').trim_end_matches('.'))
+            };
+            assert_eq!(format_px(value), Some(expected), "value={value}");
+        }
+        assert_eq!(format_px(-0.5), Some("-0.5px".to_string()));
+        assert_eq!(format_px(0.05), Some("0.05px".to_string()));
     }
 
     #[test]
