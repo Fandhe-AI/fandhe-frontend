@@ -154,7 +154,17 @@ pub fn cargo_config_arg(flags: &[String]) -> Result<String, String> {
     ))
 }
 
+/// remap の置き換え先のうち絶対パスの形のもの（`~/` と空文字は needle と衝突しない）。
+fn remap_targets(inputs: &RemapInputs) -> Vec<String> {
+    let mut targets = vec!["/cargo/".to_string()];
+    if let Some(commit) = &inputs.rustc_commit {
+        targets.push(format!("/rustc/{commit}/"));
+    }
+    targets
+}
+
 /// 成果物に含まれてはならないバイト列（ラベル付き）。実際に漏れる形（ホーム・cargo registry・rust-src・checkout 先）に絞る。
+/// remap の置き換え先と前方一致で重なる needle は除く（`CARGO_HOME=/cargo` 等では remap 後の値と区別できず、漏れる情報もない）。
 pub fn leak_needles(inputs: &RemapInputs) -> Vec<(&'static str, Vec<u8>)> {
     let mut needles = Vec::new();
     let mut add = |label: &'static str, path: Option<PathBuf>, suffix: &str| {
@@ -181,14 +191,33 @@ pub fn leak_needles(inputs: &RemapInputs) -> Vec<(&'static str, Vec<u8>)> {
     for root in &inputs.roots {
         add("WORKSPACE_ROOT", Some(root.clone()), "/");
     }
+    let targets = remap_targets(inputs);
+    needles.retain(|(_, n)| {
+        !targets
+            .iter()
+            .any(|t| n.starts_with(t.as_bytes()) || t.as_bytes().starts_with(n))
+    });
     needles
 }
 
-/// `bytes` に needle が含まれればそのラベルを返す（値は返さない）。
+/// パスの一部になりうるバイトか。needle の直前がこれなら長いパスの途中とみなし、漏れに数えない。
+/// rustc はファイル名を NUL 終端で並べるため、実際の漏れの直前は先頭か NUL 等になる。
+fn is_path_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b"._~+@/-".contains(&b)
+}
+
+/// `bytes` に needle が境界から始まる形で含まれればそのラベルを返す（値は返さない）。
+/// 境界は先頭か、直前がパスに使わないバイトであること（`/src` に置いた root が `crates/core/src/` に一致しないため）。
 pub fn find_leak(bytes: &[u8], needles: &[(&'static str, Vec<u8>)]) -> Option<&'static str> {
     needles
         .iter()
-        .find(|(_, n)| !n.is_empty() && bytes.windows(n.len()).any(|w| w == n.as_slice()))
+        .find(|(_, n)| {
+            !n.is_empty()
+                && bytes
+                    .windows(n.len())
+                    .enumerate()
+                    .any(|(i, w)| w == n.as_slice() && (i == 0 || !is_path_byte(bytes[i - 1])))
+        })
         .map(|(label, _)| *label)
 }
 
@@ -259,7 +288,7 @@ mod tests {
     fn find_leak_reports_label_only() {
         let needles = leak_needles(&inputs());
         assert_eq!(
-            find_leak(b"xx/home/u/.cargo/registry/src/yy", &needles),
+            find_leak(b"xx\0/home/u/.cargo/registry/src/yy", &needles),
             Some("HOME")
         );
         assert_eq!(
@@ -268,6 +297,63 @@ mod tests {
         );
         assert_eq!(
             find_leak(b"/cargo/registry/src/x /rustc/abc123/library", &needles),
+            None
+        );
+    }
+
+    #[test]
+    fn find_leak_requires_a_boundary_before_the_needle() {
+        let needles = leak_needles(&inputs());
+        // rustc はファイル名を NUL 区切りで並べる。
+        assert_eq!(
+            find_leak(b"a.rs\0/real/repo/crates/a.rs", &needles),
+            Some("WORKSPACE_ROOT")
+        );
+        assert_eq!(find_leak(b"x/real/repo/crates/a.rs", &needles), None);
+    }
+
+    #[test]
+    fn short_roots_do_not_match_remapped_relative_paths() {
+        for root in ["/src", "/core", "/crates"] {
+            let mut i = inputs();
+            i.roots = vec![root.into()];
+            let needles = leak_needles(&i);
+            let remapped = b"crates/core/src/lib.rs\0crates/wasm-full/src/core/mod.rs\0";
+            assert_eq!(find_leak(remapped, &needles), None, "root {root}");
+            let leaked = format!("x.rs\0{root}/crates/core/src/lib.rs");
+            assert_eq!(
+                find_leak(leaked.as_bytes(), &needles),
+                Some("WORKSPACE_ROOT"),
+                "root {root}"
+            );
+        }
+    }
+
+    #[test]
+    fn short_home_does_not_match_inside_a_relative_path() {
+        let mut i = inputs();
+        i.home = Some("/root".into());
+        i.cargo_home = Some("/root/.cargo".into());
+        let needles = leak_needles(&i);
+        assert_eq!(find_leak(b"crates/a/src/root/mod.rs\0", &needles), None);
+        assert_eq!(find_leak(b"\0/root/x/a.rs", &needles), Some("HOME"));
+    }
+
+    #[test]
+    fn needles_equal_to_a_remap_target_are_dropped() {
+        let mut i = inputs();
+        i.home = None;
+        i.cargo_home = Some("/cargo".into());
+        i.roots = vec!["/cargo".into(), "/rustc".into()];
+        let needles = leak_needles(&i);
+        assert!(needles
+            .iter()
+            .all(|(l, _)| *l != "CARGO_HOME" && *l != "WORKSPACE_ROOT"));
+        assert_eq!(
+            find_leak(
+                b"\0/cargo/registry/src/x/a.rs\0/rustc/abc123/library/core/a.rs",
+                &needles
+            ),
             None
         );
     }
