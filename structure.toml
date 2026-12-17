@@ -50,7 +50,7 @@ role = "state"
 crate = "fandhe-frontend-interactive"
 description = "状態管理コア（forbid(unsafe_code) 域）"
 depends_on = ["core"]
-allowed_dependents = ["wasm-full", "wasm-thin", "wasm-client", "headless-ui"]
+allowed_dependents = ["wasm-full", "wasm-thin", "headless-ui"]
 path = "crates/interactive"
 
 # fandhe-animation（アニメーション演算基幹、イシュー #2368 で草案・#2371 で有効化）。
@@ -88,8 +88,8 @@ path = "crates/server"
 [directories.wasm-client]
 role = "client-entrypoint"
 crate = "fandhe-frontend-wasm-client"
-description = "束縛点更新（BindingTable）・テンプレートランタイム（ParsedTemplate/TemplateList）・最小ハイドレーション方式のクライアントランタイム基盤。イシュー #345 で fandhe-frontend-wasm-full が rlib として消費する"
-depends_on = ["core", "interactive", "app"]
+description = "テンプレートランタイム（ParsedTemplate/TemplateList）・最小ハイドレーション方式のクライアントランタイム基盤。fandhe-frontend-wasm-full が rlib として消費する"
+depends_on = ["core", "app"]
 allowed_dependents = ["wasm-full"]
 path = "crates/wasm-client"
 
@@ -149,7 +149,7 @@ path = "crates/docs-site"
 [directories.headless-ui]
 role = "component"
 crate = "fandhe-frontend-headless-ui"
-description = "headless UI コンポーネント層（anatomy・data-* 属性・WAI-ARIA、イシュー #520/#522）。styled 層（pre-styled-ui）の下層。開閉状態機械（Disclosure/SingleSelect）は interactive の Component/Hydrate 抽象に乗り、DirtyTracked（束縛点差分更新）も実装済み（イシュー #592）"
+description = "headless UI コンポーネント層（anatomy・data-* 属性・WAI-ARIA、イシュー #520/#522）。styled 層（pre-styled-ui）の下層。開閉状態機械（Disclosure/SingleSelect）は interactive の Component/Hydrate 抽象に乗る"
 depends_on = ["core", "interactive"]
 allowed_dependents = ["pre-styled-ui", "wasm-full"]
 path = "crates/headless-ui"

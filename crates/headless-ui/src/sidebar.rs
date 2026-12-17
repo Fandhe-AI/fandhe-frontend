@@ -107,9 +107,7 @@
 use crate::anatomy::{anatomy, Anatomy};
 use crate::aria::{aria_current, aria_describedby, aria_expanded, aria_label, AriaCurrent};
 use fandhe_frontend_core::Node;
-use fandhe_frontend_interactive::{
-    Component, DirtyTracked, Hydrate, HydrateError, HYDRATE_ATTR_PREFIX,
-};
+use fandhe_frontend_interactive::{Component, Hydrate, HydrateError, HYDRATE_ATTR_PREFIX};
 
 /// Sidebar の anatomy（`data-scope="sidebar"`）。
 const ANATOMY: Anatomy = anatomy("sidebar");
@@ -182,22 +180,10 @@ pub enum SidebarAction {
 
 /// サイドバーの開閉状態機械（[`crate::state::Disclosure`] を手本に、
 /// `"expanded"`/`"collapsed"` 語彙で独立実装する。モジュール doc参照）。
-///
-/// `dirty` は [`DirtyTracked::dirty_fields`] の実体であり、[`PartialEq`]/
-/// [`Eq`] の比較対象から除外する（[`crate::state::Disclosure`] と同型）。
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Sidebar {
     state: SidebarState,
-    dirty: bool,
 }
-
-impl PartialEq for Sidebar {
-    fn eq(&self, other: &Self) -> bool {
-        self.state == other.state
-    }
-}
-
-impl Eq for Sidebar {}
 
 impl Sidebar {
     /// `data-hydrate-state` 属性名のフィールド部分。
@@ -206,10 +192,7 @@ impl Sidebar {
     /// 指定した初期状態でサイドバー状態機械を生成する。
     #[must_use]
     pub fn new(initial: SidebarState) -> Self {
-        Self {
-            state: initial,
-            dirty: false,
-        }
+        Self { state: initial }
     }
 
     /// 現在の開閉状態。
@@ -234,7 +217,6 @@ impl Component for Sidebar {
             SidebarAction::Collapse => SidebarState::Collapsed,
             SidebarAction::Toggle => self.state.toggled(),
         };
-        self.dirty = next != self.state;
         self.state = next;
     }
 
@@ -286,20 +268,7 @@ impl Hydrate for Sidebar {
                 attr: attr_name.clone(),
                 reason: "expected \"expanded\" or \"collapsed\"".to_string(),
             })?;
-        Ok(Self {
-            state,
-            dirty: false,
-        })
-    }
-}
-
-impl DirtyTracked for Sidebar {
-    fn dirty_fields(&self) -> &[&'static str] {
-        if self.dirty {
-            &[Self::FIELD_STATE]
-        } else {
-            &[]
-        }
+        Ok(Self { state })
     }
 }
 
@@ -1215,25 +1184,6 @@ mod tests {
     }
 
     #[test]
-    fn sidebar_dispatch_expand_collapse_toggle() {
-        let mut s = Sidebar::new(SidebarState::Expanded);
-        s.update(SidebarAction::Collapse);
-        assert_eq!(s.state(), SidebarState::Collapsed);
-        assert_eq!(s.dirty_fields(), &[Sidebar::FIELD_STATE]);
-
-        s.update(SidebarAction::Expand);
-        assert_eq!(s.state(), SidebarState::Expanded);
-
-        s.update(SidebarAction::Toggle);
-        assert_eq!(s.state(), SidebarState::Collapsed);
-
-        // no-op transition (same state) should not mark dirty.
-        let mut s2 = Sidebar::new(SidebarState::Expanded);
-        s2.update(SidebarAction::Expand);
-        assert!(s2.dirty_fields().is_empty());
-    }
-
-    #[test]
     fn sidebar_decode_action_unknown_is_none() {
         assert_eq!(
             Sidebar::decode_action("expand", ""),
@@ -1258,7 +1208,6 @@ mod tests {
         let attrs: Vec<(String, String)> = s.hydration_attrs();
         let restored = Sidebar::from_hydration_attrs(&attrs).expect("should restore");
         assert_eq!(restored.state(), SidebarState::Collapsed);
-        assert!(restored.dirty_fields().is_empty());
     }
 
     #[test]

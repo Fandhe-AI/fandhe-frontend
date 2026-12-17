@@ -2,7 +2,7 @@
 name = "fandhe-frontend-template-app"
 version = "0.1.0"
 edition = "2021"
-description = "fandhe-frontend フレームワークの拡張プロジェクトテンプレート（fandhe-frontend-core / fandhe-frontend-app 依存、Loader・束縛点・render の実体サンプル、イシュー #378）。"
+description = "fandhe-frontend フレームワークの拡張プロジェクトテンプレート（fandhe-frontend-core / fandhe-frontend-app 依存、Loader・template!・render の実体サンプル、イシュー #378）。"
 license = "MIT OR Apache-2.0"
 publish = false
 

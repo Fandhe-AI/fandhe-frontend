@@ -28,9 +28,7 @@ pub use owned::{
     OWNED_ROOT_ID, REGION_CONTROLS, REGION_ITEMS,
 };
 
-use fandhe_frontend_core::{
-    bind_attr_token, bind_text, el, keyed::keyed_list, li, text, ul, Node, BIND_ATTR_ATTR,
-};
+use fandhe_frontend_core::{el, li, text, ul, Node};
 
 /// アプリ状態と描画・遷移を結ぶ中核トレイト。
 ///
@@ -82,31 +80,6 @@ pub fn dispatch<C: Component>(component: &mut C, name: &str, payload: &str) -> b
         }
         None => false,
     }
-}
-
-/// `update()` が変更した状態フィールドを列挙する、[`Component`] とは別立てのオプトイン・トレイト。
-///
-/// [`Component::update`] のシグネチャ（`docs/api/interactive-api.md` 第 3 節で凍結）は変えず、
-/// 戻り値で差分を返す方式も採らない。実装者が `update()` 内で変更したフィールド名を
-/// 積み上げ、[`DirtyTracked::dirty_fields`] で読み出す（`docs/design/dom-binding-update-design.md` 第 4.2 節）。
-///
-/// # 契約
-///
-/// - 戻り値は「直前の `update()` 呼び出し」で実際に値が変わったフィールドのみ。実装側は
-///   `update()` 冒頭で記録をクリアし、実変更のあったフィールド名だけを記録する
-///   （未知アクション・範囲外操作等の no-op では空集合のまま）。
-/// - フィールド名は `&'static str`（コンパイル時に確定した有限集合）とし、外部入力からの
-///   フィールド名偽装を型で排除する（設計書第 3.3 節と同一原理）。
-/// - 公開フィールドへの直接代入（`update()` を経由しない変更）は追跡対象外。
-///
-/// `fandhe-frontend-wasm-full`/`fandhe-frontend-wasm-client`（#343 で一般化予定）が `update()` 直後に
-/// 呼び、束縛点対応表（#342）と突き合わせて該当ノードのみ更新する。過少報告は stale UI、過剰報告は
-/// 冗長な再適用（冪等・無害）に留まり、エスケープ・XSS 面に影響しない（設計書第 9 節・不変条件 1）。
-pub trait DirtyTracked: Component {
-    /// 直前の [`Component::update`] 呼び出しで変更されたフィールド名の集合。
-    ///
-    /// 順序は実装依存だが決定的であること（同一入力に対し常に同一順序）。
-    fn dirty_fields(&self) -> &[&'static str];
 }
 
 /// SSR ↔ WASM のハイドレーション契約。
@@ -865,12 +838,8 @@ pub fn render_for_hydration<C: Component + Hydrate>(component: &C) -> Node {
 /// [`Hydrate`] を実装し、`docs/api/interactive-api.md` が確定した API 表面の
 /// 具体例として機能する。
 ///
-/// `dirty` は [`PartialEq`]/[`Eq`] の比較対象から除外する（手動実装、下記）。
-/// 状態値そのものではなく「直前の `update()` で何が変わったか」を表す
-/// 描画同期メタデータであり、ハイドレーション roundtrip の等価性判定
-/// （`hydration_roundtrip_preserves_state` 等）を dirty の有無に依存させない
-/// ための設計判断（イシュー #341、`docs/design/dom-binding-update-design.md`
-/// 第 4.2 節）。
+/// `item_ids`/`next_item_id` は描画同期メタデータのため [`PartialEq`]/[`Eq`] の
+/// 比較対象から除外する（手動実装、下記）。
 #[derive(Debug, Clone)]
 pub struct AppState {
     /// カウンター値。[`Action::Increment`]/[`Action::Decrement`]/
@@ -882,22 +851,14 @@ pub struct AppState {
     /// 動的リストの項目群。ハイドレーション時は [`codec::encode_list`] で
     /// リスト全体を 1 属性値へエンコードする。
     pub items: Vec<String>,
-    /// 直前の [`Component::update`] 呼び出しで変更されたフィールド名
-    /// （[`DirtyTracked::dirty_fields`] の実体）。
-    ///
-    /// 描画同期メタデータであり、アプリ状態そのものではない
-    /// （[`PartialEq`] 比較対象外・ハイドレーション非対象。詳細は上記の
-    /// 型ドキュメント参照）。テストコード等からの直接変更（`push` 等）は
-    /// 追跡されない点にも注意。
-    pub dirty: Vec<&'static str>,
     /// `items` と同じ長さ・同じ順序で対応する keyed list 用の安定キー
     /// （イシュー #345）。
     ///
     /// `items[i]` の keyed list 上のキーは `item_ids[i].to_string()`。
     /// index をキーに使うと中間削除時に後続項目のキーがずれ、
-    /// `fandhe_frontend_core::keyed::keyed_list` を消費するクライアント側（`TemplateList`）が別項目のノードを誤って再利用してしまう
+    /// `OwnedRuntime` の行キー照合（`TemplateList`）が別項目のノードを誤って再利用してしまう
     /// （フォーカス・入力途中の値が別項目へ飛ぶ事故）ため、生成順に単調増加
-    /// する安定 id で置き換える。`dirty` と同様の**描画同期メタデータ**であり
+    /// する安定 id で置き換える。**描画同期メタデータ**であり
     /// アプリ状態そのものではない（[`PartialEq`] 比較対象外・ハイドレーション
     /// 非対象）。
     pub item_ids: Vec<u64>,
@@ -906,7 +867,7 @@ pub struct AppState {
     pub next_item_id: u64,
 }
 
-// `dirty`/`item_ids`/`next_item_id` を除外した手動 `PartialEq`/`Eq`（上記の
+// `item_ids`/`next_item_id` を除外した手動 `PartialEq`/`Eq`（上記の
 // 型ドキュメント参照）。`counter`/`draft`/`items` の 3 フィールドのみを比較
 // することで、`update()` 呼び出し後とハイドレーション復元直後（id 再割当て
 // 後）の状態を「同じアプリ状態」として同一視できる。
@@ -924,7 +885,6 @@ impl Default for AppState {
             counter: 0,
             draft: String::new(),
             items: vec!["最初の項目".to_string()],
-            dirty: Vec::new(),
             item_ids: vec![0],
             next_item_id: 1,
         }
@@ -932,8 +892,7 @@ impl Default for AppState {
 }
 
 impl AppState {
-    /// カウンターフィールド名（ハイドレーション属性名・dirty 記録で共用、
-    /// #342/#343 の束縛点対応表とのフィールド名一致を単一定義で保証する）。
+    /// カウンターフィールド名（ハイドレーション属性名）。
     pub const FIELD_COUNTER: &'static str = "counter";
     /// 下書きフィールド名（用途は [`Self::FIELD_COUNTER`] と同様）。
     pub const FIELD_DRAFT: &'static str = "draft";
@@ -947,15 +906,6 @@ impl AppState {
     /// 既定状態（カウンター 0・下書き空・初期項目 1 件）を生成する。
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// `dirty` に未登録のフィールド名のみ追加する（同一フィールドの重複記録
-    /// を避け、決定的な出力順序を保つための内部ヘルパ。設計書第 7.4 節
-    /// 「決定性」）。
-    fn mark_dirty(&mut self, field: &'static str) {
-        if !self.dirty.contains(&field) {
-            self.dirty.push(field);
-        }
     }
 }
 
@@ -984,11 +934,6 @@ impl Component for AppState {
     type Action = Action;
 
     fn update(&mut self, action: Action) {
-        // 呼び出し冒頭でクリアし、本呼び出し中に実変更が起きたフィールド名
-        // のみを記録する（[`DirtyTracked`] の契約: 「直前の update() 呼び出し」
-        // 分に限定・1 呼び出しに有界）。
-        self.dirty.clear();
-
         match action {
             // `counter` はハイドレーション属性経由でクライアント制御下の
             // 極端な値（i64::MAX/MIN）から復元されうる（`from_hydration_attrs`）。
@@ -997,49 +942,22 @@ impl Component for AppState {
             // 安全側フォールバック（panic しない）を維持する
             // （interactive/tests/hydration_codec.rs・state_management.rs の
             // 極端値回帰テスト参照）。
-            Action::Increment => {
-                let next = self.counter.saturating_add(1);
-                if next != self.counter {
-                    self.counter = next;
-                    self.mark_dirty(Self::FIELD_COUNTER);
-                }
-            }
-            Action::Decrement => {
-                let next = self.counter.saturating_sub(1);
-                if next != self.counter {
-                    self.counter = next;
-                    self.mark_dirty(Self::FIELD_COUNTER);
-                }
-            }
-            Action::Reset => {
-                if self.counter != 0 {
-                    self.counter = 0;
-                    self.mark_dirty(Self::FIELD_COUNTER);
-                }
-            }
-            Action::SetDraft(value) => {
-                if value != self.draft {
-                    self.draft = value;
-                    self.mark_dirty(Self::FIELD_DRAFT);
-                }
-            }
+            Action::Increment => self.counter = self.counter.saturating_add(1),
+            Action::Decrement => self.counter = self.counter.saturating_sub(1),
+            Action::Reset => self.counter = 0,
+            Action::SetDraft(value) => self.draft = value,
             Action::AddItem => {
                 let trimmed = self.draft.trim();
                 if !trimmed.is_empty() {
                     self.items.push(trimmed.to_string());
-                    // 新規項目には常に新しい単調増加 id を割り当てる（既存 id
-                    // との衝突なし。keyed list のキー一意性は
-                    // `fandhe_frontend_core::keyed::keyed_list` が構築時に検査する）。
+                    // 新規項目には常に新しい単調増加 id を割り当てる（既存 id との衝突なし）。
                     self.item_ids.push(self.next_item_id);
                     self.next_item_id = self.next_item_id.saturating_add(1);
                     self.draft.clear();
-                    // コード上の変更順で固定（items へ追加 → draft をクリア）。
-                    self.mark_dirty(Self::FIELD_ITEMS);
-                    self.mark_dirty(Self::FIELD_DRAFT);
                 }
             }
             // 未知の id（既に削除済み・DOM 改ざん由来の偽装 payload 等）は
-            // 何もしない（安全側フォールバック、dirty も空のまま。不変条件 4）。
+            // 何もしない（安全側フォールバック、不変条件 4）。
             Action::RemoveItem(id) => {
                 // `index < self.items.len()` の追加防御は、`items`/`item_ids`
                 // が本来は常に同じ長さで対になる（`AddItem`/本アーム以外では
@@ -1051,7 +969,6 @@ impl Component for AppState {
                     if index < self.items.len() {
                         self.items.remove(index);
                         self.item_ids.remove(index);
-                        self.mark_dirty(Self::FIELD_ITEMS);
                     }
                 }
             }
@@ -1093,8 +1010,7 @@ impl Hydrate for AppState {
                 codec::encode_list(&self.items),
             ),
             (
-                // keyed list（`fandhe_frontend_core::keyed::keyed_list`）が SSR 出力の
-                // `data-key` として使った実 id 列を、ハイドレーション属性
+                // 行キー（`owned_row_key`）として使う実 id 列を、ハイドレーション属性
                 // としても運ぶ。
                 // 数値の列を `codec::encode_list` の文字列配列表現に載せる
                 // ことで、区切り文字の仕組みを再実装せず流用する。
@@ -1128,17 +1044,11 @@ impl Hydrate for AppState {
         let draft = find(&draft_attr)?.to_string();
         let items = codec::decode_list(find(&items_attr)?);
 
-        // `item_ids` は本来「描画同期メタデータ」（`Self::item_ids` の型
-        // ドキュメント参照）だが、SSR が keyed list の `data-key` として
-        // 実際に出力した値と一致していなければ、ハイドレーション直後の
-        // 最初の構造変化（追加・削除・並べ替え）で `TemplateList`
-        // が「変更されていない既存ノード」まで誤って破棄・再生成してしまう
-        // （`wasm-full` は `BindingTable` の束縛点を再スキャンするのみで、
-        // `data-key` ↔ `item_ids` 対応表は再走査しない）。
-        //
+        // `item_ids` は SSR が行キーとして使った値と一致していなければ、ハイドレーション直後の
+        // 最初の構造変化で `TemplateList` が変更されていない既存ノードまで破棄・再生成する。
         // このため `data-hydrate-item_ids` 属性値を復元候補として読み取り、
         // 「`items` と同じ長さ」「全要素が `u64` としてパース可能」
-        // 「重複なし（`keyed_list` のキー一意性契約）」の 3 条件をすべて
+        // 「重複なし（行キーの一意性契約）」の 3 条件をすべて
         // 満たす場合のみ採用する。改ざん・欠落・破損（本クレートの
         // 不変条件 3: `data-hydrate-*` は信頼できないクライアント入力）の
         // 場合は panic せず、フォールバックとして `0..items.len()` を
@@ -1174,30 +1084,13 @@ impl Hydrate for AppState {
         // 不変条件 3）で `saturating_add` にし debug ビルドの overflow panic を防ぐ。
         let next_item_id = item_ids.iter().max().map_or(0, |max| max.saturating_add(1));
 
-        // ハイドレーション直後は SSR 出力済み DOM と状態が一致しているため、
-        // dirty は常に空で復元する（クライアント入力（改ざんされうる属性値）
-        // から dirty を注入する経路を作らない。本クレートの不変条件 3 と
-        // 同じ「信頼できない入力は panic ではなく安全側で扱う」方針の一環）。
         Ok(AppState {
             counter,
             draft,
             items,
-            dirty: Vec::new(),
             item_ids,
             next_item_id,
         })
-    }
-}
-
-/// [`AppState`] の dirty tracking API（イシュー #341）。
-///
-/// `dirty_fields()` は [`AppState::dirty`] をそのまま返す薄い実装。
-/// `fandhe-frontend-wasm-full`/`fandhe-frontend-wasm-client`（#343）が `update()` 直後にこれを呼び、
-/// 束縛点対応表と突き合わせて該当ノードのみを更新する入力として使う想定
-/// （[`DirtyTracked`] のドキュメント参照）。
-impl DirtyTracked for AppState {
-    fn dirty_fields(&self) -> &[&'static str] {
-        &self.dirty
     }
 }
 
@@ -1209,15 +1102,10 @@ impl DirtyTracked for AppState {
 /// テキスト・属性値はすべて `fandhe_frontend_core::text`/`el` の attrs 経由で出力する
 /// ため、`fandhe_frontend_core::render` が既定エスケープを必ず適用する（不変条件 1）。
 fn render_with_root_attrs(state: &AppState) -> Node {
-    // カウンター値のみを束縛点（`data-bind-text="counter"`）として切り出す。
-    // 「カウント: {counter}」全体を束縛すると差分更新側（`wasm-client::BindingTable`）が
-    // 静的な接頭辞ごと `set_text_content` してしまうため、静的テキストと束縛点を
-    // 別ノードに分離し、更新対象を値部分のみへ限定する。
-    let counter_value = bind_text(
+    let counter_value = el(
         "span",
         vec![("data-testid", "counter-value")],
-        AppState::FIELD_COUNTER,
-        state.counter.to_string(),
+        vec![text(state.counter.to_string())],
     );
     let counter_section = el(
         "div",
@@ -1243,12 +1131,6 @@ fn render_with_root_attrs(state: &AppState) -> Node {
         ],
     );
 
-    // input の value は SSR 出力用の `value` 属性（初回マウント時の表示）に
-    // 加え、`data-bind-attr="value:draft"` を付与する。`wasm-client` の
-    // `apply_one`（#345 拡張）はこの束縛点が `HtmlInputElement` の場合、
-    // `set_attribute` に加え `set_value`（live value プロパティ）も呼ぶ
-    // 契約（`docs/design/dom-binding-update-design.md` #345 実装確定節）。
-    let draft_bind_attr = bind_attr_token("value", AppState::FIELD_DRAFT);
     let form_section = el(
         "div",
         vec![("data-testid", "form")],
@@ -1259,7 +1141,6 @@ fn render_with_root_attrs(state: &AppState) -> Node {
                     ("id", "draft-input"),
                     ("data-testid", "draft-input"),
                     ("value", &state.draft),
-                    (BIND_ATTR_ATTR, &draft_bind_attr),
                 ],
                 vec![],
             ),
@@ -1271,66 +1152,31 @@ fn render_with_root_attrs(state: &AppState) -> Node {
         ],
     );
 
-    // 動的リストは keyed list として構築する。キーは
-    // index ではなく `AppState::item_ids` の安定 id（上記型ドキュメント参照）。
-    // `data-payload` も同じ id を使う（`remove_item` の payload 契約を id 化。
-    // `data-idx` は撤去 — index は keyed 更新後にずれるため公開しない）。
-    // 1 項目分の `li` ノードを組み立てる。`keyed_list` への通常入力
-    // （`items`）とフォールバック経路（`Err` 時のプレーン `ul`）の双方で
-    // 同一の構造を使うため関数として切り出す。`keyed_list` が `Err` を返すのは
-    // `item_ids` 設計上到達しない異常系のみなので、フォールバック用の `Node` は
-    // `Err` 時にだけ `state` から文字列ベースで再構築し、通常経路の clone を避ける。
-    let build_item_node = |item: &str, id: u64| -> Node {
-        let key = id.to_string();
-        li(
-            vec![],
-            vec![
-                text(item.to_string()),
-                el(
-                    "button",
-                    vec![
-                        ("data-action", "remove_item"),
-                        ("data-payload", &key),
-                        ("data-testid", "remove-btn"),
-                    ],
-                    vec![text("削除")],
-                ),
-            ],
-        )
-    };
-
-    let items: Vec<(String, Node)> = state
+    // `data-payload` は項目の安定 id（`AppState::item_ids`）。index は削除後にずれるため使わない。
+    let list_items: Vec<Node> = state
         .items
         .iter()
         .zip(state.item_ids.iter())
-        .map(|(item, id)| (id.to_string(), build_item_node(item, *id)))
+        .map(|(item, id)| {
+            let key = id.to_string();
+            li(
+                vec![],
+                vec![
+                    text(item.to_string()),
+                    el(
+                        "button",
+                        vec![
+                            ("data-action", "remove_item"),
+                            ("data-payload", &key),
+                            ("data-testid", "remove-btn"),
+                        ],
+                        vec![text("削除")],
+                    ),
+                ],
+            )
+        })
         .collect();
-
-    // `keyed_list` は id 設計上（`item_ids` は常に非空キー・一意）失敗し
-    // 得ないが、ライブラリコードで panic/unwrap しない規約（`coding-rust.md`）
-    // に従い、万一 `Err` を返した場合は束縛なしのプレーン `ul` へ
-    // フォールバックする（keyed 更新は行われず全置換に戻るだけで、描画自体は
-    // 壊れない）。`items` は `keyed_list` の検証パス（1 パス目、`iter()` の
-    // みで消費しない）で `Err` になった時点で関数にムーブ済みのため、
-    // フォールバック側は `state.items`/`item_ids` から `build_item_node` で
-    // 再構築する（`Err` 到達時のみのコストであり、通常経路には影響しない）。
-    let list_section = match keyed_list(
-        "ul",
-        vec![("data-testid", "item-list")],
-        AppState::FIELD_ITEMS,
-        items,
-    ) {
-        Ok(node) => node,
-        Err(_) => {
-            let plain_items: Vec<Node> = state
-                .items
-                .iter()
-                .zip(state.item_ids.iter())
-                .map(|(item, id)| build_item_node(item, *id))
-                .collect();
-            ul(vec![("data-testid", "item-list")], plain_items)
-        }
-    };
+    let list_section = ul(vec![("data-testid", "item-list")], list_items);
 
     let root_attrs = vec![
         ("id", "interactive-root"),
@@ -1425,11 +1271,9 @@ mod tests {
         let mut s = AppState::new();
         s.update(Action::Increment);
         let html = fandhe_frontend_core::render(&s.view());
-        // カウンター値は静的テキストと分離した束縛点（span）に出力される
+        // カウンター値は静的テキストと分離した span に出力される
         // （イシュー #345、`render_with_root_attrs` 参照）。
-        assert!(
-            html.contains(r#"<span data-testid="counter-value" data-bind-text="counter">1</span>"#)
-        );
+        assert!(html.contains(r#"<span data-testid="counter-value">1</span>"#));
         assert!(html.contains("最初の項目"));
     }
 
@@ -1550,8 +1394,7 @@ mod tests {
         // ハイドレーション属性を除けば、CSR（view）と同一の DOM 構造を持つ
         // （サーバーが出す本文とクライアントが後で描画する本文が一致することの保証）。
         let csr_html = fandhe_frontend_core::render(&s.view());
-        assert!(ssr_html
-            .contains(r#"<span data-testid="counter-value" data-bind-text="counter">1</span>"#));
+        assert!(ssr_html.contains(r#"<span data-testid="counter-value">1</span>"#));
         assert_eq!(
             ssr_html.replace(
                 " data-hydrate-counter=\"1\" data-hydrate-draft=\"\" data-hydrate-items=\"\u{1f}最初の項目\" data-hydrate-item-ids=\"\u{1f}0\"",
@@ -1590,165 +1433,5 @@ mod tests {
 
         let node = render_for_hydration(&TextOnly);
         assert_eq!(fandhe_frontend_core::render(&node), "plain text root");
-    }
-
-    // --- dirty tracking（イシュー #341、DirtyTracked） -------------------
-
-    #[test]
-    fn new_state_has_no_dirty_fields() {
-        let s = AppState::new();
-        assert!(s.dirty_fields().is_empty());
-    }
-
-    #[test]
-    fn increment_marks_counter_dirty() {
-        let mut s = AppState::new();
-        s.update(Action::Increment);
-        assert_eq!(s.dirty_fields(), &["counter"]);
-    }
-
-    #[test]
-    fn decrement_marks_counter_dirty() {
-        let mut s = AppState::new();
-        s.update(Action::Decrement);
-        assert_eq!(s.dirty_fields(), &["counter"]);
-    }
-
-    #[test]
-    fn increment_at_saturation_reports_no_dirty_fields() {
-        // saturating_add で値が変化しない極値では、代入経路があっても
-        // 実比較で変化なしと判定し dirty を空にする（過少報告ではなく、
-        // 「実際に値が変わったか」を厳密に判定する契約どおりの挙動）。
-        let mut s = AppState {
-            counter: i64::MAX,
-            ..AppState::new()
-        };
-        s.update(Action::Increment);
-        assert!(s.dirty_fields().is_empty());
-    }
-
-    #[test]
-    fn decrement_at_saturation_reports_no_dirty_fields() {
-        let mut s = AppState {
-            counter: i64::MIN,
-            ..AppState::new()
-        };
-        s.update(Action::Decrement);
-        assert!(s.dirty_fields().is_empty());
-    }
-
-    #[test]
-    fn reset_marks_counter_dirty_only_when_nonzero() {
-        let mut s = AppState::new();
-        s.update(Action::Reset);
-        assert!(s.dirty_fields().is_empty(), "counter は既に 0 のため no-op");
-
-        s.update(Action::Increment);
-        s.update(Action::Reset);
-        assert_eq!(s.dirty_fields(), &["counter"]);
-    }
-
-    #[test]
-    fn set_draft_marks_draft_dirty_only_on_change() {
-        let mut s = AppState::new();
-        s.update(Action::SetDraft("hello".to_string()));
-        assert_eq!(s.dirty_fields(), &["draft"]);
-
-        // 同値の再設定は実変更なしとして dirty 空。
-        s.update(Action::SetDraft("hello".to_string()));
-        assert!(s.dirty_fields().is_empty());
-    }
-
-    #[test]
-    fn add_item_marks_items_and_draft_dirty_in_fixed_order() {
-        let mut s = AppState::new();
-        s.update(Action::SetDraft("new item".to_string()));
-        s.update(Action::AddItem);
-        assert_eq!(s.dirty_fields(), &["items", "draft"]);
-    }
-
-    #[test]
-    fn add_item_with_blank_draft_is_noop_and_reports_no_dirty_fields() {
-        let mut s = AppState::new();
-        s.update(Action::SetDraft("   ".to_string()));
-        s.update(Action::AddItem);
-        assert!(s.dirty_fields().is_empty());
-    }
-
-    #[test]
-    fn remove_item_in_range_marks_items_dirty() {
-        let mut s = AppState::new();
-        s.items.push("second".to_string());
-        s.update(Action::RemoveItem(0));
-        assert_eq!(s.dirty_fields(), &["items"]);
-    }
-
-    #[test]
-    fn remove_item_out_of_range_reports_no_dirty_fields() {
-        let mut s = AppState::new();
-        s.update(Action::RemoveItem(99));
-        assert!(s.dirty_fields().is_empty());
-    }
-
-    #[test]
-    fn only_the_most_recent_update_call_is_reflected() {
-        let mut s = AppState::new();
-        s.update(Action::Increment);
-        assert_eq!(s.dirty_fields(), &["counter"]);
-        s.update(Action::SetDraft("x".to_string()));
-        assert_eq!(
-            s.dirty_fields(),
-            &["draft"],
-            "counter の dirty は次の update() でクリアされる"
-        );
-    }
-
-    #[test]
-    fn dispatch_of_unknown_action_leaves_dirty_unchanged() {
-        let mut s = AppState::new();
-        s.update(Action::Increment);
-        let before = s.dirty.clone();
-        let dispatched = dispatch(&mut s, "no_such_action", "payload");
-        assert!(!dispatched);
-        assert_eq!(s.dirty, before, "復号失敗時は update() 自体が呼ばれない");
-    }
-
-    #[test]
-    fn dirty_does_not_affect_partial_eq() {
-        // dirty は描画同期メタデータであり、アプリ状態としての等価性判定
-        // （PartialEq/Eq）に影響しない（型ドキュメント参照）。
-        let mut with_dirty = AppState::new();
-        with_dirty.update(Action::Increment);
-        let mut without_dirty = AppState::new();
-        without_dirty.counter = 1;
-        assert!(!with_dirty.dirty.is_empty());
-        assert!(without_dirty.dirty.is_empty());
-        assert_eq!(with_dirty, without_dirty);
-    }
-
-    #[test]
-    fn hydration_attrs_output_is_unaffected_by_dirty() {
-        // SSR 出力（hydration_attrs）は dirty の有無で変化しない
-        // （dirty はハイドレーション対象外・エンコードされない）。
-        let mut s = AppState::new();
-        s.update(Action::Increment);
-        assert!(!s.dirty.is_empty());
-        let attrs_with_dirty = s.hydration_attrs();
-
-        let mut s_no_dirty = AppState::new();
-        s_no_dirty.counter = 1;
-        assert!(s_no_dirty.dirty.is_empty());
-        let attrs_without_dirty = s_no_dirty.hydration_attrs();
-
-        assert_eq!(attrs_with_dirty, attrs_without_dirty);
-    }
-
-    #[test]
-    fn from_hydration_attrs_restores_with_empty_dirty() {
-        let mut s = AppState::new();
-        s.update(Action::Increment);
-        let attrs = s.hydration_attrs();
-        let restored = AppState::from_hydration_attrs(&attrs).expect("valid attrs");
-        assert!(restored.dirty_fields().is_empty());
     }
 }

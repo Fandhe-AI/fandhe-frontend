@@ -32,9 +32,9 @@
 //! どうかに関わらず本モジュールが DOM 上の表示更新を完結できる設計であり、
 //! [`crate::headless_avatar`]/[`crate::headless_clipboard`] より一段疎結合
 //! である。`C` への dispatch 成功後は `crate::owned_dom::OwnedRuntime::wire_timer` が
-//! `dirty_fields()` 非空時に束縛点更新（`apply`）を行う。
+//! `Refresher::apply` で `C` の表示を反映する。
 //! 本モジュール内部の `write_timer`（`wiring` サブモジュール）が先に Timer
-//! の `data-*` を書き、その後に `C` 側の束縛点が更新される順序であり、両者
+//! の `data-*` を書き、その後に `C` 側の表示が更新される順序であり、両者
 //! の書き込み先が重なる場合も同一アクション由来の同値再書き込みで冪等と
 //! なるため二重描画にはならない（詳細な根拠は
 //! `crate::owned_dom::OwnedRuntime::wire_timer` rustdoc「Timer 自身の `data-*` 直書きと

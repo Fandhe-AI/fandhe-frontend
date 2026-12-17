@@ -44,7 +44,7 @@ fn interactive_body() -> fandhe_frontend_core::Node {
         vec![("data-hydrate-counter", "0")],
         vec![
             button(vec![("data-action", "inc")], vec![text("+")]),
-            span(vec![("data-bind-text", "count")], vec![]),
+            span(vec![("data-testid", "count")], vec![]),
             el("i", vec![], vec![]),
         ],
     )
@@ -52,6 +52,6 @@ fn interactive_body() -> fandhe_frontend_core::Node {
 
 #[test]
 fn interactive_page_shell_is_byte_identical() {
-    let expected = "<!DOCTYPE html>\n<html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>@view-transition { navigation: auto; }</style><title>対話</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head><body><div data-hydrate-counter=\"0\"><button data-action=\"inc\">+</button><span data-bind-text=\"count\"></span><i></i></div><script type=\"module\" src=\"/static/hydrate.js\"></script></body></html>";
+    let expected = "<!DOCTYPE html>\n<html lang=\"ja\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><style>@view-transition { navigation: auto; }</style><title>対話</title><link rel=\"stylesheet\" href=\"/static/style.css\"></head><body><div data-hydrate-counter=\"0\"><button data-action=\"inc\">+</button><span data-testid=\"count\"></span><i></i></div><script type=\"module\" src=\"/static/hydrate.js\"></script></body></html>";
     assert_eq!(page_shell("対話", interactive_body()), expected);
 }

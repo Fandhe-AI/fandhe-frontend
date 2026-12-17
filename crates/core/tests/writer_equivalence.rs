@@ -1,25 +1,9 @@
 //! writer 版の束縛点・keyed が Node 経路とバイト単位で一致し、失敗時に何も残さないことを固定する。
 
 use fandhe_frontend_core::keyed::{keyed_list, write_keyed_list, KeyedItem, KeyedListError};
-use fandhe_frontend_core::{bind_text, el, render, text, write_bind_text, HtmlWriter};
+use fandhe_frontend_core::{el, render, text, HtmlWriter};
 
 const PAYLOAD: &str = "<script>alert(1)</script>\"'&";
-
-#[test]
-fn bind_text_matches_node_output() {
-    let attrs: &[(&'static str, &str)] = &[
-        ("class", PAYLOAD),
-        ("data-bind-text", "stale"),
-        ("onclick", "x()"),
-        ("href", "javascript:alert(1)"),
-    ];
-    for tag in ["span", "br", "a b"] {
-        let node = bind_text(tag, attrs.to_vec(), "f", PAYLOAD);
-        let mut w = HtmlWriter::new();
-        write_bind_text(&mut w, tag, attrs, "f", PAYLOAD);
-        assert_eq!(w.finish(), render(&node), "tag={tag}");
-    }
-}
 
 type Row = (String, String);
 

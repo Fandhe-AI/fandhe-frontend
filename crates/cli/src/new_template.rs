@@ -150,8 +150,8 @@ const DEFAULT_TEMPLATE_FILES: &[TemplateFile] = &[
 /// `templates/app/` の全ファイル（19 件）を埋め込んだ固定配列。
 ///
 /// fandhe-frontend-core / fandhe-frontend-app（crates.io バージョン依存）に
-/// 依存する拡張テンプレート。`Loader` trait 実装・束縛点 API
-/// （`bind_text`/`keyed_list`）・`fandhe_frontend_core::render` を使う実体サンプルを含む
+/// 依存する拡張テンプレート。`Loader` trait 実装・`template!`・
+/// `fandhe_frontend_core::render` を使う実体サンプルを含む
 /// （`templates/app/src/main.rs`）。`.github/workflows/*`・`clippy.toml`・
 /// `deny.toml`・`tools/npm-asset-build/*` は `templates/default/` と共有
 /// ファイル同一性を保つ（`cli/tests/template_vendor_drift.rs` が検証）。

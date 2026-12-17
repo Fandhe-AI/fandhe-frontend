@@ -39,7 +39,7 @@ categories = ["wasm", "web-programming"]
 # 新規外部パッケージではなく既存のワークスペース内 path 依存であるため、
 # 依存グラフ上限（REQ-3）・Cargo.lock への影響はない。
 [dependencies]
-fandhe-frontend-interactive = { path = "../interactive", version = "0.3.7" }
+fandhe-frontend-interactive = { path = "../interactive", version = "0.4.0" }
 fandhe-frontend-core = { path = "../core", version = "0.8.0" }
 wasm-bindgen = { version = "0.2", optional = true }
 
