@@ -114,7 +114,7 @@
 - 時間の値はすべて 1 台の計測機のものである。paint と P/E コアの配置は測っていない（PROTOCOL §2.2）。時計は約 5 µs 刻みで、反復平均 × 10 ラウンドの対の差で見ている
 - 区間マークは JS 呼び出しの負荷を足す。マーク構成どうしの差（0.071 ms）は plain の差（0.066 ms）とほぼ同じで、内訳の形を見るのには使えるが、寄与の判定は plain の対で行った
 - カウンタ（§48.3）は `BENCH_SKIP_WASM_OPT=1` のビルドで採った。確保・解放の数は wasm-opt に依らないが、最適化後の wasm での時間とは別である
-- `run_counters.mjs` の clear の確認（確保 0 件を失敗とする）は、確保が 0 件になった現在の clear で誤って落ちる。リポジトリの該当スクリプトは本変更の範囲外のため変えず、手元で clear だけ確認を外した一時コピーで採った。このため counters の生データはリポジトリの道具だけでは再現できない。修正は #4541 で行う
+- §48.3 の生データは、BASE `9b12ae44c` で `run_counters.mjs` の clear の確認（確保 0 件を失敗とする）だけを外した一時コピーで採った。確認は #4541 で create の確保による判定へ改め、現在は `node bench/csr/run_counters.mjs --framework fandhe` でそのまま採れる。main で採り直した値（`BENCH_SKIP_WASM_OPT=1` のビルド）も create の allocs 9007・clear の DOM 1・allocs 0・deallocs 6003 で一致した
 
 ### 48.6 再現手順
 
