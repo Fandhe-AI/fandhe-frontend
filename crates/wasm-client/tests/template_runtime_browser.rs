@@ -288,12 +288,15 @@ fn text_clear_then_set_writes_and_empty_set_is_skipped_after_clear() {
     let mut i = inst(MULTI);
     set(&mut i, 0, "a");
     set(&mut i, 1, "bb");
+    set(&mut i, 2, "c");
     let b = i.bindings()[0];
     i.clear(&b).unwrap();
     assert!(!set(&mut i, 0, ""));
-    assert_eq!(i.root().text_content().unwrap(), "bb");
+    assert_eq!(i.root().text_content().unwrap(), "bbc");
     assert!(set(&mut i, 0, "a"));
     assert!(!set(&mut i, 1, "bb"));
+    assert!(!set(&mut i, 2, "c"));
+    assert_eq!(i.root().text_content().unwrap(), "abbc");
 }
 
 #[wasm_bindgen_test]
