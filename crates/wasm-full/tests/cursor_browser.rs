@@ -345,7 +345,7 @@ async fn sleep_ms(ms: i32) {
 }
 
 /// 回帰: `Runtime::apply_subtree_swap`
-/// （`root` 自身は差し替えず子だけを丸ごと入れ替える構造フォールバック
+/// （`root` 自身は差し替えず子だけを丸ごと入れ替える要素の差し替え
 /// 再描画）を模して、配線済みの `cursor_el`/`target` を `root` から
 /// 取り除き新しい要素へ差し替える。`MutationObserver` 経由で
 /// `CursorState` が再解決され、新しいカーソル要素へ `pointermove` の
@@ -370,7 +370,7 @@ async fn cursor_element_is_resynced_after_structural_rerender() {
     dispatch_pointer_event(&old_target, "pointermove", "mouse", 30, 20);
     assert_eq!(attr(&root, CURSOR_ACTIVE_ATTR), Some(String::new()));
 
-    // 構造フォールバック再描画を模す: 旧要素を除去し、新しい
+    // 要素を差し替える再描画を模す: 旧要素を除去し、新しい
     // cursor_el/target を同じ root 直下へ追加する。
     root.remove_child(&old_cursor_el).unwrap();
     root.remove_child(&old_target).unwrap();

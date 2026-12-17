@@ -1358,7 +1358,7 @@ name = "fandhe-frontend-wasm-full"
 # （本マージでの frontend-animation 統合バンプ値）へ追随する（`xtask
 # check-dep-versions --fix` 相当）。
 #
-# PR #2578 レビュー是正（イシュー #2536）: `play_after_excluding` が
+# PR #2578 レビュー是正（イシュー #2536）: `play_after_excluding`（#4517 で削除済み）が
 # keyed-list コンテナ配下の shared-layout 要素を丸ごと FLIP 対象から
 # 除外していたのを、直近の keyed-list FLIP で実際に transform を適用
 # 済みの子孫のみへ限定した（既存 API に破壊的変更はない）ため patch
@@ -1480,7 +1480,7 @@ categories = ["wasm", "web-programming"]
 
 # TASK-11.2b（#75）でイベント処理（events モジュール）・wasm-bindgen/web-sys
 # 依存を追加。TASK-11.2c（#76）は #75 マージ後の rebase により、DOM 非依存の
-# 純粋関数 `render_component_html`（dom モジュール、fandhe-frontend-core::render 呼び出し）を
+# 純粋関数 `render_component_html`（dom モジュール、#4517 で削除済み）を
 # 追加する。dom モジュールは lib.rs（本クレートの公開面）から呼ばれるため
 # fandhe-frontend-core は通常の [dependencies] とする（fandhe-frontend-interactive 経由で既に依存グラフに
 # 含まれており、REQ-3 依存上限には影響しない）。TASK-11.2d（#77）で
@@ -2329,12 +2329,12 @@ animation-driver = ["dep:fandhe-frontend-animation"]
 # （`data-fandhe-flip-auto`）を持つ keyed list へオプトインで限定する。
 layout-animation = ["dep:fandhe-frontend-animation"]
 
-# イシュー #2544: `Runtime::apply_update_for_dirty` の keyed list 構造反映
-# 前後で削除行の退場ゴースト（`list_presence::capture_before`/
-# `play_exit_after`）を起動する配線専用の feature（既定 on）。
+# イシュー #2544: `OwnedRuntime` の一覧フック（`owned_list_hooks.rs`）が行の削除時に
+# 退場ゴースト（`fandhe_frontend_animation::presence::insert_exit_ghost`）を
+# 起動する配線専用の feature（既定 on）。
 # `layout-animation` と同型の別枠 feature——`wasm-full` 側に座標計測・
 # ゴースト配置・除去タイマーのロジックは書かず、`crates/wasm-full/src/
-# list_presence.rs` は「いつ `fandhe_frontend_animation::presence` を
+# owned_list_hooks.rs` は「いつ `fandhe_frontend_animation::presence` を
 # 呼ぶか」の薄い配線のみを担う。対象リストは `list_presence::
 # PRESENCE_AUTO_ATTR`（`data-fandhe-presence-auto`）を持つ keyed list へ
 # オプトインで限定する。

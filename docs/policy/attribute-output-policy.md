@@ -61,7 +61,7 @@ CSR ランタイム（`OwnedRuntime`）が行っていた、行要素・親要�
 | URL スキーム経由の XSS（`href="javascript:..."` 等） | 伴わない | 防げない | §3.1 URL 許可スキーム検証（採用） |
 | イベントハンドラ属性への注入（`onclick="..."`） | 属性値が常に JS 実行コンテキスト | 部分的（breakout は防ぐが、属性自体が存在すれば値がそのまま実行される） | §3.2 `on*` 属性の一律不出力（採用） |
 | `style` 属性経由のデータ流出・レガシー CSS 実行ベクタ | 伴わない場合あり | エスケープは breakout を防ぐのみ | `intentional-non-adoption.md` §3.7（非採用。理由: 現代ブラウザでは CSS 経由コード実行ベクタは既に廃止済み。属性値エスケープで breakout は防止済み） |
-| `srcset` の複数候補中 1 件が危険スキーム | 伴わない | 防げない（カンマ区切りの複合構文） | §3.1 の拡張・`is_safe_srcset`（1 候補でも不合格なら属性全体をスキップ。`render_into`・`binding_dom.rs`・`dom_build.rs`・`template_dom.rs` と core の `Binding::checked` の各経路で検証） |
+| `srcset` の複数候補中 1 件が危険スキーム | 伴わない | 防げない（カンマ区切りの複合構文） | §3.1 の拡張・`is_safe_srcset`（1 候補でも不合格なら属性全体をスキップ。`render_into`・`dom_build.rs`・`template_dom.rs` と core の `Binding::checked` の各経路で検証） |
 | `<base href>` / `<meta http-equiv="refresh">` 経由の間接的 URL 制御 | 該当なし（別要素からの間接効果） | 対象外（属性値そのものの脅威ではない） | 本書のスコープ外（§6 参照。対策強化が必要なら別 Issue） |
 
 ## 3. 採用した対策
@@ -96,7 +96,7 @@ CSR ランタイム（`OwnedRuntime`）が行っていた、行要素・親要�
   情報源）が候補分割（カンマ区切り→各候補の先頭空白区切りトークンを URL
   部分として抽出）と `is_safe_url` 適用を行う。1 候補でも不合格なら属性
   全体をスキップする（部分的な書き換えは決定性を損なうため行わない）。
-  `render_into`・`binding_dom.rs`・`dom_build.rs`・`template_dom.rs` と core の `Binding::checked` の
+  `render_into`・`dom_build.rs`・`template_dom.rs` と core の `Binding::checked` の
   各経路が `is_safe_srcset` を参照し、判定ロジックを重複させない（イシュー #373
   レビュー指摘対応: 従来は `render_into` にのみインライン実装されており、
   wasm-client の実 DOM 直接更新経路では `srcset` が `URL_ATTRS` 非該当
@@ -109,14 +109,11 @@ CSR ランタイム（`OwnedRuntime`）が行っていた、行要素・親要�
    `is_safe_url` 不合格の場合、`srcset` の値が `is_safe_srcset` 不合格の
    場合は、属性ごと出力をスキップする（既存の不正属性名スキップ・不正
    タグ名スキップと同型の fail-closed 挙動。panic させない）。
-2. **`fandhe-frontend-wasm-client` の実 DOM 直接更新経路**（`binding_dom.rs` の
-   `apply_one` / `dom_build.rs` の `build_dom_node`）: `render()` を通らず
-   `set_attribute` を直接呼ぶ経路が存在するため、render 時検証だけでは
-   不十分。両関数とも `fandhe_frontend_core::is_url_attr` / `fandhe_frontend_core::is_safe_url`、
+2. **`fandhe-frontend-wasm-client` の実 DOM 構築経路**（`dom_build.rs` の
+   `build_dom_node`）: `render()` を通らず `set_attribute` を直接呼ぶため、
+   render 時検証だけでは不十分。`fandhe_frontend_core::is_url_attr` / `fandhe_frontend_core::is_safe_url`、
    および `srcset` については `fandhe_frontend_core::is_safe_srcset` を通し、不合格の
-   場合は `set_attribute` を呼ばない。`binding_dom.rs` は
-   さらに `remove_attribute` で既存の（束縛前に設定されていた）属性値を
-   除去する（fail-closed。古い安全値が残ることによる不整合も避ける）。
+   場合は `set_attribute` を呼ばない。
 3. **template ランタイムの束縛書き込み経路**（core の `Binding::checked`
    〔`crates/core/src/template.rs`〕/ `template_dom.rs` の `is_attr_write_rejected`）:
    `Binding::checked` は束縛へ書く値の唯一の入口で、URL 属性は `is_safe_url`、
@@ -134,14 +131,14 @@ CSR ランタイム（`OwnedRuntime`）が行っていた、行要素・親要�
 **実装**: `crates/core/src/url.rs`（`fandhe_frontend_core::is_event_handler_attr`）。
 
 本フレームワークのインタラクションモデルは `data-hydrate` /
-`data-bind-*` マーキングと dispatch（`docs/api/interactive-api.md`）で
+`data-action` 等の宣言属性と dispatch（`docs/api/interactive-api.md`）で
 あり、インライン JS（`onclick` 等）は設計上の正規経路に存在しない。
 属性名が ASCII 大文字小文字非依存で `on` から始まり、かつ `on` の後に
 1 文字以上続く場合（`on` 単体は対象外。HTML 標準に `on` という名前の
 イベントは存在しない）、値によらず出力しない。
 
-**適用箇所**: `render_into`（`crates/core/src/lib.rs`）・`binding_dom.rs` の
-`apply_one`・`dom_build.rs` の `build_dom_node`・`template_dom.rs` の `is_attr_write_rejected`（§3.1 と同一の経路）。
+**適用箇所**: `render_into`（`crates/core/src/lib.rs`）・
+`dom_build.rs` の `build_dom_node`・`template_dom.rs` の `is_attr_write_rejected`（§3.1 と同一の経路）。
 
 `on*` 始まりの正当なカスタム属性が必要な場合は `data-*` を使う運用と
 する。本対策は制限の追加のみであり、既定エスケープの迂回経路の新設には
@@ -209,10 +206,8 @@ CSR ランタイム（`OwnedRuntime`）が行っていた、行要素・親要�
 - `crates/core/src/lib.rs`（`render_into` のクレート冒頭不変条件 8・9、適用箇所）
 - `crates/core/src/escape.rs`（既定エスケープの守備範囲、スコープ外節から本書への参照）
 - `crates/core/tests/xss_escape.rs`（`mod url_scheme_xss`、SSR/SSG/CSR 経路の回帰テスト）
-- `crates/wasm-client/src/binding_dom.rs`（実 DOM 属性束縛更新経路の適用）
 - `crates/wasm-client/src/dom_build.rs`・`template_dom.rs`（DOM 構築・template ランタイムの書き込み経路の適用）
 - `crates/wasm-client/tests/template_runtime_xss_browser.rs`・`crates/wasm-full/tests/owned_dom_xss_browser.rs`（実ブラウザでの回帰テスト）
-- `crates/wasm-client/tests/binding_browser.rs`（実ブラウザでの束縛更新回帰テスト）
 - `crates/wasm-full/tests/xss_escape_wasm.rs`（実ブラウザでの `set_inner_html` 経由 DOM 読み戻し回帰テスト）
 - `docs/policy/intentional-non-adoption.md` §3.5〜§3.9（非採用項目の評価軸・再評価トリガー）
 - `docs/api/component-api.md`（属性出力の検証仕様への参照）

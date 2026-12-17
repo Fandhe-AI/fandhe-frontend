@@ -64,8 +64,8 @@
 //!
 //! そのため呼び出し元は、`capture_before` で視覚矩形を捕捉した**後**・
 //! DOM 更新の**前**に `stop_within` を呼び、**この更新で書き換わる
-//! 範囲**（dirty field の keyed list 本体・束縛先要素。全再描画なら
-//! `root` 全体）の配下にある進行中ハンドルを停止・復元する。範囲を
+//! 範囲**（更新する一覧コンテナ・束縛先要素。UA の View Transition なら
+//! 各コンテナ）の配下にある進行中ハンドルを停止・復元する。範囲を
 //! 限定するのは、無関係なテキスト/属性更新のたびに進行中の共有レイア
 //! ウト遷移を中断して目的地へ跳ばせないため（
 //! `layout_flip::capture_before` が「実際に更新されるリストだけを停止する」
@@ -390,11 +390,9 @@ mod wiring {
     /// が元のスタイルへ復元する）。
     ///
     /// [`capture_before`] で視覚矩形を捕捉した**後**・DOM 更新の**前**に
-    /// 呼ぶ（モジュール doc「DOM 更新前の停止契約」）。`OwnedRuntime::
-    /// apply` は dirty field ごとの keyed list 本体と
-    /// 束縛先要素を `scope` として渡し、`rerender`/全再描画フォール
-    /// バック/`apply_with_view_transition` の FLIP 経路は `root` 自身を
-    /// 渡す。`scope` 外の要素の遷移には触れないため、無関係な更新では
+    /// 呼ぶ（モジュール doc「DOM 更新前の停止契約」）。`OwnedRuntime` の一覧フック
+    /// （`owned_list_hooks.rs`）は、更新する一覧コンテナと layout style を持つ子孫を
+    /// `scope` として渡す。`scope` 外の要素の遷移には触れないため、無関係な更新では
     /// 進行中の spring が継続する。他ルート（別 `root_id`）のエントリには
     /// 触れない。
     pub fn stop_within(root: &Element, scope: &Element) {

@@ -1,6 +1,8 @@
 # fandhe-frontend-wasm-full アーキテクチャ設計確定（TASK-11.2a）
 
 > 状態の注記（#4442）: 本書の `Runtime<C>` とその配線・構造フォールバック・`paint`・`mount_initial` に関する記述は、wasm-full 0.58.0（#4438）で削除された経路の設計記録です。現行の CSR は `OwnedRuntime<C: OwnedView>`（`docs/design/csr-dom-ownership-model.md` の ADR-3、feature ガイド `docs/guides/wasm-full-features.md` §15）です。各部品モジュールの純粋層・配線層の設計（§11 以降）は、配線元が `OwnedRuntime::wire` に変わっただけで有効です。節番号は他の文書やコメントが参照するため変えません。
+>
+> 追加の注記（#4517）: `BindingTable`・`BindingSource`・`DirtyTracked`・`dirty_fields()`・`bind_text`・`data-bind-*`・`keyed_list`（`data-key`）・`wire_pin_input_component` は削除済みです。本書でこれらを前提にした記述は当時の記録です。現行の対応: 束縛点は `template!`、反映は `Refresher::apply`、pin-input の読み戻しは `OwnedView::read_back`（§42.2a の「予約 field」は `read_back` の field 名を指します）、message_scroller の会話リストの印は `message_scroller::LIST_ATTR`（`data-message-list`。§38 の `data-bind-list` を読み替えます）。
 
 ## 1. 目的とトレーサビリティ
 
@@ -434,9 +436,9 @@ headless-ui は 0.27.0 → 0.28.0（0.x の破壊的変更、マイナーバン�
 
 `crates/headless-ui/src/select.rs` の `select::value_text`（trigger 内の選択中ラベル表示パーツ）は SSR 静的出力のみを提供し、`select`/`deselect` dispatch 後にクライアント側でラベルを再描画する配線は `headless`（#580）が「呼び出し側の責務」として申し送っていた残課題（イシュー #581 クローズコメント）。`headless_select` モジュール（`crates/wasm-full/src/headless_select.rs`）がこの残課題を埋める。
 
-### 14.1 headless-ui 側の前提（`data-bind-text` マーカー）
+### 14.1 headless-ui 側の前提
 
-`select::value_text` は `VALUE_TEXT_FIELD`（`"select-value-text"`）を field とする `data-bind-text` 束縛マーカー（`fandhe_frontend_core::BIND_TEXT_ATTR`）を常時付与する。呼び出し側 `attrs` に同名マーカーが混入していても `fandhe_frontend_core::bind_text` と同じ「retain で除去してから末尾へ 1 個だけ付与する」契約に従い重複を防ぐ。
+`select::value_text` は束縛マーカーを持たない（#4517 で `VALUE_TEXT_FIELD` と `data-bind-text` を削除）。配線は `[data-scope="select"][data-part="value-text"]` を直接探して書く。
 
 ### 14.2 設計（2 層構成、`headless`/`keynav` と同型）
 
@@ -447,12 +449,12 @@ headless-ui は 0.27.0 → 0.28.0（0.x の破壊的変更、マイナーバン�
 
 - `resolve_selected_label(items: &[(String, String)], selected: Option<&str>) -> Option<&str>`: `(value, label)` 列から選択中の値と一致する item のラベルを文字列等値比較のみで解決する。`selected` が `None`、または一致する `value` が無い場合（改ざん・欠損入力）は `None`（fail-closed）。セレクタ補間は一切行わない。
 - `value_text_view(selected_label: Option<&str>, placeholder: &str) -> ValueTextView`: `Some(label)` → `{ text: label, placeholder_shown: false }`、`None` → `{ text: placeholder, placeholder_shown: true }`（SSR 初期状態の `select::value_text(true, ..)` と同じ表現に復帰する）。
-- `sync_select_value_text(select: &Select, root: &Element, placeholder: &str)`（wasm32 限定）: `root` 配下の `[data-scope="select"][data-part="item"]` を出現順に収集し `(data-value, [data-part="item-text"] の textContent)` 列を構築、`select.selected()` を `resolve_selected_label` で解決して `value_text_view` を組み立てる。テキスト反映は `fandhe_frontend_wasm_client::BindingTable::scan`/`apply_dirty`（`VALUE_TEXT_FIELD` のみ対象、`set_text_content` 経由）。`data-placeholder-shown` 存在属性は束縛点 API の対象外のため `set_attribute`/`remove_attribute` で直接トグルする（`headless_avatar.rs::wiring::set_dom_attribute` と同型のガード付きラッパーを経由、イシュー #401 `fw gate` `url_validation_check` 契約）。value-text 要素が root 配下に無い場合、または選択値に一致する item が無い場合（改ざん・欠損入力）は no-op（fail-closed）。
+- `sync_select_value_text(select: &Select, root: &Element, placeholder: &str)`（wasm32 限定）: `root` 配下の `[data-scope="select"][data-part="item"]` を出現順に収集し `(data-value, [data-part="item-text"] の textContent)` 列を構築、`select.selected()` を `resolve_selected_label` で解決して `value_text_view` を組み立てる。テキスト反映は `value-text` パーツの `set_text_content` で行う（`textContent` 経由のため HTML として解釈されない）。
 - `wire_select_value_text(root: Element, component: Rc<RefCell<Select>>, placeholder: String) -> Result<(), JsValue>`（wasm32 限定）: `headless::wire_headless_component` へ委譲し、dispatch 成功時の `on_update` で `sync_select_value_text` を呼ぶ便宜 API。`placeholder` は SSR 初期描画時に `select::value_text` の children へ渡した文言と同一のものを呼び出し側が明示的に渡す契約とする（DOM からの逆算・キャプチャは行わない）。
 
 ### 14.4 headless-ui とのフィールド名ドリフト検知
 
-`fandhe-frontend-headless-ui` は本クレートの製品依存（`[dependencies]`、イシュー #590 の `position.rs` で既に格上げ済み）だが、`VALUE_TEXT_FIELD` の値自体は両クレートに文字列リテラルとして重複管理されているため、一致は native テスト（`value_text_field_matches_headless_ui_constant`）で固定する。
+#4517 で共有するフィールド名が無くなったため、ドリフト検知のテストも削除した。
 
 ### 14.5 スコープ境界
 
@@ -2791,7 +2793,7 @@ instance`）に各 viewport へインライン `scroll-behavior: auto` を固定
 （`getBoundingClientRect`）に依存しない（レビュー指摘 #2122: `content`
 に上部 padding があると Free 状態で scrollTop=0 でも先頭挿入が viewport
 上端より下に位置し `Grow` へ誤分類される旧実装の問題を回避する）。
-`nextSibling` の要求は、空リスト（または空の `data-bind-list`）への
+`nextSibling` の要求は、空リスト（または空の `data-message-list`）への
 初回追加が `previousSibling`/`nextSibling` ともに `None` になり
 `Prepend` と誤判定されると、Free 状態での新着追加が位置を維持したまま
 `data-has-new` を付与する契約に反してしまう不具合を防ぐ（codex-review
@@ -2801,15 +2803,13 @@ P1 指摘 #2122）。対象レコードは、target から `content`
 `scoped_parts` と同じネスト分離パターン。レビュー指摘 #2122:
 `content.contains(target)` のみの判定ではネストしたインスタンスの
 `content` への挿入も外側の分類に漏れ込んでいた）。さらに target 自身が
-`content` そのもの、または `fandhe_frontend_core::keyed::keyed_list` が
-出力するリストの親要素（`BIND_LIST_ATTR` = `data-bind-list` を持つ要素。
+`content` そのもの、またはアプリが印を付けた一覧の親要素（`LIST_ATTR` = `data-message-list` を持つ要素。
 §38.8 がサポート経路とする「`content` 配下を keyed list で差分更新」
 構成における実際の挿入先はこの要素であり、`content` 自身とは限らない）
-のいずれかであることも要求する（レビュー指摘 #2122: `bind_text`
-〔`fandhe-frontend-wasm-client::binding_dom::apply_one` の
-`set_text_content`〕によるストリーミング本文のテキスト置換は、既存の
+のいずれかであることも要求する（レビュー指摘 #2122: `set_text_content`
+によるストリーミング本文のテキスト置換は、既存の
 子ノードを丸ごと入れ替える `childList` レコードを `content`/
-`data-bind-list` 要素ではない本文の子孫要素へ生み、置き換え後の唯一の
+`data-message-list` 要素ではない本文の子孫要素へ生み、置き換え後の唯一の
 子ノードが `previousSibling` を持たないため、この target 種別の判定を
 欠くと先頭挿入〔Prepend〕と誤判定していた。codex-review P1 の
 指摘）。`Prepend` は
@@ -2923,30 +2923,31 @@ message_scroller_browser.rs`、`wasm-pack test --headless --chrome`）の
 
 `wiring::conversation_list`（会話リスト本体、`scrollTop` 補正・
 `data-has-new` 付与の判定基準点）が**サポートするレイアウトは `content`
-自身、または `content` の直接の子（1 段のみ）に限る**。具体的には次の
+自身、または `content` の直接の子（1 段のみ）に限る**。印は `message_scroller::LIST_ATTR`
+（`data-message-list`、値は不問）で、アプリが明示的に付ける。具体的には次の
 2 パターンのいずれかである:
 
-1. `content` 自身が `data-bind-list` を持つ（フラットな keyed list
+1. `content` 自身が `data-message-list` を持つ（フラットな keyed list
    構成）。
-2. `content` の直接の子要素（1 段）が `data-bind-list` を持つ（`content`
+2. `content` の直接の子要素（1 段）が `data-message-list` を持つ（`content`
    → keyed list というラップされた構成）。
 
-`content` から**2 階層以上深い** `data-bind-list`（メッセージ要素の
+`content` から**2 階層以上深い** `data-message-list`（メッセージ要素の
 内部にある添付・リアクション等の二次的なリスト）は、上記のどちらの
 パターンでも会話リスト本体の候補にならず、常にネストした二次的な
-リストとして扱われる。`content` 直下に `data-bind-list` を持たない
+リストとして扱われる。`content` 直下に `data-message-list` を持たない
 素のメッセージ要素を置き、その内部だけで添付リストの keyed list を
-使う構成（会話リスト自体は `data-bind-list` を持たない）でも境界は
+使う構成（会話リスト自体は `data-message-list` を持たない）でも境界は
 変わらない: 会話リスト本体は `content` 自身（フォールバック）になり、
 メッセージ内部の添付リストは常にネスト扱いになる。
 
-旧実装（`content` 配下で「最も浅い `data-bind-list`」を幅優先探索で
+旧実装（`content` 配下で「最も浅い `data-message-list`」を幅優先探索で
 機械的に選ぶ）は、この構成で `content` の孫要素（添付リスト）まで
 潜ってそれを会話リスト本体と誤認していた（`content` への履歴先頭挿入が
 Grow に誤分類され、Free の位置維持が効かず `data-has-new` も誤って
 付与される）。探索ヒューリスティックを廃止し、上記の境界を明示する
 実装へ変更することで構造的に解消した。`classify_target` の祖先歩行
-（会話リスト以外の `data-bind-list` を跨げば `None`）自体は変更していない
+（会話リスト以外の `data-message-list` を跨げば `None`）自体は変更していない
 （§38 冒頭参照）。
 
 回帰テスト（`crates/wasm-full/tests/message_scroller_browser.rs`）:

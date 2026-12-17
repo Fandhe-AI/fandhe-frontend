@@ -333,8 +333,8 @@ keyed list へオプトインで限定されるため、off にすると当該�
 `position: absolute` で list 末尾へ再挿入され、`inert`・
 `aria-hidden="true"`・`data-state="exiting"` を付与されます
 （Motion の `AnimatePresence`〔`popLayout`〕相当）。ゴーストからは
-`data-key`/`data-bind-*`/`data-action` を剥がすため、次回の keyed list
-差分・FLIP・束縛点走査・イベント委譲のいずれにも拾われません。除去は
+`data-action` 等の配線属性を剥がすため、次回の一覧の
+差分・FLIP・イベント委譲のいずれにも拾われません。除去は
 `animationend` イベントに依存せず、computed `animation-duration`/
 `animation-delay` から求めた実測時間 + 50ms 後のタイマーで行うため、
 `motion` feature 未読み込み・`prefers-reduced-motion: reduce`・
@@ -681,8 +681,7 @@ feature を含む）で `fandhe-frontend-wasm-full` へ feature を追加する�
 ## 12. keyed list の更新の挙動と注意点（イシュー #3755）
 
 CSR の一覧は `OwnedRuntime` の `Region::List`（`TemplateList`）が、キーの差分で行を挿入・削除・移動して更新します。
-`keyed_list()`（`data-bind-list` 付きのコンテナ）は SSR・core の API として残っています。
-旧 `Runtime` の keyed 照合は削除済みで、親要素の属性の同期・自己修復・読み戻しはありません。
+旧 `Runtime` の keyed 照合と core の `keyed_list()` は削除済みで、親要素の属性の同期・自己修復・読み戻しはありません。
 
 ### 12.1 コンテナの属性と行の書き方
 
@@ -694,10 +693,8 @@ CSR の一覧は `OwnedRuntime` の `Region::List`（`TemplateList`）が、キ�
 ### 12.2 項目数の上限と超過時の挙動
 
 項目数は 65,536 件（`MAX_KEYED_LIST_ITEMS`）、キー文字列の合計は 4,194,304 バイト
-（`MAX_KEYED_LIST_KEY_BYTES`）までです。超えると `keyed_list()` が
-`KeyedListError::TooManyItems` または `KeyedListError::KeyBytesExceeded` の `Err`
-を返します。上限は SSR / SSG / CSR の全ターゲットに一律で掛かります。
-`OwnedRuntime` の `Region::List` にも同じ上限が掛かり、超えると `Err` を返して DOM を変えません。
+（`MAX_KEYED_LIST_KEY_BYTES`）までです。`TemplateList`（`OwnedRuntime` の `Region::List`）は超えると
+`KeyedListError::TooManyItems` または `KeyedListError::KeyBytesExceeded` の `Err` を返し、DOM を変えません。
 上限を超えた一覧を別経路で描画する代替（旧 `Runtime` の全体の再描画など）はありません。
 
 `Component::view` は `Result` を返せないため、`Err` の扱いはアプリ側の責務です。
@@ -717,7 +714,7 @@ CSR の一覧は `OwnedRuntime` の `Region::List`（`TemplateList`）が、キ�
   で返す。ログへキー値や項目の中身を出さない。
 
 上限は HashDoS 対策の防御です。現在の値（65,536 件）からさらに引き上げたり、
-`keyed_list()` を迂回したりしないでください。現在の値の根拠は
+`TemplateList` の検証を迂回したりしないでください。現在の値の根拠は
 `MAX_KEYED_LIST_ITEMS` の rustdoc にあります。
 
 ## 13. 外部からの action 起動（`OwnedRuntime::dispatch_action`）
@@ -821,7 +818,7 @@ DOM の値の反映とフォーカス移動は行われません（見た目は�
 - 桁 input の `value` を JS から直接読まない（拒否された文字を含みうる）。
 - フォーム送信値は `hidden_input`（状態機械の値）を使う。
 - `pin-input.` は予約接頭辞です。アプリ独自の field 名に使わず、`pin-input.<n>.digit.<i>` を表示用の
-  束縛（`data-bind-*`）に使わないでください（OTP が DOM へ露出します）。
+  束縛（`template!` の束縛点）に使わないでください（OTP が DOM へ露出します）。
 
 ### 14.3 `data-action-input` を持つ桁（アプリ所有の経路）
 

@@ -1090,7 +1090,7 @@ fandhe では何か」を引くための対応表。非採用判断そのもの�
 |---|---|---|---|---|
 | Portal | chakra `components/utilities/portal.md` | ノード木上の明示的配置（overlay 基盤が担当） | `crates/wasm-full/src/overlay.rs` | オーバーレイのスタック管理・配置はノード木 API 上で明示的に組み立てる。第 2 の描画経路（ランタイム的な要素の移設）は導入しない |
 | Show | chakra `components/utilities/show.md` | `Option` + Rust の `if` によるノード木条件構築 | `docs/api/component-api.md` | 条件付きレンダリングは通常の Rust 制御構文でノード木を組み立てる。専用コンポーネント API は設けない |
-| For | chakra `components/utilities/for.md` | Rust イテレータ + keyed_list | `crates/core/src/keyed.rs` | リストレンダリングは `keyed_list` 束縛点（`fandhe-frontend-core`）で差分更新する。JS 側の宣言的ヘルパーに相当する専用 API は設けない |
+| For | chakra `components/utilities/for.md` | Rust イテレータ + `TemplateList` | `crates/wasm-client/src/template_keyed.rs` | リストレンダリングは `OwnedRuntime` の `Region::List`（`TemplateList`）で差分更新する。JS 側の宣言的ヘルパーに相当する専用 API は設けない |
 | Presence | ark `utilities/presence.md`, chakra `components/utilities/presence.md` | `data-state` 属性 + CSS transition（View Transitions 連携） | `docs/guides/view-transitions.md` | マウント/アンマウントのアニメーションは `data-state` 属性と CSS/View Transitions で表現し、ランタイム機構は持ち込まない |
 | ClientOnly | ark `utilities/client-only.md`, chakra `components/utilities/client-only.md` | 等価概念なし | `docs/policy/intentional-non-adoption.md` §3.23 | SSR/CSR 単一描画モデル（ノード木を唯一の描画経路とする設計）のため、実行環境で分岐するランタイム機構自体が存在しない |
 | Environment(Provider) | ark `utilities/environment.md`, chakra `components/utilities/environment-provider.md` | 等価概念なし | `docs/policy/intentional-non-adoption.md` §3.23 | 同上（実行環境分岐の機構がない） |

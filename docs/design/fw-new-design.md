@@ -119,7 +119,7 @@ pub(crate) const TEMPLATES: &[Template] = &[/* "default", "app", "embed" */];
   `Cargo.lock`・`structure.toml`（`crate = "fandhe-frontend-template-app"`）・
   `src/main.rs`（`DemoItemsLoader`/`DemoItemDetailLoader` → `list_page`/
   `detail_page` → `render` で `dist/` へ書き出す SSG 的最小 SSR。
-  `bind_text`/`keyed_list` の束縛点 API 使用サンプルも含む）・
+  `template!` の束縛点 API 使用サンプルも含む）・
   `tests/escape_regression.rs`（XSS 回帰テスト）
 - 共有ファイル（`templates/default/` とバイト単位で同一。
   `crates/cli/tests/template_vendor_drift.rs` が検証）: `.github/workflows/deny.yml`

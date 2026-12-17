@@ -668,7 +668,7 @@ pub use wiring::wire_drag_gesture;
 
 /// [`wiring::resync_drag_gesture_attachments`] を `crate::owned_dom::OwnedRuntime` から
 /// 呼べるよう再エクスポートする（[`crate::owned_dom::Refresher::apply`]
-/// が構造フォールバック再描画・View Transitions 更新後に呼び直す唯一の
+/// が要素を差し替える再描画・View Transitions 更新後に呼び直す唯一の
 /// 経路）。`wiring` モジュール自体は非公開
 /// のため、`wire_drag_gesture` と同型の再エクスポートで crate 内へ公開する。
 #[cfg(target_arch = "wasm32")]

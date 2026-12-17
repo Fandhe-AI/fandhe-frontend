@@ -69,7 +69,7 @@
 //! `pointermove` では dispatch しない（`pointerup` でのみ `add-stroke` を
 //! dispatch する）ため、ストローク中の再描画は外部要因（同じ `root` 配下の
 //! 別配線の `on_update`・`Refresher::apply` の明示呼び出し等）で起きる。
-//! `crate::owned_dom::Refresher::apply` による構造フォールバックは
+//! `crate::owned_dom::Refresher::apply` による要素の差し替えは
 //! `root` 配下の全子ノードを作り直すため、
 //! capture を持っていた要素が detach され、ブラウザ側の capture は暗黙に
 //! 失われる。capture 喪失後は `pointermove` の `event.target()` が新しい
@@ -119,7 +119,7 @@ pub const ACTION_ADD_STROKE: &str = "add-stroke";
 /// # pointer capture 喪失時の自己回復（イシュー #1992、親 #1991）
 ///
 /// `wiring::wire_stroke_collector` は `pointerdown` 時に描画要素へ
-/// `set_pointer_capture` を掛けるが、構造フォールバックによる要素差し替え等
+/// `set_pointer_capture` を掛けるが、要素の差し替えによる要素差し替え等
 /// で capture が暗黙に失われることがある。capture 喪失中に `root` 外で
 /// ポインタボタンが離されると `pointerup`/`pointercancel` を取り
 /// 逃し、`active_pointer_id` が `Some` のまま stale 化する。`on_pointer_down`

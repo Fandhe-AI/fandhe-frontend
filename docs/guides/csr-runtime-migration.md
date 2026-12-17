@@ -13,9 +13,9 @@ feature の一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md
 - 0.57.0: `entry` の `mount`・`hydrate` を `OwnedRuntime` で動かすようにしました。
 - 0.58.0: 旧 `Runtime` と feature `owned-dom` を削除しました。`OwnedRuntime` は feature を持たず常に有効です。
 - wasm-client 0.12.0: 旧 keyed 照合の公開 API とモジュールを削除しました。
-- wasm-full 0.59.0 / core 0.8.0 / frontend-animation 0.19.0: 旧経路の入力形式を前提にした公開関数（下表）を削除しました。削除量と残したものの理由は [旧経路の削除記録](https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/reports/legacy-path-removal-4517.md) にあります。
+- wasm-full 0.59.0 / core 0.8.0 / frontend-animation 0.19.0 / wasm-client 0.13.0 / interactive 0.4.0 / headless-ui 0.75.0 / pre-styled-ui 0.247.0: 旧経路の入力形式を前提にした公開 API（下表）を削除しました。削除量と残したものの理由は [旧経路の削除記録](https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/reports/legacy-path-removal-4517.md) にあります。
 - dist-server の最小構成（`WASM_DIST_FEATURES`）は変わりません。
-- 残っているもの: wasm-client の `hydrate`・`mount_csr`（REQ-6 デモ、feature `wasm-bindgen-exports`）、`BindingTable`・`BindingSource`、`build_dom_node`、interactive の `AppState`・`DirtyTracked`、core の `bind_*`・`keyed_list` は削除していません（読み手が残るため。一覧は削除記録を参照）。
+- 残っているもの: wasm-client の `hydrate`・`mount_csr`（REQ-6 デモ、feature `wasm-bindgen-exports`）、`build_dom_node`、interactive の `AppState`（`OwnedView` 実装を持つ）は新ランタイムが使うため残しています（一覧は削除記録を参照）。
 
 ## 2. 削除された API と移し先
 
@@ -36,6 +36,14 @@ feature の一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md
 | wasm-full の `shared_layout::{capture_before, play_after, play_after_excluding}` | `OwnedRuntime` が自動で呼びます |
 | wasm-full の `render_component_html`・`dispatch_and_render_headless` | `fandhe_frontend_core::render(&component.view())` と `fandhe_frontend_interactive::dispatch` を直接呼びます |
 | frontend-animation の `presence::snapshot_rows` | `presence::snapshot_keyed_rows` |
+| wasm-client の `BindingTable`・`BindingSource`・`BindingSpec` | `template!` の束縛点と `OwnedView::values`。読み戻しは `OwnedView::read_back`（値の型 `wasm_client::BoundValue` は残しています） |
+| interactive の `DirtyTracked`・`AppState::dirty` | `Refresher::apply` が前回値との比較で書く箇所を決めます。dirty の申告は不要です |
+| core の `bind_text`・`bind_attr`・`bind_class`・`data-bind-*` マーカー | `template!` の束縛点 |
+| core の `keyed::{keyed_list, write_keyed_list, KeyedItem, BIND_LIST_ATTR, KEY_ATTR}` | `TemplateList`、または `OwnedRuntime` の `Region::List`（上限と `KeyedListError` は残しています） |
+| headless-ui の `select::VALUE_TEXT_FIELD` | 配線が `value-text` パーツへ直接書きます |
+| wasm-full の `wire_pin_input_component` | `OwnedRuntime` の自動配線（`wire_pin_input_events`） |
+| pre-styled-ui の `toast_motion::stack_group_keyed` | `toast_motion::stack_group`（`Node` を返します） |
+| wasm-full の `message_scroller` が見る `data-bind-list` | `message_scroller::LIST_ATTR`（`data-message-list`） |
 
 `examples/interactive-view-transitions` は crates.io の wasm-full 0.40.4 に依存しており、旧 `Runtime` を使うコードが残っています。このサンプルを手本にしている場合も、自分のコードは本節の表と §3 の手順で `OwnedRuntime` へ移します。
 

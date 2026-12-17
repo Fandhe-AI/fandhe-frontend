@@ -1,6 +1,6 @@
 # 実 DOM 束縛点更新・keyed list の設計確定（イシュー #340）
 
-> 注記: CSR の新しい描画モデルの設計は ADR-3（[`csr-dom-ownership-model.md`](csr-dom-ownership-model.md)）が決める。本書のうち、束縛点の部分（`binding.rs`・`binding_dom.rs`・core の `bind.rs`）は現存するコードの正本である。旧 `Runtime` の dirty tracking・keyed 適用・構造フォールバックの部分は、wasm-full 0.58.0（#4438）・wasm-client 0.12.0（#4439）で削除された経路の過去の記録である。
+> 注記: CSR の新しい描画モデルの設計は ADR-3（[`csr-dom-ownership-model.md`](csr-dom-ownership-model.md)）が決める。本書は全体が過去の記録である。旧 `Runtime` の dirty tracking・keyed 適用・構造フォールバックは wasm-full 0.58.0（#4438）・wasm-client 0.12.0（#4439）で、束縛点の部分（`binding.rs`・`binding_dom.rs`・core の `bind.rs`・`keyed_list`・interactive の `DirtyTracked`）も #4517 で削除した。現行の束縛点は `template!`（`crates/core/src/template.rs`）である。
 
 ## 1. 目的とトレーサビリティ
 

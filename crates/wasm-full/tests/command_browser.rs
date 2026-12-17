@@ -415,7 +415,7 @@ fn build_command_into(
 
 /// [`build_command_into`] と同型だが item 要素に安定 id
 /// （`{container_id}-item-{value}`）を付与する。`aria-activedescendant` の
-/// 検証（id 経由でしか参照できない）に使う構造フォールバック回帰テスト
+/// 検証（id 経由でしか参照できない）に使う要素の差し替え回帰テスト
 /// 専用の亜種。
 fn build_command_into_with_ids(
     document: &Document,
@@ -569,11 +569,11 @@ fn typing_query_after_full_subtree_replacement_still_reflects_filter() {
         .expect("live search item must exist");
     assert!(
         !live_calendar.has_attribute("hidden"),
-        "構造フォールバック後も生きた DOM の calendar は可視のまま"
+        "要素の差し替え後も生きた DOM の calendar は可視のまま"
     );
     assert!(
         live_search.has_attribute("hidden"),
-        "構造フォールバック後も生きた DOM の search へ hidden が反映される \
+        "要素の差し替え後も生きた DOM の search へ hidden が反映される \
          （codex-review P1 是正の回帰）"
     );
 }
@@ -581,7 +581,7 @@ fn typing_query_after_full_subtree_replacement_still_reflects_filter() {
 /// 回帰テスト（選択 dispatch 後にも絞り込み状態を再反映する）: 絞り込み後に
 /// `ArrowDown` を押すと（可視候補が複数あり選択位置が実際に動くため）
 /// [`fandhe_frontend_wasm_full::command::ACTION_SELECT`] が dispatch され、
-/// それが構造フォールバック（コンテナ丸ごとの差し替え）を誘発する。この
+/// それが要素の差し替え（コンテナ丸ごとの差し替え）を誘発する。この
 /// 再描画はフィルタ関心（DOM-only）を知らないため `search` item は可視の
 /// まま出力される。`handle_keydown` の `MoveSelection` 分岐が dispatch 後に
 /// `reflect_filter` で再同期しない実装では、この再描画後も
@@ -663,7 +663,7 @@ fn arrow_key_after_dispatch_re_syncs_filter_across_full_subtree_replacement() {
 
     // ArrowDown を押す: 可視候補は calendar/calzone の 2 件のため選択位置が
     // calendar → calzone へ実際に動き、[`fandhe_frontend_wasm_full::command::
-    // ACTION_SELECT`] が dispatch され、構造フォールバック再描画を誘発する
+    // ACTION_SELECT`] が dispatch され、要素を差し替える再描画を誘発する
     // （本テストの wiring は dispatch のたびに必ず再構築する）。
     live_input
         .dyn_ref::<Element>()
@@ -697,7 +697,7 @@ fn arrow_key_after_dispatch_re_syncs_filter_across_full_subtree_replacement() {
     );
     assert!(
         live_search.has_attribute("hidden"),
-        "ArrowDown が誘発した構造フォールバック再描画後も、非一致候補 \
+        "ArrowDown が誘発した要素を差し替える再描画後も、非一致候補 \
          search は hidden のまま復元される（codex-review P1 \
          是正の回帰。修正前は search が再表示され、次のキー操作で \
          選択・実行できてしまっていた）"
@@ -716,7 +716,7 @@ fn arrow_key_after_dispatch_re_syncs_filter_across_full_subtree_replacement() {
 /// 可視候補（絞り込み前と別の item）をクリックすると
 /// [`fandhe_frontend_wasm_full::command::ACTION_SELECT`]/
 /// [`fandhe_frontend_wasm_full::command::ACTION_EXECUTE`] が dispatch され、
-/// それが構造フォールバック再描画を誘発する。`handle_click` が dispatch 後に
+/// それが要素を差し替える再描画を誘発する。`handle_click` が dispatch 後に
 /// `reflect_filter` で再同期しない実装では、この再描画後も
 /// 非一致候補が可視のまま残る（`arrow_key_after_dispatch_...` と同型の
 /// シナリオ、契機がクリックである点のみ異なる）。
@@ -787,7 +787,7 @@ fn clicking_item_after_filter_re_syncs_filter_across_full_subtree_replacement() 
         .expect("live calzone item must exist after ACTION_INPUT rebuild");
 
     // calzone（先頭自動選択された calendar とは別の可視候補）をクリック:
-    // ACTION_SELECT → ACTION_EXECUTE が dispatch され、構造フォールバック
+    // ACTION_SELECT → ACTION_EXECUTE が dispatch され、要素の差し替え
     // 再描画を誘発する。
     live_calzone_before_click
         .dispatch_event(&click_event())
@@ -811,7 +811,7 @@ fn clicking_item_after_filter_re_syncs_filter_across_full_subtree_replacement() 
     );
     assert!(
         live_search.has_attribute("hidden"),
-        "クリックが誘発した構造フォールバック再描画後も、非一致候補 \
+        "クリックが誘発した要素を差し替える再描画後も、非一致候補 \
          search は hidden のまま復元される（codex-review P1 \
          是正の回帰。修正前は search が再表示されていた）"
     );
@@ -819,7 +819,7 @@ fn clicking_item_after_filter_re_syncs_filter_across_full_subtree_replacement() 
 
 /// 回帰テスト（選択維持時も `aria-activedescendant` を同期する）: 絞り込みを
 /// 2 段階で進め、2 段階目で選択中候補が可視のまま維持される
-/// （[`SelectionPlan::Keep`]）状況を作る。構造フォールバック再描画（呼び
+/// （[`SelectionPlan::Keep`]）状況を作る。要素を差し替える再描画（呼び
 /// 出し側は `Command::input` へ `activedescendant: None` を渡す構成、
 /// 実アプリで選択中 item の id を把握せず再描画するケースを模す）を経ても、
 /// `input` の `aria-activedescendant` が選択中 item の id を指したまま
@@ -886,7 +886,7 @@ fn typing_further_while_selection_unchanged_restores_aria_activedescendant_after
     input.dispatch_event(&input_event()).unwrap();
 
     // 2 段階目: "cal" も calendar のみ一致のまま → 選択は変わらず
-    // （Keep 分岐）だが、直前の ACTION_INPUT による構造フォールバック
+    // （Keep 分岐）だが、直前の ACTION_INPUT による要素の差し替え
     // 再描画で `aria-activedescendant` は失われた状態から始まる。
     let live_input_after_first = document
         .get_element_by_id(container_id)
@@ -1764,7 +1764,7 @@ fn input_with_data_action_input_does_not_double_dispatch_but_still_reflects_filt
 /// より先に `crate::events::wire_events` が担う。IME 変換中
 /// （`isComposing: true`）は `wire_events` 側の dispatch 自体を延期しないと、
 /// `wire_command_events` 側で `is_composing()` を確認する前に状態更新・
-/// 再描画（構造フォールバック含む）が起きて変換対象の input 要素ごと
+/// 再描画（要素の差し替え含む）が起きて変換対象の input 要素ごと
 /// 差し替わり、変換が中断され得る。`wire_events` の `"input"`
 /// リスナーが IME 判定を持たないと、`seen` に dispatch が記録され絞り込みも
 /// 反映されてしまう。
@@ -1800,7 +1800,7 @@ fn composing_input_with_data_action_input_is_not_dispatched_by_wire_events() {
     );
     assert!(
         !item_elements[1].has_attribute("hidden"),
-        "IME 変換中は絞り込み再描画も走らない（構造フォールバックによる input detach 回避）"
+        "IME 変換中は絞り込み再描画も走らない（要素の差し替えによる input detach 回避）"
     );
 }
 
@@ -2153,7 +2153,7 @@ fn arrow_down_skips_item_disabled_via_group_ancestor() {
 // --- (l) 配線 root 自体の data-disabled と detach ---
 
 /// 回帰テスト: `data-action-input` を持つ input の
-/// 先行 dispatch（`crate::events::wire_events`）が構造フォールバックで
+/// 先行 dispatch（`crate::events::wire_events`）が要素の差し替えで
 /// 配線 root の子だけを差し替えた後、古い（detach 済みの） input 要素上で
 /// 発火した `"input"` イベントに対し、`handle_input` 冒頭の disabled 判定
 /// （`has_disabled_ancestor(root, target_element)`）は detach 済みの
@@ -2171,7 +2171,7 @@ fn data_action_input_dispatch_is_noop_when_wiring_root_disabled_survives_child_d
         build_command_dom(&document, "cmd-root-disabled-detach", &command, &items);
     let _cleanup = RemoveOnDrop(root.clone());
     // 配線 root 自体を無効化する（root は以後も document に残り続ける、
-    // wire_events 相当の構造フォールバックが子だけを差し替える想定）。
+    // wire_events 相当の要素の差し替えが子だけを差し替える想定）。
     root.set_attribute("data-disabled", "").unwrap();
     stale_input
         .set_attribute("data-action-input", "cmd_query")
@@ -2184,7 +2184,7 @@ fn data_action_input_dispatch_is_noop_when_wiring_root_disabled_survives_child_d
     })
     .expect("wire_command_events must not fail");
 
-    // wire_events による構造フォールバック（root の子だけを新しい DOM で
+    // wire_events による要素の差し替え（root の子だけを新しい DOM で
     // 差し替え、root 自身は維持する）を模倣する: root の innerHTML を
     // 同一構成で再構築し、以後 `stale_input`（旧参照）は root から
     // detach された状態になる。

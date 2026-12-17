@@ -69,7 +69,7 @@
 //!
 //! # DOM 同期契約
 //!
-//! dispatch（`on_action` 呼び出し）はアプリの再描画（構造フォールバック
+//! dispatch（`on_action` 呼び出し）はアプリの再描画（要素の差し替え
 //! による配線 `root` 配下の丸ごと差し替え）を誘発し得る。dispatch 前に
 //! 解決した `Element` 参照（instance_root/list/input/item 等）は、その
 //! dispatch の後には detach されている可能性があり、そのまま DOM へ書き
@@ -574,7 +574,7 @@ mod wiring {
         // [`handle_input`] より必ず先に発火する（`crate::owned_dom::OwnedRuntime::
         // mount`/`hydrate` が `events::wire_events` を先に呼ぶ、モジュール
         // 冒頭 doc「`"input"` dispatch と `crate::events::wire_events` の
-        // 二重 dispatch 回避」節）。その dispatch が構造フォールバック
+        // 二重 dispatch 回避」節）。その dispatch が要素の差し替え
         // 再描画を誘発すると、[`handle_input`] 冒頭で改めて
         // `capture_focus_state` してももう手遅れ（`target_element` は既に
         // detach 済み）になる（data-action-input 経路限定の既知の穴）。
@@ -975,7 +975,7 @@ mod wiring {
 
     /// [`reflect_filter`] が dispatch 前後で `input` の入力フォーカスを
     /// 復元するためのスナップショット（`input`/`select` の dispatch が
-    /// 構造フォールバック再描画を誘発すると
+    /// 要素を差し替える再描画を誘発すると
     /// フォーカス中の `input` が削除され、`reflect_filter` の属性同期のみ
     /// ではフォーカスが戻らないため、dispatch 前に記録し再解決した
     /// `input` へ復元する）。
@@ -1043,7 +1043,7 @@ mod wiring {
     /// が意図したフォーカス移動を妨げる（dialog を持たない Command で
     /// 顕著、Enter・item クリックの双方で発生し得る）。
     ///
-    /// 構造フォールバック再描画による detach 由来のフォーカス喪失では、
+    /// 要素を差し替える再描画による detach 由来のフォーカス喪失では、
     /// 削除された要素にフォーカスが残ることはなくブラウザが自動的に
     /// `document.body()` へフォーカスを戻す（`document.active_element()`
     /// はフォーカスされている要素が無いとき `<body>` を返す DOM の仕様）。
@@ -1130,8 +1130,8 @@ mod wiring {
         // フォーカス状態の記録: `outer_focus_state` が渡された場合は、
         // 呼び出し側（[`handle_input`]/[`handle_keydown`] の
         // `MoveSelection`/`Execute` 分岐）が**自身の dispatch より前**に
-        // 記録したスナップショットである。呼び出し側の dispatch が構造
-        // フォールバック再描画を誘発していれば、再解決した `input` は既に
+        // 記録したスナップショットである。呼び出し側の dispatch が要素を
+        // 差し替える再描画を誘発していれば、再解決した `input` は既に
         // フォーカスを失っており、ここで改めて `capture_focus_state` すると
         // `focused=false` を確定させて連続入力・矢印操作が途切れる。
         // `outer_focus_state.focused` が真なら、まずそれを再解決した
@@ -1183,7 +1183,7 @@ mod wiring {
                 let fresh_disabled = item_disabled_flags(root, &fresh_items);
                 selection_sync_plan(&fresh_items, &fresh_visible, &fresh_disabled)
             };
-            // dispatch が構造フォールバック再描画を誘発し `input` が
+            // dispatch が要素を差し替える再描画を誘発し `input` が
             // detach された場合、再解決した生きた `input` へフォーカス・
             // 選択範囲を復元する。ただし復元先が
             // 非表示の command dialog 内なら復元しない
@@ -1333,7 +1333,7 @@ mod wiring {
         // `data-action-input` を持つ input の場合、本ハンドラが呼ばれる
         // 時点で既に `crate::events::wire_events`（同一 `root` へ先に登録
         // されたリスナー）の dispatch が走っている可能性があり、それが
-        // 構造フォールバックの再描画を誘発していれば、この時点で
+        // 要素を差し替える再描画を誘発していれば、この時点で
         // `target_element` は既に detach 済みで `root.contains` が偽になる
         // （detach は本モジュールの正常な制御フローが引き起こすものであり、
         // 攻撃者が操作できるものではない。detach 済みでも `get_attribute`
@@ -1477,7 +1477,7 @@ mod wiring {
         // `root` 自身の属性は `has_disabled_ancestor` の走査に頼らず直接
         // 確認する: `data-action-input` を持つ input では、本チェックの
         // 直前に既に `crate::events::wire_events` の "input" dispatch が
-        // 走り、`root` の子だけを構造フォールバックで差し替えている場合が
+        // 走り、`root` の子だけを要素の差し替えで差し替えている場合が
         // ある（`root` 自体は document から切り離されない）。その場合
         // `target_element` は旧 DOM に属したまま `root` から detach 済み
         // であり、`parent_element()` を辿っても新しい `root` の部分木には
@@ -1581,7 +1581,7 @@ mod wiring {
     /// （`number_input.rs::has_disabled_ancestor` と類似だが、`root.contains`
     /// による早期打ち切りは持たない）。
     ///
-    /// `start` は再描画による構造フォールバックで既に `root` から detach
+    /// `start` は再描画による要素の差し替えで既に `root` から detach
     /// 済みの要素であり得る（[`handle_input`] の `data-action-input` 経路の
     /// 既知の事情、モジュール冒頭 doc「`"input"` dispatch と
     /// `crate::events::wire_events` の二重 dispatch 回避」節参照）。detach
@@ -1753,7 +1753,7 @@ mod wiring {
                         });
                     }
                 }
-                // dispatch が構造フォールバック再描画を誘発すると、上の
+                // dispatch が要素を差し替える再描画を誘発すると、上の
                 // `sync_selection` による `hidden`/`data-selected`/
                 // `aria-activedescendant` の直書きが失われ得る。
                 // `reflect_filter` に現在の絞り込み・選択状態の再反映を
@@ -2060,7 +2060,7 @@ mod wiring {
                 payload: value.clone(),
             });
         }
-        // dispatch が構造フォールバック再描画を誘発すると、上の
+        // dispatch が要素を差し替える再描画を誘発すると、上の
         // `sync_selection` による `hidden`/`data-selected`/
         // `aria-activedescendant` の直書きが失われ得る
         // （[`handle_keydown`] の `MoveSelection` 分岐と同型）。続く
@@ -2074,7 +2074,7 @@ mod wiring {
         }
         // `ACTION_EXECUTE` の dispatch 直前にもフォーカス状態を再取得する。
         // 直前の `reflect_filter` 呼び出しが
-        // 構造フォールバック再描画を誘発している可能性があるため、
+        // 要素を差し替える再描画を誘発している可能性があるため、
         // `list_id` から生きた `input` を改めて解決してから記録する
         // （見つからない・List パーツが detach 済み等はダイアログが閉じた
         // ことを意味し得るため fail-closed に `None` へ倒す）。

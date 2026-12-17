@@ -29,7 +29,7 @@
 //!
 //! # Demo 内の `clipboard` root は 1 個に限る（1 root : 1 状態機械契約）
 //!
-//! `headless_clipboard` の配線は `data-copied` と indicator の反映を、`Runtime::mount`/`hydrate` に渡されたマウントルート配下の**全** `clipboard`
+//! `headless_clipboard` の配線は `data-copied` と indicator の反映を、`OwnedRuntime` のマウントルート配下の**全** `clipboard`
 //! パーツへ及ぼす（`settings_api_key_created` と同じ制約）。そのため `clipboard` root は版 A（[`version_basic`]）の 1 個だけとする。
 //! 版 B・版 C（「リンク」タブ内）の共有 URL 表示は [`static_url_display`]（`field` + readonly の `input` + `input-group` のコピーボタン、
 //! `disabled: true`）に置き換え、`clipboard` scope の外側のため押しても何も起きないことを明示する。
