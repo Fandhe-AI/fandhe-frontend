@@ -107,7 +107,8 @@ fn shift_after<S: SpanSlot>(
 
 /// `idx` の前回値を `next` にする（`None` なら末尾へ追加、`Some` なら範囲を置き換える）。
 ///
-/// 失敗時は `Err` を返す。呼び出し側は DOM を書く前に呼ぶこと。
+/// - 前提: 呼び出し側は DOM へ書いた後に呼ぶ（書かずに失敗した値を前回値に残さないため）
+/// - エラー: 範囲の不整合・`u32` 超過で `Err`。呼び出し側はその行の更新を失敗として返す
 pub(crate) fn set_prev<S: SpanSlot>(
     buf: &mut String,
     slots: &mut [S],
