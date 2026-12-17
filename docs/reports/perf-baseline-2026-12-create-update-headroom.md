@@ -232,12 +232,12 @@ plain の op 平均（5 ラウンドの中央値 [範囲]）は create 1.406 [1.
 ### 限界
 
 - 本ベンチの束縛はテキストだけで URL 検証は走らない。`checked` の寄与は下限。
-- 増幅の傾きは 7 回分の差を 100 反復の平均で測る推定で、`owned-vecx8` の create は差が小さくノイズに埋もれる（範囲が負にまたがる）。update は区間の直接計時と同じ桁で一致する。
+- 増幅の傾きは 7 回分の差を 100 反復の平均で測る推定で、`owned-vecx8` の create は差が小さくノイズに埋もれる（範囲が負にまたがる）。update の傾き（0.001 ms）と区間の直接計時（0.005 ms）はどちらも閾値 0.0056 ms 以下で、桁は近いが一致はしない（区間は `old_rows` の移し替えを含み、増幅パッチの `None` 埋めとは中身が違う）。
 - `full` の DOM 時間は per-call 計時の偏り（約 1.95 倍）を持つ参考値で、Rust のみの値は区間から引いた推定。
 - update の 0.1 ms は計時の最小単位（0.005 ms）の約 20 倍で、1 ラウンドの変動（0.108〜0.113）を無視できない。C2 の update は範囲が狭く（0.010〜0.010）閾値を安定して超えるが、効果の確認は実装後の Mac mini 計測で行う。
 - paint と P/E コアの配置は測っていない。
 
 ### 再現
 
-- Mac mini の環境は #4496 と同じ。`bench/owned-stage-timing/README.md` の手順で、`spike.sh build`（8 構成）→ ラウンドごとに構成を回転して `bench/stage-timing/run.mjs --profile owned --reps 100` を 5 ラウンド → `aggregate.mjs`。入力は `--plain --marks --full --nochecked --checkedx8 --findslotx8 --allocx8 --vecx8`。
+- Mac mini の環境は #4496 と同じ。`bench/owned-stage-timing/README.md` の手順で、`spike.sh build`（7 構成をビルド、計測は 8 構成）→ ラウンドごとに構成を回転して `bench/stage-timing/run.mjs --profile owned --reps 100` を 5 ラウンド → `aggregate.mjs`。入力は `--plain --marks --full --nochecked --checkedx8 --findslotx8 --allocx8 --vecx8`。
 - 生データは `docs/reports/assets/owned-stage-timing-4502/`（`README.txt` に一覧）。
