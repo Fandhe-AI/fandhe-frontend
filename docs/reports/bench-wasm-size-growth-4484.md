@@ -164,5 +164,39 @@ main の wasm（raw 89,866 B、gzip 38,453 B）の大きな項目を分類する
 
 - Mac mini での判定（#4520）。CSR の create・update の p50 の A/B は取っていない。反映経路の分岐が const で決まるだけなので、入れ子を使わないビューの実行経路は変わらないが、未検証
 - 実行時の fmt の除去と `(&str, usize)` の整列の置換は、採否を測っていない。後続で単独 300 B 以上の削減を測ってから判断する
-- 配布 wasm とビルド機の絶対パス: panic の位置情報に `crates/wasm-full/src/...` や rustc・cargo registry のパスが入り、パスの長さで payload が機械ごとに変わる。ユーザー名を含むパスが配布物に入りうる。`--remap-path-prefix` を build 構成へ入れる案は、計測条件と配布構成の変更にあたるため本記録では実装していない。#4527 で扱う
+- 配布 wasm とビルド機の絶対パス: panic の位置情報に `crates/wasm-full/src/...` や rustc・cargo registry のパスが入り、パスの長さで payload が機械ごとに変わる。ユーザー名を含むパスが配布物に入りうる。#4527 で扱い、13 章に記録した
 - wasm-opt は 129 での測定。pin の 116 での再測定は CI・#4520 に委ねる
+
+## 13. ビルド機の絶対パスの除去（#4527）
+
+### 13.1 変更
+
+- 配布物（`dist-server/build.rs` のネストビルド）・`bundle_size` 計測・bench の 4 構成・`fw new --template app` の `tools/wasm/build.sh` に、cargo の `--config` 経由で `--remap-path-prefix` を渡す。`RUSTFLAGS` は使わない（`.cargo/config.toml` の `opt-level=s` が無視されるため）
+- remap の対象は、ホーム・cargo home・rust-src（std の `/rustc/<commit-hash>` と同じ形へそろえる）・リポジトリまたはプロジェクトの root・target dir。一般的なものを先、具体的なものを後に並べる（rustc は最後に一致したものを使う）
+- 最終 `_bg.wasm` に同じ位置のパスが残っていれば fail-closed で停止する。配布物は `build.rs`、`bundle_size` は assert、bench とテンプレートは build.sh が検査する。値は出さずラベルだけを報告する
+- `-Zlocation-detail` による位置情報そのものの削除は nightly 専用のため対象外
+
+### 13.2 計測
+
+条件: 配布構成と同じ feature、`cargo build --release --locked` → `wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section` → `wasm-opt -Os --strip-debug --strip-producers`（wasm-opt 129）。前後とも同じツールで、remap の有無だけを変えた。
+
+| 状態 | raw | gzip -9 | Brotli q11 | ホーム配下の絶対パス | `toolchains` |
+|---|---|---|---|---|---|
+| 変更前 | 218,305 B | 100,662 B | 85,193 B | 1 行 | 1 行 |
+| 変更後 | 218,081 B | 100,576 B | 85,092 B | 0 | 0 |
+
+- 差は raw -224 B、gzip -86 B、Brotli -101 B。§2 の採用基準（300 B 以上）は満たさない。採用理由は、ユーザー名を含むパスが配布物に入る情報露出の除去と、payload がビルド機のパス長に依存しなくなる再現性である
+- `registry/src` は `/cargo/registry/src/...` の形で 1 件残る。ホームを含まない
+- `bundle_size` の gzip 合計は 109,332 B（上限 200,000 B 内）
+- bench 構成（独立 workspace の path 依存）と `fw new --template app` の生成物でも、ホーム配下の絶対パスと `toolchains` が 0 件になることを確かめた
+
+### 13.3 CSR の非退行
+
+- 反映経路・公開 API・既定エスケープ・URL 検証は変えていない。変わるのは rodata のパス文字列（panic の位置情報）だけである
+- 既存の native テスト（`dist-server`、`wasm-full` の `bundle_size`）は通る
+
+### 13.4 未検証・後続の課題候補
+
+- Mac mini での CSR の p50 の A/B（未検証）。ブラウザテスト（`wasm-bindgen-test`）はこの環境では実行していない
+- bench の `build.sh` 4 本の通し実行は、この環境の wasm-bindgen-cli が `Cargo.lock` と不一致で esbuild も未導入のため行っていない。remap と検査の部分は helper を単独で実行して確かめた（変更前は検査が停止し、変更後は通る。`RUSTFLAGS` 設定時は停止する）
+- `examples/interactive-view-transitions/tools/wasm/build.sh` と同梱コピー、`crates/xtask/src/wasm_node_smoke.rs`、`bench/owned-dom` は対象外
