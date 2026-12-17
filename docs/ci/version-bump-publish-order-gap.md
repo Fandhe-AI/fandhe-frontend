@@ -494,8 +494,7 @@ gate e2e の三すくみ（§1・§5）を解消したが、`templates/app/wasm/
 検知するため、「バンプ PR 内では lock を更新できない」「lock を更新しない
 PR は ai-review が P1 でブロックする」という新たな構造的デッドロックが
 PR #1304 で顕在化した。後続 PR への先送りは、ai-review の gate が
-stale lock で落ちるため、そのままではマージできない（マージには承認付きの
-bypass が要る。§10.4）。
+stale lock で落ちるため、そのままではマージできない（§10.4）。
 
 2026-08-10 のユーザー決定で、バンプ PR が open のまま PR ブランチから先行公開し、
 同一 PR 内で lock を再生成してからマージする同時公開フローを採用した（#1306）。
@@ -515,33 +514,28 @@ PR ブランチからの先行公開は、次の理由で使えません。旧�
 ### 10.3 残存リスク
 
 - マージ後に公開するため、未マージの PR の版が crates.io に残るリスクはなくなった。
-- bypass したマージは gate を通らない。マージ前の確認は人に依存する（§10.4 の条件）。
+- ai-review の gate が stale lock 指摘で落ちたバンプ PR は、直して gate を通すまでマージできず、公開も止まる（§10.4）。
+- #4522 は gate が失敗した状態でマージされた（過去の例外。手順には含めない）。
 - バンプ PR のマージから lock 再生成 PR のマージまでの間、`main` のテンプレート lock は未公開版に対して stale になる。この間の `main` の CI は、#4522 の実例では success だった。
 
 ### 10.4 現行の手順（main から公開 → lock 再生成 PR → cli 公開）
 
 #### 流れ
 
-1. **バンプ PR**: テンプレートの `Cargo.toml` を未公開版へ上げる（`template_vendor_drift` の要求）。lock は公開前に再生成できないので据え置く。CI は、未公開バージョン起因で構造的に fail するもの（`template_vendor_drift`・`template-app-wasm-smoke`・ai-review の stale lock 指摘）を除き、すべて green であることを確認する。**`version-bump-guard` は除外対象に含めない**（green 必須。バンプ漏れ・`version` 誤記・免除設定の不備を示すコード起因のシグナルであり、「公開すれば直る」と扱わない）。PR ブランチからの `mode: dry-run-only` は任意の事前確認として使える。ai-review の gate が通ればそのままマージする。
+1. **バンプ PR**: テンプレートの `Cargo.toml` を未公開版へ上げる（`template_vendor_drift` の要求）。lock は公開前に再生成できないので据え置く。CI は、未公開バージョン起因で構造的に fail するもの（`template_vendor_drift`・`template-app-wasm-smoke`）を除き、すべて green であることを確認する。**ai-review の gate も除外対象に含めない**（必須）。**`version-bump-guard` は除外対象に含めない**（green 必須。バンプ漏れ・`version` 誤記・免除設定の不備を示すコード起因のシグナルであり、「公開すれば直る」と扱わない）。PR ブランチからの `mode: dry-run-only` は任意の事前確認として使える。ai-review の gate が通ればそのままマージする。
 2. **`main` からの公開**: マージ後、cli 以外を依存順に公開する（下記「公開の実行」）。
 3. **lock 再生成 PR**: 公開後に 2 つの lock を再生成し、同梱コピーへ揃える（下記「lock の再生成」）。
 4. **cli 公開**: lock 再生成 PR のマージ後に、同じ手順を `crate=fandhe-frontend-cli` で実行する。cli は同梱テンプレートの依存が sparse index に反映され、lock を再生成したあとに公開する。先に公開すると、生成したアプリが依存を解決できない期間が生じる。cli は workspace 内依存を持たないためトポロジカル順では先頭になるが、この理由で最後に公開する。cli を公開するのは、対象 PR が未公開の cli の版を用意した場合に限る。既公開の版のままでは `release.yml` の既公開チェックで dry-run が止まる。
 
 実例: #4522 → `main`（865fff8bd）から依存順に公開 → lock 再生成 PR #4525（cli を +1）→ cli 公開。
 
-#### stale lock 指摘と bypass
+#### stale lock 指摘
 
 ai-review がバンプ PR の stale lock を P1 にすることがある（結果は一定しない）。
 
-- gate が通ればそのままマージする。
-- gate が「完了したレビューのブロック理由が既知の stale lock 指摘だけ」で落ちる場合に限り、マージには ruleset の一時的な bypass が要る。次をすべて満たす。
-  - そのたびにユーザーの明示的な承認を得る。
-  - admin が行う。エージェントの独断や CI・hooks からは行わない。
-  - 常設の bypass は作らない。
-  - マージは確認した head SHA に固定する（`gh pr merge --match-head-commit`）。
-  - 戻したあと、ruleset が保存しておいた内容と一致することを diff で確かめる。
-- レビューの未完了（差分の大きさで完了しない等）や、stale lock 以外の P0/P1 は、この条件に含めない。修正するか、既知パターンのみに収束させる。
-- 実例: #4522 は gate が失敗した状態でマージされた。
+- ai-review の gate は必須のまま扱う。gate を迂回してマージする手順は設けない。
+- gate が落ちたときは、指摘を直すか変更を縮めて、再レビューで gate を通してからマージする。
+- 指摘の扱いそのものを変える必要がある場合は、レビュー基準（`AGENTS.md`）の変更として別の PR で提案する。
 
 #### 公開の実行
 
