@@ -1,0 +1,18 @@
+== before (5 ランの p50_ms の下側中央値・範囲・p95 の中央値・mean_ms の中央値・ラン別 p50)
+rows_ok all: True  escape_ok all: True  versions: ['0.12.0']
+create_ms         p50_lowmed=6.900 range=[6.700,7.900] p95_med=7.900 mean_med=7.040 runs_p50=[6.7, 6.8, 6.9, 7.5, 7.9] runs_mean=[7.008, 7.04, 7.016, 7.684, 8.06]
+update_ms         p50_lowmed=1.700 range=[1.600,2.100] p95_med=1.900 mean_med=1.680 runs_p50=[1.6, 1.6, 1.7, 1.9, 2.1] runs_mean=[1.664, 1.66, 1.68, 1.9, 2.128]
+clear_ms          p50_lowmed=0.600 range=[0.600,0.600] p95_med=0.700 mean_med=0.576 runs_p50=[0.6, 0.6, 0.6, 0.6, 0.6] runs_mean=[0.576, 0.576, 0.544, 0.596, 0.636]
+create_op_ms      p50_lowmed=1.400 range=[1.400,1.600] p95_med=1.600 mean_med=1.436 runs_p50=[1.4, 1.4, 1.4, 1.5, 1.6] runs_mean=[1.408, 1.436, 1.432, 1.536, 1.616]
+update_op_ms      p50_lowmed=0.200 range=[0.200,0.200] p95_med=0.200 mean_med=0.164 runs_p50=[0.2, 0.2, 0.2, 0.2, 0.2] runs_mean=[0.164, 0.156, 0.16, 0.164, 0.172]
+clear_op_ms       p50_lowmed=0.600 range=[0.500,0.600] p95_med=0.700 mean_med=0.564 runs_p50=[0.6, 0.6, 0.5, 0.6, 0.6] runs_mean=[0.564, 0.564, 0.532, 0.572, 0.62]
+create_layout_ms  p50_lowmed=5.300 range=[5.300,6.100] p95_med=6.600 mean_med=5.604 runs_p50=[5.3, 5.3, 5.3, 5.9, 6.1] runs_mean=[5.6, 5.604, 5.584, 6.148, 6.444]
+== after (5 ランの p50_ms の下側中央値・範囲・p95 の中央値・mean_ms の中央値・ラン別 p50)
+rows_ok all: True  escape_ok all: True  versions: ['0.12.2']
+create_ms         p50_lowmed=7.000 range=[6.800,7.700] p95_med=8.100 mean_med=7.212 runs_p50=[6.8, 7.1, 7, 7.7, 6.9] runs_mean=[7.132, 7.268, 7.212, 7.788, 7.02]  limit=7.100 -> PASS
+update_ms         p50_lowmed=1.600 range=[1.600,1.800] p95_med=2.000 mean_med=1.684 runs_p50=[1.6, 1.6, 1.6, 1.8, 1.6] runs_mean=[1.692, 1.684, 1.664, 1.876, 1.68]  limit=1.600 -> PASS
+clear_ms          p50_lowmed=0.600 range=[0.500,0.600] p95_med=0.700 mean_med=0.560 runs_p50=[0.6, 0.6, 0.5, 0.6, 0.6] runs_mean=[0.568, 0.544, 0.54, 0.6, 0.56]  limit=0.600 -> PASS
+create_op_ms      p50_lowmed=1.500 range=[1.500,1.600] p95_med=1.600 mean_med=1.480 runs_p50=[1.5, 1.5, 1.5, 1.6, 1.5] runs_mean=[1.48, 1.484, 1.452, 1.56, 1.464]  limit=1.300 -> FAIL
+update_op_ms      p50_lowmed=0.100 range=[0.100,0.100] p95_med=0.200 mean_med=0.128 runs_p50=[0.1, 0.1, 0.1, 0.1, 0.1] runs_mean=[0.104, 0.128, 0.132, 0.14, 0.116]  limit=0.100 -> PASS
+clear_op_ms       p50_lowmed=0.500 range=[0.500,0.600] p95_med=0.600 mean_med=0.544 runs_p50=[0.5, 0.5, 0.5, 0.6, 0.5] runs_mean=[0.544, 0.528, 0.536, 0.576, 0.548]  limit=0.500 -> PASS
+create_layout_ms  p50_lowmed=5.500 range=[5.300,6.100] p95_med=6.700 mean_med=5.760 runs_p50=[5.3, 5.5, 5.5, 6.1, 5.3] runs_mean=[5.652, 5.784, 5.76, 6.228, 5.556]
