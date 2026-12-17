@@ -86,6 +86,7 @@ fn public_surface_is_exactly_the_reviewed_set() {
             "pub fn bindings(&self) -> &'static [Binding] {",
             "pub(crate) fn is_from(&self, parsed: &ParsedTemplate) -> bool {",
             "pub fn set(&mut self, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
+            "pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
             "pub fn clear(&mut self, binding: &Binding) -> Result<(), JsValue> {",
         ],
         "public surface changed: no public item or impl may accept a runtime string"

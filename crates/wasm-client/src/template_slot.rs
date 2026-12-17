@@ -14,6 +14,16 @@ pub(crate) fn find_slot(bindings: &[Binding], target: &Binding) -> Option<usize>
     bindings.iter().position(|b| b == target)
 }
 
+/// `hint` の束縛が `target` と値で等しければ `hint`、違えば（範囲外を含む）[`find_slot`] の結果を返す。
+///
+/// 戻り値は常に `find_slot(bindings, target)` と同じで、別テンプレートの束縛は拒否のまま。
+pub(crate) fn find_slot_at(bindings: &[Binding], hint: usize, target: &Binding) -> Option<usize> {
+    match bindings.get(hint) {
+        Some(b) if b == target => Some(hint),
+        _ => find_slot(bindings, target),
+    }
+}
+
 /// 書き込みが必要なら `true`。前回値が無い、値が違う、または URL 属性なら `true`。
 pub(crate) fn needs_write(kind: BindKind, prev: Option<&str>, next: &str) -> bool {
     match kind {
@@ -133,6 +143,27 @@ mod tests {
 
     const A: Template = template!("p"("class" = bind)[("a"("href" = bind)[text]) text]);
     const B: Template = template!("div"("id" = bind)[text]);
+
+    #[test]
+    fn find_slot_at_equals_find_slot_for_any_hint() {
+        let bs = A.bindings();
+        for (i, b) in bs.iter().enumerate() {
+            assert_eq!(find_slot_at(bs, i, b), Some(i));
+            for h in 0..=bs.len() + 1 {
+                assert_eq!(find_slot_at(bs, h, b), find_slot(bs, b));
+            }
+        }
+    }
+
+    #[test]
+    fn find_slot_at_rejects_foreign_binding() {
+        let bs = A.bindings();
+        for b in B.bindings() {
+            for h in 0..=bs.len() + 1 {
+                assert_eq!(find_slot_at(bs, h, b), None);
+            }
+        }
+    }
 
     #[test]
     fn find_slot_matches_by_value() {

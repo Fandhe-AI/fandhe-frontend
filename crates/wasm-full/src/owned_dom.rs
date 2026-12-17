@@ -382,10 +382,15 @@ mod runtime {
         }
     }
 
-    fn write(inst: &mut TemplateInstance, b: &Binding, v: Option<&str>) -> Result<(), JsValue> {
+    fn write(
+        inst: &mut TemplateInstance,
+        idx: usize,
+        b: &Binding,
+        v: Option<&str>,
+    ) -> Result<(), JsValue> {
         let checked = v.and_then(|s| b.checked(s));
         match (write_op(b.kind(), checked.map(|c| c.as_str())), checked) {
-            (WriteOp::Set(_), Some(bv)) => inst.set(bv).map(|_| ()),
+            (WriteOp::Set(_), Some(bv)) => inst.set_at(idx, bv).map(|_| ()),
             // 値なしのテキストは clear が空文字を書く。
             _ => inst.clear(b),
         }
@@ -469,7 +474,7 @@ mod runtime {
                     State::Single(inst) => {
                         for (b, binding) in inst.bindings().iter().enumerate() {
                             let v = comp.value(i, b);
-                            let r = write(inst, binding, v.as_deref());
+                            let r = write(inst, b, binding, v.as_deref());
                             region_ok &= r.is_ok();
                             keep_first(&mut first, r);
                         }
@@ -487,7 +492,7 @@ mod runtime {
                         let result = list.update(&self.document, &keys, |pos, row| {
                             for (b, binding) in row.bindings().iter().enumerate() {
                                 let v = comp.row_value(i, pos, b);
-                                write(row, binding, v.as_deref())?;
+                                write(row, b, binding, v.as_deref())?;
                             }
                             Ok(())
                         });
@@ -532,7 +537,7 @@ mod runtime {
             };
             list.update(&self.document, &keys, |pos, row| {
                 for (b, binding) in row.bindings().iter().enumerate() {
-                    write(row, binding, comp.row_value(i, pos, b).as_deref())?;
+                    write(row, b, binding, comp.row_value(i, pos, b).as_deref())?;
                 }
                 let ck = child_keys
                     .get(pos)
@@ -541,6 +546,7 @@ mod runtime {
                     for (b, binding) in crow.bindings().iter().enumerate() {
                         write(
                             crow,
+                            b,
                             binding,
                             comp.child_row_value(i, pos, cpos, b).as_deref(),
                         )?;
