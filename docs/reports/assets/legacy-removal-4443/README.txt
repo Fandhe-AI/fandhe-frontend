@@ -1,4 +1,4 @@
-#4443 旧経路を削除した後の配布サイズと CSR の速さを Mac mini で測り直す（perf-baseline-2026-12.md §41）の生データ。
+#4443 旧経路を削除した後の配布サイズと CSR の速さを Mac mini で測り直す（perf-baseline-2026-12-legacy-removal.md §41）の生データ。
 
 計測コミット（after）: edd3d0bfee50d58735101a1ed85999e0ca6819f4（main。#4478〜#4482 を含む）
 比較コミット（before、配布 wasm のみ）: f2e789caa52102ca1d7a4872c997232e5b617539（wasm-full 0.50.0）

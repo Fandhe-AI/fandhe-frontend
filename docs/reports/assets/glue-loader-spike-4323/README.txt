@@ -1,4 +1,4 @@
-#4323 glue ローダー構成のスパイク生データ。解釈と判定は docs/reports/perf-baseline-2026-12.md の該当節。
+#4323 glue ローダー構成のスパイク生データ。解釈と判定は docs/reports/perf-baseline-2026-12-glue-loader-preload.md §23。
 - payload-<id>.txt: node bench/payload/measure.mjs --framework fandhe の出力（gzip・Brotli 込み）
 - init-<id>.jsonl: bench/glue-loader/init_time.mjs の 7 ラン（1 ラン 20 ナビゲーションの中央値）。交互に計測
 - rows-check.jsonl: 各構成で create() を 1 回呼んだ #bench-body tr の行数（1000）

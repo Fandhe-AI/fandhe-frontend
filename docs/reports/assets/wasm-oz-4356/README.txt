@@ -1,4 +1,4 @@
-#4356 -Oz を pin の wasm-opt 116 で Mac mini 計測（perf-baseline-2026-12.md §31）の生データ。
+#4356 -Oz を pin の wasm-opt 116 で Mac mini 計測（perf-baseline-2026-12-hashbrown-wasm-oz.md §31）の生データ。
 
 計測コミット（BASE）: a680713d92adf61856f4895109602db5a5955e46
 構成: os（無改変、wasm-opt -Os）/ oz（bench/wasm-oz/oz.patch、wasm-opt -Oz）。rustc 側の opt-level は変えていない

@@ -1,4 +1,4 @@
-#4368 DOM 所有権モデルのスパイクを Mac mini で測って採否を判定する（perf-baseline-2026-12.md §34）の生データ。
+#4368 DOM 所有権モデルのスパイクを Mac mini で測って採否を判定する（perf-baseline-2026-12-owned-dom-runtime.md §34）の生データ。
 
 計測コミット（BASE）: 301d15d3eee81510a4cf20c5822cddca37ea88f5
 構成: fandhe（bench/csr/fandhe、現行の製品経路）/ owned-dom（bench/owned-dom、手書きスパイク）。どちらも BASE を同じ展開パスで 1 回ビルドし、dist を変えずに全ランを測った
