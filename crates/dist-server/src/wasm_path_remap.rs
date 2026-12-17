@@ -9,6 +9,21 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// ネストビルドと `rustc` 検出へ引き継ぐ環境変数の許可リスト（これ以外は遮断する）。
+/// `build.rs` と `bundle_size.rs` が同じ関数を使い、計測と配布物の環境を揃える。
+pub fn nested_build_env() -> Vec<(String, String)> {
+    [
+        "PATH",
+        "HOME",
+        "CARGO_HOME",
+        "RUSTUP_HOME",
+        "RUSTUP_TOOLCHAIN",
+    ]
+    .iter()
+    .filter_map(|key| std::env::var(key).ok().map(|v| (key.to_string(), v)))
+    .collect()
+}
+
 /// remap の置き換え元になるビルド機のパス。未取得のものは `None` / 空で、その remap を出さない。
 #[derive(Debug, Default, Clone)]
 pub struct RemapInputs {

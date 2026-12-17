@@ -166,7 +166,8 @@ fi
 # --- (c) wasm32 ビルド ---
 # ビルド機の絶対パス（ホーム・cargo home・rust-src・プロジェクト）を wasm へ残さないため
 # `--remap-path-prefix` を付ける。一致が複数なら後ろが優先なので、一般的なものを先に並べる。
-# TOML へ埋めるため、引用符・バックスラッシュ・制御文字・空白を含むパスは fail-closed で拒否する。
+# TOML へ埋めるため、引用符・バックスラッシュ・制御文字を含むパスは fail-closed で拒否する。
+# 空白は `RUSTFLAGS` へ空白区切りで足す経路でだけ拒否する（`--config` の文字列には入れられる）。
 if [ -n "${CARGO_ENCODED_RUSTFLAGS:-}" ]; then
   echo "error: CARGO_ENCODED_RUSTFLAGS is set; unset it so the path remap can be applied." >&2
   exit 1
@@ -183,8 +184,8 @@ remap_flags=()
 leak_needles=()
 for p in "${remap_home}" "${remap_cargo_home}" "${remap_sysroot}" "${target_dir}" "${remap_roots[@]}"; do
   case "${p}" in
-    *'"'* | *'\'* | *[[:space:]]* | *[[:cntrl:]]*)
-      echo "error: a build machine path contains a character that cannot be remapped safely (quote, backslash, whitespace or control character)." >&2
+    *'"'* | *'\'* | *[[:cntrl:]]*)
+      echo "error: a build machine path contains a character that cannot be remapped safely (quote, backslash or control character)." >&2
       exit 1
       ;;
   esac
@@ -209,11 +210,49 @@ for p in "${remap_roots[@]}"; do
 done
 remap_flags+=("--remap-path-prefix=${target_dir%/}/=/target/")
 leak_needles+=("TARGET_DIR:${target_dir%/}/")
+# 設定ファイルの `build.rustflags` を持つか（`[build]` 表の `rustflags`・最上位の `build.rustflags`・インライン表）。
+config_has_build_rustflags() {
+  awk '
+    /^[[:space:]]*\[/ { header = $0; gsub(/[[:space:]]/, "", header); seen = 1; in_build = (header == "[build]"); next }
+    in_build && /^[[:space:]]*rustflags[[:space:]]*=/ { found = 1 }
+    !seen && /^[[:space:]]*build[[:space:]]*\.[[:space:]]*rustflags[[:space:]]*=/ { found = 1 }
+    !seen && /^[[:space:]]*build[[:space:]]*=[[:space:]]*\{.*rustflags/ { found = 1 }
+    END { exit found ? 0 : 1 }
+  ' "$1"
+}
 remap_cargo_args=()
 if [ -n "${RUSTFLAGS:-}" ]; then
   # RUSTFLAGS があると config の rustflags は無視されるため、利用者の値の末尾へ足す。
+  for p in "${remap_home}" "${remap_cargo_home}" "${remap_sysroot}" "${target_dir}" "${remap_roots[@]}"; do
+    case "${p}" in
+      *[[:space:]]*)
+        echo "error: a build machine path contains whitespace, which cannot be appended to RUSTFLAGS safely." >&2
+        echo "fix: unset RUSTFLAGS (put the flags in [target.wasm32-unknown-unknown] rustflags of .cargo/config.toml instead)." >&2
+        exit 1
+        ;;
+    esac
+  done
   export RUSTFLAGS="${RUSTFLAGS} ${remap_flags[*]}"
 else
+  # cargo は target 別の rustflags があると `build.rustflags` を使わない。黙って落とさないよう停止する。
+  build_rustflags_found=0
+  if [ -n "${CARGO_BUILD_RUSTFLAGS:-}" ]; then build_rustflags_found=1; fi
+  config_dir="${PWD}"
+  while [ "${build_rustflags_found}" -eq 0 ]; do
+    for f in "${config_dir%/}/.cargo/config.toml" "${config_dir%/}/.cargo/config"; do
+      if [ -f "${f}" ] && config_has_build_rustflags "${f}"; then build_rustflags_found=1; fi
+    done
+    if [ "${config_dir}" = "/" ]; then break; fi
+    config_dir="$(dirname -- "${config_dir}")"
+  done
+  for f in "${remap_cargo_home%/}/config.toml" "${remap_cargo_home%/}/config"; do
+    if [ -f "${f}" ] && config_has_build_rustflags "${f}"; then build_rustflags_found=1; fi
+  done
+  if [ "${build_rustflags_found}" -ne 0 ]; then
+    echo "error: build.rustflags is set (CARGO_BUILD_RUSTFLAGS or a [build] table in .cargo/config.toml); cargo would ignore it once this script adds target rustflags for the path remap." >&2
+    echo "fix: move the flags to [target.wasm32-unknown-unknown] rustflags in .cargo/config.toml, or pass them via RUSTFLAGS." >&2
+    exit 1
+  fi
   remap_joined=""
   for f in "${remap_flags[@]}"; do remap_joined="${remap_joined:+${remap_joined},}\"${f}\""; done
   remap_cargo_args=(--config "target.wasm32-unknown-unknown.rustflags=[${remap_joined}]")

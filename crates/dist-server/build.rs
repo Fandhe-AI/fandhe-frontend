@@ -446,7 +446,8 @@ fn run_wasm_stage(workspace_root: &Path, out_dir: &Path) -> Result<Vec<(String, 
     //
     // ネストビルド自体は cargo 標準の増分キャッシュが効くため常に実行する。
     // キャッシュ制御の対象はこの後段の `wasm-bindgen`/`wasm-opt` 実行のみ。
-    let remap = wasm_path_remap::RemapInputs::detect(workspace_root, &nested_build_env())?;
+    let remap =
+        wasm_path_remap::RemapInputs::detect(workspace_root, &wasm_path_remap::nested_build_env())?;
     let leak_needles = wasm_path_remap::leak_needles(&remap);
     let wasm_binary_path = run_wasm_build(workspace_root, &remap)?;
     let wasm_assets_dir = out_dir.join("wasm-assets");
@@ -617,20 +618,6 @@ fn installed_wasm_bindgen_cli_version() -> Result<String, String> {
         .ok_or_else(|| "unexpected `wasm-bindgen --version` output format".to_string())
 }
 
-/// ネストビルドと `rustc` 検出へ引き継ぐ環境変数の許可リスト（これ以外は遮断する）。
-fn nested_build_env() -> Vec<(String, String)> {
-    [
-        "PATH",
-        "HOME",
-        "CARGO_HOME",
-        "RUSTUP_HOME",
-        "RUSTUP_TOOLCHAIN",
-    ]
-    .iter()
-    .filter_map(|key| env::var(key).ok().map(|v| (key.to_string(), v)))
-    .collect()
-}
-
 /// ネストした `cargo build -p fandhe-frontend-wasm-full --target wasm32-unknown-unknown
 /// --release` を実行し、生成された `.wasm` バイナリの絶対パスを返す。
 ///
@@ -656,7 +643,7 @@ fn run_wasm_build(
 
     let mut command = Command::new(&cargo);
     command.env_clear();
-    command.envs(nested_build_env());
+    command.envs(wasm_path_remap::nested_build_env());
     command
         .arg("--config")
         .arg(&remap_config)

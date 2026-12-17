@@ -20,6 +20,7 @@
 use fandhe_frontend_dist_server::encoding::AcceptEncoding;
 use fandhe_frontend_dist_server::routes;
 use fandhe_frontend_dist_server::speculation::SpeculationMode;
+use fandhe_frontend_dist_server::wasm_path_remap;
 
 fn route_request(path: &str) -> routes::RouteResponse {
     routes::route_request(path, AcceptEncoding::IDENTITY, SpeculationMode::Off)
@@ -173,27 +174,14 @@ fn served_wasm_binary_has_no_build_machine_paths() {
     // 配布 wasm にビルド機のホーム・checkout 先の絶対パスが残らないこと（値は出さずラベルだけ報告する）。
     let response = route_request("/static/wasm/fandhe_frontend_wasm_full_bg.wasm");
     assert_eq!(response.status, 200);
-    let mut needles: Vec<(&str, Vec<u8>)> = Vec::new();
-    if let Some(home) = std::env::var("HOME").ok().filter(|h| h.len() > 1) {
-        needles.push((
-            "HOME",
-            format!("{}/", home.trim_end_matches('/')).into_bytes(),
-        ));
-    }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
-        .and_then(|p| p.to_str());
-    if let Some(root) = root {
-        needles.push(("WORKSPACE_ROOT", format!("{root}/").into_bytes()));
-    }
-    for (label, needle) in &needles {
-        assert!(
-            !response
-                .body
-                .windows(needle.len())
-                .any(|w| w == needle.as_slice()),
-            "wasm binary still contains a build machine path ({label})"
-        );
+        .expect("workspace root");
+    let inputs = wasm_path_remap::RemapInputs::detect(root, &wasm_path_remap::nested_build_env())
+        .unwrap_or_else(|message| panic!("{message}"));
+    let needles = wasm_path_remap::leak_needles(&inputs);
+    if let Some(label) = wasm_path_remap::find_leak(&response.body, &needles) {
+        panic!("wasm binary still contains a build machine path ({label})");
     }
 }

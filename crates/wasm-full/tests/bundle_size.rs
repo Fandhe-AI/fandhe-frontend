@@ -297,25 +297,11 @@ mod wasm_build_enabled_tests {
 /// ネストビルドへそのまま伝播し、ここで計測する `.wasm`/glue 成果物が
 /// `dist-server/build.rs`（REQ-11 サイズ計測の配布基準）が実際に生成する
 /// ものと異なりうる。
-/// ネストビルドへ引き継ぐ環境変数の許可リスト（`dist-server/build.rs::nested_build_env` と同一）。
-fn nested_build_env() -> Vec<(String, String)> {
-    [
-        "PATH",
-        "HOME",
-        "CARGO_HOME",
-        "RUSTUP_HOME",
-        "RUSTUP_TOOLCHAIN",
-    ]
-    .iter()
-    .filter_map(|key| env::var(key).ok().map(|v| (key.to_string(), v)))
-    .collect()
-}
-
 fn build_wasm_full_release(workspace_root: &Path) -> PathBuf {
     let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     let target_dir = workspace_root.join("target").join("bundle-size-check");
 
-    let allowed_env = nested_build_env();
+    let allowed_env = wasm_path_remap::nested_build_env();
     let remap = wasm_path_remap::RemapInputs::detect(workspace_root, &allowed_env)
         .unwrap_or_else(|message| panic!("{message}"));
     let remap_config = wasm_path_remap::remap_flags(&remap)
@@ -830,8 +816,9 @@ fn wasm_full_bundle_gzip_size_within_req11_limit() {
     );
 
     // 配布物と同じ remap を通した最終 `.wasm` にビルド機の絶対パスが残らないこと（値は出さずラベルだけ報告）。
-    let remap = wasm_path_remap::RemapInputs::detect(&workspace_root, &nested_build_env())
-        .unwrap_or_else(|message| panic!("{message}"));
+    let remap =
+        wasm_path_remap::RemapInputs::detect(&workspace_root, &wasm_path_remap::nested_build_env())
+            .unwrap_or_else(|message| panic!("{message}"));
     let needles = wasm_path_remap::leak_needles(&remap);
     for path in files
         .iter()
