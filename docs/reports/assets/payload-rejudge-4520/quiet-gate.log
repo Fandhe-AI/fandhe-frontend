@@ -1,0 +1,8 @@
+22:48:14 pre-build load1=1.25 busy=[]
+22:48:44 pre-build load1=1.16 busy=[]
+22:49:15 pre-build load1=1.31 busy=[]
+pre-build QUIET_OK tries=1 waited=0s max_load1=1.31
+22:56:26 pre-measure load1=1.31 busy=[]
+22:56:56 pre-measure load1=1.51 busy=[]
+22:57:26 pre-measure load1=1.38 busy=[]
+pre-measure QUIET_OK tries=1 waited=0s max_load1=1.51
