@@ -25,7 +25,7 @@ function run({ mode, ver, opMs, t, ct, cn, reps = 2 }) {
 
 // 区間時間の合計 = op 時間（構成上の恒等式）。rows_build に clone 100 回 0.2 ms・write 200 回 0.1 ms、assemble に write 300 回 0.15 ms。
 const t = new Array(ns).fill(0);
-t[si("action")] = 0.5; t[si("keys")] = 0.05; t[si("rows_build")] = 1.0; t[si("insert")] = 0.3; t[si("assemble_prep")] = 0.04; t[si("assemble")] = 0.4; t[si("exit")] = 0.05;
+t[si("action")] = 0.5; t[si("keys")] = 0.05; t[si("rows_build")] = 1.0; t[si("insert")] = 0.3; t[si("fresh_alloc")] = 0.03; t[si("assemble_prep")] = 0.04; t[si("assemble")] = 0.4; t[si("exit")] = 0.05;
 const total = t.reduce((a, b) => a + b, 0);
 const ct = new Array(ns * nc).fill(0);
 const cn = new Array(ns * nc).fill(0);
@@ -42,6 +42,7 @@ assert.equal(byKey.rb_clone.calls, 100);
 assert.ok(Math.abs(byKey.rb_clone.ms - 0.2) < 1e-9);
 assert.ok(Math.abs(byKey.rb_rust.ms - 0.7) < 1e-9, "Rust のみ = 区間 − DOM");
 assert.ok(Math.abs(byKey.assemble_prep.ms - 0.04) < 1e-9);
+assert.ok(Math.abs(byKey.fresh_alloc.ms - 0.03) < 1e-9);
 assert.equal(byKey.asm_write.calls, 300);
 assert.ok(Math.abs(byKey.asm_rust.ms - 0.25) < 1e-9, "assemble の Rust のみ = 区間 − DOM");
 
@@ -73,9 +74,12 @@ assert.throws(() => render({ plain, marks: plain, full: [full] }), /mode is plai
 
 const fx = [run({ mode: "plain", ver: "owned-findslotx8", opMs: 1.414 })];
 const ax = [run({ mode: "plain", ver: "owned-allocx8", opMs: 1.407 })];
-const text = render({ plain: [plain[0]], marks: [marks], full: [full], nochecked: none, checkedx8: x8, findslotx8: fx, allocx8: ax });
+const vx = [run({ mode: "plain", ver: "owned-vecx8", opMs: 1.428 })];
+const text = render({ plain: [plain[0]], marks: [marks], full: [full], nochecked: none, checkedx8: x8, findslotx8: fx, allocx8: ax, vecx8: vx });
 assert.match(text, /工程別/);
 assert.match(text, /1 回あたりの費用/);
 assert.match(text, /C2 find_slot/);
-assert.match(text, /C4 apply の Vec 削減/);
+assert.match(text, /C4 apply の Vec 削減（判定値）\ \| create \| 0\.004 /);
+assert.match(text, /C4 区間の直接計時（fresh_alloc \+ assemble_prep） \| create \| 0\.070 /);
+assert.match(text, /apply の fresh の確保/);
 console.log("aggregate.test ok");

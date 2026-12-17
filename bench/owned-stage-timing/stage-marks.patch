@@ -46,7 +46,7 @@ index 0000000..e19b065
 +    mark_raw(id);
 +}
 diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
-index 5a980fd..c9aaa85 100644
+index 5a980fd..b02d32c 100644
 --- a/crates/wasm-client/src/template_list.rs
 +++ b/crates/wasm-client/src/template_list.rs
 @@ -167,16 +167,19 @@ impl TemplateList {
@@ -69,7 +69,20 @@ index 5a980fd..c9aaa85 100644
                  self.keys = if same {
                      old_keys
                  } else {
-@@ -216,9 +219,11 @@ impl TemplateList {
+@@ -207,18 +210,23 @@ impl TemplateList {
+         if old_keys.len() != old_rows.len() {
+             return Err(err("template list: state mismatch"));
+         }
++        crate::stage_mark::mark(12);
++        let fresh: Vec<Option<TemplateInstance>> = (0..keys.len()).map(|_| None).collect();
++        crate::stage_mark::mark(5);
+         let mut host = DomHost {
+             container: &self.container,
+             document,
+             template: &self.template,
+             old: &old_rows,
+-            fresh: (0..keys.len()).map(|_| None).collect(),
++            fresh,
              fill,
          };
          let mapping = reconcile(&mut host, old_keys, keys)?;
@@ -81,7 +94,7 @@ index 5a980fd..c9aaa85 100644
          for (i, source) in mapping.iter().enumerate() {
              let row = match source {
                  Some(j) => {
-@@ -309,12 +314,15 @@ where
+@@ -309,12 +317,15 @@ where
              return self.store(run.start, row);
          }
          let fragment = self.document.create_document_fragment();
