@@ -19,6 +19,7 @@ import {
   warmup,
 } from "./lib/harness.mjs";
 import { CATEGORY_BY_KEY, domCountersInitScript } from "./lib/dom-counters.mjs";
+import { allocProbeError } from "./lib/alloc-probe.mjs";
 import { summarize } from "./lib/counter-stats.mjs";
 import { summarizeStages } from "./lib/stage-stats.mjs";
 
@@ -169,6 +170,7 @@ async function runFramework(browser, name, chromiumNote, withStages) {
     }
     const result = {};
     let unwrapped = [];
+    const snapsByOp = {};
     for (const op of ["create", "update", "clear"]) {
       const snaps = [];
       for (let i = 0; i < REPS; i += 1) {
@@ -177,11 +179,11 @@ async function runFramework(browser, name, chromiumNote, withStages) {
         unwrapped = s.unwrapped;
         snaps.push({ dom: s.dom, alloc: s.alloc });
       }
-      if (isFandhe && snaps.every((s) => s.alloc.allocs === 0)) {
-        throw new Error(`${name}: ${op} allocs is 0 — the alloc counter instance may differ from the app's`);
-      }
+      snapsByOp[op] = snaps;
       result[op] = summarize(snaps, CATEGORY_BY_KEY);
     }
+    const probeError = isFandhe ? allocProbeError(name, snapsByOp) : null;
+    if (probeError) throw new Error(probeError);
     const { create, update, clear } = result;
     return {
       framework: name,

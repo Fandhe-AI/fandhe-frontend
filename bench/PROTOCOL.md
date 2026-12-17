@@ -732,7 +732,12 @@ BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh   # feature alloc-counter �
 node bench/csr/build.mjs
 node bench/csr/run_counters.mjs [--framework <name>]   # 1 フレームワーク 1 行の JSON
 node bench/csr/lib/counter-stats.test.mjs              # 集計の自己テスト
+node bench/csr/lib/alloc-probe.test.mjs                # 取り違え判定の自己テスト
 ```
+
+fandhe では、確保カウンタの取り違え（アプリと別の wasm インスタンスを読むこと）を create の確保件数で
+判定し、全反復で 0 件なら失敗にする（`csr/lib/alloc-probe.mjs`）。clear・update の確保 0 件は正当な
+結果として扱う。
 
 `--stages` の工程別カウンタ（§10.6）を持つビルドは現在ない。fandhe に対しては fail-closed で停止する。
 

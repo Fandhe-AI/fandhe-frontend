@@ -51,8 +51,7 @@ node bench/clear-stage-timing/profile.test.mjs && node bench/clear-stage-timing/
 pin の wasm-opt が無い手元では `BENCH_SKIP_WASM_OPT=1` でスモークだけ行い、数値は報告に使わない。
 
 決定的なカウンタ（DOM 呼び出し数・fandhe の確保と解放の数）は `BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh` と `node bench/csr/run_counters.mjs --framework fandhe|vanilla`（PROTOCOL §10）で採る。
-clear は確保が 0 件なので、`run_counters.mjs` の「確保 0 件は失敗」の確認が clear で誤って落ちる。手元では clear だけ確認を外した一時コピーで採った（リポジトリの `run_counters.mjs` は変えていない）。
-この誤判定は本スパイクの範囲外で、#4541 で直す（報告 §48.5）。直るまでは、counters の生データはリポジトリの道具だけでは再現できない。
+clear は確保が 0 件でも成功する。取り違え（別の wasm インスタンスを読むこと）の確認は、必ず確保する create の確保件数で行う（`bench/csr/lib/alloc-probe.mjs`、自己テストは `node bench/csr/lib/alloc-probe.test.mjs`）。
 
 ## 読み方と限界
 
