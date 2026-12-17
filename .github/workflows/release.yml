@@ -23,14 +23,14 @@ name: release
 # - fandhe-frontend-headless-ui → fandhe-frontend-pre-styled-ui
 # - fandhe-animation → fandhe-frontend-animation → fandhe-frontend-wasm-full（optional 依存）
 # - fandhe-animation → fandhe-frontend-pre-styled-ui（`motion` feature の optional 依存）
-# 初回公開の手順は docs/ci/version-bump-publish-order-gap.md §11、PR ブランチから公開するときの
-# environment の一時許可は同 §10.2。
+# 初回公開の手順は docs/ci/version-bump-publish-order-gap.md §11。公開（mode: publish）は既定ブランチ main
+# からのみ（共通ワークフローの guard）で、手順は同 §10.4。
 #
 # fandhe-frontend-dist-server の build.rs は WASM ビルド（wasm32 target・wasm-bindgen-cli）を要求する。
 # 本ワークフローは前提を整えないため、選択した場合は検証ビルドが環境不備として失敗する（fail-closed）。
 #
-# environment `crates-io-release` の保護は deployment branch policy（通常は main のみ）で、
-# required reviewers は設定していない（#3922）。dry-run-only は environment を通らない。
+# environment `crates-io-release` の保護は deployment branch policy（main のみ。PR ブランチを一時許可しない、
+# 同 §10.2）で、required reviewers は設定していない（#3922）。dry-run-only は environment を通らない。
 # crates.io への到達性（index.crates.io・static.crates.io）を前提とする。
 
 on:
