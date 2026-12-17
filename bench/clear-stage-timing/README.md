@@ -17,6 +17,8 @@ CSR の clear の fandhe と vanilla の差（§45 で +0.07 ms と確定。差�
 | `clear-fast-path.patch` | `fandhe-fastpath`。空列は既存の `TemplateList::clear` と同じ処理（`textContent` 1 回の後に状態を解放）で戻る |
 | `defer-state-drop.patch` | `fandhe-statedefer`。bench アプリの `Act::Clear` の状態 Vec の解放を次の create へ回す（アプリ側。フレームワークの候補ではない） |
 | `profile.mjs` | 区間表（fandhe 16・vanilla 7）。`bench/stage-timing/run.mjs` の `--profile clear` / `--profile vanilla-clear` が読む |
+| `session.sh` | 共有計測機で §48.1 の規則どおりに静かさの確認・全構成のビルド・セッション（10 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない |
+| `validate-run.mjs` | 1 ランの JSONL が §48.1 の無効ランの条件（`rows_ok`・`escape_ok`・反復数・版数の印・恒等式・`unclassified`）に当たらないかを確かめる |
 | `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・ハンドル保持（R）・候補の見込み（C）の markdown。符号検定・恒等式の確認を含む |
 
 近道・順序の構成は、空列の検証（`validate_keys`）が自明に通ることと、終状態が `TemplateList::clear` と同じ（keys・rows が空、コンテナが空）であることに依拠する。
@@ -40,14 +42,17 @@ $R --profile vanilla-clear --mode plain --dist $D/vanilla-retain --out vr.jsonl
 for c in deferdrop dropfirst fastpath statedefer; do $R --profile clear --mode plain --dist $D/fandhe-$c --out $c.jsonl; done
 node bench/clear-stage-timing/aggregate.mjs --fandhe-base fb.jsonl --fandhe-marks fm.jsonl --vanilla-base vb.jsonl --vanilla-marks vm.jsonl \
   --vanilla-retain vr.jsonl --deferdrop deferdrop.jsonl --dropfirst dropfirst.jsonl --fastpath fastpath.jsonl --statedefer statedefer.jsonl
-node bench/clear-stage-timing/profile.test.mjs && node bench/clear-stage-timing/aggregate.test.mjs
+node bench/clear-stage-timing/profile.test.mjs && node bench/clear-stage-timing/aggregate.test.mjs && node bench/clear-stage-timing/validate-run.test.mjs
 ```
+
+計測機では、上の個別のランの代わりに `bash bench/clear-stage-timing/session.sh <出力ディレクトリ>` で全体を回す（`agg/aggregate.md` に集計が出る）。
 
 各 JSONL は 1 行 = 1 ラン（ラウンド順）。ラウンドごとに構成の順を回転させて回し、静かな共有計測機で行う（規則は報告 §48.1）。
 pin の wasm-opt が無い手元では `BENCH_SKIP_WASM_OPT=1` でスモークだけ行い、数値は報告に使わない。
 
 決定的なカウンタ（DOM 呼び出し数・fandhe の確保と解放の数）は `BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh` と `node bench/csr/run_counters.mjs --framework fandhe|vanilla`（PROTOCOL §10）で採る。
 clear は確保が 0 件なので、`run_counters.mjs` の「確保 0 件は失敗」の確認が clear で誤って落ちる。手元では clear だけ確認を外した一時コピーで採った（リポジトリの `run_counters.mjs` は変えていない）。
+この誤判定は本スパイクの範囲外で、別 Issue での修正を提案している（起票は未実施。報告 §48.5）。直るまでは、counters の生データはリポジトリの道具だけでは再現できない。
 
 ## 読み方と限界
 

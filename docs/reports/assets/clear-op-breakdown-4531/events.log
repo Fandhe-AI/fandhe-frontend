@@ -1,0 +1,189 @@
+2026-12-18 01:47:02 QUIET_OK pre-build waited=5539s
+2026-12-18 01:47:02 BUILD_START
+2026-12-18 01:48:39 BUILD_DONE
+2026-12-18 01:54:52 QUIET_OK attempt1-pre waited=5899s
+2026-12-18 01:54:52 SHA_OK attempt1-start
+2026-12-18 01:54:52 SESSION_START attempt=1
+2026-12-18 01:55:10 RUN t1 r1 fandhe-base-plain rc=0
+2026-12-18 01:55:10 ROUND_DISCARD t1 r1 (quiet)
+2026-12-18 01:55:10 ROUND_DISCARD t1 r2 (quiet)
+2026-12-18 01:55:10 ROUND_DISCARD t1 r3 (quiet)
+2026-12-18 01:55:24 RUN t1 r4 vanilla-base-plain rc=0
+2026-12-18 01:55:38 RUN t1 r4 vanilla-timed-marks rc=0
+2026-12-18 01:55:38 ROUND_DISCARD t1 r4 (quiet)
+2026-12-18 01:55:38 ROUND_DISCARD t1 r5 (quiet)
+2026-12-18 01:55:38 ROUND_RETRY t1 r1
+2026-12-18 01:55:52 RUN t1 r1 fandhe-base-plain-retry rc=0
+2026-12-18 01:55:52 SESSION_ABORT t1 r1 (retry failed)
+2026-12-18 01:55:52 SESSION_DISCARD attempt=1
+2026-12-18 01:55:52 GAP wait 1260s
+2026-12-18 01:58:44 DRIVER_RESTART (settle 追加) start_attempt=3
+2026-12-18 01:58:44 BUILD_REUSE
+2026-12-18 01:58:44 GAP wait 1088s
+2026-12-18 02:52:56 QUIET_OK attempt3-pre waited=8019s
+2026-12-18 02:52:56 SHA_OK attempt3-start
+2026-12-18 02:52:56 SESSION_START attempt=3
+2026-12-18 02:53:10 RUN t3 r1 fandhe-base-plain rc=0
+2026-12-18 02:53:29 RUN t3 r1 fandhe-timed-marks rc=0
+2026-12-18 02:53:48 RUN t3 r1 fandhe-timed-full rc=0
+2026-12-18 02:54:07 RUN t3 r1 vanilla-base-plain rc=0
+2026-12-18 02:54:21 RUN t3 r1 vanilla-timed-marks rc=0
+2026-12-18 02:54:40 RUN t3 r1 vanilla-retain-plain rc=0
+2026-12-18 02:54:59 RUN t3 r1 fandhe-deferdrop-plain rc=0
+2026-12-18 02:55:17 RUN t3 r1 fandhe-dropfirst-plain rc=0
+2026-12-18 02:55:36 RUN t3 r1 fandhe-fastpath-plain rc=0
+2026-12-18 02:55:54 RUN t3 r1 fandhe-statedefer-plain rc=0
+2026-12-18 02:56:12 RUN t3 r2 fandhe-timed-marks rc=0
+2026-12-18 02:56:31 RUN t3 r2 fandhe-timed-full rc=0
+2026-12-18 02:56:46 RUN t3 r2 vanilla-base-plain rc=0
+2026-12-18 02:57:05 RUN t3 r2 vanilla-timed-marks rc=0
+2026-12-18 02:57:24 RUN t3 r2 vanilla-retain-plain rc=0
+2026-12-18 02:57:37 RUN t3 r2 fandhe-deferdrop-plain rc=0
+2026-12-18 02:58:06 RUN t3 r2 fandhe-dropfirst-plain rc=0
+2026-12-18 02:58:24 RUN t3 r2 fandhe-fastpath-plain rc=0
+2026-12-18 02:58:43 RUN t3 r2 fandhe-statedefer-plain rc=0
+2026-12-18 02:58:56 RUN t3 r2 fandhe-base-plain rc=0
+2026-12-18 02:59:10 RUN t3 r3 fandhe-timed-full rc=0
+2026-12-18 02:59:29 RUN t3 r3 vanilla-base-plain rc=0
+2026-12-18 02:59:44 RUN t3 r3 vanilla-timed-marks rc=0
+2026-12-18 03:00:03 RUN t3 r3 vanilla-retain-plain rc=0
+2026-12-18 03:00:21 RUN t3 r3 fandhe-deferdrop-plain rc=0
+2026-12-18 03:00:35 RUN t3 r3 fandhe-dropfirst-plain rc=0
+2026-12-18 03:00:48 RUN t3 r3 fandhe-fastpath-plain rc=0
+2026-12-18 03:01:01 RUN t3 r3 fandhe-statedefer-plain rc=0
+2026-12-18 03:01:14 RUN t3 r3 fandhe-base-plain rc=0
+2026-12-18 03:01:33 RUN t3 r3 fandhe-timed-marks rc=0
+2026-12-18 03:01:52 RUN t3 r4 vanilla-base-plain rc=0
+2026-12-18 03:02:06 RUN t3 r4 vanilla-timed-marks rc=0
+2026-12-18 03:02:26 RUN t3 r4 vanilla-retain-plain rc=0
+2026-12-18 03:02:44 RUN t3 r4 fandhe-deferdrop-plain rc=0
+2026-12-18 03:03:03 RUN t3 r4 fandhe-dropfirst-plain rc=0
+2026-12-18 03:03:16 RUN t3 r4 fandhe-fastpath-plain rc=0
+2026-12-18 03:03:29 RUN t3 r4 fandhe-statedefer-plain rc=0
+2026-12-18 03:03:48 RUN t3 r4 fandhe-base-plain rc=0
+2026-12-18 03:04:01 RUN t3 r4 fandhe-timed-marks rc=0
+2026-12-18 03:04:15 RUN t3 r4 fandhe-timed-full rc=0
+2026-12-18 03:04:29 RUN t3 r5 vanilla-timed-marks rc=0
+2026-12-18 03:04:48 RUN t3 r5 vanilla-retain-plain rc=0
+2026-12-18 03:06:51 ROUND_DISCARD t3 r5 (quiet)
+2026-12-18 03:06:51 ROUND_RETRY t3 r5
+2026-12-18 03:08:53 SESSION_ABORT t3 r5 (retry failed)
+2026-12-18 03:08:53 SESSION_DISCARD attempt=3
+2026-12-18 03:08:53 GAP wait 1260s
+2026-12-18 04:19:14 QUIET_OK attempt4-pre waited=10939s
+2026-12-18 04:19:14 SHA_OK attempt4-start
+2026-12-18 04:19:14 SESSION_START attempt=4
+2026-12-18 04:19:42 RUN t4 r1 fandhe-base-plain rc=0
+2026-12-18 04:21:44 ROUND_DISCARD t4 r1 (quiet)
+2026-12-18 04:23:19 RUN t4 r2 fandhe-timed-marks rc=0
+2026-12-18 04:23:38 RUN t4 r2 fandhe-timed-full rc=0
+2026-12-18 04:23:52 RUN t4 r2 vanilla-base-plain rc=0
+2026-12-18 04:24:12 RUN t4 r2 vanilla-timed-marks rc=0
+2026-12-18 04:24:31 RUN t4 r2 vanilla-retain-plain rc=0
+2026-12-18 04:24:44 RUN t4 r2 fandhe-deferdrop-plain rc=0
+2026-12-18 04:25:08 RUN t4 r2 fandhe-dropfirst-plain rc=0
+2026-12-18 04:25:47 RUN t4 r2 fandhe-fastpath-plain rc=0
+2026-12-18 04:26:05 RUN t4 r2 fandhe-statedefer-plain rc=0
+2026-12-18 04:26:23 RUN t4 r2 fandhe-base-plain rc=0
+2026-12-18 04:26:42 RUN t4 r3 fandhe-timed-full rc=0
+2026-12-18 04:27:02 RUN t4 r3 vanilla-base-plain rc=0
+2026-12-18 04:27:21 RUN t4 r3 vanilla-timed-marks rc=0
+2026-12-18 04:27:40 RUN t4 r3 vanilla-retain-plain rc=0
+2026-12-18 04:27:54 RUN t4 r3 fandhe-deferdrop-plain rc=0
+2026-12-18 04:28:12 RUN t4 r3 fandhe-dropfirst-plain rc=0
+2026-12-18 04:28:25 RUN t4 r3 fandhe-fastpath-plain rc=0
+2026-12-18 04:28:39 RUN t4 r3 fandhe-statedefer-plain rc=0
+2026-12-18 04:28:52 RUN t4 r3 fandhe-base-plain rc=0
+2026-12-18 04:29:10 RUN t4 r3 fandhe-timed-marks rc=0
+2026-12-18 04:29:30 RUN t4 r4 vanilla-base-plain rc=0
+2026-12-18 04:29:49 RUN t4 r4 vanilla-timed-marks rc=0
+2026-12-18 04:30:09 RUN t4 r4 vanilla-retain-plain rc=0
+2026-12-18 04:30:37 RUN t4 r4 fandhe-deferdrop-plain rc=0
+2026-12-18 04:30:56 RUN t4 r4 fandhe-dropfirst-plain rc=0
+2026-12-18 04:31:09 RUN t4 r4 fandhe-fastpath-plain rc=0
+2026-12-18 04:31:38 RUN t4 r4 fandhe-statedefer-plain rc=0
+2026-12-18 04:32:21 RUN t4 r4 fandhe-base-plain rc=0
+2026-12-18 04:32:35 RUN t4 r4 fandhe-timed-marks rc=0
+2026-12-18 04:32:54 RUN t4 r4 fandhe-timed-full rc=0
+2026-12-18 04:33:13 RUN t4 r5 vanilla-timed-marks rc=0
+2026-12-18 04:33:32 RUN t4 r5 vanilla-retain-plain rc=0
+2026-12-18 04:34:16 RUN t4 r5 fandhe-deferdrop-plain rc=0
+2026-12-18 04:34:30 RUN t4 r5 fandhe-dropfirst-plain rc=0
+2026-12-18 04:34:48 RUN t4 r5 fandhe-fastpath-plain rc=0
+2026-12-18 04:35:06 RUN t4 r5 fandhe-statedefer-plain rc=0
+2026-12-18 04:35:25 RUN t4 r5 fandhe-base-plain rc=0
+2026-12-18 04:36:09 RUN t4 r5 fandhe-timed-marks rc=0
+2026-12-18 04:36:38 RUN t4 r5 fandhe-timed-full rc=0
+2026-12-18 04:36:52 RUN t4 r5 vanilla-base-plain rc=0
+2026-12-18 04:36:52 ROUND_RETRY t4 r1
+2026-12-18 04:37:11 RUN t4 r1 fandhe-base-plain-retry rc=0
+2026-12-18 04:37:29 RUN t4 r1 fandhe-timed-marks-retry rc=0
+2026-12-18 04:37:48 RUN t4 r1 fandhe-timed-full-retry rc=0
+2026-12-18 04:38:07 RUN t4 r1 vanilla-base-plain-retry rc=0
+2026-12-18 04:38:27 RUN t4 r1 vanilla-timed-marks-retry rc=0
+2026-12-18 04:38:46 RUN t4 r1 vanilla-retain-plain-retry rc=0
+2026-12-18 04:39:20 RUN t4 r1 fandhe-deferdrop-plain-retry rc=0
+2026-12-18 04:39:33 RUN t4 r1 fandhe-dropfirst-plain-retry rc=0
+2026-12-18 04:39:47 RUN t4 r1 fandhe-fastpath-plain-retry rc=0
+2026-12-18 04:40:05 RUN t4 r1 fandhe-statedefer-plain-retry rc=0
+2026-12-18 04:40:05 SHA_OK attempt4-end
+2026-12-18 04:40:05 SESSION_OK attempt=4 session=1
+2026-12-18 04:40:05 GAP wait 1260s
+2026-12-18 05:08:18 QUIET_OK attempt5-pre waited=11359s
+2026-12-18 05:08:18 SHA_OK attempt5-start
+2026-12-18 05:08:18 SESSION_START attempt=5
+2026-12-18 05:08:32 RUN t5 r1 fandhe-base-plain rc=0
+2026-12-18 05:08:45 RUN t5 r1 fandhe-timed-marks rc=0
+2026-12-18 05:08:59 RUN t5 r1 fandhe-timed-full rc=0
+2026-12-18 05:09:13 RUN t5 r1 vanilla-base-plain rc=0
+2026-12-18 05:09:32 RUN t5 r1 vanilla-timed-marks rc=0
+2026-12-18 05:09:51 RUN t5 r1 vanilla-retain-plain rc=0
+2026-12-18 05:10:05 RUN t5 r1 fandhe-deferdrop-plain rc=0
+2026-12-18 05:10:18 RUN t5 r1 fandhe-dropfirst-plain rc=0
+2026-12-18 05:10:36 RUN t5 r1 fandhe-fastpath-plain rc=0
+2026-12-18 05:10:55 RUN t5 r1 fandhe-statedefer-plain rc=0
+2026-12-18 05:11:08 RUN t5 r2 fandhe-timed-marks rc=0
+2026-12-18 05:11:27 RUN t5 r2 fandhe-timed-full rc=0
+2026-12-18 05:11:41 RUN t5 r2 vanilla-base-plain rc=0
+2026-12-18 05:11:55 RUN t5 r2 vanilla-timed-marks rc=0
+2026-12-18 05:12:15 RUN t5 r2 vanilla-retain-plain rc=0
+2026-12-18 05:12:33 RUN t5 r2 fandhe-deferdrop-plain rc=0
+2026-12-18 05:12:52 RUN t5 r2 fandhe-dropfirst-plain rc=0
+2026-12-18 05:13:05 RUN t5 r2 fandhe-fastpath-plain rc=0
+2026-12-18 05:13:18 RUN t5 r2 fandhe-statedefer-plain rc=0
+2026-12-18 05:13:31 RUN t5 r2 fandhe-base-plain rc=0
+2026-12-18 05:13:45 RUN t5 r3 fandhe-timed-full rc=0
+2026-12-18 05:13:59 RUN t5 r3 vanilla-base-plain rc=0
+2026-12-18 05:14:19 RUN t5 r3 vanilla-timed-marks rc=0
+2026-12-18 05:14:33 RUN t5 r3 vanilla-retain-plain rc=0
+2026-12-18 05:14:51 RUN t5 r3 fandhe-deferdrop-plain rc=0
+2026-12-18 05:15:10 RUN t5 r3 fandhe-dropfirst-plain rc=0
+2026-12-18 05:15:28 RUN t5 r3 fandhe-fastpath-plain rc=0
+2026-12-18 05:15:47 RUN t5 r3 fandhe-statedefer-plain rc=0
+2026-12-18 05:16:00 RUN t5 r3 fandhe-base-plain rc=0
+2026-12-18 05:16:18 RUN t5 r3 fandhe-timed-marks rc=0
+2026-12-18 05:16:32 RUN t5 r4 vanilla-base-plain rc=0
+2026-12-18 05:16:52 RUN t5 r4 vanilla-timed-marks rc=0
+2026-12-18 05:17:37 RUN t5 r4 vanilla-retain-plain rc=0
+2026-12-18 05:17:55 RUN t5 r4 fandhe-deferdrop-plain rc=0
+2026-12-18 05:18:13 RUN t5 r4 fandhe-dropfirst-plain rc=0
+2026-12-18 05:18:32 RUN t5 r4 fandhe-fastpath-plain rc=0
+2026-12-18 05:18:50 RUN t5 r4 fandhe-statedefer-plain rc=0
+2026-12-18 05:19:09 RUN t5 r4 fandhe-base-plain rc=0
+2026-12-18 05:19:27 RUN t5 r4 fandhe-timed-marks rc=0
+2026-12-18 05:20:17 RUN t5 r4 fandhe-timed-full rc=0
+2026-12-18 05:20:31 RUN t5 r5 vanilla-timed-marks rc=0
+2026-12-18 05:20:50 RUN t5 r5 vanilla-retain-plain rc=0
+2026-12-18 05:21:09 RUN t5 r5 fandhe-deferdrop-plain rc=0
+2026-12-18 05:21:27 RUN t5 r5 fandhe-dropfirst-plain rc=0
+2026-12-18 05:22:11 RUN t5 r5 fandhe-fastpath-plain rc=0
+2026-12-18 05:22:24 RUN t5 r5 fandhe-statedefer-plain rc=0
+2026-12-18 05:22:43 RUN t5 r5 fandhe-base-plain rc=0
+2026-12-18 05:22:56 RUN t5 r5 fandhe-timed-marks rc=0
+2026-12-18 05:23:15 RUN t5 r5 fandhe-timed-full rc=0
+2026-12-18 05:23:34 RUN t5 r5 vanilla-base-plain rc=0
+2026-12-18 05:23:34 SHA_OK attempt5-end
+2026-12-18 05:23:34 SESSION_OK attempt=5 session=2
+2026-12-18 05:23:34 DRIVE_DONE good=2 attempts=[4 5]
+2026-12-18 05:23:35 AGGREGATE rc=0
+2026-12-18 05:23:35 ALL_DONE

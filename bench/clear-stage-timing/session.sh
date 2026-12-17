@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # bench/clear-stage-timing/session.sh: 報告 §48.1 の規則どおりに静かさの確認・ビルド・セッションを回す計測ドライバー（#4531）。
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
-# - 使い方: bash bench/clear-stage-timing/session.sh <出力ディレクトリ>（WAITED_S=<起動前に待った秒> で待ちの上限に含める）
+# - 使い方: bash bench/clear-stage-timing/session.sh <出力ディレクトリ>
+#   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）
 # - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗
 # - 他の利用者のプロセスは止めない。quiet.log は利用者名・パスを残さず、自分か他かと実行ファイル名だけを書く
@@ -56,9 +57,29 @@ quiet3() {
   return 0
 }
 
-# 静かになるまで待つ。待ちの合計が上限に達したら 3 で終える。
-gate() {
+# ラン直前: 直前のランの後始末（fseventsd 等）が収まるのを最大 SETTLE_S 秒待ち、3 回続けて静かなら 0。
+SETTLE_S=120
+settle() {
+  local end=$(($(date +%s) + SETTLE_S))
   until quiet3 "$1"; do
+    [ "$(date +%s)" -ge "${end}" ] && return 1
+    sleep 5
+  done
+  return 0
+}
+
+# 静かな状態が GATE_PASSES 回（30 秒おき）続くまで待つ。断続的な他の負荷でセッションをすぐ捨てないため。
+# 待ちの合計が上限に達したら 3 で終える。
+GATE_PASSES=10
+gate() {
+  local n=0
+  while [ "${n}" -lt "${GATE_PASSES}" ]; do
+    if quiet3 "$1"; then
+      n=$((n + 1))
+      [ "${n}" -lt "${GATE_PASSES}" ] && { sleep 30; waited=$((waited + 40)); }
+      continue
+    fi
+    n=0
     if [ "${waited}" -ge "${WAIT_BUDGET_S}" ]; then ev "GATE_ABORT $1 waited=${waited}s"; exit 3; fi
     sleep 60
     waited=$((waited + 60))
@@ -82,7 +103,7 @@ one_run() {
   local a="$1" k="$2" sfx="$4" name profile mode f rc
   IFS=: read -r name profile mode <<<"$3"
   f="${RAW}/t${a}-r${k}-${name}-${mode}${sfx}.jsonl"
-  quiet3 "t${a} r${k} ${name}-${mode}${sfx}" || return 1
+  settle "t${a} r${k} ${name}-${mode}${sfx}" || return 1
   rm -f "${f}"
   node "${repo_root}/bench/stage-timing/run.mjs" --profile "${profile}" --mode "${mode}" --reps 100 \
     --dist "${D}/${name}" --out "${f}" 2> "${f%.jsonl}.stderr"
@@ -129,6 +150,9 @@ assemble() {
   done
 }
 
+if [ -s "${OUT}/build-sha.txt" ]; then
+  ev "BUILD_REUSE"
+else
 gate pre-build
 ev "BUILD_START"
 if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
@@ -136,10 +160,11 @@ if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${scrip
 fi
 sha_all > "${OUT}/build-sha.txt"
 ev "BUILD_DONE"
+fi
 
 good=()
-last_end=0
-for a in 1 2 3 4 5; do
+last_end="${LAST_END:-0}"
+for ((a = ${START_ATTEMPT:-1}; a <= 5; a++)); do
   [ "${#good[@]}" -ge 3 ] && break
   if [ "${last_end}" -ne 0 ]; then
     need=$((last_end + GAP_S - $(date +%s)))
