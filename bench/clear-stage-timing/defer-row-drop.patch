@@ -1,0 +1,57 @@
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index 5a980fd..261a7e5 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -9,6 +9,7 @@
+ use crate::template_dom::{ParsedTemplate, TemplateInstance};
+ use crate::template_keyed::{reconcile, validate_keys, Host, Ref};
+ use fandhe_frontend_core::keyed::KeyedListError;
++use std::cell::RefCell;
+ use std::ops::Range;
+ use wasm_bindgen::JsValue;
+ use web_sys::{Document, Element, Node};
+@@ -65,6 +66,11 @@ pub struct TemplateList {
+     rows: Vec<TemplateInstance>,
+ }
+ 
++thread_local! {
++    static DEFER_ROWS: RefCell<Vec<Vec<Option<TemplateInstance>>>> = const { RefCell::new(Vec::new()) };
++    static DEFER_KEYS: RefCell<Vec<Vec<String>>> = const { RefCell::new(Vec::new()) };
++}
++
+ impl TemplateList {
+     /// `container` の既存の子を `textContent` の消去で取り除き、所有する。
+     pub fn new(container: Element, template: ParsedTemplate) -> Self {
+@@ -167,6 +173,9 @@ impl TemplateList {
+     {
+         // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
+         // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
++        // 計測専用: 前回 N→0 で預かった行・キーを、この反映の冒頭（clear の計測窓の外）で解放する。
++        DEFER_ROWS.with(|d| d.borrow_mut().clear());
++        DEFER_KEYS.with(|d| d.borrow_mut().clear());
+         let same = !keys.is_empty()
+             && self.keys.len() == keys.len()
+             && self.keys.iter().zip(keys).all(|(a, b)| a == b.as_ref());
+@@ -180,7 +189,11 @@ impl TemplateList {
+                 self.keys = if same {
+                     old_keys
+                 } else {
+-                    keys.iter().map(|k| k.as_ref().to_owned()).collect()
++                    let new_keys: Vec<String> = keys.iter().map(|k| k.as_ref().to_owned()).collect();
++                    if keys.is_empty() {
++                        DEFER_KEYS.with(|d| d.borrow_mut().push(old_keys));
++                    }
++                    new_keys
+                 };
+                 self.rows = rows;
+                 Ok(())
+@@ -236,6 +249,9 @@ impl TemplateList {
+             };
+             rows.push(row);
+         }
++        if keys.is_empty() {
++            DEFER_ROWS.with(|d| d.borrow_mut().push(old_slots));
++        }
+         Ok(rows)
+     }
+ }
