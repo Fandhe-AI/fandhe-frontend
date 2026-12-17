@@ -30,6 +30,7 @@
 | §41 | 旧経路を削除した後の配布サイズと CSR | [`perf-baseline-2026-12-legacy-removal.md`](perf-baseline-2026-12-legacy-removal.md) |
 | §42 | create_op・update_op を上限から下げる余地（#4485） | [`perf-baseline-2026-12-create-update-headroom.md`](perf-baseline-2026-12-create-update-headroom.md) |
 | §43 | bench の fandhe wasm の増分の切り分け（#4484） | [`bench-wasm-size-growth-4484.md`](bench-wasm-size-growth-4484.md) |
+| §44 | 他フレームワークとの同一セッション再計測と受入基準の再判定（#4512） | [`perf-baseline-2026-12-cross-framework-remeasure.md`](perf-baseline-2026-12-cross-framework-remeasure.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 
