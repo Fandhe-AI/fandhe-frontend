@@ -9,7 +9,8 @@
 
 use crate::template_list::{TemplateList, TemplateListError};
 use crate::template_slot::{
-    find_slot, find_slot_at, is_rcdata_tag, needs_clear, needs_write, run_walk, walk_plan, WalkStep,
+    drop_prev, find_slot, find_slot_at, is_rcdata_tag, needs_clear, needs_write, read_prev,
+    run_walk, set_prev, walk_plan, Span, SpanSlot, WalkStep,
 };
 use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
 use std::rc::Rc;
@@ -90,6 +91,7 @@ impl ParsedTemplate {
             template: self.template,
             root,
             slots,
+            prev_buf: String::new(),
             slot,
             child: None,
         })
@@ -136,11 +138,12 @@ impl ParsedTemplate {
         if !root.is_equal_node(Some(expected.root())) {
             return Ok(None);
         }
-        let slots = self.adopted_slots(root, values)?;
+        let (slots, prev_buf) = self.adopted_slots(root, values)?;
         Ok(Some(TemplateInstance {
             template: self.template,
             root: root.clone(),
             slots,
+            prev_buf,
             slot: resolve_rows_slot(&self.template, root)?,
             child: None,
         }))
@@ -213,13 +216,15 @@ impl ParsedTemplate {
         if !root.is_equal_node(Some(expected.root())) {
             return Ok(None);
         }
-        let slots = self.adopted_slots(root, values)?;
+        let (slots, prev_buf) = self.adopted_slots(root, values)?;
         let mut instances = Vec::with_capacity(rows.len());
         for (el, r) in row_roots.iter().zip(rows) {
+            let (slots, prev_buf) = child.adopted_slots(el, r.as_ref())?;
             instances.push(TemplateInstance {
                 template: child.template,
                 root: el.clone(),
-                slots: child.adopted_slots(el, r.as_ref())?,
+                slots,
+                prev_buf,
                 slot: None,
                 child: None,
             });
@@ -233,6 +238,7 @@ impl ParsedTemplate {
             template: self.template,
             root: root.clone(),
             slots,
+            prev_buf,
             slot: Some(slot),
             child: Some(list),
         }))
@@ -272,18 +278,25 @@ impl ParsedTemplate {
         &self,
         root: &Element,
         values: &[Option<BoundValue<'_, '_>>],
-    ) -> Result<Vec<Slot>, JsValue> {
+    ) -> Result<(Vec<Slot>, String), JsValue> {
         let bindings = self.template.bindings();
-        let mut slots = Vec::with_capacity(bindings.len());
-        for ((b, v), target) in bindings.iter().zip(values).zip(self.resolve_all(root)?) {
-            let prev = match (v, b.kind()) {
-                (Some(v), _) => Some(v.as_str().to_owned()),
-                (None, BindKind::Text) => Some(String::new()),
+        let mut slots: Vec<Slot> = self
+            .resolve_all(root)?
+            .into_iter()
+            .map(|target| Slot { target, prev: None })
+            .collect();
+        let mut buf = String::new();
+        for (i, (b, v)) in bindings.iter().zip(values).enumerate() {
+            let init = match (v, b.kind()) {
+                (Some(v), _) => Some(v.as_str()),
+                (None, BindKind::Text) => Some(""),
                 (None, _) => None,
             };
-            slots.push(Slot { target, prev });
+            if let Some(text) = init {
+                set_prev(&mut buf, &mut slots, i, text).map_err(|_| mismatch())?;
+            }
         }
-        Ok(slots)
+        Ok((slots, buf))
     }
 
     /// 同じ雛形（静的 HTML と束縛点が一致）なら `true`。
@@ -363,7 +376,17 @@ enum SlotTarget {
 
 struct Slot {
     target: SlotTarget,
-    prev: Option<String>,
+    prev: Option<Span>,
+}
+
+impl SpanSlot for Slot {
+    fn span_mut(&mut self) -> &mut Option<Span> {
+        &mut self.prev
+    }
+}
+
+fn mismatch() -> JsValue {
+    err("template: prev state mismatch")
 }
 
 /// 解決したノードの型を確かめる（fail-closed）。`nodeType` の Text は Text インターフェースに限られる。
@@ -388,6 +411,8 @@ pub struct TemplateInstance {
     template: Template,
     root: Element,
     slots: Vec<Slot>,
+    /// 各 `slots[i].prev` の前回値を連結したバッファ（行ごとの確保を 1 つに抑える）。
+    prev_buf: String,
     /// 子一覧の置き場の要素（雛形が `rows` を持つとき）。
     slot: Option<Element>,
     /// 置き場を所有する子一覧。行を並べ替えても付いて動くよう、行の実体が持つ。
@@ -483,10 +508,11 @@ impl TemplateInstance {
         let binding = value.binding();
         let slot = self
             .slots
-            .get_mut(idx)
+            .get(idx)
             .ok_or_else(|| err("template: unknown binding"))?;
         let next = value.as_str();
-        if !needs_write(binding.kind(), slot.prev.as_deref(), next) {
+        let prev = read_prev(&self.prev_buf, slot.prev).map_err(|_| mismatch())?;
+        if !needs_write(binding.kind(), prev, next) {
             return Ok(false);
         }
         match (&slot.target, binding.kind()) {
@@ -494,7 +520,7 @@ impl TemplateInstance {
             (SlotTarget::Element(e), BindKind::Attr(name) | BindKind::UrlAttr(name)) => {
                 if is_attr_write_rejected(name, next) {
                     e.remove_attribute(name)?;
-                    slot.prev = None;
+                    drop_prev(&mut self.prev_buf, &mut self.slots, idx).map_err(|_| mismatch())?;
                     return Err(err("template: attribute value rejected"));
                 }
                 e.set_attribute(name, next)?;
@@ -502,9 +528,7 @@ impl TemplateInstance {
             }
             _ => return Err(err("template: binding kind mismatch")),
         }
-        let prev = slot.prev.get_or_insert_with(String::new);
-        prev.clear();
-        prev.push_str(next);
+        set_prev(&mut self.prev_buf, &mut self.slots, idx, next).map_err(|_| mismatch())?;
         Ok(true)
     }
 
@@ -516,20 +540,21 @@ impl TemplateInstance {
             .ok_or_else(|| err("template: unknown binding"))?;
         let slot = self
             .slots
-            .get_mut(idx)
+            .get(idx)
             .ok_or_else(|| err("template: unknown binding"))?;
-        if !needs_clear(binding.kind(), slot.prev.as_deref()) {
+        let prev = read_prev(&self.prev_buf, slot.prev).map_err(|_| mismatch())?;
+        if !needs_clear(binding.kind(), prev) {
             return Ok(());
         }
         match (&slot.target, binding.kind()) {
             (SlotTarget::Text(t), BindKind::Text) => {
                 t.set_node_value(Some(""));
-                slot.prev = Some(String::new());
+                set_prev(&mut self.prev_buf, &mut self.slots, idx, "").map_err(|_| mismatch())?;
             }
             (SlotTarget::Element(e), BindKind::Attr(name) | BindKind::UrlAttr(name)) => {
                 e.remove_attribute(name)?;
                 sync_input_value(e, name, None);
-                slot.prev = None;
+                drop_prev(&mut self.prev_buf, &mut self.slots, idx).map_err(|_| mismatch())?;
             }
             _ => return Err(err("template: binding kind mismatch")),
         }

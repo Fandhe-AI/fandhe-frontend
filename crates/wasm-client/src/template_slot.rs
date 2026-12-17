@@ -44,6 +44,132 @@ pub(crate) fn needs_clear(kind: BindKind, prev: Option<&str>) -> bool {
     }
 }
 
+/// 行ごとの前回値バッファ内の範囲（バイト）。`None` は前回値なし、`len == 0` は空文字を書いた状態。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Span {
+    start: u32,
+    len: u32,
+}
+
+/// 前回値バッファの不整合（範囲外・文字境界違反・`u32` 超過）。
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct PrevMismatch;
+
+/// 前回値の範囲を持つスロット。
+pub(crate) trait SpanSlot {
+    fn span_mut(&mut self) -> &mut Option<Span>;
+}
+
+fn bounds(buf: &str, span: Span) -> Result<(usize, usize), PrevMismatch> {
+    let start = usize::try_from(span.start).map_err(|_| PrevMismatch)?;
+    let end = start
+        .checked_add(usize::try_from(span.len).map_err(|_| PrevMismatch)?)
+        .ok_or(PrevMismatch)?;
+    if end <= buf.len() && buf.is_char_boundary(start) && buf.is_char_boundary(end) {
+        Ok((start, end))
+    } else {
+        Err(PrevMismatch)
+    }
+}
+
+/// `span` が指す前回値を読む。読めなければ `Err`（`None` 扱いにして判定を変えない）。
+pub(crate) fn read_prev(buf: &str, span: Option<Span>) -> Result<Option<&str>, PrevMismatch> {
+    match span {
+        None => Ok(None),
+        Some(s) => {
+            let (a, b) = bounds(buf, s)?;
+            Ok(Some(buf.get(a..b).ok_or(PrevMismatch)?))
+        }
+    }
+}
+
+/// `idx` 番目以外で `from` 以降に始まる範囲を `delta` だけずらす。
+fn shift_after<S: SpanSlot>(
+    slots: &mut [S],
+    idx: usize,
+    from: usize,
+    delta: isize,
+) -> Result<(), PrevMismatch> {
+    for (i, slot) in slots.iter_mut().enumerate() {
+        if i == idx {
+            continue;
+        }
+        if let Some(sp) = slot.span_mut().as_mut() {
+            let start = usize::try_from(sp.start).map_err(|_| PrevMismatch)?;
+            if start >= from {
+                let moved = start.checked_add_signed(delta).ok_or(PrevMismatch)?;
+                sp.start = u32::try_from(moved).map_err(|_| PrevMismatch)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `idx` の前回値を `next` にする（`None` なら末尾へ追加、`Some` なら範囲を置き換える）。
+///
+/// 失敗時は `Err` を返す。呼び出し側は DOM を書く前に呼ぶこと。
+pub(crate) fn set_prev<S: SpanSlot>(
+    buf: &mut String,
+    slots: &mut [S],
+    idx: usize,
+    next: &str,
+) -> Result<(), PrevMismatch> {
+    let new_len = u32::try_from(next.len()).map_err(|_| PrevMismatch)?;
+    let old = *slots.get_mut(idx).ok_or(PrevMismatch)?.span_mut();
+    match old {
+        None => {
+            if buf.is_empty() {
+                buf.reserve(next.len().saturating_mul(slots.len()));
+            }
+            let start = u32::try_from(buf.len()).map_err(|_| PrevMismatch)?;
+            u32::try_from(buf.len() + next.len()).map_err(|_| PrevMismatch)?;
+            buf.push_str(next);
+            *slots.get_mut(idx).ok_or(PrevMismatch)?.span_mut() = Some(Span {
+                start,
+                len: new_len,
+            });
+        }
+        Some(s) => {
+            let (a, b) = bounds(buf, s)?;
+            let delta = isize::try_from(next.len()).map_err(|_| PrevMismatch)?
+                - isize::try_from(b - a).map_err(|_| PrevMismatch)?;
+            u32::try_from(buf.len().saturating_add(next.len())).map_err(|_| PrevMismatch)?;
+            buf.replace_range(a..b, next);
+            if delta != 0 {
+                shift_after(slots, idx, b, delta)?;
+            }
+            *slots.get_mut(idx).ok_or(PrevMismatch)?.span_mut() = Some(Span {
+                start: s.start,
+                len: new_len,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// `idx` の前回値を取り除く（`None` にする）。
+pub(crate) fn drop_prev<S: SpanSlot>(
+    buf: &mut String,
+    slots: &mut [S],
+    idx: usize,
+) -> Result<(), PrevMismatch> {
+    let old = *slots.get_mut(idx).ok_or(PrevMismatch)?.span_mut();
+    if let Some(s) = old {
+        let (a, b) = bounds(buf, s)?;
+        buf.replace_range(a..b, "");
+        if b > a {
+            shift_after(
+                slots,
+                idx,
+                b,
+                -isize::try_from(b - a).map_err(|_| PrevMismatch)?,
+            )?;
+        }
+        *slots.get_mut(idx).ok_or(PrevMismatch)?.span_mut() = None;
+    }
+    Ok(())
+}
+
 /// 子のテキストが空のとき Text ノードを持たない親（RCDATA）なら `true`。
 pub(crate) fn is_rcdata_tag(tag: &str) -> bool {
     tag.eq_ignore_ascii_case("textarea") || tag.eq_ignore_ascii_case("title")
@@ -202,6 +328,78 @@ mod tests {
         assert!(needs_clear(BindKind::Attr("class"), Some("a")));
         assert!(needs_clear(BindKind::UrlAttr("href"), None));
         assert!(needs_clear(BindKind::UrlAttr("href"), Some("/x")));
+    }
+
+    struct T(Option<Span>);
+    impl SpanSlot for T {
+        fn span_mut(&mut self) -> &mut Option<Span> {
+            &mut self.0
+        }
+    }
+
+    fn rd<'a>(buf: &'a str, s: &T) -> Option<&'a str> {
+        read_prev(buf, s.0).unwrap()
+    }
+
+    #[test]
+    fn prev_none_vs_empty() {
+        let (mut buf, mut sl) = (String::new(), vec![T(None), T(None)]);
+        assert_eq!(rd(&buf, &sl[0]), None);
+        set_prev(&mut buf, &mut sl, 0, "").unwrap();
+        assert_eq!(rd(&buf, &sl[0]), Some(""));
+        assert_eq!(rd(&buf, &sl[1]), None);
+    }
+
+    #[test]
+    fn prev_update_grow_shrink_same_multibyte_roundtrip() {
+        let (mut buf, mut sl) = (String::new(), vec![T(None), T(None), T(None)]);
+        for (i, v) in ["a", "日本語", "x"].iter().enumerate() {
+            set_prev(&mut buf, &mut sl, i, v).unwrap();
+        }
+        for (idx, v) in [
+            (0, "ああ"),
+            (1, "z"),
+            (2, "😀😀"),
+            (0, ""),
+            (1, "z"),
+            (1, "yy"),
+            (2, "q"),
+        ] {
+            set_prev(&mut buf, &mut sl, idx, v).unwrap();
+            assert_eq!(rd(&buf, &sl[idx]), Some(v));
+        }
+        assert_eq!(rd(&buf, &sl[0]), Some(""));
+        assert_eq!(rd(&buf, &sl[1]), Some("yy"));
+        assert_eq!(rd(&buf, &sl[2]), Some("q"));
+        drop_prev(&mut buf, &mut sl, 0).unwrap();
+        drop_prev(&mut buf, &mut sl, 1).unwrap();
+        assert_eq!(rd(&buf, &sl[0]), None);
+        assert_eq!(rd(&buf, &sl[1]), None);
+        assert_eq!(rd(&buf, &sl[2]), Some("q"));
+        set_prev(&mut buf, &mut sl, 1, "back").unwrap();
+        assert_eq!(rd(&buf, &sl[1]), Some("back"));
+        assert_eq!(rd(&buf, &sl[2]), Some("q"));
+    }
+
+    #[test]
+    fn prev_empty_before_nonempty_shifts() {
+        let (mut buf, mut sl) = (String::new(), vec![T(None), T(None)]);
+        set_prev(&mut buf, &mut sl, 0, "").unwrap();
+        set_prev(&mut buf, &mut sl, 1, "abc").unwrap();
+        set_prev(&mut buf, &mut sl, 0, "XY").unwrap();
+        assert_eq!(rd(&buf, &sl[0]), Some("XY"));
+        assert_eq!(rd(&buf, &sl[1]), Some("abc"));
+    }
+
+    #[test]
+    fn prev_mismatch_is_err() {
+        assert!(read_prev("abc", Some(Span { start: 2, len: 5 })).is_err());
+        assert!(read_prev("日", Some(Span { start: 1, len: 1 })).is_err());
+        let mut buf = String::from("a");
+        let mut sl = vec![T(Some(Span { start: 9, len: 1 }))];
+        assert!(set_prev(&mut buf, &mut sl, 0, "b").is_err());
+        assert!(drop_prev(&mut buf, &mut sl, 0).is_err());
+        assert!(set_prev(&mut buf, &mut sl, 5, "b").is_err());
     }
 
     #[test]

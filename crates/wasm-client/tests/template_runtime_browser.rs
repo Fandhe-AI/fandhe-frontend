@@ -265,3 +265,46 @@ fn file_input_value_binding_does_not_touch_live_value() {
     i.clear(&b).unwrap();
     assert!(input.get_attribute("value").is_none());
 }
+
+#[wasm_bindgen_test]
+fn middle_binding_resize_keeps_neighbours_and_same_value_skip() {
+    let mut i = inst(MULTI);
+    for (idx, v) in [(0, "a"), (1, "日本語"), (2, "z")] {
+        assert!(set(&mut i, idx, v));
+    }
+    assert!(set(&mut i, 1, "😀😀 longer value"));
+    assert!(set(&mut i, 1, "s"));
+    assert_eq!(i.root().text_content().unwrap(), "asz");
+    assert!(!set(&mut i, 0, "a"));
+    assert!(!set(&mut i, 1, "s"));
+    assert!(!set(&mut i, 2, "z"));
+    assert!(set(&mut i, 0, "aaa"));
+    assert!(!set(&mut i, 2, "z"));
+    assert_eq!(i.root().text_content().unwrap(), "aaasz");
+}
+
+#[wasm_bindgen_test]
+fn text_clear_then_set_writes_and_empty_set_is_skipped_after_clear() {
+    let mut i = inst(MULTI);
+    set(&mut i, 0, "a");
+    set(&mut i, 1, "bb");
+    let b = i.bindings()[0];
+    i.clear(&b).unwrap();
+    assert!(!set(&mut i, 0, ""));
+    assert_eq!(i.root().text_content().unwrap(), "bb");
+    assert!(set(&mut i, 0, "a"));
+    assert!(!set(&mut i, 1, "bb"));
+}
+
+#[wasm_bindgen_test]
+fn attr_clear_then_set_writes() {
+    let mut i = inst(ROW);
+    set(&mut i, 0, "c1");
+    set(&mut i, 1, "t");
+    let b = i.bindings()[0];
+    i.clear(&b).unwrap();
+    assert!(!i.root().has_attribute("class"));
+    assert!(set(&mut i, 0, "c1"));
+    assert!(!set(&mut i, 1, "t"));
+    assert_eq!(i.root().get_attribute("class").as_deref(), Some("c1"));
+}
