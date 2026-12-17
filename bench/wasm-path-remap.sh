@@ -11,7 +11,7 @@ _bench_remap_reject_unsafe() {
   # TOML の basic string へ埋めるため、引用符・バックスラッシュ・制御文字を含むパスは fail-closed で拒否する。
   local label="$1" value="$2"
   case "${value}" in
-    *'"'* | *'\'* | *$'\n'* | *$'\r'* | *$'\t'*)
+    *'"'* | *'\'* | *[[:cntrl:]]*)
       echo "error: ${label} contains a character that cannot be embedded in --config (quote, backslash or control character)." >&2
       return 1
       ;;
@@ -120,17 +120,35 @@ bench_wasm_path_remap_init() {
 }
 
 bench_wasm_assert_no_build_paths() {
-  # needle の直前が先頭かパスに使わないバイトのときだけ漏れとみなす（rustc はファイル名を NUL 区切りで並べる。
-  # `/src` に置いた root が相対パス `crates/core/src/` に一致して止まらないため）。
-  local wasm="$1" entry label needle escaped
+  # 2 セグメント以上の needle は位置を問わず一致とみなす（`&'static str` は NUL 終端されず他の文字列と隣接しうる）。
+  # 単一セグメントの needle だけ、直前が先頭かパスに使わないバイトのときに漏れとみなす
+  # （`/src` に置いた root が相対パス `crates/core/src/` に一致して止まらないため）。
+  # grep の終了コードは 1 だけを漏れなしとし、2 以上（読み取り失敗等）は検査エラーで止める。
+  local wasm="$1" entry label needle inner escaped rc
   for entry in ${BENCH_WASM_LEAK_NEEDLES[@]+"${BENCH_WASM_LEAK_NEEDLES[@]}"}; do
     label="${entry%%:*}"
     needle="${entry#*:}"
-    escaped="$(_bench_remap_ere_escape "${needle}")"
-    if LC_ALL=C grep -a -E -q -e "(^|[^[:alnum:]._~+@/-])${escaped}" -- "${wasm}"; then
-      echo "error: a build machine path (${label}) remains in ${wasm}." >&2
-      echo "fix: build through bench/wasm-path-remap.sh so --remap-path-prefix is applied." >&2
-      return 1
-    fi
+    inner="${needle#/}"
+    inner="${inner%/}"
+    rc=0
+    case "${inner}" in
+      */*) LC_ALL=C grep -a -F -q -e "${needle}" -- "${wasm}" || rc=$? ;;
+      *)
+        escaped="$(_bench_remap_ere_escape "${needle}")"
+        LC_ALL=C grep -a -E -q -e "(^|[^[:alnum:]._~+@/-])${escaped}" -- "${wasm}" || rc=$?
+        ;;
+    esac
+    case "${rc}" in
+      0)
+        echo "error: a build machine path (${label}) remains in ${wasm}." >&2
+        echo "fix: build through bench/wasm-path-remap.sh so --remap-path-prefix is applied." >&2
+        return 1
+        ;;
+      1) ;;
+      *)
+        echo "error: failed to scan ${wasm} for build machine paths (grep exit ${rc})." >&2
+        return 1
+        ;;
+    esac
   done
 }

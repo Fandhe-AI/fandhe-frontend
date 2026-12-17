@@ -200,23 +200,32 @@ pub fn leak_needles(inputs: &RemapInputs) -> Vec<(&'static str, Vec<u8>)> {
     needles
 }
 
-/// パスの一部になりうるバイトか。needle の直前がこれなら長いパスの途中とみなし、漏れに数えない。
-/// rustc はファイル名を NUL 終端で並べるため、実際の漏れの直前は先頭か NUL 等になる。
+/// パスの一部になりうるバイトか。単一セグメントの needle の直前がこれなら長いパスの途中とみなし、漏れに数えない。
 fn is_path_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b"._~+@/-".contains(&b)
 }
 
-/// `bytes` に needle が境界から始まる形で含まれればそのラベルを返す（値は返さない）。
-/// 境界は先頭か、直前がパスに使わないバイトであること（`/src` に置いた root が `crates/core/src/` に一致しないため）。
+/// needle が `/src/` のような単一セグメントか。相対パスの途中に現れうるため、これだけ境界を要求する。
+fn is_single_segment(needle: &[u8]) -> bool {
+    let inner = needle.strip_prefix(b"/").unwrap_or(needle);
+    let inner = inner.strip_suffix(b"/").unwrap_or(inner);
+    !inner.contains(&b'/')
+}
+
+/// `bytes` に needle が含まれればそのラベルを返す（値は返さない）。
+/// 2 セグメント以上の needle は位置を問わず一致とみなす（`&'static str` は NUL 終端されず他の文字列と隣接しうる）。
+/// 単一セグメントの needle だけ、先頭か直前がパスに使わないバイトのときに一致とみなす（`/src` に置いた root が `crates/core/src/` に一致しないため）。
 pub fn find_leak(bytes: &[u8], needles: &[(&'static str, Vec<u8>)]) -> Option<&'static str> {
     needles
         .iter()
         .find(|(_, n)| {
-            !n.is_empty()
-                && bytes
-                    .windows(n.len())
-                    .enumerate()
-                    .any(|(i, w)| w == n.as_slice() && (i == 0 || !is_path_byte(bytes[i - 1])))
+            if n.is_empty() {
+                return false;
+            }
+            let needs_boundary = is_single_segment(n);
+            bytes.windows(n.len()).enumerate().any(|(i, w)| {
+                w == n.as_slice() && (!needs_boundary || i == 0 || !is_path_byte(bytes[i - 1]))
+            })
         })
         .map(|(label, _)| *label)
 }
@@ -302,14 +311,34 @@ mod tests {
     }
 
     #[test]
-    fn find_leak_requires_a_boundary_before_the_needle() {
+    fn multi_segment_needles_match_without_a_boundary() {
         let needles = leak_needles(&inputs());
-        // rustc はファイル名を NUL 区切りで並べる。
         assert_eq!(
             find_leak(b"a.rs\0/real/repo/crates/a.rs", &needles),
             Some("WORKSPACE_ROOT")
         );
-        assert_eq!(find_leak(b"x/real/repo/crates/a.rs", &needles), None);
+        // NUL 終端されない文字列が英数字の直後に並んでも見逃さない。
+        assert_eq!(
+            find_leak(b"x/real/repo/crates/a.rs", &needles),
+            Some("WORKSPACE_ROOT")
+        );
+        assert_eq!(
+            find_leak(b"abc/home/u/.cargo/registry/src/a.rs", &needles),
+            Some("HOME")
+        );
+    }
+
+    #[test]
+    fn single_segment_needles_require_a_boundary() {
+        let mut i = inputs();
+        i.roots = vec!["/src".into()];
+        let needles = leak_needles(&i);
+        assert_eq!(find_leak(b"x/src/lib.rs", &needles), None);
+        assert_eq!(
+            find_leak(b"x\0/src/lib.rs", &needles),
+            Some("WORKSPACE_ROOT")
+        );
+        assert_eq!(find_leak(b"/src/lib.rs", &needles), Some("WORKSPACE_ROOT"));
     }
 
     #[test]

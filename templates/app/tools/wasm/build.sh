@@ -203,7 +203,7 @@ if [ -n "${remap_home}" ] && [ "${remap_home}" != "/" ]; then
   remap_flags+=("--remap-path-prefix=${remap_home%/}/=~/")
   leak_needles+=("HOME:${remap_home%/}/")
 fi
-if [ -n "${remap_cargo_home}" ] && [ "${remap_cargo_home}" != "/.cargo" ]; then
+if [ -n "${remap_cargo_home}" ] && [ "${remap_cargo_home}" != "/" ] && [ "${remap_cargo_home}" != "/.cargo" ]; then
   remap_flags+=("--remap-path-prefix=${remap_cargo_home%/}/=/cargo/")
   leak_needles+=("CARGO_HOME:${remap_cargo_home%/}/registry/")
 fi
@@ -214,12 +214,16 @@ if [ -n "${remap_sysroot}" ] && [ "${remap_sysroot}" != "/" ]; then
   leak_needles+=("SYSROOT:${remap_sysroot%/}/lib/rustlib/")
 fi
 for p in "${remap_roots[@]}"; do
-  remap_flags+=("--remap-path-prefix=${p%/}/=")
-  leak_needles+=("PROJECT_ROOT:${p%/}/")
+  if [ "${p}" != "/" ]; then
+    remap_flags+=("--remap-path-prefix=${p%/}/=")
+    leak_needles+=("PROJECT_ROOT:${p%/}/")
+  fi
 done
 for p in "${remap_target_dirs[@]}"; do
-  remap_flags+=("--remap-path-prefix=${p%/}/=/target/")
-  leak_needles+=("TARGET_DIR:${p%/}/")
+  if [ "${p}" != "/" ]; then
+    remap_flags+=("--remap-path-prefix=${p%/}/=/target/")
+    leak_needles+=("TARGET_DIR:${p%/}/")
+  fi
 done
 # remap の置き換え先と前方一致で重なる needle は、remap 後の値と区別できず漏れる情報もないため検査しない。
 remap_targets=("/cargo/" "/target/")
@@ -327,22 +331,39 @@ else
 fi
 
 # --- (f) ビルド機の絶対パスが残っていないこと（fail-closed。wasm-opt を skip した経路も検査） ---
-# needle の直前が先頭かパスに使わないバイトのときだけ漏れとみなす（rustc はファイル名を NUL 区切りで並べる。
-# `/src` に置いたプロジェクトが相対パス `wasm/src/` に一致して止まらないため）。needle は ERE 用に逃がす。
+# 2 セグメント以上の needle は位置を問わず一致とみなす（`&'static str` は NUL 終端されず他の文字列と隣接しうる）。
+# 単一セグメントの needle だけ、直前が先頭かパスに使わないバイトのときに漏れとみなす（`/src` に置いた
+# プロジェクトが相対パス `wasm/src/` に一致して止まらないため）。grep は 1 だけを漏れなしとし、2 以上は検査エラーで止める。
 for entry in ${kept_needles[@]+"${kept_needles[@]}"}; do
   needle="${entry#*:}"
-  escaped=""
-  for ((i = 0; i < ${#needle}; i++)); do
-    c="${needle:i:1}"
-    case "${c}" in
-      [].[*^\$+?\(\){}\|]) escaped="${escaped}\\${c}" ;;
-      *) escaped="${escaped}${c}" ;;
-    esac
-  done
-  if LC_ALL=C grep -a -E -q -e "(^|[^[:alnum:]._~+@/-])${escaped}" -- "${bg_wasm}"; then
-    echo "error: a build machine path (${entry%%:*}) remains in ${bg_wasm}." >&2
-    exit 1
-  fi
+  inner="${needle#/}"
+  inner="${inner%/}"
+  rc=0
+  case "${inner}" in
+    */*) LC_ALL=C grep -a -F -q -e "${needle}" -- "${bg_wasm}" || rc=$? ;;
+    *)
+      escaped=""
+      for ((i = 0; i < ${#needle}; i++)); do
+        c="${needle:i:1}"
+        case "${c}" in
+          [].[*^\$+?\(\){}\|]) escaped="${escaped}\\${c}" ;;
+          *) escaped="${escaped}${c}" ;;
+        esac
+      done
+      LC_ALL=C grep -a -E -q -e "(^|[^[:alnum:]._~+@/-])${escaped}" -- "${bg_wasm}" || rc=$?
+      ;;
+  esac
+  case "${rc}" in
+    0)
+      echo "error: a build machine path (${entry%%:*}) remains in ${bg_wasm}." >&2
+      exit 1
+      ;;
+    1) ;;
+    *)
+      echo "error: failed to scan ${bg_wasm} for build machine paths (grep exit ${rc})." >&2
+      exit 1
+      ;;
+  esac
 done
 
 echo "wasm build complete: ${out_dir}/fandhe_frontend_wasm_client.js, ${out_dir}/fandhe_frontend_wasm_client_bg.wasm"
