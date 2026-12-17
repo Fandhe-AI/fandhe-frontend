@@ -14,6 +14,7 @@ feature の一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md
 - 0.58.0: 旧 `Runtime` と feature `owned-dom` を削除しました。`OwnedRuntime` は feature を持たず常に有効です。
 - wasm-client 0.12.0: 旧 keyed 照合の公開 API とモジュールを削除しました。
 - wasm-full 0.59.0 / core 0.8.0 / frontend-animation 0.19.0 / wasm-client 0.13.0 / interactive 0.4.0 / headless-ui 0.75.0 / pre-styled-ui 0.247.0: 旧経路の入力形式を前提にした公開 API（下表）を削除しました。削除量と残したものの理由は [旧経路の削除記録](https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/reports/legacy-path-removal-4517.md) にあります。
+- wasm-client 0.14.0 / wasm-full 0.61.0: `TemplateList::keys()` の戻り値を `&[String]` から `&KeyList` へ変えました（キー列を 1 本のバッファで持つため）。移し先は §2 の表を参照してください。
 - dist-server の最小構成（`WASM_DIST_FEATURES`）は変わりません。
 - 残っているもの: wasm-client の `hydrate`・`mount_csr`（REQ-6 デモ、feature `wasm-bindgen-exports`）、`build_dom_node`、interactive の `AppState`（`OwnedView` 実装を持つ）は新ランタイムが使うため残しています（一覧は削除記録を参照）。
 
@@ -28,6 +29,7 @@ feature の一覧は [wasm-full feature 選択ガイド](./wasm-full-features.md
 | `Runtime::wire_*`・手で呼ぶ `wire_headless_component` | `OwnedRuntime` の自動配線。手で呼ぶと二重配線になります |
 | `BindingSource` による pin-input の読み戻し | `OwnedView::read_back` |
 | `AppState` を `Runtime` で使う構成 | `owned_app_state` の `mount_app_state`・`hydrate_app_state`、または `entry` の `mount`・`hydrate` |
+| `TemplateList::keys()` の `&[String]`（wasm-client 0.14.0） | 戻り値は `&KeyList`。添字は `get(i)`（`Option<&str>`）、走査は `iter()`（`&str` を返す）、所有する列は `to_vec()`。`keys() == slice` の比較はそのまま使えます |
 | `default-features = false` の `features` に書いた `owned-dom` | 列挙から外します（存在しない feature です） |
 | wasm-client の旧 keyed API（`apply_keyed_list` など） | `TemplateList`、または `OwnedRuntime` の `Region::List` |
 | core の `keyed::{diff_keys, diff_keyed_items, KeyedOp}`・`keyed::template` | `TemplateList`、または `OwnedRuntime` の `Region::List` |

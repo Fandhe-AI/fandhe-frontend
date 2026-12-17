@@ -1472,7 +1472,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4519: `OwnedRuntime` の headless クリック配線を feature `headless-wiring` でゲート（破壊的変更、main の 0.59.0 から 0.60.0）。
 # イシュー #4518: NestedList 領域を持たないビューで入れ子一覧の経路をリンクしない（内部実装のみ、main の 0.60.0 から 0.60.1）。
 # イシュー #4532: wasm-client 0.13.1 へ追随（内部実装のみ、main の 0.60.1 から 0.60.2）。
-version = "0.60.2"
+# イシュー #4544: wasm-client 0.14.0（`keys()` の戻り値型変更）へ追随。公開 trait `OwnedView::read_back` が wasm-client の `BoundValue` を返すため minor（main の 0.60.2 から 0.61.0）。
+version = "0.61.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
@@ -1710,7 +1711,7 @@ fandhe-frontend-interactive = { path = "../interactive", version = "0.4.0" }
 # へ再シードされる不具合を修正した。`Runtime` の公開シグネチャは不変・
 # 内部実装のみの変更のため、引き続き 0.7.4（本 PR で未公開のまま）へ
 # 吸収させ、追加のバンプは行わない。
-fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.13.1", default-features = false }
+fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.14.0", default-features = false }
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 

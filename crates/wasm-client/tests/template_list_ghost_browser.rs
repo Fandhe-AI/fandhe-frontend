@@ -93,7 +93,7 @@ fn in_set(set: &[Element], node: &Node) -> bool {
 fn snapshot(list: &TemplateList) -> Vec<(String, Element)> {
     list.keys()
         .iter()
-        .cloned()
+        .map(str::to_owned)
         .zip(list.rows().iter().map(|r| r.root().clone()))
         .collect()
 }
@@ -120,8 +120,11 @@ fn assert_rows(container: &Element, list: &TemplateList, ghosts: &[Element]) {
     for (i, node) in live.iter().enumerate() {
         assert!(node.is_same_node(Some(list.rows()[i].root())), "row {i}");
         let li: &Element = node.dyn_ref().unwrap();
-        assert_eq!(li.get_attribute("data-k").unwrap(), list.keys()[i]);
-        assert_eq!(li.text_content().unwrap(), list.keys()[i]);
+        assert_eq!(
+            li.get_attribute("data-k").unwrap(),
+            list.keys().get(i).unwrap()
+        );
+        assert_eq!(li.text_content().unwrap(), list.keys().get(i).unwrap());
     }
 }
 

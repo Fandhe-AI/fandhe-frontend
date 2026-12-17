@@ -6,6 +6,7 @@
 //! 例外は新規行の実体化（`ParsedTemplate::instantiate`）が、複製直後の未接続ノードを辿ることだけ。
 //! 行の値は `TemplateInstance::set(BoundValue)` 経由でのみ書く（`&str` を DOM へ直接書く口は持たない）。
 
+use crate::key_list::KeyList;
 use crate::template_dom::{ParsedTemplate, TemplateInstance};
 use crate::template_keyed::{reconcile, validate_keys, Host, Ref};
 use fandhe_frontend_core::keyed::KeyedListError;
@@ -61,7 +62,7 @@ fn err(msg: &str) -> JsValue {
 pub struct TemplateList {
     container: Element,
     template: ParsedTemplate,
-    keys: Vec<String>,
+    keys: KeyList,
     rows: Vec<TemplateInstance>,
 }
 
@@ -72,7 +73,7 @@ impl TemplateList {
         Self {
             container,
             template,
-            keys: Vec::new(),
+            keys: KeyList::default(),
             rows: Vec::new(),
         }
     }
@@ -106,7 +107,7 @@ impl TemplateList {
         Ok(Self {
             container,
             template,
-            keys: keys.iter().map(|k| k.as_ref().to_owned()).collect(),
+            keys: KeyList::from_keys(keys),
             rows,
         })
     }
@@ -122,7 +123,7 @@ impl TemplateList {
     }
 
     /// 現在のキー列。
-    pub fn keys(&self) -> &[String] {
+    pub fn keys(&self) -> &KeyList {
         &self.keys
     }
 
@@ -167,9 +168,7 @@ impl TemplateList {
     {
         // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
         // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
-        let same = !keys.is_empty()
-            && self.keys.len() == keys.len()
-            && self.keys.iter().zip(keys).all(|(a, b)| a == b.as_ref());
+        let same = !keys.is_empty() && self.keys.eq_keys(keys);
         if !same {
             validate_keys(keys)?;
         }
@@ -180,7 +179,7 @@ impl TemplateList {
                 self.keys = if same {
                     old_keys
                 } else {
-                    keys.iter().map(|k| k.as_ref().to_owned()).collect()
+                    KeyList::from_keys(keys)
                 };
                 self.rows = rows;
                 Ok(())
@@ -195,7 +194,7 @@ impl TemplateList {
     fn apply<K, F>(
         &self,
         document: &Document,
-        old_keys: &[String],
+        old_keys: &KeyList,
         old_rows: Vec<TemplateInstance>,
         keys: &[K],
         fill: &mut F,

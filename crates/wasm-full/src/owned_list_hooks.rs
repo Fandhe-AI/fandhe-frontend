@@ -33,23 +33,27 @@ pub(crate) struct ListChange {
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 impl ListChange {
     /// 更新前のキー列（初回は空）と更新後のキー列から差分を作る。キーは各列内で一意とする。
-    pub(crate) fn between<K: AsRef<str>>(before: &[K], after: &[K]) -> Self {
-        let mut before_pos: HashMap<&str, usize> = HashMap::with_capacity(before.len());
-        for (i, k) in before.iter().enumerate() {
-            before_pos.insert(k.as_ref(), i);
+    pub(crate) fn between<'a, B, A>(before: B, after: A) -> Self
+    where
+        B: Iterator<Item = &'a str> + Clone,
+        A: Iterator<Item = &'a str> + Clone,
+    {
+        let mut before_pos: HashMap<&str, usize> = HashMap::with_capacity(before.size_hint().0);
+        for (i, k) in before.clone().enumerate() {
+            before_pos.insert(k, i);
         }
-        let mut after_set: HashSet<&str> = HashSet::with_capacity(after.len());
+        let mut after_set: HashSet<&str> = HashSet::with_capacity(after.size_hint().0);
         let mut out = Self::default();
         // 更新前の列で、更新後にも残るキーの更新前の位置（更新前の順）。
         let mut survivors_before: Vec<usize> = Vec::new();
-        for (i, k) in after.iter().enumerate() {
-            after_set.insert(k.as_ref());
-            if !before_pos.contains_key(k.as_ref()) {
+        for (i, k) in after.clone().enumerate() {
+            after_set.insert(k);
+            if !before_pos.contains_key(k) {
                 out.inserted.push(i);
             }
         }
-        for (i, k) in before.iter().enumerate() {
-            if after_set.contains(k.as_ref()) {
+        for (i, k) in before.enumerate() {
+            if after_set.contains(k) {
                 survivors_before.push(i);
             } else {
                 out.removed.push(i);
@@ -61,8 +65,8 @@ impl ListChange {
             rank_before.insert(*pos, rank);
         }
         let mut rank_after = 0usize;
-        for (i, k) in after.iter().enumerate() {
-            if let Some(pos) = before_pos.get(k.as_ref()) {
+        for (i, k) in after.enumerate() {
+            if let Some(pos) = before_pos.get(k) {
                 if rank_before.get(pos) != Some(&rank_after) {
                     out.moved.push(i);
                 }
@@ -350,7 +354,7 @@ mod dom {
     use fandhe_frontend_animation::flip::Rect;
     #[cfg(feature = "layout-animation")]
     use fandhe_frontend_animation::shared_layout::SharedSnapshot;
-    use fandhe_frontend_wasm_client::{TemplateInstance, TemplateList};
+    use fandhe_frontend_wasm_client::{KeyList, TemplateInstance, TemplateList};
     #[cfg(feature = "layout-animation")]
     use std::collections::HashMap;
     use web_sys::Element;
@@ -360,14 +364,14 @@ mod dom {
         pub(crate) region: usize,
         // container と rows は後続の配線（FLIP・stagger・presence・drag）が読む。
         pub(crate) container: &'a Element,
-        pub(crate) keys: &'a [String],
+        pub(crate) keys: &'a KeyList,
         pub(crate) rows: &'a [TemplateInstance],
     }
 
     /// 前段で控える更新前のキー列と各行の根。後段の終わりに drop する。
     /// 行の根は `needs_before` の領域だけ控え、それ以外は空（キー列だけの安価な控え）。
     pub(crate) struct ListSnapshot {
-        pub(crate) keys: Vec<String>,
+        pub(crate) keys: KeyList,
         pub(crate) rows: Vec<Element>,
         /// 前段で測った更新前の見た目の矩形（FLIP の領域だけ）。
         #[cfg(feature = "layout-animation")]
@@ -379,9 +383,9 @@ mod dom {
 
     impl ListSnapshot {
         /// `rows` が `None` ならキー列だけを控える。
-        pub(crate) fn capture(keys: &[String], rows: Option<&[TemplateInstance]>) -> Self {
+        pub(crate) fn capture(keys: &KeyList, rows: Option<&[TemplateInstance]>) -> Self {
             Self {
-                keys: keys.to_vec(),
+                keys: keys.clone(),
                 rows: rows
                     .map_or_else(Vec::new, |rs| rs.iter().map(|r| r.root().clone()).collect()),
                 #[cfg(feature = "layout-animation")]
@@ -545,12 +549,8 @@ mod dom {
                     continue;
                 };
                 if plan.flip && !unchanged.get(i).copied().unwrap_or(false) {
-                    let pairs: Vec<(&str, &Element)> = snap
-                        .keys
-                        .iter()
-                        .map(String::as_str)
-                        .zip(snap.rows.iter())
-                        .collect();
+                    let pairs: Vec<(&str, &Element)> =
+                        snap.keys.iter().zip(snap.rows.iter()).collect();
                     snap.flip_first =
                         Some(crate::layout_flip::capture_before_rows(container, &pairs));
                 }
@@ -579,7 +579,7 @@ mod dom {
                 let snap = snapshots.get(i).and_then(Option::as_ref);
                 if let (true, Some(snap)) = (plan.flip, snap) {
                     if snap.flip_first.is_none() {
-                        crate::layout_flip::stop_rows(container, &snap.keys);
+                        crate::layout_flip::stop_rows(container, snap.keys.iter());
                     }
                 }
                 if plan.layout_style {
@@ -621,7 +621,6 @@ mod dom {
         fandhe_frontend_animation::presence::snapshot_keyed_rows(
             list.keys()
                 .iter()
-                .map(String::as_str)
                 .zip(list.rows().iter().map(TemplateInstance::root)),
         )
     }
@@ -685,7 +684,6 @@ mod dom {
                         let pairs: Vec<(&str, &Element)> = view
                             .keys
                             .iter()
-                            .map(String::as_str)
                             .zip(view.rows.iter().map(|r| r.root()))
                             .collect();
                         flipped.extend(
@@ -725,13 +723,13 @@ mod dom {
         initial: bool,
         snapshot: Option<&ListSnapshot>,
     ) {
-        let empty: [String; 0] = [];
-        let before: &[String] = match (initial, snapshot) {
-            (true, _) => &empty[..],
-            (false, Some(s)) => &s.keys[..],
+        let empty = KeyList::default();
+        let before: &KeyList = match (initial, snapshot) {
+            (true, _) => &empty,
+            (false, Some(s)) => &s.keys,
             (false, None) => return,
         };
-        let change = ListChange::between(before, view.keys);
+        let change = ListChange::between(before.iter(), view.keys.iter());
         let removed: Vec<Element> = snapshot
             .map(|s| {
                 change
@@ -782,7 +780,7 @@ mod dom {
         let by_key: std::collections::HashMap<&str, &RowSnapshot> =
             s.presence.iter().map(|r| (r.key.as_str(), r)).collect();
         for &i in &change.removed {
-            let Some(row) = s.keys.get(i).and_then(|k| by_key.get(k.as_str())) else {
+            let Some(row) = s.keys.get(i).and_then(|k| by_key.get(k)) else {
                 continue;
             };
             if let Some(ghost) = insert_exit_ghost(view.container, row, false) {
@@ -853,6 +851,7 @@ mod dom {
     )]
     pub(crate) mod record {
         use super::{ListChange, ListView};
+        use fandhe_frontend_wasm_client::KeyList;
         use std::cell::RefCell;
         use web_sys::Element;
 
@@ -873,12 +872,14 @@ mod dom {
         pub(super) fn push(
             view: &ListView<'_>,
             initial: bool,
-            before: &[String],
+            before: &KeyList,
             change: &ListChange,
             removed_els: Vec<Element>,
         ) {
             let after = |idx: &[usize]| -> Vec<String> {
-                idx.iter().map(|&i| view.keys[i].clone()).collect()
+                idx.iter()
+                    .filter_map(|&i| view.keys.get(i).map(str::to_owned))
+                    .collect()
             };
             let call = HookCall {
                 region: view.region,
@@ -886,7 +887,11 @@ mod dom {
                 before: before.to_vec(),
                 inserted: after(&change.inserted),
                 moved: after(&change.moved),
-                removed: change.removed.iter().map(|&i| before[i].clone()).collect(),
+                removed: change
+                    .removed
+                    .iter()
+                    .filter_map(|&i| before.get(i).map(str::to_owned))
+                    .collect(),
                 removed_els,
             };
             CALLS.with(|c| c.borrow_mut().push(call));
@@ -904,7 +909,7 @@ mod tests {
     use fandhe_frontend_core::template;
 
     fn ch(b: &[&str], a: &[&str]) -> ListChange {
-        ListChange::between(b, a)
+        ListChange::between(b.iter().copied(), a.iter().copied())
     }
 
     #[test]

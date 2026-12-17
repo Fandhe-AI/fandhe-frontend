@@ -4,7 +4,8 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4503: `TemplateInstance::set_at` を追加（公開 API の加算のみ、0.12.2 から 0.12.3）。
 # イシュー #4517: `BindingTable`・`BindingSource`・`BindingSpec` ほか束縛点走査を削除し、`BoundValue` だけ残す（破壊的変更、main の 0.12.3 から 0.13.0）。
 # イシュー #4532: 行ごとの前回値を 1 本のバッファへ集約して解放を減らす（内部実装のみ、main の 0.13.0 から 0.13.1）。
-version = "0.13.1"
+# イシュー #4544: キー列を 1 本のバッファへ一括格納し、`TemplateList::keys()` の戻り値を `&[String]` から `&KeyList` へ変更（破壊的変更、main の 0.13.1 から 0.14.0）。
+version = "0.14.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"
