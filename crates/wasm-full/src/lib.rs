@@ -192,8 +192,8 @@
 //! | 配線 | feature |
 //! |---|---|
 //! | `events::wire_events` | ゲートしない（`data-action` 委譲、全構成必須） |
-//! | `keynav::wire_readonly_click_guard` | ゲートしない（readonly RadioGroup の click capture 保護） |
-//! | `headless::wire_headless_component` | ゲートしない（`headless::MAPPING_TABLE` 全行のクリック dispatch） |
+//! | `keynav::wire_readonly_click_guard` | `headless-wiring`（readonly RadioGroup の click capture 保護） |
+//! | `headless::wire_headless_component` | `headless-wiring`（`headless::MAPPING_TABLE` 全行のクリック dispatch、content_height・tabs_indicator の同期） |
 //! | `keynav::wire_keynav` | `keynav` |
 //! | `focus_visible::wire_focus_visible` | `focus-visible` |
 //! | `OwnedRuntime::wire_avatar` | `avatar` |

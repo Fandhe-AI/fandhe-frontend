@@ -463,8 +463,8 @@ feature 名は、上記モジュール名と同じ文字列ですが、feature �
 | 0.52.0 | `OwnedRuntime` が旧 `Runtime` の配線を自動で行う（イシュー #4415・#4417・#4418・#4419・#4420）。headless のクリック・readonly click guard・keynav（#4417）、avatar・clipboard と root だけで DOM を触る配線群（#4415）、timer・number-input・pin-input・command（#4418。`OwnedView::read_back`〔既定 `None`〕を追加）、signature-pad・questionnaire・message-scroller・data-table（#4419）、angle-slider・splitter・carousel-motion・action-keydown（#4420）。同じ配線（`wire_headless_component`・`wire_*_component`・`wire_*_events`）を自分で呼んでいた場合は外す（残すと同じルートへ二重登録され、dispatch が 2 回走って toggle が打ち消し合う） |
 | 0.54.0 | `OwnedRuntime` が feature `layout-animation` の一覧の FLIP と shared-layout を動かす（イシュー #4426）。既定 on の挙動の追加 |
 | 0.57.0 | `entry` の `mount`・`hydrate` が `OwnedRuntime` で動く（イシュー #4435）。`hydrate` は `data-hydrate-*` を復元し、骨格が無ければ作る（`owned_app_state::hydrate_app_state` を追加）。`wasm-bindgen-exports` が `owned-dom` を含意する |
-| 0.59.0 | feature `headless-wiring` を追加（イシュー #4519）。`OwnedRuntime` の headless クリック配線と readonly click guard を 18 の scope feature が含意する。scope feature を選ばない `default-features = false` 構成では配線されなくなる（`headless-wiring` を明示する）。`default` 配列は 59 件 |
 | 0.58.0 | 旧 `Runtime` を削除し（wasm-client 0.12.0 で旧 keyed 照合も削除、#4439）、feature `owned-dom` を廃止（常時有効）。`default` 配列は 58 件。`default-features = false` の利用者は `features` から `owned-dom` を外す |
+| 0.59.0 | feature `headless-wiring` を追加（イシュー #4519）。`OwnedRuntime` の headless クリック配線と readonly click guard を 18 の scope feature が含意する。scope feature を選ばない `default-features = false` 構成では配線されなくなる（`headless-wiring` を明示する）。`default` 配列は 59 件 |
 
 **0.19.0 以降へアップグレードし `default-features = false` を使っている
 場合**、上記の配線・MAPPING_TABLE 行・keynav 分岐が既定では失われます。
