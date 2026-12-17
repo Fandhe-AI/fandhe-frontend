@@ -179,9 +179,9 @@ fn set_at_rejects_foreign_binding_without_dom_change() {
 #[wasm_bindgen_test]
 fn set_at_with_correct_index_matches_set() {
     let mut i = inst(ROW);
-    let b = i.bindings()[0].clone();
+    let b = i.bindings()[0];
     assert!(i.set_at(0, b.checked("x").unwrap()).unwrap());
-    let root = i.root();
+    let root = i.root().clone();
     let n = count_records(&root, || {
         assert!(!i.set_at(0, b.checked("x").unwrap()).unwrap());
     });
@@ -195,7 +195,7 @@ fn set_at_with_wrong_index_writes_the_matching_slot() {
         let mut a = inst(ROW);
         let mut b = inst(ROW);
         assert!(set(&mut a, 1, "v"));
-        let bind = b.bindings()[1].clone();
+        let bind = b.bindings()[1];
         assert!(b.set_at(hint, bind.checked("v").unwrap()).unwrap());
         assert_eq!(a.root().outer_html(), b.root().outer_html());
     }
