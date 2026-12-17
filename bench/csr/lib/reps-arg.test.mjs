@@ -32,3 +32,11 @@ test("--framework と併用すると --reps だけが取り除かれる", () => 
     rest: ["--framework", "fandhe"],
   });
 });
+
+test("--framework の値位置にある --reps は抜き取らず rest へ残す", () => {
+  assert.deepEqual(extractRepsArg(["--framework", "--reps", "10", "vanilla"]), {
+    reps: DEFAULT_REPS,
+    rest: ["--framework", "--reps", "10", "vanilla"],
+  });
+  assert.deepEqual(extractRepsArg(["--framework"]), { reps: DEFAULT_REPS, rest: ["--framework"] });
+});
