@@ -70,9 +70,9 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-wasm-client"
-version = "0.13.0"
+version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d41c4e76a92c563476b2593df10fd72a25f99c81ee9fbea566e661dfcde2398b"
+checksum = "d0f70b7dff23e411363cc2667bec6503a632c26842e66f5eef80b206bc144b86"
 dependencies = [
  "fandhe-frontend-app",
  "fandhe-frontend-core",
@@ -82,9 +82,9 @@ dependencies = [
 
 [[package]]
 name = "fandhe-frontend-wasm-full"
-version = "0.60.1"
+version = "0.60.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "841d9f6b1fbb3716118115370c2c3feb28a03201f9d39983b86646a0534a215b"
+checksum = "34e67be05719eaef14bdbb6efe029e3b8c2aef94b7213acf8a7e4fa4292cd901"
 dependencies = [
  "fandhe-frontend-animation",
  "fandhe-frontend-app",
