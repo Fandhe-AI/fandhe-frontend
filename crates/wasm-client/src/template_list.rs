@@ -166,8 +166,9 @@ impl TemplateList {
         F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
     {
         // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
-        // fail-closed 後は `keys` が空で、非空の新列とは一致しない。
-        let same = self.keys.len() == keys.len()
+        // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
+        let same = !keys.is_empty()
+            && self.keys.len() == keys.len()
             && self.keys.iter().zip(keys).all(|(a, b)| a == b.as_ref());
         if !same {
             validate_keys(keys)?;

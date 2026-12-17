@@ -394,3 +394,23 @@ fn same_key_update_after_fail_closed_rebuilds() {
     assert_eq!(dom_keys(&el), keys);
     assert_eq!(list.keys(), keys.as_slice());
 }
+
+#[wasm_bindgen_test]
+fn empty_key_update_succeeds_and_empty_string_key_is_rejected() {
+    let mut list = new_list();
+    let none: Vec<String> = Vec::new();
+    update(&mut list, &none).unwrap();
+    update(&mut list, &none).unwrap();
+    assert!(list.keys().is_empty());
+    assert!(list.rows().is_empty());
+
+    let empty = vec![String::new()];
+    assert!(matches!(
+        update(&mut list, &empty),
+        Err(TemplateListError::Key(KeyedListError::EmptyKey {
+            index: 0
+        }))
+    ));
+    assert!(list.keys().is_empty());
+    assert!(list.rows().is_empty());
+}
