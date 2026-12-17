@@ -435,7 +435,23 @@ mod runtime {
         }
     }
 
+    /// `regions` に NestedList 領域があるか。ビューごとに const 評価され、無いビューでは
+    /// 入れ子一覧の経路がリンクされない。
+    const fn has_nested(regions: &[Region]) -> bool {
+        let mut i = 0;
+        while i < regions.len() {
+            if matches!(regions[i], Region::NestedList { .. }) {
+                return true;
+            }
+            i += 1;
+        }
+        false
+    }
+
     impl<C: OwnedView> Inner<C> {
+        /// `C::REGIONS` が NestedList 領域を含むか。
+        const HAS_NESTED: bool = has_nested(C::REGIONS);
+
         /// 全領域を前回値と比べて書く。
         /// - 1 領域の失敗で止めず、後ろの領域の更新を必ず行う
         /// - 戻り値: 領域が反映中（再入）なら何もせず `Ok(false)`
@@ -480,12 +496,14 @@ mod runtime {
                         }
                         pass.record(None);
                     }
-                    State::NestedList { list, child } => {
+                    // NestedList 状態は NestedList 領域からしか作られないため、無いビューでは到達しない。
+                    State::NestedList { list, child } if Self::HAS_NESTED => {
                         let result = self.apply_nested(comp, i, list, child);
                         region_ok = result.is_ok();
                         pass.record(Some(region_ok));
                         keep_first(&mut first, result);
                     }
+                    State::NestedList { .. } => pass.record(Some(true)),
                     State::List(list) => {
                         let n = comp.row_count(i);
                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
@@ -696,7 +714,7 @@ mod runtime {
             let root = document
                 .get_element_by_id(root_id)
                 .ok_or_else(|| err("owned-dom: root not found"))?;
-            for r in C::REGIONS {
+            for r in C::REGIONS.iter().filter(|_| Inner::<C>::HAS_NESTED) {
                 if let Region::NestedList { row, child, .. } = r {
                     row.nest_check(child)
                         .map_err(|_| err("owned-dom: invalid nested list"))?;
@@ -729,6 +747,9 @@ mod runtime {
                         }
                     }
                     Region::NestedList { row, child, .. } => {
+                        if !Inner::<C>::HAS_NESTED {
+                            return Err(err("owned-dom: invalid nested list"));
+                        }
                         match adopt
                             .then(|| {
                                 Self::adopt_nested_list(

@@ -1,0 +1,29 @@
+ Delta Bytes │ Item
+─────────────┼──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+       -6134 ┊ <fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_nested::{closure#0}
+       -4028 ┊ "function names" subsection
+       -3442 ┊ <fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_with
+       -2589 ┊ fandhe_frontend_core[e35c209c54b896bf]::template::build::child_allowed
+       -2573 ┊ fandhe_frontend_core[e35c209c54b896bf]::template::build::check_in
+       -2216 ┊ data segment ".rodata.6"
+       -2198 ┊ <fandhe_frontend_wasm_client[b2b2abc693051acd]::template_dom::ParsedTemplate>::instantiate
+       +2185 ┊ <fandhe_frontend_wasm_client[b2b2abc693051acd]::template_list::DomHost<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_with::{closure#1}>>::create
+       -1099 ┊ fandhe_frontend_wasm_client[b2b2abc693051acd]::template_keyed::validate_keys::<alloc[e55a19737d9c830c]::borrow::Cow<str>>
+        -716 ┊ <fandhe_frontend_wasm_client[b2b2abc693051acd]::template_list::DomHost<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_nested::{closure#0}> as fandhe_frontend
+        -698 ┊ <fandhe_frontend_wasm_client[b2b2abc693051acd]::template_list::DomHost<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_nested::{closure#0}::{closure#1}> as fa
+        -656 ┊ fandhe_frontend_core[e35c209c54b896bf]::template::build::anc_conflict
+        -610 ┊ fandhe_frontend_wasm_client[b2b2abc693051acd]::template_keyed::lis_flags
+        -489 ┊ fandhe_frontend_core[e35c209c54b896bf]::template::build::static_url_ok
+        -338 ┊ fandhe_frontend_core[e35c209c54b896bf]::template::build::safe_url_token
+        -275 ┊ <alloc[e55a19737d9c830c]::vec::Vec<usize> as alloc[e55a19737d9c830c]::vec::spec_from_iter::SpecFromIter<usize, core[6a51abefd5362b2]::iter::adapters::copied::Copied<core[6a51abefd5362b2]::iter::adapters::flatten::Flatten<core[6a51abefd5362b2]::s
+        -271 ┊ <fandhe_frontend_wasm_client[b2b2abc693051acd]::template_list::DomHost<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_nested::{closure#0}::{closure#1}> as fa
+        +270 ┊ <fandhe_frontend_wasm_client[b2b2abc693051acd]::template_list::DomHost<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_with::{closure#1}> as fandhe_frontend_w
+        -241 ┊ <fandhe_frontend_wasm_client[b2b2abc693051acd]::template_list::DomHost<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_nested::{closure#0}::{closure#1}>>::cre
+        -241 ┊ fandhe_frontend_wasm_client[b2b2abc693051acd]::template_keyed::is_swap::<alloc[e55a19737d9c830c]::borrow::Cow<str>>
+        -224 ┊ data segment ".rodata"
+        -178 ┊ <fandhe_frontend_wasm_client[b2b2abc693051acd]::template_list::DomHost<<fandhe_frontend_wasm_full[c3276a8a7e042cb6]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[ebb2dfdb8e452031]::owned::Bench>>::apply_nested::{closure#0}>>::create
+        -171 ┊ <alloc[e55a19737d9c830c]::vec::Vec<core[6a51abefd5362b2]::option::Option<fandhe_frontend_wasm_client[b2b2abc693051acd]::template_dom::TemplateInstance>> as alloc[e55a19737d9c830c]::vec::spec_from_iter::SpecFromIter<core[6a51abefd5362b2]::option:
+        -147 ┊ fandhe_frontend_core[e35c209c54b896bf]::template::build::eq_with
+        -126 ┊ fandhe_frontend_core[e35c209c54b896bf]::template::build::has
+        -816 ┊ ... and 87 more.
+      -28021 ┊ Σ [112 Total Rows]

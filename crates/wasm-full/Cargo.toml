@@ -1470,7 +1470,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4484: `format_px` の f64 整形を整数演算へ置き換えて wasm の浮動小数点整形を外す（内部実装のみ、main の 0.58.2 から 0.58.3）。
 # イシュー #4503: wasm-client 0.12.3 へ追随し set_at を使う（内部実装のみ、main の 0.58.3 から 0.58.4）。
 # イシュー #4519: `OwnedRuntime` の headless クリック配線を feature `headless-wiring` でゲート（破壊的変更、main の 0.59.0 から 0.60.0）。
-version = "0.60.0"
+# イシュー #4518: NestedList 領域を持たないビューで入れ子一覧の経路をリンクしない（内部実装のみ、main の 0.60.0 から 0.60.1）。
+version = "0.60.1"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"

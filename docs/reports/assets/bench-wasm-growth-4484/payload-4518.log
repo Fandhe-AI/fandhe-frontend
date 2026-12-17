@@ -1,0 +1,7 @@
+# 手元計測（wasm-bindgen 0.2.127, wasm-opt 129 = Homebrew、pin の 116 ではない参考値）。同じ展開パスで前後を測定
+# 変換: cargo build --release --locked → wasm-bindgen --target web --remove-name-section --remove-producers-section → wasm-opt -Os --strip-debug --strip-producers
+label  file      raw    gzip(zlib9)  brotli(q11)
+base   opt.wasm  89866  38453        32451     # origin/main 9ef42c218
+base   glue.js   22900  4755         4105      # minify なし
+after  opt.wasm  65873  29861        25656     # C1 適用
+after  glue.js   22900  4755         4105
