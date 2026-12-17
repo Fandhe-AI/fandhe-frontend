@@ -1,0 +1,142 @@
+diff --git a/bench/csr/fandhe/src/owned.rs b/bench/csr/fandhe/src/owned.rs
+index be73e9d..7d2aa3f 100644
+--- a/bench/csr/fandhe/src/owned.rs
++++ b/bench/csr/fandhe/src/owned.rs
+@@ -98,7 +98,8 @@ thread_local! {
+ 
+ /// 初回だけ mount し、`name` の action を dispatch する。`Dispatched` 以外は `Err`（fail-closed）。
+ fn run(name: &str) -> Result<(), JsValue> {
+-    RUNTIME.with(|cell| {
++    fandhe_frontend_wasm_full::stage_mark::mark(1);
++    let r = RUNTIME.with(|cell| {
+         let mut slot = cell.borrow_mut();
+         if slot.is_none() {
+             *slot = Some(OwnedRuntime::mount(
+@@ -111,7 +112,9 @@ fn run(name: &str) -> Result<(), JsValue> {
+             Some(Err(e)) => Err(e),
+             _ => Err(JsValue::from_str("bench: action not dispatched")),
+         }
+-    })
++    });
++    fandhe_frontend_wasm_full::stage_mark::mark(11);
++    r
+ }
+ 
+ /// create: 1,000 行を描画する。
+diff --git a/crates/wasm-client/src/lib.rs b/crates/wasm-client/src/lib.rs
+index e1f758b..607ca24 100644
+--- a/crates/wasm-client/src/lib.rs
++++ b/crates/wasm-client/src/lib.rs
+@@ -167,6 +167,9 @@ use fandhe_frontend_core::Node;
+ mod bound_value;
+ pub use bound_value::BoundValue;
+ 
++#[cfg(target_arch = "wasm32")]
++#[doc(hidden)]
++pub mod stage_mark;
+ #[cfg(target_arch = "wasm32")]
+ mod template_dom;
+ #[cfg(any(test, target_arch = "wasm32"))]
+diff --git a/crates/wasm-client/src/stage_mark.rs b/crates/wasm-client/src/stage_mark.rs
+new file mode 100644
+index 0000000..e19b065
+--- /dev/null
++++ b/crates/wasm-client/src/stage_mark.rs
+@@ -0,0 +1,15 @@
++//! 計測専用: 区間マークを JS の `__fwStage.mark` へ通知する（スパイクのみ。製品には入れない）。
++
++use wasm_bindgen::prelude::wasm_bindgen;
++
++#[wasm_bindgen]
++extern "C" {
++    #[wasm_bindgen(js_namespace = __fwStage, js_name = mark)]
++    fn mark_raw(id: u32);
++}
++
++/// 区間 `id` の開始を通知する。`__fwStage` が未定義なら JS 例外になる（fail-closed）。
++#[doc(hidden)]
++pub fn mark(id: u32) {
++    mark_raw(id);
++}
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index 5a980fd..9c9d928 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -167,12 +167,14 @@ impl TemplateList {
+     {
+         // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
+         // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
++        crate::stage_mark::mark(5);
+         let same = !keys.is_empty()
+             && self.keys.len() == keys.len()
+             && self.keys.iter().zip(keys).all(|(a, b)| a == b.as_ref());
+         if !same {
+             validate_keys(keys)?;
+         }
++        crate::stage_mark::mark(6);
+         let old_keys = std::mem::take(&mut self.keys);
+         let old_rows = std::mem::take(&mut self.rows);
+         match self.apply(document, &old_keys, old_rows, keys, &mut fill) {
+@@ -309,12 +311,15 @@ where
+             return self.store(run.start, row);
+         }
+         let fragment = self.document.create_document_fragment();
++        crate::stage_mark::mark(7);
+         for i in run {
+             let row = self.create(i)?;
+             fragment.append_child(row.root())?;
+             self.store(i, row)?;
+         }
++        crate::stage_mark::mark(8);
+         container.insert_before(&fragment, anchor_node.as_ref())?;
++        crate::stage_mark::mark(9);
+         Ok(())
+     }
+ 
+diff --git a/crates/wasm-full/src/lib.rs b/crates/wasm-full/src/lib.rs
+index dc81645..edab919 100644
+--- a/crates/wasm-full/src/lib.rs
++++ b/crates/wasm-full/src/lib.rs
+@@ -489,6 +489,9 @@ pub mod number_input;
+ pub mod overlay;
+ pub mod owned_app_state;
+ pub mod owned_dom;
++#[cfg(target_arch = "wasm32")]
++#[doc(hidden)]
++pub use fandhe_frontend_wasm_client::stage_mark;
+ #[cfg(any(
+     feature = "layout-animation",
+     feature = "presence",
+diff --git a/crates/wasm-full/src/owned_dom.rs b/crates/wasm-full/src/owned_dom.rs
+index fa1cd58..2f03ef3 100644
+--- a/crates/wasm-full/src/owned_dom.rs
++++ b/crates/wasm-full/src/owned_dom.rs
+@@ -364,10 +364,12 @@ mod runtime {
+                 let Ok(mut c) = self.inner.component.try_borrow_mut() else {
+                     return Ok(DispatchOutcome::Reentrant);
+                 };
++                crate::stage_mark::mark(2);
+                 if !fandhe_frontend_interactive::dispatch(&mut *c, name, payload) {
+                     return Ok(DispatchOutcome::UnknownAction);
+                 }
+             }
++            crate::stage_mark::mark(3);
+             self.inner
+                 .refresh_shared(false)
+                 .map(|_| DispatchOutcome::Dispatched)
+@@ -505,6 +507,7 @@ mod runtime {
+                     }
+                     State::NestedList { .. } => pass.record(Some(true)),
+                     State::List(list) => {
++                        crate::stage_mark::mark(4);
+                         let n = comp.row_count(i);
+                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
+                         let result = list.update(&self.document, &keys, |pos, row| {
+@@ -514,6 +517,7 @@ mod runtime {
+                             }
+                             Ok(())
+                         });
++                        crate::stage_mark::mark(10);
+                         region_ok = result.is_ok();
+                         pass.record(Some(region_ok));
+                         let updated = result.map_err(|_| err("owned-dom: list update failed"));

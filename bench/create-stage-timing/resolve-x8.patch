@@ -1,0 +1,14 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index e0cf4a9..b2c7bbe 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -81,6 +81,9 @@ impl ParsedTemplate {
+             .clone_node_with_deep(true)?
+             .dyn_into::<Element>()
+             .map_err(|_| err("template: clone is not an element"))?;
++        for _ in 0..7 {
++            std::hint::black_box(self.resolve_all(&root)?);
++        }
+         let slots = self
+             .resolve_all(&root)?
+             .into_iter()

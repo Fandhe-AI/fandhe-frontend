@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+// create の内訳（run.mjs --profile create / vanilla-create の JSONL）を markdown へ集計する（#4530）。
+//
+//   node bench/create-stage-timing/aggregate.mjs --fandhe-base f --fandhe-marks f --vanilla-base f --vanilla-marks f \
+//     [--fandhe-full f] [--vanilla-clone f] [--clonex8 f] [--resolvex8 f] [--writex8 f] [--callx8 f] [--allocx8 f]
+//
+// 各ファイルは 1 行 = 1 ラン（ラウンド順）。値は反復の平均をランごとに出し、ラウンド間の中央値と範囲で示す。
+// 対はラウンド単位（同じ行番号どうし）で組み、正確な両側の符号検定（p < 0.05）で判定する。判定規則は報告の §50.1 が正。
+import { fileURLToPath } from "node:url";
+import { mean, median, range, readJsonl } from "../stage-timing/aggregate.mjs";
+import { signTest } from "../clear-stage-timing/aggregate.mjs";
+import { SECTIONS, VANILLA_SECTIONS } from "./profile.mjs";
+
+export { signTest };
+export const ALPHA = 0.05;
+export const IDENTITY_TOL = 0.01;
+export const MIN_OP_GAP_MS = 0.1;
+export const MIN_LAYOUT_GAP_MS = 0.05;
+export const MIN_EFFECT_MS = 0.014;
+export const RESIDUAL_MS = 0.04;
+const OP = "create";
+
+export const fmt = (x, d = 3) => x.toFixed(d);
+export const opMean = (run) => mean(run.ops[OP].op_ms);
+export const layoutMean = (run) => mean(run.ops[OP].layout_ms);
+
+/** 区間ごとの反復平均（ms）。 */
+export function sectionMeans(run) {
+  const t = run.ops[OP].t;
+  return Object.fromEntries(run.sections.map((n, s) => [n, mean(t.map((r) => r[s]))]));
+}
+
+/** 区間の合計が op 平均から tol（割合）以内か。 */
+export function identityOk(run, tol = IDENTITY_TOL) {
+  const sum = Object.values(sectionMeans(run)).reduce((a, b) => a + b, 0);
+  const op = opMean(run);
+  return Math.abs(sum - op) <= tol * op;
+}
+
+/** ラウンド単位の差 a − b。長さは短い方に合わせる。 */
+export function pairDiffs(a, b, pick) {
+  const n = Math.min(a.length, b.length);
+  const d = [];
+  for (let k = 0; k < n; k += 1) d.push(pick(a[k]) - pick(b[k]));
+  return d;
+}
+
+export function summarize(d) {
+  const st = signTest(d);
+  return { median: median(d), range: range(d), ...st, sig: st.p < ALPHA };
+}
+
+/** (G): 差の再現。minMs 以上かつ有意なら再現。 */
+export function gap(a, b, pick, minMs) {
+  const s = summarize(pairDiffs(a, b, pick));
+  return { ...s, reproduced: s.sig && s.median >= minMs };
+}
+
+/** (C): 増幅 x8 の見込み。(x8 − base) / 7 が 1 op あたりの当該段の費用。範囲の下端 > 0 かつ中央値 ≥ MIN_EFFECT_MS で見込みあり。 */
+export function amplified(x8, base) {
+  const d = pairDiffs(x8, base, opMean).map((x) => x / 7);
+  const s = summarize(d);
+  return { ...s, promising: s.median >= MIN_EFFECT_MS && s.range[0] > 0 };
+}
+
+/** fandhe と vanilla の段の対応（区間名の配列）。残りは固定費。 */
+export const STAGE_MAP = [
+  ["状態の生成（action）", ["action"], ["gen"]],
+  ["行の実体化（複製・解決・書き込み・fragment 追加）", ["rows_build"], ["build"]],
+  ["挿入（コンテナへ 1 回）", ["insert"], ["append"]],
+  ["固定費（上記以外）", ["entry", "lookup", "apply_pre", "keys", "validate", "reconcile_pre", "post", "tail", "exit"], ["entry", "query", "text_content", "exit"]],
+];
+
+const sumOf = (m, names) => names.reduce((a, n) => a + m[n], 0);
+const mr = (v) => ({ median: median(v), range: range(v) });
+const cell = (x) => `${fmt(x.median)} [${fmt(x.range[0])}, ${fmt(x.range[1])}]`;
+
+/** (S): ラウンドごとの段の対応と残差（マーク構成どうしの op 差 − 段の差の合計）。 */
+export function attribution(fm, vm) {
+  const n = Math.min(fm.length, vm.length);
+  const out = [];
+  for (let k = 0; k < n; k += 1) {
+    const f = sectionMeans(fm[k]);
+    const v = sectionMeans(vm[k]);
+    const stages = STAGE_MAP.map(([, fs, vs]) => ({ f: sumOf(f, fs), v: sumOf(v, vs) }));
+    const resid = opMean(fm[k]) - opMean(vm[k]) - stages.reduce((a, s) => a + s.f - s.v, 0);
+    out.push({ f, v, stages, resid });
+  }
+  return out;
+}
+
+/** full の create の分類別の 1 op あたり時間（ms）と呼び出し数。区間は全体の合計。 */
+export function categoryTotals(full) {
+  const nc = full.categories.length;
+  const reps = full.reps;
+  const ct = full.ops[OP].ct_sum;
+  const cn = full.ops[OP].cn_sum;
+  return full.categories.map((c, j) => {
+    let t = 0;
+    let n = 0;
+    for (let s = 0; s < full.sections.length; s += 1) {
+      t += ct[s * nc + j];
+      n += cn[s * nc + j];
+    }
+    return { category: c, ms: t / reps, calls: n / reps };
+  });
+}
+
+export function render(r) {
+  const L = [];
+  const g = gap(r.fb, r.vb, opMean, MIN_OP_GAP_MS);
+  const gl = gap(r.fb, r.vb, layoutMean, MIN_LAYOUT_GAP_MS);
+  L.push("### 差の再現（G）", "");
+  L.push(`- create_op: fandhe-base − vanilla-base = ${cell(g)} ms、正 ${g.pos} / 負 ${g.neg} / n ${g.n}、p = ${fmt(g.p, 4)}。` + (g.reproduced ? "再現した。" : "再現しない（帰属の結論は書かない）。"));
+  L.push(`- create の layout_ms: ${cell(gl)} ms、正 ${gl.pos} / 負 ${gl.neg} / n ${gl.n}、p = ${fmt(gl.p, 4)}。` + (gl.reproduced ? "op の外の差が再現した。" : "op の外の差は再現しない。"), "");
+  const at = attribution(r.fm, r.vm);
+  L.push("### 段の帰属（S）", "");
+  const fAvg = Object.fromEntries(SECTIONS.map((s) => [s, mr(at.map((a) => a.f[s]))]));
+  const vAvg = Object.fromEntries(VANILLA_SECTIONS.map((s) => [s, mr(at.map((a) => a.v[s]))]));
+  L.push("| 区間 | fandhe ms 中央値 [範囲] |", "|---|---|", ...SECTIONS.map((s) => `| ${s} | ${cell(fAvg[s])} |`), "");
+  L.push("| 区間 | vanilla ms 中央値 [範囲] |", "|---|---|", ...VANILLA_SECTIONS.map((s) => `| ${s} | ${cell(vAvg[s])} |`), "");
+  L.push("| 段 | fandhe | vanilla | 差（fandhe − vanilla） |", "|---|---|---|---|");
+  STAGE_MAP.forEach(([name], i) => {
+    const f = mr(at.map((a) => a.stages[i].f));
+    const v = mr(at.map((a) => a.stages[i].v));
+    const d = mr(at.map((a) => a.stages[i].f - a.stages[i].v));
+    L.push(`| ${name} | ${cell(f)} | ${cell(v)} | ${cell(d)} |`);
+  });
+  const resid = mr(at.map((a) => a.resid));
+  L.push("", `- マーク構成どうしの op 差との残差: ${cell(resid)} ms（|残差| ≤ ${RESIDUAL_MS} なら説明済み。超えたら未検証の残差）`, "");
+  if (r.ff) {
+    L.push("### import 分類（full、1 op あたり。ラッパー込みなので時間は上限）", "", "| 分類 | ms | 呼び出し数 |", "|---|---|---|");
+    const rows = r.ff.map(categoryTotals);
+    const cats = rows[0].map((c) => c.category);
+    cats.forEach((c, j) => {
+      const ms = mr(rows.map((x) => x[j].ms));
+      const n = median(rows.map((x) => x[j].calls));
+      if (n > 0) L.push(`| ${c} | ${cell(ms)} | ${n} |`);
+    });
+    L.push("");
+  }
+  if (r.vc) {
+    const a = summarize(pairDiffs(r.vc, r.vb, opMean));
+    const b = summarize(pairDiffs(r.fb, r.vc, opMean));
+    const lb = summarize(pairDiffs(r.vc, r.vb, layoutMean));
+    const lc = summarize(pairDiffs(r.fb, r.vc, layoutMean));
+    L.push("### 組み立て方と境界の分離（V）", "");
+    L.push(`- vanilla-clone − vanilla-base（組み立て方: 複製と走査）: op ${cell(a)} ms、正 ${a.pos}/負 ${a.neg}、p = ${fmt(a.p, 4)}。layout ${cell(lb)} ms、p = ${fmt(lb.p, 4)}`);
+    L.push(`- fandhe-base − vanilla-clone（wasm の境界・Rust の管理）: op ${cell(b)} ms、正 ${b.pos}/負 ${b.neg}、p = ${fmt(b.p, 4)}。layout ${cell(lc)} ms、p = ${fmt(lc.p, 4)}`, "");
+  }
+  const amps = [
+    ["clonex8", "複製（cloneNode）"],
+    ["resolvex8", "束縛点の解決（走査 + 型確認）"],
+    ["writex8", "書き込み（切り離した Text への set_nodeValue。文字列の受け渡し込み）"],
+    ["callx8", "境界の固定費（引数なし no-op + &str を渡す no-op）× 束縛ごと"],
+    ["allocx8", "確保（Slot の Vec・prev_buf 相当）"],
+  ].filter(([k]) => r[k]);
+  if (amps.length > 0) {
+    L.push("### 増幅の傾き（C）", "", "(x8 − base) / 7 が 1 op あたりの当該段の費用。", "", "| 構成 | 内容 | ms 中央値 [範囲] | 正/負 | p | 判定 |", "|---|---|---|---|---|---|");
+    for (const [k, label] of amps) {
+      const c = amplified(r[k], r.fb);
+      L.push(`| ${k} | ${label} | ${cell(c)} | ${c.pos}/${c.neg} | ${fmt(c.p, 4)} | ${c.promising ? "見込みあり（上限の目安）" : "見込みなし"} |`);
+    }
+  }
+  return L.join("\n");
+}
+
+function parse(argv) {
+  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--fandhe-full": "ff", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-clone": "vc", "--clonex8": "clonex8", "--resolvex8": "resolvex8", "--writex8": "writex8", "--callx8": "callx8", "--allocx8": "allocx8" };
+  const out = {};
+  for (let i = 0; i < argv.length; i += 2) {
+    const k = m[argv[i]];
+    if (!k || argv[i + 1] === undefined) throw new Error(`unknown or incomplete option ${argv[i]}`);
+    out[k] = readJsonl(argv[i + 1]);
+  }
+  for (const req of ["fb", "fm", "vb", "vm"]) if (!out[req]) throw new Error(`--${{ fb: "fandhe-base", fm: "fandhe-marks", vb: "vanilla-base", vm: "vanilla-marks" }[req]} is required`);
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try {
+    const r = parse(process.argv.slice(2));
+    for (const k of ["fm", "vm"]) r[k].forEach((run, i) => { if (!identityOk(run)) throw new Error(`${k} run ${i + 1}: section sum differs from op mean by more than 1%`); });
+    console.log(render(r));
+  } catch (e) {
+    console.error(`[create-aggregate] ${e.message}`);
+    process.exitCode = 1;
+  }
+}

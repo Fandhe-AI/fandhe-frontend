@@ -1,0 +1,30 @@
+{
+  "rows": 1000,
+  "count": {
+    "element": 3002,
+    "text": 2000,
+    "comment": 0,
+    "whitespace_only_text": 0
+  },
+  "tags": {
+    "table": 1,
+    "tbody": 1,
+    "tr": 1000,
+    "td": 2000
+  },
+  "attr_sets": {
+    "table[id]": 1,
+    "tbody[]": 1,
+    "tr[]": 1000,
+    "td[]": 2000
+  },
+  "child_kinds": {
+    "table:e": 1,
+    "tbody:e*1000": 1,
+    "tr:e*2": 1000,
+    "td:t": 2000
+  },
+  "root_attrs": [
+    "id"
+  ]
+}

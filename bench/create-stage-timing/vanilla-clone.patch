@@ -1,0 +1,35 @@
+diff --git a/bench/csr/apps/vanilla/main.js b/bench/csr/apps/vanilla/main.js
+index 963f460..f49bd1b 100644
+--- a/bench/csr/apps/vanilla/main.js
++++ b/bench/csr/apps/vanilla/main.js
+@@ -15,14 +15,23 @@ function tbodyEl() {
+ function render() {
+   const tbody = tbodyEl();
+   const frag = document.createDocumentFragment();
++  // 組み立て方の対照: fandhe と同じく雛形の cloneNode + firstChild/nextSibling の走査 + nodeType 確認 + nodeValue 書き込み。
++  // innerHTML は使わない（雛形も createElement で作る）。
++  const tpl = document.createElement("tr");
++  for (let i = 0; i < 2; i += 1) {
++    const td = document.createElement("td");
++    td.appendChild(document.createTextNode(""));
++    tpl.appendChild(td);
++  }
+   for (const row of rows) {
+-    const tr = document.createElement("tr");
+-    const tdId = document.createElement("td");
+-    tdId.textContent = String(row.id);
+-    const tdLabel = document.createElement("td");
+-    tdLabel.textContent = row.label;
+-    tr.appendChild(tdId);
+-    tr.appendChild(tdLabel);
++    const tr = tpl.cloneNode(true);
++    const td0 = tr.firstChild;
++    const td1 = td0.nextSibling;
++    const t0 = td0.firstChild;
++    const t1 = td1.firstChild;
++    if (t0.nodeType !== 3 || t1.nodeType !== 3) throw new Error("template shape mismatch");
++    t0.nodeValue = String(row.id);
++    t1.nodeValue = row.label;
+     frag.appendChild(tr);
+   }
+   tbody.textContent = "";
