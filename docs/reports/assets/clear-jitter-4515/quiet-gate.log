@@ -1,0 +1,53 @@
+17:59:49 pre-build load1=1.04 busy=[21.0 launchd]
+17:59:49 pre-build WAIT waited=180s
+18:02:49 pre-build load1=1.58 busy=[19.6 launchd]
+18:02:49 pre-build WAIT waited=360s
+18:05:49 pre-build load1=0.87 busy=[42.1 other-user-release-binary; 15.9 launchd]
+18:05:49 pre-build WAIT waited=540s
+18:08:49 pre-build load1=1.37 busy=[25.7 other-user-release-binary; 16.2 launchd]
+18:08:49 pre-build WAIT waited=720s
+18:11:49 pre-build load1=16.42 busy=[598.6 other-user-release-binary; 19.1 launchd]
+18:11:49 pre-build WAIT waited=900s
+18:14:49 pre-build load1=2.09 busy=[10.7 other-user-release-binary]
+18:14:49 pre-build WAIT waited=1080s
+18:17:49 pre-build load1=0.58 busy=[12.8 other-user-release-binary]
+18:17:49 pre-build WAIT waited=1260s
+18:20:49 pre-build load1=0.84 busy=[33.3 other-user-release-binary]
+18:20:49 pre-build WAIT waited=1440s
+18:23:50 pre-build load1=0.97 busy=[14.6 other-user-release-binary]
+18:23:50 pre-build WAIT waited=1620s
+18:26:50 pre-build load1=1.25 busy=[]
+18:27:20 pre-build load1=1.08 busy=[]
+18:27:50 pre-build load1=0.97 busy=[]
+pre-build QUIET_OK waited=1620s
+18:35:11 attempt1-pre load1=16.61 busy=[920.9 other-user-release-binary]
+18:35:11 attempt1-pre WAIT waited=180s
+18:38:11 attempt1-pre load1=3.48 busy=[]
+18:38:11 attempt1-pre WAIT waited=360s
+18:41:11 attempt1-pre load1=1.09 busy=[]
+18:41:41 attempt1-pre load1=0.98 busy=[12.0 WindowServer]
+18:41:41 attempt1-pre WAIT waited=540s
+18:44:41 attempt1-pre load1=12.51 busy=[387.9 rustc; 192.9 rustc; 96.0 rustc; 10.5 WindowServer]
+18:44:41 attempt1-pre WAIT waited=720s
+18:47:41 attempt1-pre load1=5.11 busy=[39.8 mds_stores; 34.0 mds; 14.6 mdworker_shared; 10.5 mdworker_shared; 10.0 mdworker_shared]
+18:47:42 attempt1-pre WAIT waited=900s
+18:50:42 attempt1-pre load1=1.45 busy=[]
+18:51:12 attempt1-pre load1=1.08 busy=[]
+18:51:42 attempt1-pre load1=4.13 busy=[98.1 rustc; 39.0 mdworker_shared; 38.2 mdworker_shared; 33.0 mdworker_shared; 32.2 mdworker_shared]
+18:51:42 attempt1-pre WAIT waited=1080s
+18:54:42 attempt1-pre load1=5.23 busy=[]
+18:54:42 attempt1-pre WAIT waited=1260s
+18:57:42 attempt1-pre load1=1.73 busy=[]
+18:58:12 attempt1-pre load1=1.96 busy=[]
+18:58:42 attempt1-pre load1=1.63 busy=[]
+attempt1-pre QUIET_OK waited=1260s
+19:20:34 attempt2-pre load1=1.13 busy=[12.6 cfprefsd]
+19:20:34 attempt2-pre WAIT waited=180s
+19:23:34 attempt2-pre load1=1.21 busy=[]
+19:24:04 attempt2-pre load1=1.26 busy=[]
+19:24:34 attempt2-pre load1=1.16 busy=[]
+attempt2-pre QUIET_OK waited=180s
+19:46:25 attempt3-pre load1=1.46 busy=[]
+19:46:55 attempt3-pre load1=1.30 busy=[]
+19:47:25 attempt3-pre load1=1.37 busy=[]
+attempt3-pre QUIET_OK waited=0s
