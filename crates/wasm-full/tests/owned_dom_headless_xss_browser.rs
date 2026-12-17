@@ -1,9 +1,8 @@
 //! `OwnedRuntime` の束縛点（属性・テキスト）を通る XSS ペイロードの実ブラウザ回帰テスト。
 //!
-//! `owned_dom_headless_browser` の同名テストはクリック配線（feature `headless-wiring`）で
-//! 状態を変えるため、配線を外した構成（bench 相当の `--no-default-features`）では走らない。
-//! 本ファイルは状態の変更を `dispatch_action` で行い、配線の有無にかかわらず
-//! 同じエスケープの検証を実行する。
+//! `owned_dom_headless_browser` の XSS 回帰は配線があればクリック、無ければ `dispatch_action` で
+//! 状態を変える。本ファイルはどの構成でも `dispatch_action` だけで同じエスケープを確かめ、
+//! 戻り値が `Dispatched` であることも検証する（DOM イベントを経ない入口の回帰）。
 
 #![cfg(target_arch = "wasm32")]
 
