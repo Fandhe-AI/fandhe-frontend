@@ -10,9 +10,9 @@ export const SECTIONS = [
   "reconcile",
   "rows_build",
   "insert",
+  "assemble_prep",
   "assemble",
   "commit_keys",
-  "strip",
   "tail",
   "exit",
 ];
@@ -52,6 +52,7 @@ export const RULES = {
   clear: ["set_textContent"],
   dom_read_other: [
     "getElementById",
+    "querySelectorAll",
     "getAttribute",
     "isSameNode",
     "parentElement",

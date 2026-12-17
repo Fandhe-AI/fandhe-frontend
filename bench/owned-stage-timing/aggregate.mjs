@@ -2,7 +2,7 @@
 // 新 API の工程別計測（run.mjs --profile owned の JSONL）を markdown の表へ集計する。
 //
 //   node bench/owned-stage-timing/aggregate.mjs --plain f --marks f --full f \
-//     [--nochecked f] [--checkedx8 f] [--nostrip f] [--both f]
+//     [--nochecked f] [--checkedx8 f] [--findslotx8 f] [--allocx8 f]
 //
 // 行の順がラウンド順。値は反復の平均をラウンドごとに出し、ラウンド間の中央値と範囲で示す。
 // 除去構成の差は同じラウンドの plain との対で取る（run_csr の p50 は 0.1 ms 刻みで差を分解できない）。
@@ -12,10 +12,18 @@ import { CATEGORIES, SECTIONS } from "./profile.mjs";
 
 export const fmt = (x, d = 3) => x.toFixed(d);
 const OPS = ["create", "update", "clear"];
-/** create の `checked` 呼び出し回数（行 1,000 × 束縛 2）。 */
-export const CHECKED_CALLS_CREATE = 2000;
-/** checked-x8 が足す追加呼び出しの倍数（計 8 回 = 本来 1 + 追加 7）。 */
+/** 増幅構成が足す追加回数（計 8 回 = 本来 1 + 追加 7）。 */
 export const X8_EXTRA = 7;
+/**
+ * op あたりの呼び出し回数（行 1,000 × 束縛 2。束縛は `bench/csr/fandhe/src/owned.rs` の ROW の id・label）。
+ * create・update とも全行・全束縛で `write` → `checked` → `set`（`find_slot` を 1 回）が走る。
+ * instantiate は create の新規 1,000 行だけ（update は新規行なし）。
+ */
+export const CALLS = {
+  checked: { create: 2000, update: 2000 },
+  findslot: { create: 2000, update: 2000 },
+  instantiate: { create: 1000, update: 0 },
+};
 
 export function opMean(run, op) {
   return mean(run.ops[op].op_ms);
@@ -42,11 +50,13 @@ export function buildStages(marksRun, fullRun, op) {
   const callsAll = (s) => cats.reduce((a, _, c) => a + cn(s, c), 0);
   const resid = (s) => t[si(s)] - domAll(si(s));
   const rb = si("rows_build");
+  const asm = si("assemble");
+  const otherCats = ["dom_read_other", "attr_scan", "clear", "boundary_internal", "observer", "unclassified"];
   const rows = [
     { key: "action", label: "状態更新（action: Component::update）", ms: t[si("action")] },
     { key: "keys", label: "キー列の収集", ms: t[si("keys")] },
-    { key: "validate", label: "キー検証（validate_keys）", ms: t[si("validate")] },
-    { key: "reconcile", label: "照合・行の組み立て（Rust + 残る行の fill）", ms: t[si("reconcile")] + t[si("assemble")], calls: callsAll(si("reconcile")) + callsAll(si("assemble")) },
+    { key: "validate", label: "キー列の検証（同一列の比較 + validate_keys）", ms: t[si("validate")] },
+    { key: "reconcile", label: "照合（reconcile）と行の除去・移動", ms: t[si("reconcile")], calls: callsAll(si("reconcile")) },
     ...[
       ["clone", "行の実体化: 複製（cloneNode）"],
       ["resolve", "行の実体化: 束縛点の解決（走査・型確認）"],
@@ -56,17 +66,25 @@ export function buildStages(marksRun, fullRun, op) {
     {
       key: "rb_other",
       label: "行の実体化: その他の DOM・境界",
-      ms: ["dom_read_other", "attr_scan", "clear", "boundary_internal", "observer", "unclassified"].reduce((a, c) => a + dom(rb, ci(c)), 0),
-      calls: ["dom_read_other", "attr_scan", "clear", "boundary_internal", "observer", "unclassified"].reduce((a, c) => a + cn(rb, ci(c)), 0),
+      ms: otherCats.reduce((a, c) => a + dom(rb, ci(c)), 0),
+      calls: otherCats.reduce((a, c) => a + cn(rb, ci(c)), 0),
     },
-    { key: "rb_rust", label: "行の実体化: Rust のみ・推定（checked・find_slot・前回値コピー・割り当て）", ms: resid("rows_build") },
+    { key: "rb_rust", label: "行の実体化: Rust のみ・推定（checked・find_slot・前回値コピー・確保）", ms: resid("rows_build") },
     { key: "insert", label: "DOM への挿入（insertBefore）", ms: t[si("insert")] },
-    { key: "commit_keys", label: "キー列の確定（to_owned）", ms: t[si("commit_keys")] },
-    { key: "strip", label: "strip_dangerous_attrs", ms: t[si("strip")], calls: callsAll(si("strip")) },
+    { key: "assemble_prep", label: "apply の Vec 準備（fresh 取り出し・old_slots・rows の確保）", ms: t[si("assemble_prep")] },
+    { key: "asm_write", label: "行の組み立て: 残る行の書き込み（DOM）", ms: dom(asm, ci("write")), calls: cn(asm, ci("write")) },
+    {
+      key: "asm_other",
+      label: "行の組み立て: その他の DOM・境界",
+      ms: domAll(asm) - dom(asm, ci("write")),
+      calls: callsAll(asm) - cn(asm, ci("write")),
+    },
+    { key: "asm_rust", label: "行の組み立て: Rust のみ・推定（fill・find_slot・needs_write・前回値の比較）", ms: resid("assemble") },
+    { key: "commit_keys", label: "キー列の確定（to_owned。同一列なら移すだけ）", ms: t[si("commit_keys")] },
     { key: "other", label: "その他（入口・lookup・tail・出口）", ms: t[si("entry")] + t[si("lookup")] + t[si("tail")] + t[si("exit")] },
   ];
   const total = rows.reduce((a, r) => a + r.ms, 0);
-  return { rows, total, marks_op_mean: opMean(marksRun, op), strip_dom: domAll(si("strip")) };
+  return { rows, total, marks_op_mean: opMean(marksRun, op), sections: Object.fromEntries(secs.map((n, i) => [n, t[i]])) };
 }
 
 const across = (rounds, pick) => {
@@ -84,19 +102,28 @@ export function diffs(plain, other, op) {
   return { median: m, range: range(d), pct: (m / base) * 100, rounds: n };
 }
 
-/** checked 1 回あたりの費用（ns）。(x8 − plain) / 追加回数 / 呼び出し回数。 */
-export function checkedPerCallNs(plain, x8) {
+/** 増幅構成 1 回あたりの費用（ns）。(x8 − plain) / 追加回数 / 呼び出し回数。呼び出しが 0 回の op は null。 */
+export function perCallNs(plain, x8, op, calls) {
+  if (calls === 0) return null;
   const n = Math.min(plain.length, x8.length);
   const v = [];
-  for (let k = 0; k < n; k += 1) v.push(((opMean(x8[k], "create") - opMean(plain[k], "create")) / X8_EXTRA / CHECKED_CALLS_CREATE) * 1e6);
+  for (let k = 0; k < n; k += 1) v.push(((opMean(x8[k], op) - opMean(plain[k], op)) / X8_EXTRA / calls) * 1e6);
   return { median: median(v), range: range(v) };
+}
+
+/** 候補の寄与（ms）。ラウンドごとの値から中央値と範囲を返す。 */
+function contribution(plain, x8, op, calls) {
+  const n = Math.min(plain.length, x8.length);
+  const v = [];
+  for (let k = 0; k < n; k += 1) v.push((opMean(x8[k], op) - opMean(plain[k], op)) / X8_EXTRA);
+  return calls === 0 ? null : { median: median(v), range: range(v) };
 }
 
 export function validateRuns(runs, name, expect) {
   runs.forEach((r, i) => {
     const where = `${name} run ${i + 1}`;
     if (expect.mode && r.mode !== expect.mode) throw new Error(`${where}: mode is ${r.mode}, expected ${expect.mode}`);
-    // 構成名は互いの部分文字列になりうる（owned-nochecked と owned-nochecked-nostrip）ので末尾一致で照合する。
+    // 構成名は互いの部分文字列になりうるので末尾一致で照合する。
     if (expect.version && !(r.version ?? "").endsWith(expect.version)) throw new Error(`${where}: version ${r.version} does not end with ${expect.version}`);
     if (expect.profile && r.profile !== expect.profile) throw new Error(`${where}: profile is ${r.profile}, expected ${expect.profile}`);
     if (!r.rows_ok || !r.escape_ok) throw new Error(`${where}: rows_ok/escape_ok is not true`);
@@ -115,8 +142,8 @@ export function render(input) {
   const opt = [
     ["nochecked", "owned-nochecked"],
     ["checkedx8", "owned-checkedx8"],
-    ["nostrip", "owned-nostrip"],
-    ["both", "owned-nochecked-nostrip"],
+    ["findslotx8", "owned-findslotx8"],
+    ["allocx8", "owned-allocx8"],
   ];
   for (const [k, v] of opt) if (input[k]?.length) validateRuns(input[k], k, { mode: "plain", version: `+spike-${v}` });
   const out = [];
@@ -167,10 +194,50 @@ export function render(input) {
     const dl = diffs(plain, input[k], "clear");
     out.push(`| ${v} | ${fmt(dc.median)} [${fmt(dc.range[0])}〜${fmt(dc.range[1])}] | ${dc.pct.toFixed(1)}% | ${fmt(du.median)} | ${fmt(dl.median)} |`);
   }
-  if (input.checkedx8?.length) {
-    const c = checkedPerCallNs(plain, input.checkedx8);
+  const amp = [
+    ["checkedx8", "checked", "checked（検証の呼び出し）"],
+    ["findslotx8", "findslot", "C2 find_slot"],
+    ["allocx8", "instantiate", "C3 instantiate の確保（上限の目安）"],
+  ].filter(([k]) => input[k]?.length);
+  if (amp.length) {
     out.push("");
-    out.push(`checked 1 回あたりの費用（create、(x8 − plain) / ${X8_EXTRA} / ${CHECKED_CALLS_CREATE} 回）: ${c.median.toFixed(1)} ns [${c.range[0].toFixed(1)}〜${c.range[1].toFixed(1)}]（create 全体で ${fmt((c.median * CHECKED_CALLS_CREATE) / 1e6)} ms）`);
+    out.push("### 増幅構成の傾きから推定した 1 回あたりの費用");
+    out.push("");
+    out.push("| 項目 | op | 1 回あたり ns（中央値 [範囲]） | 回数 | 推定 ms（中央値 [範囲]） |");
+    out.push("|---|---|---|---|---|");
+    for (const [k, c, label] of amp) {
+      for (const op of ["create", "update"]) {
+        const calls = CALLS[c][op];
+        const p = perCallNs(plain, input[k], op, calls);
+        const e = contribution(plain, input[k], op, calls);
+        if (!p) continue;
+        out.push(`| ${label} | ${op} | ${p.median.toFixed(1)} [${p.range[0].toFixed(1)}〜${p.range[1].toFixed(1)}] | ${calls} | ${fmt(e.median)} [${fmt(e.range[0])}〜${fmt(e.range[1])}] |`);
+      }
+    }
+  }
+  out.push("");
+  out.push("### 候補別の寄与（op の plain 平均に対する割合）");
+  out.push("");
+  out.push("| 候補 | op | 推定 ms（中央値） | 範囲 | 割合 | 備考 |");
+  out.push("|---|---|---|---|---|---|");
+  const cands = [];
+  for (const [k, c, label] of [["findslotx8", "findslot", "C2 find_slot の添字渡し"], ["allocx8", "instantiate", "C3 instantiate の確保集約（上限）"]]) {
+    if (!input[k]?.length) continue;
+    for (const op of ["create", "update"]) {
+      const e = contribution(plain, input[k], op, CALLS[c][op]);
+      if (e) cands.push({ label, op, v: e, note: "増幅の傾き" });
+    }
+  }
+  for (const op of ["create", "update"]) {
+    const v = across(
+      Array.from({ length: nr }, (_, k) => buildStages(marks[k], full[k], op)),
+      (r) => r.sections.assemble_prep,
+    );
+    cands.push({ label: "C4 apply の Vec 削減（assemble_prep 区間）", op, v: { median: v.median, range: v.range }, note: "区間の直接計時" });
+  }
+  for (const { label, op, v, note } of cands) {
+    const base = median(plain.map((r) => opMean(r, op)));
+    out.push(`| ${label} | ${op} | ${fmt(v.median)} | ${fmt(v.range[0])}〜${fmt(v.range[1])} | ${((v.median / base) * 100).toFixed(1)}% | ${note} |`);
   }
   out.push("");
   out.push("### 較正（full ラン、ラウンド間の中央値）");
@@ -182,7 +249,8 @@ export function render(input) {
   out.push(`- 偏り（createTextNode）: per-call 合計 / 一括 = ${cal((r) => r.calibration.bias.ratio_per_call_over_bulk).toFixed(2)}`);
   const unc = {};
   for (const r of full) for (const [k, v] of Object.entries(r.unclassified)) unc[k] = (unc[k] ?? 0) + v;
-  out.push(`- 未分類の import: ${Object.keys(unc).length === 0 ? "なし" : Object.keys(unc).join(", ")}`);
+  const hit = Object.entries(unc).filter(([, n]) => n > 0).map(([k, n]) => `${k}（${n}）`);
+  out.push(`- 未分類で呼ばれた import: ${hit.length === 0 ? "なし" : hit.join(", ")}`);
   return out.join("\n");
 }
 
@@ -197,7 +265,7 @@ function main() {
     return a[i + 1];
   };
   const input = { plain: readJsonl(get("--plain", true)), marks: readJsonl(get("--marks", true)), full: readJsonl(get("--full", true)) };
-  for (const k of ["nochecked", "checkedx8", "nostrip", "both"]) {
+  for (const k of ["nochecked", "checkedx8", "findslotx8", "allocx8"]) {
     const p = get(`--${k}`, false);
     if (p) input[k] = readJsonl(p);
   }

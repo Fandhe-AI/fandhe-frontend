@@ -828,18 +828,19 @@ node bench/stage-timing/classify.test.mjs && node bench/stage-timing/aggregate.t
   個々の呼び出しの値は使わず、反復の平均だけを使う
 - 照合（Rust のみ）の時間は、区間の時間から DOM 境界の時間を引いた推定である。手順・限界・生データの扱いは `bench/stage-timing/README.md`
 
-### 10.8 新 API の工程別の時間（#4397、診断用）
+### 10.8 新 API の工程別の時間（#4397・#4495、診断用）
 
-新しい CSR ランタイム（`OwnedRuntime`）の create・update・clear を工程別に測り、`Binding::checked` と更新ごとの `strip_dangerous_attrs` の寄与を切り分ける。§10.7 と同じランナー（`bench/stage-timing/run.mjs --profile owned`）を使い、区間・分類・パッチは `bench/owned-stage-timing/` にある。製品クレートは変えない。
+新しい CSR ランタイム（`OwnedRuntime`）の create・update・clear を工程別に測り、`Binding::checked`・`find_slot`・`instantiate` の確保・`apply` の Vec の寄与を切り分ける（`strip_dangerous_attrs` は #4437 で main から消え、除去構成は廃止）。§10.7 と同じランナー（`bench/stage-timing/run.mjs --profile owned`）を使い、区間・分類・パッチは `bench/owned-stage-timing/` にある。製品クレートは変えない。
 
 ```bash
-bash bench/owned-stage-timing/spike.sh build   # owned-base / timed / nochecked / checkedx8 / nostrip / 両方除去
+bash bench/owned-stage-timing/spike.sh check   # ビルドせず、全 patch が BASE に当たるかを確かめる
+bash bench/owned-stage-timing/spike.sh build   # owned-base / timed / nochecked / checkedx8 / findslotx8 / allocx8
 node bench/stage-timing/run.mjs --profile owned --mode plain|marks|full --dist bench/.tmp/owned-stage-timing/<構成> --out <jsonl>
-node bench/owned-stage-timing/aggregate.mjs --plain <jsonl> --marks <jsonl> --full <jsonl> [--nochecked <jsonl> ...]
+node bench/owned-stage-timing/aggregate.mjs --plain <jsonl> --marks <jsonl> --full <jsonl> [--nochecked <jsonl> --checkedx8 <jsonl> --findslotx8 <jsonl> --allocx8 <jsonl>]
 node bench/owned-stage-timing/profile.test.mjs && node bench/owned-stage-timing/aggregate.test.mjs
 ```
 
-- 寄与の判定は、安全機構を外した構成の plain 計測と base の、同じラウンドの対の差で行う。外した構成は計測専用で、dist へ置かない（`spike.sh use base` は base だけを置く）。`run_csr.mjs` の p50（0.1 ms 刻み）はこの差を分解できないため判定に使わない
+- 寄与の判定は、安全機構を外した構成・呼び出しを増幅した構成の plain 計測と base の、同じラウンドの対の差で行う。これらは計測専用で、dist へ置かない（`spike.sh use base` は base だけを置く）。`run_csr.mjs` の p50（0.1 ms 刻み）はこの差を分解できないため判定に使わない
 - 工程別の時間は区間マークの合計が op 時間に一致する。行ごとの工程は `full` の import 分類で分け、Rust のみの残差は推定である（§10.7 と同じ限界）
 - 本ベンチの束縛はテキストだけで、URL 検証は走らない。手順・限界は `bench/owned-stage-timing/README.md`
 

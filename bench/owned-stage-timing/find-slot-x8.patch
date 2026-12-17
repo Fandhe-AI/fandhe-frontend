@@ -1,0 +1,17 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index b0849c4..d1d57f7 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -465,6 +465,12 @@ impl TemplateInstance {
+     /// 引数は検証済みの `BoundValue` だけで、未検証の `&str` を書く経路は無い。
+     pub fn set(&mut self, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {
+         let binding = value.binding();
++        for _ in 0..7 {
++            core::hint::black_box(find_slot(
++                core::hint::black_box(self.template.bindings()),
++                core::hint::black_box(binding),
++            ));
++        }
+         let idx = find_slot(self.template.bindings(), binding)
+             .ok_or_else(|| err("template: unknown binding"))?;
+         let slot = self
