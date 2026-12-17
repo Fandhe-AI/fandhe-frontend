@@ -148,7 +148,7 @@
 
 | 候補 | 扱い | 理由 |
 |------|------|------|
-| 行ごとの前回値を 1 本のバッファへ集約（`row_drop` の内訳） | 実装（wasm-client 0.13.1） | 非公開の内部構造のみの変更。k 個の束縛を持つ行で、前回値の確保が k 個から 1 個になる。bench の行（テキスト 2 個）は 1 行あたりの解放が 1 件減る見込み |
+| 行ごとの前回値を 1 本のバッファへ集約（`row_drop` の内訳） | 実装（wasm-client 0.13.1） | 非公開の内部構造のみの変更。k 個の束縛を持つ行で、前回値の確保が k 個から 1 個になる。bench の行（テキスト 2 個）は 1 行あたりの解放が 1 件減る（実測は §49.3） |
 | `Vec<Slot>` の行内インライン化 | 採らない | 1 行あたり解放がさらに 1 件減る見込みだが、`TemplateInstance` が大きくなり create・update を悪化させる恐れがあり、測定の裏付けが無い |
 | キー列の一括格納（`keys_drop` 上限 0.006 ms） | 採らない | `keys() -> &[String]` が変わる破壊的変更になり、寄与も最小。後続の候補として残す |
 | 解放を窓の外へ移す・遅らせる・プールする案 | 採らない | 総仕事量が減らず削減に数えない（§48.1）。切り離し済みノードの再利用は安全上も避ける |
@@ -161,5 +161,7 @@
 ### 49.3 検証と未検証
 
 - 検証済み: 純ロジックの単体テスト（`None` と空文字の区別、伸縮・同長、マルチバイト、往復、不整合の `Err`）、wasm32 向けの clippy、ワークスペースの clippy・fmt、テンプレート同梱の drift テスト
-- 未検証: 実ブラウザでのテスト実行（追加したブラウザテストは wasm32 でコンパイルのみ確認。CI の browser-test で実行する）、clear・clear_op の時間、確保・解放の決定的カウンタ。実装を行った環境にブラウザが無く計測できなかった。解放が 1 行 1 件減ること（約 6,003 件から約 5,003 件）は構造からの見込みで、実測ではない。効果の判定は #4534 が行う
+- 実ブラウザのテスト: 手元の headless Firefox（geckodriver・`wasm-bindgen-test-runner`）で `cargo test -p fandhe-frontend-wasm-client --target wasm32-unknown-unknown` を実行し、全テストファイルが通った（`template_runtime_browser` 17 件・`template_runtime_xss_browser` 8 件を含む）。手元に chromedriver が無いため Chrome では実行していない。CI の browser-test は Chrome で実行する
+- 決定的カウンタ（手元、`BENCH_ALLOC_COUNTER=1 BENCH_SKIP_WASM_OPT=1`、Chrome 159、5 反復すべて同値）: clear の解放は main（`d89a2fb82`、wasm-client 0.13.0）の 6,003 件から本変更（0.13.1）の 5,003 件へ減った。clear の確保 0 件・DOM 呼び出し 1 回（`textContent` の set）は変わらない。create は確保 9,007→8,007 件、再確保 1,008→2,008 件（バッファの伸長）、update の確保・解放は 4 件で変わらず、確保バイトは 420,000→444,000 だった。採り方は §48.5 と同じく、`run_counters.mjs` の clear の確保 0 件の確認だけを外した一時コピーを使った
+- 時間（手元、参考値）: 同じ機械で main と本変更を交互に 6 ラウンド（`run_csr.mjs --framework fandhe --reps 100`）。clear_op の平均の差（main − 本変更）の中央値は 0.007 ms（本変更が速いラウンド 4 / 6）、clear は 0.009 ms（5 / 6）。6 ラウンドの符号検定では有意でない。update_op は本変更が 0.009 ms 遅い側に出た（1 / 6）。手元に pin の wasm-opt（116）が無く（入っているのは 129）、`BENCH_SKIP_WASM_OPT=1` のビルドで測ったため、§48 と同じ条件の数値ではない。計測中の 1 分 load average は 5〜6 で、他の作業と同時だった。時間の効果の判定は #4534 が行う
 - 削減の上限は、§48 の差 0.066 ms のうち `row_drop`・`keys_drop` の約 0.031 ms で、本実装はその一部にしか届かない。`textContent` の 0.028 ms と `state_drop` の 0.013 ms は残る
