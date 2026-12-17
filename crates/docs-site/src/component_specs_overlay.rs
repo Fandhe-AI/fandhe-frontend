@@ -2353,7 +2353,7 @@ fn ex_toast_description_only() -> Node {
 
 /// [`TOAST.examples`] の 2 件目のレンダラ（イシュー #2543）: 積層表示
 /// （stack）の静的実演。SSR のみ・`Toaster` 非使用の呼び出し側は
-/// `toast_motion::stack_group_keyed` を使わず、[`toast::group`] へ
+/// `toast_motion::stack_group` を使わず、[`toast::group`] へ
 /// [`STACK_ATTR`] を渡すだけで足りる
 /// （`crate::toast_motion` モジュール doc「静的（SSR のみ・`Toaster` 非
 /// 使用）な呼び出し側」節参照）。DOM 順は新しい通知が先頭（前面）になる

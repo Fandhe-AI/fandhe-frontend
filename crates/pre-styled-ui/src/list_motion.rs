@@ -70,7 +70,7 @@
 
 use crate::recipe::{stagger_delay_declaration, MotionDuration};
 
-/// keyed list の親要素（`list::root`）に付け、[`list_motion_css`] の
+/// 一覧の親要素（`list::root`）に付け、[`list_motion_css`] の
 /// 対象・`fandhe-frontend-wasm-full` の `layout_flip::FLIP_AUTO_ATTR`/
 /// `list_presence::PRESENCE_AUTO_ATTR`/`stagger_index::
 /// STAGGER_AUTO_FIRST_ATTR` の対象であることを明示するオプトイン属性名。
@@ -125,7 +125,7 @@ pub fn enter_css() -> String {
 /// も設定する値だが、CSS が未読み込みの場合にも同じ値へ倒す）。
 ///
 /// ゴーストは削除前後で `list::item` のまま残る（一覧フックが
-/// `data-key` 等の一部属性のみ剥がし `data-scope`/`data-part` は残す）ため、
+/// `data-action` 等の配線属性だけ剥がし `data-scope`/`data-part` は残す）ため、
 /// [`enter_css`] のセレクタ（詳細度 `(0,5,0)`）にも一致する。CSS の詳細度は
 /// ソース順に優先しないので、退場側にのみ存在する `data-state="exiting"` を
 /// 加えた本セレクタ（詳細度 `(0,6,0)`）で常に enter を上回らせ、退場

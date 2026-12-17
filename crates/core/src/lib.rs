@@ -35,7 +35,6 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod escape;
-mod fx_hash;
 mod json_ld;
 pub mod keyed;
 mod seo;
@@ -893,42 +892,6 @@ mod tests {
         }
         expected.push_str("</p>");
         assert_eq!(html, expected);
-    }
-
-    /// 大きめの `keyed_list`（1000 項目）+ `render()` が決定的な出力を
-    /// 返すスモークテスト。パス分離（検証 → ムーブ構築、イシュー #1326）
-    /// を経ても、同一入力から同一出力（バイト一致）が得られることを
-    /// 固定する。
-    #[test]
-    fn large_keyed_list_render_is_deterministic() {
-        let build_items = || -> Vec<(String, Node)> {
-            (0..1000)
-                .map(|i| {
-                    let key = i.to_string();
-                    (
-                        key.clone(),
-                        el(
-                            "li",
-                            vec![("data-idx", &key)],
-                            vec![text(format!("item-{i}"))],
-                        ),
-                    )
-                })
-                .collect()
-        };
-
-        let list_a = crate::keyed::keyed_list("ul", vec![], "items", build_items())
-            .expect("valid keyed list");
-        let list_b = crate::keyed::keyed_list("ul", vec![], "items", build_items())
-            .expect("valid keyed list");
-
-        let html_a = render(&list_a);
-        let html_b = render(&list_b);
-        assert_eq!(html_a, html_b);
-        assert!(html_a.starts_with(r#"<ul data-bind-list="items">"#));
-        assert!(html_a.contains(r#"<li data-idx="0" data-key="0">item-0</li>"#));
-        assert!(html_a.contains(r#"<li data-idx="999" data-key="999">item-999</li>"#));
-        assert!(html_a.ends_with("</ul>"));
     }
 
     /// HTML Standard 13.1.2 の void 要素 13 件（`classify_tag` の照合用）。

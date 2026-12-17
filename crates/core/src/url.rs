@@ -3,7 +3,7 @@
 //! `core/src/escape.rs` の既定エスケープは属性値コンテキストからの
 //! breakout（`"` 等による脱出）を防ぐが、脱出を伴わない `javascript:` 等の
 //! URL スキーム経由の XSS は防げない。本モジュールは [`HtmlWriter`]
-//!（`writer.rs`）と `fandhe-frontend-wasm-client` の実 DOM 属性更新経路（`binding_dom.rs`）
+//!（`writer.rs`）と `fandhe-frontend-wasm-client` の実 DOM 属性更新経路（`template_dom.rs`）
 //! の両方から呼ばれる契約の検証関数を提供し、両経路に同一の保証を与える
 //! （`docs/policy/attribute-output-policy.md` 参照）。
 //!
@@ -14,7 +14,7 @@
 
 /// URL 値を受け取り得る属性名の正リスト。
 ///
-/// `HtmlWriter`（`writer.rs`）・`fandhe-frontend-wasm-client` の `binding_dom.rs` の双方が
+/// `HtmlWriter`（`writer.rs`）・`fandhe-frontend-wasm-client` の `template_dom.rs` の双方が
 /// 本定数を単一の情報源として参照する（コピーを作らない）。属性名の照合は
 /// ASCII 大文字小文字非依存で行う（[`is_url_attr`] 参照）。
 pub const URL_ATTRS: &[&str] = &[
@@ -35,7 +35,7 @@ pub const URL_ATTRS: &[&str] = &[
 /// 属性名が [`URL_ATTRS`] に該当するかを ASCII 大文字小文字非依存で判定する。
 ///
 /// `srcset` は複数 URL 候補を含む特殊構文のため本関数の対象に含めず、
-/// 呼び出し側（`HtmlWriter`・`binding_dom.rs`・`template_dom.rs`）で
+/// 呼び出し側（`HtmlWriter`・`template_dom.rs`）で
 /// [`is_safe_srcset`] を個別に適用する契約とする。
 pub fn is_url_attr(name: &str) -> bool {
     URL_ATTRS.iter().any(|a| a.eq_ignore_ascii_case(name))
@@ -44,7 +44,7 @@ pub fn is_url_attr(name: &str) -> bool {
 /// 属性名がイベントハンドラ属性（`on` で始まる）かどうかを判定する。
 ///
 /// 本フレームワークのインタラクションモデルは `data-hydrate` /
-/// `data-bind-*` によるマーキングと束縛点方式であり、インライン JS
+/// `data-action` 等の宣言属性による配線であり、インライン JS
 /// （`onclick` 等）は設計上の正規経路に存在しない。`HtmlWriter` は
 /// 該当属性を fail-closed で出力しない（意図的な制限の追加であり、
 /// 既定エスケープの迂回経路の新設には当たらない）。
@@ -143,9 +143,8 @@ fn extract_scheme(s: &str) -> Option<&str> {
 /// 検証し、1 候補でも不合格なら属性全体を不合格として扱う（部分的な
 /// 書き換えは決定性を損なうため行わない）。
 ///
-/// `HtmlWriter`（`writer.rs`）・`fandhe-frontend-wasm-client` の `binding_dom.rs`・
-/// `template_dom.rs` の 3 経路すべてが本関数を単一の情報源として参照する
-/// 契約とする（wasm-client の実 DOM 直接更新経路〔`apply_one`/`TemplateInstance::set`〕でも同じ検証を通すため）。
+/// `HtmlWriter`（`writer.rs`）・`fandhe-frontend-wasm-client` の `template_dom.rs` の 2 経路が
+/// 本関数を単一の情報源として参照する契約とする（実 DOM 直接更新〔`TemplateInstance::set`〕でも同じ検証を通すため）。
 ///
 /// # Examples
 ///

@@ -7,12 +7,11 @@
 use std::fs;
 use std::path::PathBuf;
 
-use fandhe_frontend_core::keyed::{KeyedListError, BIND_LIST_ATTR, KEY_ATTR};
 use fandhe_frontend_core::render;
 use fandhe_frontend_pre_styled_ui::theme::Theme;
 use fandhe_frontend_pre_styled_ui::toast::{self, root, ToastPlacement, ToastStatus};
 use fandhe_frontend_pre_styled_ui::toast_motion::{
-    stack_group_keyed, FLIP_AUTO_ATTR, STACK_ATTR, STAGGER_AUTO_FIRST_ATTR, TOAST_STACK_CSS,
+    stack_group, FLIP_AUTO_ATTR, STACK_ATTR, STAGGER_AUTO_FIRST_ATTR, TOAST_STACK_CSS,
 };
 
 /// (a) [`TOAST_STACK_CSS`] の golden バイト一致。
@@ -91,60 +90,25 @@ fn stack_attr_appears_in_group_render_output() {
     assert!(html.contains(STACK_ATTR));
 }
 
-/// (d) [`stack_group_keyed`] の出力が `data-scope="toast"`・placement
-/// class・3 opt-in 属性・`data-bind-list` を持つこと。
+/// (d) [`stack_group`] の出力が `data-scope="toast"`・placement
+/// class・3 opt-in 属性を持ち、旧 keyed list のマーカーを持たないこと。
 #[test]
-fn stack_group_keyed_output_has_required_markers() {
-    let items = vec![("t-1".to_string(), root(ToastStatus::Info, vec![], vec![]))];
-    let node = stack_group_keyed(
+fn stack_group_output_has_required_markers() {
+    let items = vec![root(ToastStatus::Info, vec![], vec![])];
+    let html = render(&stack_group(
         ToastPlacement::BottomEnd,
         "Notifications",
         vec![],
-        "toasts",
         items,
-    )
-    .expect("有効な items のため Ok");
-    let html = render(&node);
+    ));
     assert!(html.contains(r#"data-scope="toast""#));
     assert!(html.contains(r#"data-part="group""#));
     assert!(html.contains("fd-toast--placement-bottom-end"));
     assert!(html.contains(STACK_ATTR));
     assert!(html.contains(STAGGER_AUTO_FIRST_ATTR));
     assert!(html.contains(FLIP_AUTO_ATTR));
-    assert!(html.contains(BIND_LIST_ATTR));
-}
-
-/// (e) `attrs` に `data-bind-list` を混ぜると `Err` を返すこと。
-#[test]
-fn stack_group_keyed_rejects_data_bind_list_in_attrs() {
-    let err = stack_group_keyed(
-        ToastPlacement::BottomEnd,
-        "Notifications",
-        vec![(BIND_LIST_ATTR, "evil")],
-        "toasts",
-        vec![],
-    )
-    .expect_err("data-bind-list 偽装は拒否されること");
-    assert_eq!(
-        err,
-        KeyedListError::ReservedAttr {
-            attr: BIND_LIST_ATTR
-        }
-    );
-}
-
-/// (e') `attrs` に `data-key` を混ぜても同様に `Err` を返すこと。
-#[test]
-fn stack_group_keyed_rejects_data_key_in_attrs() {
-    let err = stack_group_keyed(
-        ToastPlacement::BottomEnd,
-        "Notifications",
-        vec![(KEY_ATTR, "evil")],
-        "toasts",
-        vec![],
-    )
-    .expect_err("data-key 偽装は拒否されること");
-    assert_eq!(err, KeyedListError::ReservedAttr { attr: KEY_ATTR });
+    assert!(!html.contains("data-bind-list"));
+    assert!(!html.contains("data-key"));
 }
 
 // ---------------------------------------------------------------------

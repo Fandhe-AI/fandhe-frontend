@@ -44,7 +44,7 @@ fn total_key_bytes(lens: impl IntoIterator<Item = usize>) -> usize {
 
 /// 新しいキー列の件数・総バイト数・空キー・重複を検証する。
 ///
-/// core の `keyed_list` と同じ順序・同じ値の `Err` を返す（`KeyHashCollision` を除く）。
+/// 上限 → 空キー → 重複キーの順で `Err` を返す。
 /// 走査順で最初に該当した位置が対象で、同じ位置なら空キーが先。
 pub(crate) fn validate_keys<K: AsRef<str>>(keys: &[K]) -> Result<(), KeyedListError> {
     if keys.len() > MAX_KEYED_LIST_ITEMS {
@@ -287,7 +287,6 @@ fn lis_flags(seq: &[usize]) -> Vec<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fandhe_frontend_core::{el, keyed::keyed_list};
 
     #[derive(Default)]
     struct Mock {
@@ -524,8 +523,33 @@ mod tests {
         }
     }
 
+    /// 検証順の仕様（上限 → 走査順で最初の空キー・重複キー）をそのまま書いた参照実装。
+    fn oracle(ks: &[String]) -> Result<(), KeyedListError> {
+        if ks.len() > MAX_KEYED_LIST_ITEMS {
+            return Err(KeyedListError::TooManyItems { count: ks.len() });
+        }
+        let total: usize = ks.iter().map(String::len).sum();
+        if total > MAX_KEYED_LIST_KEY_BYTES {
+            return Err(KeyedListError::KeyBytesExceeded { total_bytes: total });
+        }
+        let mut seen = std::collections::HashMap::new();
+        for (index, k) in ks.iter().enumerate() {
+            if k.is_empty() {
+                return Err(KeyedListError::EmptyKey { index });
+            }
+            if let Some(&first_index) = seen.get(k.as_str()) {
+                return Err(KeyedListError::DuplicateKey {
+                    first_index,
+                    duplicate_index: index,
+                });
+            }
+            seen.insert(k.as_str(), index);
+        }
+        Ok(())
+    }
+
     #[test]
-    fn validate_matches_core_keyed_list() {
+    fn validate_matches_reference_order() {
         let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
         for _ in 0..1000 {
             let n = (rng.next() % 12) as usize;
@@ -535,37 +559,22 @@ mod tests {
                     v => format!("k{}", v + rng.next() % 3),
                 })
                 .collect();
-            let items = ks
-                .iter()
-                .map(|k| (k.clone(), el("li", vec![], vec![])))
-                .collect();
-            let core = keyed_list("ul", vec![], "items", items).map(|_| ());
-            assert_eq!(validate_keys(&ks), core, "{ks:?}");
+            assert_eq!(validate_keys(&ks), oracle(&ks), "{ks:?}");
         }
     }
 
     #[test]
-    fn validate_limits_match_core() {
+    fn validate_limits_match_reference() {
         let many: Vec<String> = (0..MAX_KEYED_LIST_ITEMS + 1)
             .map(|i| format!("k{i}"))
             .collect();
-        let items = many
-            .iter()
-            .map(|k| (k.clone(), el("li", vec![], vec![])))
-            .collect();
-        assert_eq!(
+        assert_eq!(validate_keys(&many), oracle(&many));
+        assert!(matches!(
             validate_keys(&many),
-            keyed_list("ul", vec![], "items", items).map(|_| ())
-        );
+            Err(KeyedListError::TooManyItems { .. })
+        ));
         let big = vec!["x".repeat(MAX_KEYED_LIST_KEY_BYTES + 1)];
-        let items = big
-            .iter()
-            .map(|k| (k.clone(), el("li", vec![], vec![])))
-            .collect();
-        assert_eq!(
-            validate_keys(&big),
-            keyed_list("ul", vec![], "items", items).map(|_| ())
-        );
+        assert_eq!(validate_keys(&big), oracle(&big));
         assert!(matches!(
             validate_keys(&big),
             Err(KeyedListError::KeyBytesExceeded { .. })
