@@ -1,4 +1,4 @@
-#4347 talc と create の 1 回呼び出し化の Mac mini 計測（perf-baseline-2026-12.md §28）の生データ。
+#4347 talc と create の 1 回呼び出し化の Mac mini 計測（perf-baseline-2026-12-talc-create-batch.md §28）の生データ。
 
 計測コミット（BASE）: c752fb5c20e23e502e245d4eeb9dc5503a6ffe38
 構成と成果物:

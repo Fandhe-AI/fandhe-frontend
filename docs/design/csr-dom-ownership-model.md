@@ -3,7 +3,7 @@
 - 位置付け: 世界最速化ツリー #4181 / Phase 10 #4365（CSR 描画モデル刷新）/ 本 issue #4369
 - 決定日: 2026-12-14
 - 状態: 採用。製品化は #4368 の判定（事前に固定した基準）に従う。本 ADR は方針を決めるもので、コードは変えない。旧 `Runtime` と旧 keyed 照合経路の削除は完了している（追補 #4438・#4439 の発効を参照）
-- 関連: ADR-1 [`perf-scoreboard.md`](perf-scoreboard.md)、ADR-2 [`perf-gates.md`](perf-gates.md)、[`intentional-non-adoption.md`](../policy/intentional-non-adoption.md) §3.1・§3.4・§3.27、[`dom-binding-update-design.md`](dom-binding-update-design.md)、[`perf-baseline-2026-12.md`](../reports/perf-baseline-2026-12.md) §29.8、#4366〜#4368・#4371〜#4381
+- 関連: ADR-1 [`perf-scoreboard.md`](perf-scoreboard.md)、ADR-2 [`perf-gates.md`](perf-gates.md)、[`intentional-non-adoption.md`](../policy/intentional-non-adoption.md) §3.1・§3.4・§3.27、[`dom-binding-update-design.md`](dom-binding-update-design.md)、[`perf-baseline-2026-12-phase8-remeasure.md`](../reports/perf-baseline-2026-12-phase8-remeasure.md) §29.8、#4366〜#4368・#4371〜#4381
 
 ## 根拠の等級の表記
 
@@ -216,7 +216,7 @@ ADR-1 の合否条件（旧実装との出力一致の差分テスト、全経�
 - 撤去の前提条件: 既定 on の配線群を `OwnedRuntime` へ移すこと、`AppState` と dist-server の配布エントリを `OwnedView` に対応させること、移行の手引き §1・§2 の約束を改訂すること。追跡先は起票候補（未起票、起票にはユーザー承認が要る）「`Runtime` の配線を `OwnedRuntime` へ移し、旧 keyed 照合経路を削除する」。#4400 の起票候補と統合して扱える。
 - bench の `fandhe-legacy`（`legacy-api`・`legacy.rs`・`stage_counter.rs`）は、出荷が続く keyed 経路を同一ハーネスで測る唯一の構成のため残す。撤去は旧経路を製品から外すときに行う。
   - 旧経路の削除（Phase 12）に合わせて、#4439・#4440 で撤去した。
-- 配布サイズの差分は `docs/reports/perf-baseline-2026-12.md` §39 に記録した。
+- 配布サイズの差分は `docs/reports/perf-baseline-2026-12-owned-runtime-adoption.md` §39 に記録した。
 
 ## 追補: #4421 の決定
 

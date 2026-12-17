@@ -353,3 +353,64 @@ fn values_are_written_only_through_bound_values() {
     assert_eq!(li.child_element_count(), 0);
     assert_eq!(li.text_content().unwrap(), "<b>x</b>");
 }
+
+#[wasm_bindgen_test]
+fn same_key_update_keeps_rows_and_fill_runs_once_per_row() {
+    let mut list = new_list();
+    let keys = keys_of(&[1, 2, 3]);
+    update(&mut list, &keys).unwrap();
+    let el = container(&list);
+    let roots: Vec<Node> = list
+        .rows()
+        .iter()
+        .map(|r| r.root().clone().into())
+        .collect();
+
+    let mut calls = 0;
+    let mut inner = fill(keys.clone());
+    list.update(&doc(), &keys, |i, row| {
+        calls += 1;
+        inner(i, row)
+    })
+    .unwrap();
+    assert_eq!(calls, 3);
+    assert_eq!(list.keys(), keys.as_slice());
+    for (row, root) in list.rows().iter().zip(&roots) {
+        assert!(row.root().is_same_node(Some(root)));
+    }
+    assert_eq!(dom_keys(&el), keys);
+}
+
+#[wasm_bindgen_test]
+fn same_key_update_after_fail_closed_rebuilds() {
+    let mut list = new_list();
+    let keys = keys_of(&[1, 2]);
+    update(&mut list, &keys).unwrap();
+    let el = container(&list);
+    let result = list.update(&doc(), &keys, |_, _| Err(JsValue::from_str("boom")));
+    assert!(matches!(result, Err(TemplateListError::Dom(_))));
+    assert!(list.keys().is_empty());
+    update(&mut list, &keys).unwrap();
+    assert_eq!(dom_keys(&el), keys);
+    assert_eq!(list.keys(), keys.as_slice());
+}
+
+#[wasm_bindgen_test]
+fn empty_key_update_succeeds_and_empty_string_key_is_rejected() {
+    let mut list = new_list();
+    let none: Vec<String> = Vec::new();
+    update(&mut list, &none).unwrap();
+    update(&mut list, &none).unwrap();
+    assert!(list.keys().is_empty());
+    assert!(list.rows().is_empty());
+
+    let empty = vec![String::new()];
+    assert!(matches!(
+        update(&mut list, &empty),
+        Err(TemplateListError::Key(KeyedListError::EmptyKey {
+            index: 0
+        }))
+    ));
+    assert!(list.keys().is_empty());
+    assert!(list.rows().is_empty());
+}

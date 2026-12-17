@@ -18,4 +18,4 @@ node bench/csr/run_csr.mjs --framework fandhe
 node bench/payload/measure.mjs --framework fandhe
 ```
 
-前提は `wasm-opt` が `bench/wasm-opt-pin.sh` の版であること。判定ルールと結果は `docs/reports/perf-baseline-2026-12.md` の該当節を正とする。
+前提は `wasm-opt` が `bench/wasm-opt-pin.sh` の版であること。判定ルールと結果は `docs/reports/perf-baseline-2026-12-hashbrown-wasm-oz.md` §31 を正とする。

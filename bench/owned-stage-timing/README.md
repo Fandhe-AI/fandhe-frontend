@@ -1,7 +1,7 @@
 # bench/owned-stage-timing
 
 新しい CSR ランタイム（`bench/csr/fandhe` の `OwnedRuntime`）の create を工程別に測り、`Binding::checked` と更新ごとの `strip_dangerous_attrs` の寄与を切り分ける計測専用スパイク（#4397）。
-製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe` は変えない。結果は `docs/reports/perf-baseline-2026-12.md` の該当節、生データは `docs/reports/assets/owned-stage-timing-4397/`。
+製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe` は変えない。結果は `docs/reports/perf-baseline-2026-12-owned-create-tuning.md` §36、生データは `docs/reports/assets/owned-stage-timing-4397/`。
 
 ## 構成
 

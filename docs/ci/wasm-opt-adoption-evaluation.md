@@ -1153,7 +1153,7 @@ wasm32-unknown-unknown は target の既定が `panic="abort"` で、ルート w
 `wasm-full`（配布構成）に `-C panic=abort` を明示しても生 `.wasm` は 1,434,169 B・
 sha256 とも一致した。このため `.cargo/config.toml` へは足していない。native への
 `panic = "abort"` は dist-server の可用性を損なうため入れない。詳細は
-`docs/reports/perf-baseline-2026-12.md` §3.11。
+`docs/reports/perf-baseline-2026-12-create-escape-lto.md` §3.11。
 
 ## 再評価（イシュー #4314、2026-12）: 現行コードでの -Oz・opt-level z・--converge
 
@@ -1170,7 +1170,7 @@ sha256 とも一致した。このため `.cargo/config.toml` へは足してい
 
 #1387 と #1408 は `opt-level="z"` と `wasm-opt -Oz` を同時に切り替えて測ったため、update_op の悪化
 （+12.3% / +10.0%）がどちらの段によるか分かっていない。その後 keyed 経路は大きく書き換わった
-（perf レポート §12〜§18）。
+（`docs/reports/perf-baseline-2026-12-phase4-remeasure.md`・`perf-baseline-2026-12-phase5-remeasure.md` の §12〜§18）。
 
 ### 計測条件と限界
 

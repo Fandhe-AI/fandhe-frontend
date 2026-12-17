@@ -440,7 +440,7 @@ talc を bench の隔離環境だけで現行 main に対して測り直した�
 
 - ルート #4181（世界最速化ツリー）、Phase 7 #4312、本イシュー #4318
 - 「再評価トリガー」節の現行トリガー（update 経路の改善により、系統 1 の update_op_ms 悪化が ±5% 目安内へ収まる実測が得られた場合）に当たる
-- 根拠となる変更: #4181 ツリーで割り当て数が減った（`docs/reports/perf-baseline-2026-12.md` §19.4 の値。create 15,047 → 10,046 回、update 12,337 → 10,337 回、clear 1,024 → 24 回）。確保・解放の速さが update_op に響く度合いが #1408 当時より小さい可能性がある
+- 根拠となる変更: #4181 ツリーで割り当て数が減った（`docs/reports/perf-baseline-2026-12-phase6-remeasure.md` §19.4 の値。create 15,047 → 10,046 回、update 12,337 → 10,337 回、clear 1,024 → 24 回）。確保・解放の速さが update_op に響く度合いが #1408 当時より小さい可能性がある
 - 対象外: lol_alloc（利用側に unsafe が要り、0.4.1 以降の保守再開もない）、wee_alloc（RUSTSEC-2022-0054）、`WasmArenaTalc` など利用側 unsafe が要る系統 2（#1412 のユーザー判断で除外済み）
 
 ### 計測条件
@@ -543,7 +543,7 @@ PROTOCOL §7 の指標（各ランの p50 の下側中央値、p95 の中央値�
 
 ### 未検証・制約
 
-- Mac mini（PROTOCOL §7 の標準環境）での 5 ラン計測は `docs/reports/perf-baseline-2026-12.md` §28 で実施済み（基準・talc・talc-claim・create-batch の交互 5 ラウンド）。結果は talc が基準を満たさず、talc-claim は p50 と `mean_ms` で判定が食い違う
+- Mac mini（PROTOCOL §7 の標準環境）での 5 ラン計測は `docs/reports/perf-baseline-2026-12-talc-create-batch.md` §28 で実施済み（基準・talc・talc-claim・create-batch の交互 5 ラウンド）。結果は talc が基準を満たさず、talc-claim は p50 と `mean_ms` で判定が食い違う
 - 計測は load average 18〜24 の環境で行った。静かな環境での再計測は未実施
 - twiggy によるシンボル内訳（dlmalloc 関数群と talc の合計比較）は未実施
 - `cargo-deny` は手元の 0.19.4 で実行した（CI の pin は 0.19.8）
@@ -561,7 +561,7 @@ PROTOCOL §7 の指標（各ランの p50 の下側中央値、p95 の中央値�
 
 ### ユーザー判断（イシュー #4348、2026-12-14 JST）と記録（イシュー #4350）
 
-Mac mini の計測（`docs/reports/perf-baseline-2026-12.md` §28、#4347）を受けて、#4348 で次の判断が下された。
+Mac mini の計測（`docs/reports/perf-baseline-2026-12-talc-create-batch.md` §28、#4347）を受けて、#4348 で次の判断が下された。
 
 - **talc を global allocator として製品へは入れない**（#4348 の選択肢 3）。案 A（leaf glue クレート）・案 B（`crates/wasm-client` の opt-in feature）のどちらも実装せず、依存クレートは追加しない（REQ-3）
 - 根拠は §28.5・§28.7 の数値

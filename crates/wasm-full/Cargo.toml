@@ -1466,8 +1466,9 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4456: core 0.7.0 への追随と、旧 `Runtime` が旧 keyed 経路の上限（4,096 件）を超える一覧を全体の再描画へ回す（main の 0.57.1 から 0.57.2）。
 # イシュー #4438: 旧 `Runtime` と専用の keyed 経路を削除し、feature `owned-dom` を廃止して `OwnedRuntime` を常時有効にする（破壊的変更、main の 0.57.2 から 0.58.0）。
 # イシュー #4439: wasm-client 0.12.0 への追随（内部実装のみ、main の 0.58.0 から 0.58.1）。
-# イシュー #4484: `format_px` の f64 整形を整数演算へ置き換えて wasm の浮動小数点整形を外す（内部実装のみ、main の 0.58.1 から 0.58.2）。
-version = "0.58.2"
+# イシュー #4485: wasm-client 0.12.2 へ追随（内部実装のみ、main の 0.58.1 から 0.58.2）。
+# イシュー #4484: `format_px` の f64 整形を整数演算へ置き換えて wasm の浮動小数点整形を外す（内部実装のみ、main の 0.58.2 から 0.58.3）。
+version = "0.58.3"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
@@ -1705,7 +1706,7 @@ fandhe-frontend-interactive = { path = "../interactive", version = "0.3.6" }
 # へ再シードされる不具合を修正した。`Runtime` の公開シグネチャは不変・
 # 内部実装のみの変更のため、引き続き 0.7.4（本 PR で未公開のまま）へ
 # 吸収させ、追加のバンプは行わない。
-fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.12.0", default-features = false }
+fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.12.2", default-features = false }
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 

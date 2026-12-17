@@ -1428,7 +1428,7 @@ AI エージェントが変更の影響範囲を判断するために読み込�
 - **再評価トリガー**: 前回値比較が依存追跡・購読・遅延評価へ広がる提案が
   出た場合は、本節ではなく §3.4 として扱い、§4 の手続きを踏む。
 - **参照**: `docs/design/csr-dom-ownership-model.md`（ADR-3）、
-  `docs/reports/perf-baseline-2026-12.md` §29.8。
+  `docs/reports/perf-baseline-2026-12-phase8-remeasure.md` §29.8。
 
 ## 4. 運用（再導入提案時の手続き）
 

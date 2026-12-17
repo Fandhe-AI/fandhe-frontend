@@ -1,7 +1,7 @@
 [package]
 name = "fandhe-frontend-wasm-client"
-# 旧 keyed 照合の公開 API とモジュールを削除（破壊的変更）。
-version = "0.12.0"
+# 同じキー列の update で検証と再確保を省く。空列は省かない（内部実装のみ。0.12.0 から 0.12.2）。
+version = "0.12.2"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"

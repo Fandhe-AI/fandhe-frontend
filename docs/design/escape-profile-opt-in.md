@@ -2,7 +2,7 @@
 
 ## 状態
 
-採用（イシュー #4255）。計測は `docs/reports/perf-baseline-2026-12.md` §3.10・§3.14・§6.6・§6.11。
+採用（イシュー #4255）。計測は `docs/reports/perf-baseline-2026-12-create-escape-lto.md` §3.10、`docs/reports/perf-baseline-2026-12-borrow-writer-escape.md` §3.14、`docs/reports/perf-baseline-2026-12-phase2-implications.md` §6.6・§6.11。
 
 ## 背景
 
