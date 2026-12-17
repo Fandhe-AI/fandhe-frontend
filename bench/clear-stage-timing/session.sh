@@ -4,7 +4,7 @@
 # - 使い方: bash bench/clear-stage-timing/session.sh <出力ディレクトリ>
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）
-# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗
+# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗
 # - 他の利用者のプロセスは止めない。quiet.log は利用者名・パスを残さず、自分か他かと実行ファイル名だけを書く
 set -uo pipefail
 
@@ -209,6 +209,8 @@ if [ "${#good[@]}" -ge 2 ]; then
     --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
     --vanilla-retain "${G}/vanilla-retain-plain.jsonl" --deferdrop "${G}/fandhe-deferdrop-plain.jsonl" --dropfirst "${G}/fandhe-dropfirst-plain.jsonl" \
     --fastpath "${G}/fandhe-fastpath-plain.jsonl" --statedefer "${G}/fandhe-statedefer-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
-  ev "AGGREGATE rc=$?"
+  agg_rc=$?
+  ev "AGGREGATE rc=${agg_rc}"
+  if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
 fi
 ev "ALL_DONE"
