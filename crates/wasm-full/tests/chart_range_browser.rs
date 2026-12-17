@@ -566,7 +566,7 @@ async fn structural_rerender_reapplies_sync() {
     );
     assert!(bar_a0.has_attribute("data-hidden"));
 
-    // `Runtime::rerender_subtree` 相当の構造フォールバック（root 配下の
+    // `Runtime::rerender_subtree` 相当の要素の差し替え（root 配下の
     // 丸ごと再構築）を模す。凡例 trigger の `aria-pressed="false"` は
     // アプリが保持している状態としてそのまま書き戻される想定。
     full_chart_markup("chart-range-test-5");

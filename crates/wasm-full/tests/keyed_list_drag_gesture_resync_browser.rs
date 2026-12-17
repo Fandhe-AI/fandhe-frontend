@@ -9,8 +9,7 @@
 //!
 //! 1. 新規挿入された `data-fandhe-drag` 要素へ `touch-action: none` が
 //!    最初の `pointerdown` より前に先行反映されること
-//! 2. 既存行の内容変更（`KeyedOp::Update`）で
-//!    一覧の更新で `style`
+//! 2. 既存行の内容変更（`Update`）で `style`
 //!    属性が書き換わった後も、`touch-action: none` と移動済みの
 //!    位置（CSS カスタムプロパティ）が復元されること（`controller_for`
 //!    が既存コントローラを返すだけでは DOM へ書き戻されない）

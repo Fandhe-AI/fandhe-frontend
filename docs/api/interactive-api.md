@@ -212,38 +212,10 @@ fandhe-frontend-spec リポジトリで行う）。
 
 ## 10. 追記: 変更フィールド追跡（dirty tracking、イシュー #341）
 
-第 3 節の `Component` トレイト（`fn update(&mut self, action: Self::Action)`、
-戻り値なし）は本追記によっても一切変更していない。`docs/design/dom-binding-update-design.md`
-第 4.2 節（#340 設計確定書、正の規範文書）が確定した API 形状に従い、
-`update()` の戻り値方式ではなく **対になる別トレイト** `DirtyTracked` を
-新規追加した（親イシュー #336「実 DOM 直接更新基盤」の第 1 タスク）。
-
-```rust
-pub trait DirtyTracked: Component {
-    /// 直前の update() 呼び出しで変更されたフィールド名の集合。
-    fn dirty_fields(&self) -> &[&'static str];
-}
-```
-
-| 契約 | 内容 |
-|------|------|
-| 対象範囲 | 「直前の `update()` 呼び出し」で実際に値が変わったフィールドのみ（`update()` 冒頭でクリアし、実比較で変化した場合のみ記録） |
-| フィールド名 | `&'static str`（コンパイル時に確定した有限集合。実行時文字列からのフィールド偽装を型で排除、第 3.3 節と同一原理） |
-| 順序 | 重複なし・決定的（同一入力に対し常に同一順序） |
-| オプトイン性 | `Component` とは独立したトレイト。実装しない既存/将来のコンポーネントに影響しない |
-| 対象外 | 公開フィールドへの直接代入（`state.items.push(..)` 等、`update()` を経由しない変更）は追跡しない |
-
-`AppState` はこのトレイトの参照実装として `pub dirty: Vec<&'static str>` フィールドを
-追加した。`dirty` は状態値ではなく描画同期メタデータであるため、`PartialEq`/`Eq`
-の比較対象から除外し（手動実装）、`Hydrate::hydration_attrs()` にもエンコードしない。
-`from_hydration_attrs` は常に空の `dirty` で状態を復元する（ハイドレーション直後は
-SSR 出力済み DOM と状態が一致しているため）。SSR 出力バイト列（`hydration_attrs()`
-の結果）は本追記によって一切変化しない。
-
-`fandhe-frontend-wasm-full`/`fandhe-frontend-wasm-client`（#343 で一般化予定）が `update()` 直後に
-`dirty_fields()` を呼び、束縛点対応表（#342）と突き合わせて該当ノードのみを
-更新する入力として使う想定。設計判断・受け入れ条件・後続タスク（#342〜#345）
-との依存関係は `docs/design/dom-binding-update-design.md` 第 4.2 節を参照する。
+`DirtyTracked` トレイトと `AppState::dirty` は interactive 0.4.0（イシュー #4517）で削除した。
+`OwnedRuntime` の `Refresher::apply` が束縛点ごとに前回値と比べて書く箇所を決めるため、
+`update()` 側で変更フィールドを申告する必要は無い。当時の設計は
+`docs/design/dom-binding-update-design.md` 第 4.2 節に記録として残す。
 
 ## 11. 追記: ロジック別クレート構成と newtype 委譲（イシュー #1121）
 
@@ -297,7 +269,7 @@ impl fandhe_frontend_interactive::Component for CounterUi {
   しない、通常の Rust クレートとして書く（単体テストも `fandhe-frontend-interactive` 非依存で
   完結する）。wasm 配線クレート（`crates/wasm-client`/`wasm-full` に依存する側）が
   newtype（`CounterUi(pub my_logic::Counter)`）を定義し、`Component`（必要なら
-  `Hydrate`/`DirtyTracked`）を newtype 側にのみ実装する。
+  `Hydrate`・`OwnedView`）を newtype 側にのみ実装する。
 - **フィールドの可視性**: newtype のフィールドを `pub` にするか非公開にするかは
   利用者の判断に委ねる（内部状態を wasm 配線クレート側からも直接触りたい場合は
   `pub`、ロジッククレートの公開 API 経由のみに限定したい場合は非公開＋アクセサ）。

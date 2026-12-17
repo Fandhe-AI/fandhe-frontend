@@ -114,8 +114,6 @@
 //!   常時展開の Listbox はネイティブ `<select>` によるフォーム統合を前提と
 //!   しないため未提供。
 //! - **grid collection**（2 次元ナビゲーション）: 未提供。
-//! - **[`value_text`] の `data-bind-text` 束縛**（[`crate::select::VALUE_TEXT_FIELD`]
-//!   相当）: wasm 配線とセットで行う後続イシューのスコープ。
 //! - **`examples/headless-pre-styled-ui` への節追加**: 別イシューで対応する。
 
 use crate::anatomy::{anatomy, Anatomy};
@@ -478,10 +476,6 @@ pub fn item_indicator<'a>(
 /// kebab-case）。選択項目が 1 件もないときのみ `data-placeholder-shown`
 /// 存在属性を付与する（[`crate::select::value_text`] と同じ判断）。
 /// [`ListboxProps::disabled`] を `data-disabled` へ反映する。
-///
-/// [`crate::select::VALUE_TEXT_FIELD`] 相当の `data-bind-text` 束縛は
-/// wasm 配線とセットで行う後続イシューのスコープであり、本パーツには
-/// 付与しない（モジュール doc §out-of-scope 参照）。
 #[must_use]
 pub fn value_text<'a>(
     placeholder_shown: bool,

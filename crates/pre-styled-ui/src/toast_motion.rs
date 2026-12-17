@@ -22,23 +22,17 @@
 //! （[`fandhe_frontend_headless_ui::toast::Toaster::push`] は末尾追加の
 //! ため、`entries.iter().rev()` で渡す）。
 //!
-//! # 自動配線の入口が [`stack_group_keyed`] である理由
+//! # 自動配線の入口が [`stack_group`] である理由
 //!
 //! 積層オフセット・z-index は各 root の `--fandhe-motion-stagger-index`
 //! （[`crate::recipe::STAGGER_INDEX_VAR`]）から算出する。動的な追加・削除
-//! でこの値を書き戻すのは `fandhe-frontend-wasm-full` の stagger 書き戻し
-//! （`stagger_index.rs`、#2511）の役目で、これは keyed list の親要素に
-//! [`STAGGER_AUTO_FIRST_ATTR`] が付いているときのみ動く契約
-//! （`fandhe-frontend-pre-styled-ui` は `wasm-full` に依存しないため型共有は
-//! できず、本モジュールはリテラル値の写しを [`STAGGER_AUTO_FIRST_ATTR`]/
-//! [`FLIP_AUTO_ATTR`] として保持する。ドリフトは
-//! `crates/pre-styled-ui/tests/motion_toast_css.rs` が wasm-full 側ソース
-//! を読んで fail-closed に検知する、`button_motion_attr_drift.rs` と同型）。
-//! 同様に挿入・削除・並べ替え時の滑らかな移動は layout FLIP が
-//! [`FLIP_AUTO_ATTR`] を見て担う。[`stack_group_keyed`] は
-//! `crate::toast::group` の出力へこの 3 属性を付けたうえで
-//! `fandhe_frontend_core::keyed::keyed_list` を呼ぶ薄い合成関数であり、
-//! headless の group 属性生成・variant class 付与を再実装しない。
+//! でこの値を書き戻すのは `fandhe-frontend-wasm-full` の stagger 書き戻しで、
+//! 一覧コンテナに [`STAGGER_AUTO_FIRST_ATTR`] が付いているときだけ動く。
+//! 移動の FLIP は [`FLIP_AUTO_ATTR`] を見て動く。`pre-styled-ui` は `wasm-full`
+//! に依存しないため、両属性はリテラル値の写しで持つ（ドリフトは
+//! `crates/pre-styled-ui/tests/motion_toast_css.rs` が検知する）。
+//! [`stack_group`] は `crate::toast::group` へこの 3 属性と初期 index を足す
+//! 薄い合成関数で、headless の group 属性生成・variant class 付与を再実装しない。
 //!
 //! 静的（SSR のみ・`Toaster` 非使用）な呼び出し側は
 //! `toast::group(placement, label, vec![(STACK_ATTR, "")], roots)` と各
@@ -93,7 +87,6 @@
 //! （[`crate::forms_motion`] の underline-grow と同じ判断）。無限反復の
 //! `@keyframes`・scroll-driven なアニメーションは使わない。
 
-use crate::fandhe_frontend_core::keyed::{keyed_list, KeyedListError};
 use crate::fandhe_frontend_core::Node;
 use crate::recipe::stagger_index_style;
 use crate::toast::ToastPlacement;
@@ -103,7 +96,7 @@ use crate::toast::ToastPlacement;
 pub const STACK_ATTR: &str = "data-fandhe-toast-stack";
 
 /// `fandhe_frontend_wasm_full::stagger_index::STAGGER_AUTO_FIRST_ATTR` の
-/// リテラルの写し（モジュール冒頭「自動配線の入口が `stack_group_keyed`
+/// リテラルの写し（モジュール冒頭「自動配線の入口が `stack_group`
 /// である理由」節参照）。
 pub const STAGGER_AUTO_FIRST_ATTR: &str = "data-fandhe-stagger-auto-first";
 
@@ -201,88 +194,49 @@ impl crate::theme::Theme {
     }
 }
 
-/// stack 対応 group を keyed list として組み立てる（モジュール冒頭「自動
-/// 配線の入口が `stack_group_keyed` である理由」節参照）。動的な追加・
-/// 削除・並べ替えで `wasm-full` の stagger 書き戻し（#2511）+ layout FLIP
-/// （#2518）が自動適用される唯一の入口。
+/// stack 対応 group を組み立てる（モジュール冒頭「自動配線の入口が
+/// `stack_group` である理由」節参照）。
 ///
-/// `attrs` に予約属性（`data-bind-list`/`data-key`）が含まれる場合や
-/// `items` がキー制約（非空・一意・上限）を満たさない場合は
-/// [`fandhe_frontend_core::keyed::keyed_list`](crate::fandhe_frontend_core::keyed::keyed_list) と同じ `Err` を返す。
+/// `items` は DOM 順（先頭 = 最新）。各 root へ初期の `--fandhe-motion-stagger-index` を書き、
+/// 初回描画から積層が効くようにする。
 ///
 /// # Examples
 ///
 /// ```
 /// use fandhe_frontend_core::render;
 /// use fandhe_frontend_pre_styled_ui::toast::{self, ToastPlacement, ToastStatus};
-/// use fandhe_frontend_pre_styled_ui::toast_motion::stack_group_keyed;
+/// use fandhe_frontend_pre_styled_ui::toast_motion::stack_group;
 ///
 /// let root = toast::root(ToastStatus::Info, vec![], vec![]);
-/// let node = stack_group_keyed(
-///     ToastPlacement::BottomEnd,
-///     "Notifications",
-///     vec![],
-///     "toasts",
-///     vec![("t-1".to_string(), root)],
-/// )
-/// .expect("有効な items のため Ok");
+/// let node = stack_group(ToastPlacement::BottomEnd, "Notifications", vec![], vec![root]);
 /// let html = render(&node);
 /// assert!(html.contains("data-fandhe-toast-stack"));
-/// assert!(html.contains(r#"data-bind-list="toasts""#));
+/// assert!(html.contains("data-fandhe-flip-auto"));
 /// ```
-///
-/// # Errors
-///
-/// `attrs`/`items` の制約違反は
-/// [`fandhe_frontend_core::keyed::KeyedListError`](crate::fandhe_frontend_core::keyed::KeyedListError) を返す（`unwrap`
-/// しないこと、`crate::recipe`/`keyed.rs` 側の既存規約と同じ）。
-pub fn stack_group_keyed<'a>(
+#[must_use]
+pub fn stack_group<'a>(
     placement: ToastPlacement,
     label: &'a str,
     attrs: Vec<(&'a str, &'a str)>,
-    field: &'static str,
-    items: Vec<(String, Node)>,
-) -> Result<Node, KeyedListError> {
-    // `wasm-full` の stagger 書き戻し（モジュール冒頭「自動配線の入口が
-    // `stack_group_keyed` である理由」節参照）は動的な追加・削除後にのみ
-    // 実行されるため、初回描画（SSR/SSG や初回マウント）では各 root が
-    // フォールバック値 0（[`TOAST_STACK_CSS`] の `var(--fandhe-motion-
-    // stagger-index, 0)`）のまま積層 index を持たない。ここで DOM 順
-    // （＝ items の並び順、モジュール冒頭「DOM 順の契約」節）に沿って
-    // `--fandhe-motion-stagger-index` を明示設定し、初回描画から縮小・
-    // オフセットが効くようにする。
-    let items: Vec<(String, Node)> = items
+    items: Vec<Node>,
+) -> Node {
+    let items: Vec<Node> = items
         .into_iter()
         .enumerate()
-        .map(|(index, (key, node))| (key, with_stagger_index_style(node, index)))
+        .map(|(index, node)| with_stagger_index_style(node, index))
         .collect();
-
     let mut merged = attrs;
     merged.push((STACK_ATTR, ""));
     merged.push((STAGGER_AUTO_FIRST_ATTR, ""));
     merged.push((FLIP_AUTO_ATTR, ""));
-    let group_node = crate::toast::group(placement, label, merged, vec![]);
-
-    // `crate::toast::group` は headless `ANATOMY.part("group", "div", ...)`
-    // へ委譲するため常に `Node::Element` を返す（headless-ui 側 doc
-    // 参照）。ここが `Element` にならないのは本クレートが自身で呼んだ
-    // 直後の構造上の不変条件（利用者入力に由来しない）であり、キー付き
-    // リストを構築できない致命的状態のため `unreachable!` で明示する。
-    let Node::Element { tag, attrs, .. } = &group_node else {
-        unreachable!("crate::toast::group は常に Node::Element を返す")
-    };
-    let group_attrs: Vec<(&str, &str)> = attrs
-        .iter()
-        .map(|(k, v)| (k.as_str(), v.as_str()))
-        .collect();
-    keyed_list(tag, group_attrs, field, items)
+    crate::toast::group(placement, label, merged, items)
 }
 
 /// `node` が `Node::Element` の場合、`style` 属性へ
 /// [`stagger_index_style`]`(index)` を書き込む（既存 `style` 属性があれば
 /// `; ` で連結して既存宣言を保持する）。`Node::Element` 以外
 /// （呼び出し側の誤用でテキストノード等を渡した場合）はそのまま返す
-/// （[`stack_group_keyed`] は積層 index を持てないだけで安全に失敗する）。
+/// （[`stack_group`] は積層 index を持てないだけで安全に失敗する）。
 fn with_stagger_index_style(node: Node, index: usize) -> Node {
     let Node::Element {
         tag,
@@ -310,7 +264,6 @@ fn with_stagger_index_style(node: Node, index: usize) -> Node {
 mod tests {
     use super::*;
     use crate::toast::{root, ToastStatus};
-    use fandhe_frontend_core::keyed::{BIND_LIST_ATTR, KEY_ATTR};
     use fandhe_frontend_core::render;
 
     #[test]
@@ -340,74 +293,42 @@ mod tests {
     }
 
     #[test]
-    fn stack_group_keyed_outputs_bind_list_and_opt_in_attrs() {
+    fn stack_group_outputs_opt_in_attrs_without_list_markers() {
         let items = vec![
-            ("a".to_string(), root(ToastStatus::Info, vec![], vec![])),
-            ("b".to_string(), root(ToastStatus::Success, vec![], vec![])),
+            root(ToastStatus::Info, vec![], vec![]),
+            root(ToastStatus::Success, vec![], vec![]),
         ];
-        let node = stack_group_keyed(
+        let html = render(&stack_group(
             ToastPlacement::BottomEnd,
             "Notifications",
             vec![],
-            "toasts",
             items,
-        )
-        .expect("有効な items のため Ok");
-        let html = render(&node);
+        ));
         assert!(html.contains(r#"data-scope="toast""#));
         assert!(html.contains(r#"data-part="group""#));
         assert!(html.contains("fd-toast--placement-bottom-end"));
         assert!(html.contains(STACK_ATTR));
         assert!(html.contains(STAGGER_AUTO_FIRST_ATTR));
         assert!(html.contains(FLIP_AUTO_ATTR));
-        assert!(html.contains(BIND_LIST_ATTR));
-        assert!(html.contains(&format!("{KEY_ATTR}=\"a\"")));
-        assert!(html.contains(&format!("{KEY_ATTR}=\"b\"")));
+        assert!(!html.contains("data-bind-list"));
+        assert!(!html.contains("data-key"));
     }
 
     #[test]
-    fn stack_group_keyed_sets_initial_stagger_index_per_root() {
+    fn stack_group_sets_initial_stagger_index_per_root() {
         let items = vec![
-            (
-                "newest".to_string(),
-                root(ToastStatus::Info, vec![], vec![]),
-            ),
-            (
-                "older".to_string(),
-                root(ToastStatus::Success, vec![], vec![]),
-            ),
+            root(ToastStatus::Info, vec![], vec![]),
+            root(ToastStatus::Success, vec![], vec![]),
         ];
-        let node = stack_group_keyed(
+        let html = render(&stack_group(
             ToastPlacement::BottomEnd,
             "Notifications",
             vec![],
-            "toasts",
             items,
-        )
-        .expect("有効な items のため Ok");
-        let html = render(&node);
-        // DOM 順の契約（モジュール冒頭参照）どおり、items[0]（先頭 = 最新）
-        // が index 0、items[1] が index 1 を持つこと。
+        ));
+        // DOM 順の契約（モジュール冒頭参照）どおり、先頭が index 0、次が index 1。
         assert!(html.contains(&format!("{}: 0", crate::recipe::STAGGER_INDEX_VAR)));
         assert!(html.contains(&format!("{}: 1", crate::recipe::STAGGER_INDEX_VAR)));
-    }
-
-    #[test]
-    fn stack_group_keyed_rejects_reserved_bind_list_attr() {
-        let err = stack_group_keyed(
-            ToastPlacement::BottomEnd,
-            "Notifications",
-            vec![(BIND_LIST_ATTR, "evil")],
-            "toasts",
-            vec![],
-        )
-        .expect_err("data-bind-list を呼び出し側から偽装できないこと");
-        assert_eq!(
-            err,
-            KeyedListError::ReservedAttr {
-                attr: BIND_LIST_ATTR
-            }
-        );
     }
 
     #[test]

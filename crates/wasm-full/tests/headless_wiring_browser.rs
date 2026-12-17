@@ -680,10 +680,8 @@ fn radio_group_item_data_value_xss_payload_click_does_not_produce_script_element
 
 // --- イシュー #642: Select value-text のクライアント側同期 ---
 //
-// `select::value_text` の SSR 出力に付与された `data-bind-text` マーカー
-// （`fandhe_frontend_headless_ui::select::VALUE_TEXT_FIELD`）を頼りに、
-// `wire_select_value_text` が select/deselect dispatch 後にラベルを再同期
-// することを実ブラウザ上で固定する。
+// `wire_select_value_text` が select/deselect dispatch 後に value-text パーツの
+// ラベルを再同期することを実ブラウザ上で固定する。
 
 const SELECT_PLACEHOLDER: &str = "Select a framework";
 
@@ -810,9 +808,6 @@ fn select_item_click_updates_value_text_label() {
         !value_text_el.has_attribute("data-placeholder-shown"),
         "選択が確定したら data-placeholder-shown は除去されること"
     );
-
-    // マーカー自体は束縛点走査のため維持されたままであること。
-    assert!(value_text_el.has_attribute("data-bind-text"));
 }
 
 /// `sync_select_value_text` が value-text/trigger のみを更新し、item 自身の

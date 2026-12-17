@@ -19,7 +19,7 @@ Operations and how to run them without Make:
   fmt              cargo fmt --all                   (modifies sources)
   lint             scripts/lint.sh                   fmt check + clippy -D warnings (read-only)
   gate             scripts/gate.sh                   fw gate --project . (cargo run fallback)
-  bench            scripts/bench.sh                  3 standing benchmarks
+  bench            scripts/bench.sh                  standing benchmark (bench-ssr)
   bench-cross      scripts/bench-cross.sh            cross-framework benchmark (local only)
   docs             cargo run -p fandhe-frontend-docs-site --locked -- --out dist/
   docs-preview     scripts/docs-preview.sh           build + serve on 127.0.0.1 (PORT, default 8765)

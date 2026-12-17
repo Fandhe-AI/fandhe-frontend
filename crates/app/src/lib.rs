@@ -547,10 +547,6 @@ mod tests {
             "data-hydrate-x",
             "data-nav",
             "data-action",
-            "data-bind-text",
-            "data-bind-attr",
-            "data-bind-class",
-            "data-bind-list",
             "DATA-NAV",
             // wasm-client / wasm-full が実際に読む配線属性。未掲載で script が黙って消える退行を防ぐ。
             "data-scope",
@@ -565,9 +561,6 @@ mod tests {
             "data-command-item",
             "data-fandhe-count-up",
             "data-hydr",
-            fandhe_frontend_core::BIND_TEXT_ATTR,
-            fandhe_frontend_core::BIND_ATTR_ATTR,
-            fandhe_frontend_core::BIND_CLASS_ATTR,
         ];
         for a in attrs {
             let b = div(vec![], vec![div(vec![(a, "v")], vec![])]);

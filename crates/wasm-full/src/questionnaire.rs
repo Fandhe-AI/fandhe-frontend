@@ -101,7 +101,7 @@
 //! 既定の遷移は headless-ui の状態機械どおり線形（`next`/`skip` は
 //! `min(step+1, count)`、`prev` は `saturating_sub(1)`）。分岐が必要な
 //! アプリは `questionnaire:*` 通知を受けて自身の状態で遷移先を決め、通常の
-//! 再描画（dirty field → 束縛点更新 / 構造フォールバック）で対象 question
+//! 再描画（`Refresher::apply` の束縛点更新）で対象 question
 //! を active にする契約とする。`"goto"`（任意 step への直接移動）の DOM
 //! 配線は本モジュールのスコープ外（trigger パーツが無い）。
 //!

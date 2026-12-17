@@ -1,4 +1,4 @@
-//! `stagger_index::sync_stagger_index`（イシュー #2397）の実ブラウザ
+//! `stagger_index::sync_stagger_index_rows`（イシュー #2397）の実ブラウザ
 //! 統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! 本ファイル専用の最小 component を `OwnedRuntime` へ載せ、一覧の構造の

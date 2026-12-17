@@ -5,7 +5,7 @@
 //!
 //! `fandhe-frontend-pre-styled-ui::recipe::view_transition_name_declaration`
 //! （`motion` feature 配下）が担う「固定値」の静的なケースとは別系統。
-//! 本モジュールは実行時に決まる値（keyed_list のキー等）を対象とし、
+//! 本モジュールは実行時に決まる値（一覧の行キー等）を対象とし、
 //! `Declaration::value` の `&'static str` 制約により pre-styled-ui 側では
 //! 表現できないケースを補う。`stagger_index`/`content_height` と同じ、
 //! 純粋層（native `cargo test` で検証可能）+ 配線層
@@ -14,12 +14,12 @@
 //! `OwnedRuntime::mount`/`hydrate`・`apply` からの自動呼び出しは
 //! **持たない**（`stagger_index` と異なり DOM 順位置ではなく呼び出し側の
 //! 業務キーに基づく値のため、いつ・どの要素に割り当てるかはアプリ側が
-//! 決める）。呼び出し側（アプリのイベントハンドラ・keyed_list 行構築後の
+//! 決める）。呼び出し側（アプリのイベントハンドラ・一覧の行構築後の
 //! 独自配線コード等）が直接呼ぶ公開 API として提供する。
 //!
 //! # セキュリティ不変条件（REQ-1・security.md A03）
 //!
-//! `name` は呼び出し側由来の任意文字列（keyed_list のキー等、攻撃者制御の
+//! `name` は呼び出し側由来の任意文字列（一覧の行キー等、攻撃者制御の
 //! 可能性がある値）であるため、[`is_valid_view_transition_name`] による
 //! 許可リスト検証を経ない値は DOM へ一切書き込まない（fail-closed）。
 //! CSS への文字列連結（`format!` 等）は行わず、検証済み文字列をそのまま

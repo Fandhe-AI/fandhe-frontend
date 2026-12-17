@@ -1,5 +1,7 @@
 # slider の複数 thumb（range slider）対応の評価と設計案
 
+> 注記（#4517）: 本書が前提にする `DirtyTracked::dirty_fields` → 束縛点更新の経路は削除済みです。現行の反映は `OwnedRuntime` の `Refresher::apply` です。
+
 ## 1. 背景・目的
 
 - Themes 層の主基準 3 者（chakra-ui / Radix Themes / shadcn-ui、

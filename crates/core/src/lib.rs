@@ -18,8 +18,8 @@
 //! 7. `[dependencies]` は常に空を維持し、proc-macro は使わない（マクロ DSL は依存グラフを押し上げる: PoC-2）。
 //!    例外は外部依存のない `macro_rules!` の `template!` だけ（ADR-3 §3.2）。
 //! 8. [`URL_ATTRS`] の属性値は [`is_safe_url`]（`url` モジュール）を通過したものだけを出力し、不合格（`javascript:` 等）は
-//!    属性ごとスキップする（fail-closed、`docs/policy/attribute-output-policy.md`。wasm-client の `binding_dom.rs` にも適用）。
-//! 9. [`is_event_handler_attr`]（`on` で始まる属性）は値によらず出力しない。インタラクションは `data-bind-*` の束縛点方式。
+//!    属性ごとスキップする（fail-closed、`docs/policy/attribute-output-policy.md`）。
+//! 9. [`is_event_handler_attr`]（`on` で始まる属性）は値によらず出力しない。インタラクションは `data-action` 等の宣言属性で配線する。
 //! 10. [`Template`] の静的部分はリテラル由来で、検証とエスケープを必ず経由する（`template` モジュール）。
 //!     SSR 描画（[`render_template`]）の動的な値は [`BoundValue`] だけを受け、テキスト・属性とも既定エスケープを通る。
 //!     子一覧（`rows` の置き場）へ書く子の行の値も同じ入口（[`HtmlWriter::template_nested`]）を通り、行の雛形は静的な `Template` だけ。
@@ -34,9 +34,7 @@
 // 既定エスケープ経路（REQ-1）のため `indexing_slicing` は対象外とする（別途判断、イシュー #1388 §9）。
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
-mod bind;
 mod escape;
-mod fx_hash;
 mod json_ld;
 pub mod keyed;
 mod seo;
@@ -45,7 +43,6 @@ pub mod template;
 mod url;
 mod writer;
 
-pub use bind::*;
 use escape::MinimalCtx;
 pub use escape::{escape_html, escape_html_into, EscapeProfile};
 pub use json_ld::json_ld;
@@ -895,42 +892,6 @@ mod tests {
         }
         expected.push_str("</p>");
         assert_eq!(html, expected);
-    }
-
-    /// 大きめの `keyed_list`（1000 項目）+ `render()` が決定的な出力を
-    /// 返すスモークテスト。パス分離（検証 → ムーブ構築、イシュー #1326）
-    /// を経ても、同一入力から同一出力（バイト一致）が得られることを
-    /// 固定する。
-    #[test]
-    fn large_keyed_list_render_is_deterministic() {
-        let build_items = || -> Vec<(String, Node)> {
-            (0..1000)
-                .map(|i| {
-                    let key = i.to_string();
-                    (
-                        key.clone(),
-                        el(
-                            "li",
-                            vec![("data-idx", &key)],
-                            vec![text(format!("item-{i}"))],
-                        ),
-                    )
-                })
-                .collect()
-        };
-
-        let list_a = crate::keyed::keyed_list("ul", vec![], "items", build_items())
-            .expect("valid keyed list");
-        let list_b = crate::keyed::keyed_list("ul", vec![], "items", build_items())
-            .expect("valid keyed list");
-
-        let html_a = render(&list_a);
-        let html_b = render(&list_b);
-        assert_eq!(html_a, html_b);
-        assert!(html_a.starts_with(r#"<ul data-bind-list="items">"#));
-        assert!(html_a.contains(r#"<li data-idx="0" data-key="0">item-0</li>"#));
-        assert!(html_a.contains(r#"<li data-idx="999" data-key="999">item-999</li>"#));
-        assert!(html_a.ends_with("</ul>"));
     }
 
     /// HTML Standard 13.1.2 の void 要素 13 件（`classify_tag` の照合用）。

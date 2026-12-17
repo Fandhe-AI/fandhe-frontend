@@ -23,22 +23,10 @@
 //!
 //! # 他クレートとの契約
 //!
-//! - [`VALUE_TEXT_FIELD`] は
-//!   `fandhe_frontend_headless_ui::select::VALUE_TEXT_FIELD`
-//!   （`crates/headless-ui/src/select.rs`）と文字列値が一致することが前提。
-//!   `fandhe-frontend-headless-ui` は本クレートの製品依存
-//!   （`[dependencies]`）だが、値そのものは 2 箇所の文字列リテラルとして
-//!   重複管理されているため、両クレート間の一致は native テスト側のドリフト検知
-//!   （`value_text_field_matches_headless_ui_constant`）で固定する。
-//! - テキスト書き込みは `fandhe_frontend_wasm_client::BindingTable`
-//!   の束縛点経路（`set_text_content` のみ、`innerHTML`/`raw_html` は一切
-//!   使わない、REQ-1）を経由する。`ValueTextSource`（`BindingSource` 実装）
-//!   は `field == VALUE_TEXT_FIELD` のときのみ値を返す薄いアダプタであり、
-//!   DOM 書き込み自体は行わない。
-//! - `data-placeholder-shown` 存在属性のトグルは束縛点 API の対象外
-//!   （束縛点 API は値束縛のみを扱い、存在属性のオン/オフは持たない契約、
-//!   `fandhe-frontend-core` `bind.rs` 参照）のため、本モジュールが
-//!   `set_attribute`/`remove_attribute` で直接トグルする。
+//! - value-text 要素は `crates/headless-ui/src/select.rs` の `value_text` が出す
+//!   `[data-scope="select"][data-part="value-text"]`。テキストは `set_text_content` だけで
+//!   書く（`innerHTML`/`raw_html` を使わない、REQ-1）。
+//! - `data-placeholder-shown` 存在属性は `set_attribute`/`remove_attribute` で直接トグルする。
 //!
 //! # fail-closed 契約
 //!
@@ -48,10 +36,6 @@
 //!   root 配下に存在しない場合も no-op とする。
 //! - `resolve_selected_label` は文字列等値比較のみで解決し、セレクタ文字列
 //!   への値の埋め込み（selector injection 経路）は一切行わない。
-
-/// [`fandhe_frontend_headless_ui::select::VALUE_TEXT_FIELD`] と一致させる
-/// フィールド名（両クレート間の唯一の合わせ込み箇所、モジュール doc参照）。
-pub const VALUE_TEXT_FIELD: &str = "select-value-text";
 
 /// [`value_text_view`] の戻り値。value-text パーツへ反映すべき表示内容を
 /// 表す（DOM 非依存の純粋データ）。
@@ -114,9 +98,8 @@ pub fn value_text_view(selected_label: Option<&str>, placeholder: &str) -> Value
 // ---------------------------------------------------------------------
 #[cfg(target_arch = "wasm32")]
 mod wiring {
-    use super::{resolve_selected_label, value_text_view, VALUE_TEXT_FIELD};
+    use super::{resolve_selected_label, value_text_view};
     use fandhe_frontend_headless_ui::select::Select;
-    use fandhe_frontend_wasm_client::{BindingSource, BindingTable, BoundValue};
     use wasm_bindgen::JsValue;
     use web_sys::Element;
 
@@ -148,25 +131,6 @@ mod wiring {
     /// `data-placeholder-shown` 存在属性名（`crates/headless-ui/src/select.rs`
     /// `value_text` と同一語彙、`&'static str` リテラル固定）。
     const PLACEHOLDER_SHOWN_ATTR: &str = "data-placeholder-shown";
-
-    /// [`VALUE_TEXT_FIELD`] にのみ応答する [`BindingSource`] アダプタ。
-    ///
-    /// `BindingTable::apply_dirty` は「対応表に登録された束縛点のうち、
-    /// `dirty` に含まれる field かつ `source.bound_value` が `Some` を返す
-    /// もの」のみ DOM へ反映する（`fandhe_frontend_wasm_client::BindingTable`
-    /// 既存契約）。本アダプタは value-text 以外の束縛点（同一 root 内に他の
-    /// 束縛があっても）へは決して触れない、DOM 書き込み自体は
-    /// `BindingTable::apply_dirty`（`set_text_content` のみ）に閉じる。
-    struct ValueTextSource(String);
-
-    impl BindingSource for ValueTextSource {
-        fn bound_value(&self, field: &str) -> Option<BoundValue> {
-            if field != VALUE_TEXT_FIELD {
-                return None;
-            }
-            Some(BoundValue::Text(self.0.clone()))
-        }
-    }
 
     /// item 要素 1 個から `(data-value, ラベルテキスト)` を読み出す。
     ///
@@ -436,17 +400,10 @@ mod wiring {
 
         let view = value_text_view(selected_label, placeholder);
 
-        // テキスト反映は束縛点経路（`set_text_content` のみ）。
-        // `BindingTable::scan` は root ごとに毎回 1 回だけ走査するが、
-        // value-text 1 要素のみの薄い走査でありコストは無視できる
-        // （`wire_headless_component` は dispatch 成功時のみ呼ばれるため、
-        // 高頻度イベント（keydown 等）で毎フレーム走ることもない）。
-        if let Ok(table) = BindingTable::scan(root) {
-            table.apply_dirty(&[VALUE_TEXT_FIELD], &ValueTextSource(view.text));
-        }
+        // テキストは `set_text_content` だけで書く（REQ-1）。
+        value_text_el.set_text_content(Some(&view.text));
 
-        // `data-placeholder-shown` は束縛点 API の対象外（存在属性トグル）
-        // のため直接反映する。
+        // `data-placeholder-shown` は存在属性のトグル。
         if view.placeholder_shown {
             let _ = set_dom_attribute(&value_text_el, PLACEHOLDER_SHOWN_ATTR, "");
         } else {
@@ -519,19 +476,6 @@ pub use wiring::{sync_select_value_text, wire_select_value_text};
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    // --- headless-ui とのフィールド名ドリフト検知 ---
-
-    #[test]
-    fn value_text_field_matches_headless_ui_constant() {
-        // 両クレート間の唯一の合わせ込み箇所（モジュール doc 参照）。
-        // headless-ui はテスト専用の dev-dependency としてのみ利用可能なため
-        // ここで文字列値の一致を native テストとして固定する。
-        assert_eq!(
-            VALUE_TEXT_FIELD,
-            fandhe_frontend_headless_ui::select::VALUE_TEXT_FIELD
-        );
-    }
 
     // --- resolve_selected_label ---
 

@@ -972,8 +972,8 @@ pub(crate) mod wiring {
             .retain(|session| root.contains(Some(&session.svg)));
     }
 
-    /// 再描画（[`crate::owned_dom::Refresher::apply`] による `root` 配下の
-    /// 丸ごと差し替え）で hit-area が SSR 値（`pointer-events="none"
+    /// 再描画（一覧行の再挿入・アプリによる DOM の置き換えなど、要素を作り直す更新）で
+    /// hit-area が SSR 値（`pointer-events="none"
     /// tabindex="-1"`）へ戻るため、`MutationObserver`（`childList`/
     /// `subtree` のみを監視し `attributes` は監視しない＝自己発火ループを
     /// 構造的に回避する、`sidebar::wiring` と同型）で [`enhance`] を

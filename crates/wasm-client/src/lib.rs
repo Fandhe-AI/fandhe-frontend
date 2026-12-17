@@ -40,13 +40,8 @@
 //! 2. `hydrate()` は対象 DOM に対し `set_inner_html` 等の再構築系 API を
 //!    **一切呼ばない**。イベントリスナーの後付け（`add_event_listener_with_callback`）
 //!    のみを行う。
-//! 3. ハンドラ内 DOM 更新・束縛点ベースの最小更新（`binding`/`binding_dom`、
-//!    イシュー #343）は `set_text_content` / `set_attribute` / `class_list`
-//!    （`DomTokenList`）のテキスト・属性・class API に限定する。`data-bind-*`
-//!    束縛点（`fandhe_frontend_core::bind`、#342）と `DirtyTracked::dirty_fields()`
-//!    （`fandhe_frontend_interactive`、#341）から駆動する汎用経路（`binding_dom::BindingTable`）
-//!    もこの限定に従い、DOM 再構築なし・イベントリスナー保持を維持する
-//!    （`docs/design/dom-binding-update-design.md` §4.1・§9 不変条件 1〜4）。
+//! 3. ハンドラ内 DOM 更新は `set_text_content` / `set_attribute` / `class_list`
+//!    （`DomTokenList`）のテキスト・属性・class API に限定する。
 //! 4. `fandhe_frontend_core::raw_html()` は本クレートから呼ばない。
 //! 5. `#![deny(unsafe_code)]` を採用する（`#[wasm_bindgen]` 展開コードが
 //!    内部で `unsafe` を含むため `forbid` は不採用。自作コードでの新規
@@ -169,8 +164,8 @@ use fandhe_frontend_app::{
 };
 use fandhe_frontend_core::Node;
 
-mod binding;
-pub use binding::*;
+mod bound_value;
+pub use bound_value::BoundValue;
 
 #[cfg(target_arch = "wasm32")]
 mod template_dom;
@@ -184,11 +179,6 @@ mod template_slot;
 pub use template_dom::{ParsedTemplate, TemplateInstance};
 #[cfg(target_arch = "wasm32")]
 pub use template_list::{TemplateList, TemplateListError};
-
-#[cfg(target_arch = "wasm32")]
-mod binding_dom;
-#[cfg(target_arch = "wasm32")]
-pub use binding_dom::BindingTable;
 
 /// `Node` 木から DOM 部分木を構築する（`RawHtml` は fail-closed に拒否）。
 #[cfg(target_arch = "wasm32")]
@@ -486,7 +476,7 @@ pub use hydrate_dom::wire_hydrate_targets;
 // `hydrate`/`mount_csr` をここでのみ公開する。
 // ---------------------------------------------------------------------
 // `fandhe-frontend-wasm-full` は本クレートを rlib として依存し、
-// `BindingTable`/`build_dom_node`/`wire_hydrate_targets`/`TemplateList` 等
+// `build_dom_node`/`wire_hydrate_targets`/`TemplateList` 等
 // （DOM 依存だが `#[wasm_bindgen]` ではない通常の Rust API）のみを消費する。`wiring::hydrate`/`mount_csr`
 // は REQ-6（本クレート独自の最小ハイドレーション CSR デモ、#48）向けの
 // `#[wasm_bindgen]` エクスポートであり、`wasm-full` 側にも同名の

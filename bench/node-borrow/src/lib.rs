@@ -14,9 +14,7 @@
 pub mod verify;
 pub mod workload;
 
-use fandhe_frontend_core::keyed::{
-    BIND_LIST_ATTR, KEY_ATTR, MAX_KEYED_LIST_ITEMS, MAX_KEYED_LIST_KEY_BYTES,
-};
+use fandhe_frontend_core::keyed::{MAX_KEYED_LIST_ITEMS, MAX_KEYED_LIST_KEY_BYTES};
 use fandhe_frontend_core::{
     escape_html_into, is_event_handler_attr, is_safe_srcset, is_safe_url, is_url_attr,
 };
@@ -203,6 +201,11 @@ fn render_into<S: AsRef<str>>(node: &GNode<S>, out: &mut String) {
         }
     }
 }
+
+/// 計測時点の core の一覧マーカー（core からは #4517 で削除。計測の再現のために値を写して持つ）。
+pub const BIND_LIST_ATTR: &str = "data-bind-list";
+/// 計測時点の core の行キー属性（同上）。
+pub const KEY_ATTR: &str = "data-key";
 
 /// keyed_list の写しの失敗種別（検証の意味は core の `KeyedListError` に対応）。
 #[derive(Debug, PartialEq, Eq)]

@@ -10,14 +10,15 @@
 
 #![cfg(target_arch = "wasm32")]
 
-use fandhe_frontend_core::keyed::keyed_list;
 use fandhe_frontend_core::{el_owned, render, text, Node};
 use fandhe_frontend_headless_ui::message_scroller::{
     content, jump_to_latest, load_more, root, viewport, MessageScrollerRootProps,
     MessageScrollerStuck as HeadlessStuck,
 };
 use fandhe_frontend_wasm_full::events::ActionRef;
-use fandhe_frontend_wasm_full::message_scroller::{wire_message_scroller_events, ACTION_LOAD_MORE};
+use fandhe_frontend_wasm_full::message_scroller::{
+    wire_message_scroller_events, ACTION_LOAD_MORE, LIST_ATTR,
+};
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
@@ -25,6 +26,15 @@ use wasm_bindgen_test::*;
 use web_sys::{Document, Element, Event, EventInit, HtmlElement};
 
 wasm_bindgen_test_configure!(run_in_browser);
+
+/// [`LIST_ATTR`]`="<name>"` を付けた一覧要素（会話リスト・添付リスト）を組み立てる。
+fn message_list(name: &str, children: Vec<Node>) -> Node {
+    el_owned(
+        "div",
+        vec![(LIST_ATTR.to_string(), name.to_string())],
+        children,
+    )
+}
 
 /// テスト用のルートコンテナ要素を document body へ 1 個生成する
 /// （`content_height_browser.rs::create_container` と同型）。
@@ -107,8 +117,8 @@ fn body_only_message_item() -> Node {
     el_owned("div", vec![], vec![fixed_height_child(90), body_span])
 }
 
-/// [`body_only_message_item`] に加え、それ自身も `data-bind-list`
-/// を持つネストした keyed list（`attachments`、項目 1 件の `span`）を
+/// [`body_only_message_item`] に加え、それ自身も `data-message-list`
+/// を持つネストした 一覧（`attachments`、項目 1 件の `span`）を
 /// 持つメッセージ 1 件を組み立てる。会話リスト本体レベルの変更（本文
 /// `span` 経由）と、会話リストより深いネストした二次的リストレベルの
 /// 変更（添付 `span` 経由）を、同一メッセージ構造の中で区別してテスト
@@ -124,13 +134,7 @@ fn message_item_with_attachment() -> Node {
         )],
         vec![text("attachment.pdf")],
     );
-    let attachments = keyed_list(
-        "div",
-        vec![],
-        "attachments",
-        vec![("att-1".to_string(), attachment_label)],
-    )
-    .expect("keyed_list must not fail for well-formed items");
+    let attachments = message_list("attachments", vec![attachment_label]);
     let body_span = el_owned(
         "span",
         vec![(
@@ -146,9 +150,8 @@ fn message_item_with_attachment() -> Node {
     )
 }
 
-/// `content` 自身が `data-bind-list="messages"` を持つ**フラット構成**
-/// （`keyed_list()` は新規ラッパー要素を生成するため使えず、`content`
-/// 自身へ直接属性を付与して手組みする）で、`content_children`（会話
+/// `content` 自身が `data-message-list="messages"` を持つ**フラット構成**
+/// （`content` 自身へ直接属性を付与する）で、`content_children`（会話
 /// リスト本体の直下に置くメッセージ要素群）を持つ scroller を組み立てる。
 fn flat_layout_scroller(id: &str, stuck: HeadlessStuck, content_children: Vec<Node>) -> Node {
     root(
@@ -161,10 +164,7 @@ fn flat_layout_scroller(id: &str, stuck: HeadlessStuck, content_children: Vec<No
             viewport(
                 "",
                 vec![("style", "height:100px;overflow-y:auto")],
-                vec![content(
-                    vec![("data-bind-list", "messages")],
-                    content_children,
-                )],
+                vec![content(vec![(LIST_ATTR, "messages")], content_children)],
             ),
             jump_to_latest("Jump to latest", false, vec![], vec![text("Jump")]),
             load_more(false, false, vec![], vec![text("Load more")]),
@@ -172,17 +172,11 @@ fn flat_layout_scroller(id: &str, stuck: HeadlessStuck, content_children: Vec<No
     )
 }
 
-/// `content` → `data-bind-list="messages"` の keyed_list を持つ**ラップ
+/// `content` → `data-message-list="messages"` の一覧を持つ**ラップ
 /// 構成**で、`message_item`（会話リスト本体の唯一のメッセージ要素）を
 /// 持つ scroller を組み立てる。
 fn wrapped_layout_scroller(id: &str, stuck: HeadlessStuck, message_item: Node) -> Node {
-    let messages = keyed_list(
-        "div",
-        vec![],
-        "messages",
-        vec![("m-1".to_string(), message_item)],
-    )
-    .expect("keyed_list must not fail for well-formed items");
+    let messages = message_list("messages", vec![message_item]);
     root(
         MessageScrollerRootProps {
             stuck,
@@ -709,8 +703,7 @@ async fn streaming_text_replacement_is_classified_as_grow_not_prepend() {
     let container = create_container(&document, "ms-stream-text-root");
     let _cleanup = RemoveOnDrop(container.clone());
 
-    // ストリーミング本文を表示する束縛点（`bind_text` が
-    // `set_text_content` で書き換える対象）を模した、初期状態が空の
+    // ストリーミング本文を表示する要素（`set_text_content` で書き換える対象）を模した、初期状態が空の
     // block 要素を 1 件持つメッセージを組み立てる。`line-height` を固定
     // することで、テキスト追加前後の高さ変化（0px → 20px）をフォントに
     // 依存せず決定的にする。
@@ -755,8 +748,7 @@ async fn streaming_text_replacement_is_classified_as_grow_not_prepend() {
         .expect("query_selector must not fail")
         .expect("body span must exist");
 
-    // `fandhe-frontend-wasm-client::binding_dom::apply_one`（`bind_text`）
-    // と同じ DOM API（`Node::set_text_content`）で本文を書き換える。この
+    // `Node::set_text_content` で本文を書き換える。この
     // `childList` レコードは既存の子を丸ごと入れ替えるため、追加された
     // 唯一の子ノードは `previousSibling` を持たない（これを先頭挿入＝
     // Prepend と誤判定してはならないケース）。
@@ -787,10 +779,10 @@ async fn streaming_text_replacement_is_classified_as_grow_not_prepend() {
 /// 何も起こらない）。
 ///
 /// §38.8 がサポート経路とする正規のレイアウト（`content` →
-/// `data-bind-list="messages"` → メッセージ要素 → `span` → `Text`）を
+/// `data-message-list="messages"` → メッセージ要素 → `span` → `Text`）を
 /// 使う: 会話リスト本体（`messages`）を経由した本文ストリーミングが、
-/// 会話リスト自身を「ネストした bind-list」と誤検出して除外されない
-/// ことを固定する（`data-bind-list` ラッパーを持たないレイアウトでは
+/// 会話リスト自身を「ネストした message-list」と誤検出して除外されない
+/// ことを固定する（`data-message-list` ラッパーを持たないレイアウトでは
 /// この不具合を検出できない）。
 #[wasm_bindgen_test]
 async fn character_data_streaming_update_follows_to_bottom_when_stuck_bottom() {
@@ -811,16 +803,10 @@ async fn character_data_streaming_update_follows_to_bottom_when_stuck_bottom() {
         vec![text("Hello")],
     );
     let message_item = el_owned("div", vec![], vec![fixed_height_child(90), body_span]);
-    // `content` → `data-bind-list="messages"` → メッセージ要素の正規の
-    // keyed_list レイアウト（`prepend_into_keyed_list_wrapper_inside_content_is_detected`
+    // `content` → `data-message-list="messages"` → メッセージ要素の正規の
+    // 一覧レイアウト（`prepend_into_message_list_wrapper_inside_content_is_detected`
     // と同じ構成）。
-    let messages = keyed_list(
-        "div",
-        vec![],
-        "messages",
-        vec![("m-1".to_string(), message_item)],
-    )
-    .expect("keyed_list must not fail for well-formed items");
+    let messages = message_list("messages", vec![message_item]);
     let node = root(
         MessageScrollerRootProps {
             stuck: HeadlessStuck::Bottom,
@@ -856,7 +842,7 @@ async fn character_data_streaming_update_follows_to_bottom_when_stuck_bottom() {
 
     // `set_text_content`（`childList`）ではなく、既存 `Text` ノードの
     // `CharacterData::append_data` で更新する（`characterData` レコードを
-    // 直接発火させる、`bind_text` の `set_text_content` 経路とは別の
+    // 直接発火させる、`set_text_content` 経路とは別の
     // ストリーミング更新経路）。
     text_node
         .append_data("\nWorld")
@@ -867,7 +853,7 @@ async fn character_data_streaming_update_follows_to_bottom_when_stuck_bottom() {
     assert_eq!(
         viewport.scroll_top(),
         expected,
-        "会話リスト（data-bind-list=\"messages\"）配下の characterData に \
+        "会話リスト（data-message-list=\"messages\"）配下の characterData に \
          よるストリーミング更新で最下部へ追従すること"
     );
     assert!(!instance_root.has_attribute("data-has-new"));
@@ -875,8 +861,8 @@ async fn character_data_streaming_update_follows_to_bottom_when_stuck_bottom() {
 
 /// 上記の `Free` 版: `characterData` レコード経由のストリーミング更新が
 /// `data-has-new` を付与し、`scrollTop` は変化しないこと
-/// （`first_relevant_change`）。正規の keyed_list レイアウト
-/// （`content` → `data-bind-list="messages"` →
+/// （`first_relevant_change`）。正規の一覧レイアウト
+/// （`content` → `data-message-list="messages"` →
 /// メッセージ要素 → `span` → `Text`）を使う（上記 Bottom 版と同じ理由）。
 #[wasm_bindgen_test]
 async fn character_data_streaming_update_marks_has_new_when_stuck_free() {
@@ -899,13 +885,7 @@ async fn character_data_streaming_update_marks_has_new_when_stuck_free() {
     // （Bottom 版・`streaming_text_replacement_is_classified_as_grow_not_prepend`
     // と同じ配慮）。
     let message_item = el_owned("div", vec![], vec![fixed_height_child(90), body_span]);
-    let messages = keyed_list(
-        "div",
-        vec![],
-        "messages",
-        vec![("m-1".to_string(), message_item)],
-    )
-    .expect("keyed_list must not fail for well-formed items");
+    let messages = message_list("messages", vec![message_item]);
     let node = root(
         MessageScrollerRootProps {
             stuck: HeadlessStuck::Free,
@@ -959,37 +939,33 @@ async fn character_data_streaming_update_marks_has_new_when_stuck_free() {
 }
 
 #[wasm_bindgen_test]
-async fn prepend_into_keyed_list_wrapper_inside_content_is_detected() {
+async fn prepend_into_message_list_wrapper_inside_content_is_detected() {
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
-    let container = create_container(&document, "ms-keyed-list-prepend-root");
+    let container = create_container(&document, "ms-message-list-prepend-root");
     let _cleanup = RemoveOnDrop(container.clone());
 
     // `docs/design/wasm-full-architecture.md` §38.8 がサポート経路とする
-    // 「`content` 配下を keyed list（`fandhe_frontend_core::keyed::
-    // keyed_list`）で差分更新する」構成を再現する。`keyed_list` の出力は
-    // `content` 自身ではなく、`data-bind-list` を持つ子要素（リストの
-    // 親）を挟む。真の先頭挿入はこの `data-bind-list` 要素への
+    // 「`content` 配下を一覧要素で更新する」構成を再現する。一覧要素は
+    // `content` 自身ではなく、`data-message-list` を持つ子要素（リストの
+    // 親）を挟む。真の先頭挿入はこの `data-message-list` 要素への
     // `insertBefore` として観測されるため、`content` 自身への挿入のみを
     // 対象とする実装ではこのケースを取りこぼす（先頭挿入が誤って Grow
     // 扱いになる）。
-    let list = keyed_list(
-        "div",
-        vec![],
+    let list = message_list(
         "messages",
         vec![
-            ("a".to_string(), fixed_height_child(60)),
-            ("b".to_string(), fixed_height_child(60)),
-            ("c".to_string(), fixed_height_child(60)),
+            fixed_height_child(60),
+            fixed_height_child(60),
+            fixed_height_child(60),
         ],
-    )
-    .expect("keyed_list must not fail for well-formed items");
+    );
     let node = root(
         MessageScrollerRootProps {
             stuck: HeadlessStuck::Free,
             has_new: false,
         },
-        vec![("id", "ms-keyed-list-prepend")],
+        vec![("id", "ms-message-list-prepend")],
         vec![
             viewport(
                 "",
@@ -1015,9 +991,9 @@ async fn prepend_into_keyed_list_wrapper_inside_content_is_detected() {
     let before_height = viewport.scroll_height();
 
     let list_wrapper = content_el
-        .query_selector("[data-bind-list]")
+        .query_selector("[data-message-list]")
         .expect("query_selector must not fail")
-        .expect("data-bind-list wrapper must exist");
+        .expect("data-message-list wrapper must exist");
     let prepend_html = render(&fixed_height_child(40));
     list_wrapper
         .insert_adjacent_html("afterbegin", &prepend_html)
@@ -1036,34 +1012,28 @@ async fn prepend_into_keyed_list_wrapper_inside_content_is_detected() {
     assert_eq!(
         viewport.scroll_top(),
         before_top + expected_delta,
-        "keyed_list の data-bind-list 要素への先頭挿入が Prepend として \
+        "data-message-list 要素への先頭挿入が Prepend として \
          検知され、scrollTop が高さ増分だけ補正されること"
     );
 }
 
-/// 回帰テスト: メッセージ 1 件の内部にネストした keyed list（添付・リアクション・
-/// ツールステップ等、それ自身も `data-bind-list` を持つ）への挿入は、
+/// 回帰テスト: メッセージ 1 件の内部にネストした 一覧（添付・リアクション・
+/// ツールステップ等、それ自身も `data-message-list` を持つ）への挿入は、
 /// たとえその挿入が先頭位置（`previousSibling` 無し）であっても、会話
-/// リスト本体（`content` 直下の最も浅い `data-bind-list`）への履歴先頭
+/// リスト本体（`content` 直下の最も浅い `data-message-list`）への履歴先頭
 /// 挿入とは扱わず、`scrollTop` 補正・`data-has-new` 付与のいずれも
-/// 行わないこと（任意の `data-bind-list` 子孫を会話リストとみなすと、
+/// 行わないこと（任意の `data-message-list` 子孫を会話リストとみなすと、
 /// この操作を Prepend と誤判定して `scrollTop` をずらしてしまう）。
 #[wasm_bindgen_test]
-async fn prepend_into_nested_bind_list_inside_message_is_ignored() {
+async fn prepend_into_nested_message_list_inside_message_is_ignored() {
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
-    let container = create_container(&document, "ms-nested-bind-list-root");
+    let container = create_container(&document, "ms-nested-message-list-root");
     let _cleanup = RemoveOnDrop(container.clone());
 
     // 会話リスト本体（`messages`）1 件のメッセージが、それ自身の内部に
-    // ネストした keyed list（`attachments`）を 1 件持つ構成を再現する。
-    let attachments = keyed_list(
-        "div",
-        vec![],
-        "attachments",
-        vec![("att-1".to_string(), fixed_height_child(20))],
-    )
-    .expect("keyed_list must not fail for well-formed items");
+    // ネストした 一覧（`attachments`）を 1 件持つ構成を再現する。
+    let attachments = message_list("attachments", vec![fixed_height_child(20)]);
     // viewport（100px）を既存の固定高さ項目（90px）でほぼ埋めておき、
     // 添付リストへの追加分（30px）で `scrollHeight` が `clientHeight`
     // （100px）を超えて実際に増加するようにする（`scrollHeight` は
@@ -1071,19 +1041,13 @@ async fn prepend_into_nested_bind_list_inside_message_is_ignored() {
     // 観測できない。`streaming_text_replacement_is_classified_as_grow_not_prepend`
     // と同じ配慮）。
     let message_item = el_owned("div", vec![], vec![fixed_height_child(90), attachments]);
-    let messages = keyed_list(
-        "div",
-        vec![],
-        "messages",
-        vec![("m-1".to_string(), message_item)],
-    )
-    .expect("keyed_list must not fail for well-formed items");
+    let messages = message_list("messages", vec![message_item]);
     let node = root(
         MessageScrollerRootProps {
             stuck: HeadlessStuck::Free,
             has_new: false,
         },
-        vec![("id", "ms-nested-bind-list")],
+        vec![("id", "ms-nested-message-list")],
         vec![
             viewport(
                 "",
@@ -1102,7 +1066,7 @@ async fn prepend_into_nested_bind_list_inside_message_is_ignored() {
         .expect("wire_message_scroller_events must not fail");
 
     // free のまま、利用者が少し下へスクロールした状態を作る（古い
-    // メッセージを閲覧中を模す。`prepend_into_keyed_list_wrapper_inside_
+    // メッセージを閲覧中を模す。`prepend_into_message_list_wrapper_inside_
     // content_is_detected` と同じ検証形）。
     simulate_user_scroll(&viewport, 10);
     wait_for(|| instance_root.get_attribute("data-stuck").as_deref() == Some("free")).await;
@@ -1111,12 +1075,12 @@ async fn prepend_into_nested_bind_list_inside_message_is_ignored() {
 
     // 会話リスト（`messages`）ではなく、メッセージ内部にネストした
     // `attachments` リストへ、先頭位置（`previousSibling` 無し）で
-    // 追加する。この `data-bind-list` を会話リストと誤認すると、
+    // 追加する。この `data-message-list` を会話リストと誤認すると、
     // Prepend として `scrollTop` を補正してしまう。
     let attachments_wrapper = content_el
-        .query_selector("[data-bind-list=\"attachments\"]")
+        .query_selector("[data-message-list=\"attachments\"]")
         .expect("query_selector must not fail")
-        .expect("nested attachments data-bind-list wrapper must exist");
+        .expect("nested attachments data-message-list wrapper must exist");
     let new_attachment = render(&fixed_height_child(30));
     attachments_wrapper
         .insert_adjacent_html("afterbegin", &new_attachment)
@@ -1133,28 +1097,28 @@ async fn prepend_into_nested_bind_list_inside_message_is_ignored() {
     assert_eq!(
         viewport.scroll_top(),
         before_top,
-        "ネストした data-bind-list（会話リストより深い）への先頭挿入で \
+        "ネストした data-message-list（会話リストより深い）への先頭挿入で \
          scrollTop が変化しないこと"
     );
     assert!(
         !instance_root.has_attribute("data-has-new"),
-        "ネストした data-bind-list への追加が data-has-new を \
+        "ネストした data-message-list への追加が data-has-new を \
          立てないこと"
     );
 }
 
-/// `prepend_into_nested_bind_list_inside_message_is_ignored`（childList
+/// `prepend_into_nested_message_list_inside_message_is_ignored`（childList
 /// 経路）の characterData 版: メッセージ内部にネストした `attachments`
 /// リスト内のテキスト（`Text` ノード）を `appendData` で更新しても、
 /// 会話リスト（`messages`）レベルの `scrollTop` 補正・`data-has-new` 付与
-/// のいずれも起きないこと。`is_within_nested_bind_list` は
+/// のいずれも起きないこと。`classify_target` は
 /// childList 経路・characterData 経路の両方から同じ判定関数を使うため、
 /// 本テストは両経路の整合を固定する。
 #[wasm_bindgen_test]
-async fn character_data_update_inside_nested_bind_list_is_ignored() {
+async fn character_data_update_inside_nested_message_list_is_ignored() {
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
-    let container = create_container(&document, "ms-character-data-nested-bind-list-root");
+    let container = create_container(&document, "ms-character-data-nested-message-list-root");
     let _cleanup = RemoveOnDrop(container.clone());
 
     // 添付 1 件のテキストラベル（`white-space: pre` + 明示的な改行文字で
@@ -1167,31 +1131,19 @@ async fn character_data_update_inside_nested_bind_list_is_ignored() {
         )],
         vec![text("attachment.pdf")],
     );
-    let attachments = keyed_list(
-        "div",
-        vec![],
-        "attachments",
-        vec![("att-1".to_string(), attachment_label)],
-    )
-    .expect("keyed_list must not fail for well-formed items");
+    let attachments = message_list("attachments", vec![attachment_label]);
     // viewport（100px）を既存の固定高さ項目（90px）でほぼ埋めておき、
     // `appendData` の増分（+20px）で `scrollHeight` が `clientHeight`
     // （100px）を超えて実際に増加するようにする（他の characterData
     // テストと同じ配慮）。
     let message_item = el_owned("div", vec![], vec![fixed_height_child(90), attachments]);
-    let messages = keyed_list(
-        "div",
-        vec![],
-        "messages",
-        vec![("m-1".to_string(), message_item)],
-    )
-    .expect("keyed_list must not fail for well-formed items");
+    let messages = message_list("messages", vec![message_item]);
     let node = root(
         MessageScrollerRootProps {
             stuck: HeadlessStuck::Free,
             has_new: false,
         },
-        vec![("id", "ms-character-data-nested-bind-list")],
+        vec![("id", "ms-character-data-nested-message-list")],
         vec![
             viewport(
                 "",
@@ -1219,7 +1171,7 @@ async fn character_data_update_inside_nested_bind_list_is_ignored() {
     // 会話リスト（`messages`）ではなく、メッセージ内部にネストした
     // `attachments` リスト内のテキストを `appendData` で更新する。
     let label_el = content_el
-        .query_selector("[data-bind-list=\"attachments\"] span")
+        .query_selector("[data-message-list=\"attachments\"] span")
         .expect("query_selector must not fail")
         .expect("attachment label span must exist");
     let text_node = label_el
@@ -1238,22 +1190,22 @@ async fn character_data_update_inside_nested_bind_list_is_ignored() {
     assert_eq!(
         viewport.scroll_top(),
         before_top,
-        "ネストした data-bind-list 内の characterData 更新で scrollTop が \
+        "ネストした data-message-list 内の characterData 更新で scrollTop が \
          変化しないこと"
     );
     assert!(
         !instance_root.has_attribute("data-has-new"),
-        "ネストした data-bind-list 内の characterData 更新が data-has-new \
+        "ネストした data-message-list 内の characterData 更新が data-has-new \
          を立てないこと"
     );
 }
 
 // --- フラット構成（content 自身が会話リスト本体） × 経路 × 位置の
-// テストマトリクス。ラップ構成（`content` → `data-bind-list="messages"`）・
+// テストマトリクス。ラップ構成（`content` → `data-message-list="messages"`）・
 // リスト無し構成の同種テストは本ファイル前半に既存（
-// `prepend_into_keyed_list_wrapper_inside_content_is_detected`・
-// `prepend_into_nested_bind_list_inside_message_is_ignored`・
-// `character_data_streaming_update_*`・`character_data_update_inside_nested_bind_list_is_ignored`・
+// `prepend_into_message_list_wrapper_inside_content_is_detected`・
+// `prepend_into_nested_message_list_inside_message_is_ignored`・
+// `character_data_streaming_update_*`・`character_data_update_inside_nested_message_list_is_ignored`・
 // `streaming_text_replacement_is_classified_as_grow_not_prepend`・
 // `append_while_*`・`prepend_while_*`）。本節はそれらと組み合わさって
 // 「レイアウト {フラット/ラップ} × 経路 {childList 先頭/末尾追加・
@@ -1279,7 +1231,7 @@ async fn flat_layout_conversation_append_follows_to_bottom_when_stuck_bottom() {
     wire_message_scroller_events(instance_root.clone(), |_action_ref: ActionRef| {})
         .expect("wire_message_scroller_events must not fail");
 
-    // `content` 自身が会話リスト本体（`data-bind-list="messages"`）の
+    // `content` 自身が会話リスト本体（`data-message-list="messages"`）の
     // ため、`content` への末尾追記が childList の target = 会話リスト
     // 本体そのものになる（フラット構成でのみ生じる経路）。
     let new_child = render(&fixed_height_child(40));
@@ -1465,19 +1417,19 @@ async fn flat_layout_character_data_update_marks_has_new_when_stuck_free() {
 }
 
 /// 根本原因の再現テスト: フラット構成（`content` 自身が
-/// `data-bind-list="messages"`）で、2 段階の祖先歩行ヒューリスティックが
+/// `data-message-list="messages"`）で、2 段階の祖先歩行ヒューリスティックが
 /// 第 2 段階の探索で `content` に到達した時点で `content` 自身の属性を
 /// 確認せず打ち切ると、メッセージ内部にネストした `attachments` を会話
 /// リスト本体と誤認する。
 #[wasm_bindgen_test]
-async fn flat_layout_nested_bind_list_prepend_is_ignored() {
+async fn flat_layout_nested_message_list_prepend_is_ignored() {
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
-    let container = create_container(&document, "ms-flat-nested-bind-list-root");
+    let container = create_container(&document, "ms-flat-nested-message-list-root");
     let _cleanup = RemoveOnDrop(container.clone());
 
     let node = flat_layout_scroller(
-        "ms-flat-nested-bind-list",
+        "ms-flat-nested-message-list",
         HeadlessStuck::Free,
         vec![message_item_with_attachment()],
     );
@@ -1494,9 +1446,9 @@ async fn flat_layout_nested_bind_list_prepend_is_ignored() {
     let before_height = viewport.scroll_height();
 
     let attachments_wrapper = content_el
-        .query_selector("[data-bind-list=\"attachments\"]")
+        .query_selector("[data-message-list=\"attachments\"]")
         .expect("query_selector must not fail")
-        .expect("nested attachments data-bind-list wrapper must exist");
+        .expect("nested attachments data-message-list wrapper must exist");
     let new_attachment = render(&fixed_height_child(30));
     attachments_wrapper
         .insert_adjacent_html("afterbegin", &new_attachment)
@@ -1509,25 +1461,25 @@ async fn flat_layout_nested_bind_list_prepend_is_ignored() {
     assert_eq!(
         viewport.scroll_top(),
         before_top,
-        "フラット構成でもネストした data-bind-list への先頭挿入で \
+        "フラット構成でもネストした data-message-list への先頭挿入で \
          scrollTop が変化しないこと"
     );
     assert!(
         !instance_root.has_attribute("data-has-new"),
-        "フラット構成でもネストした data-bind-list への追加が \
+        "フラット構成でもネストした data-message-list への追加が \
          data-has-new を立てないこと"
     );
 }
 
-/// 根本原因の再現テスト: childList 経路で target が `data-bind-list` を
+/// 根本原因の再現テスト: childList 経路で target が `data-message-list` を
 /// 持たない要素（ネストした `attachments` リスト内の `span`）を
-/// `set_text_content` で更新した場合に、「`data-bind-list` を持たない
-/// target」の分岐（`bind_text` と同じ「身元不明だが成長として許容」扱い）へ
+/// `set_text_content` で更新した場合に、「`data-message-list` を持たない
+/// target」の分岐（本文のテキスト置換と同じ「成長として許容」扱い）へ
 /// 落ち、ネスト除外を経由せず Grow 扱いになると、`characterData`
 /// 〔`appendData`〕で同じ要素を更新した場合は除外されるため経路間で挙動が
-/// 食い違う。ラップ構成（`content` → `data-bind-list="messages"`）で固定する。
+/// 食い違う。ラップ構成（`content` → `data-message-list="messages"`）で固定する。
 #[wasm_bindgen_test]
-async fn nested_bind_list_text_content_replace_is_ignored_in_wrapped_layout() {
+async fn nested_message_list_text_content_replace_is_ignored_in_wrapped_layout() {
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let container = create_container(&document, "ms-wrapped-nested-text-replace-root");
@@ -1549,10 +1501,10 @@ async fn nested_bind_list_text_content_replace_is_ignored_in_wrapped_layout() {
     wait_for(|| instance_root.get_attribute("data-stuck").as_deref() == Some("free")).await;
     let before_top = viewport.scroll_top();
 
-    // `set_text_content`（childList、target は `data-bind-list` を
+    // `set_text_content`（childList、target は `data-message-list` を
     // 持たない `span` 自身）でネストした添付ラベルを更新する。
     let attachment_span = content_el
-        .query_selector("[data-bind-list=\"attachments\"] span")
+        .query_selector("[data-message-list=\"attachments\"] span")
         .expect("query_selector must not fail")
         .expect("attachment label span must exist");
     attachment_span.set_text_content(Some("renamed.pdf"));
@@ -1562,19 +1514,19 @@ async fn nested_bind_list_text_content_replace_is_ignored_in_wrapped_layout() {
     assert_eq!(
         viewport.scroll_top(),
         before_top,
-        "ネストした data-bind-list 内の span への set_text_content 更新で \
+        "ネストした data-message-list 内の span への set_text_content 更新で \
          scrollTop が変化しないこと"
     );
     assert!(
         !instance_root.has_attribute("data-has-new"),
-        "ネストした data-bind-list 内の span への set_text_content 更新が \
+        "ネストした data-message-list 内の span への set_text_content 更新が \
          data-has-new を立てないこと"
     );
 }
 
 /// 上記のフラット構成版。
 #[wasm_bindgen_test]
-async fn flat_layout_nested_bind_list_text_content_replace_is_ignored() {
+async fn flat_layout_nested_message_list_text_content_replace_is_ignored() {
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let container = create_container(&document, "ms-flat-nested-text-replace-root");
@@ -1597,7 +1549,7 @@ async fn flat_layout_nested_bind_list_text_content_replace_is_ignored() {
     let before_top = viewport.scroll_top();
 
     let attachment_span = content_el
-        .query_selector("[data-bind-list=\"attachments\"] span")
+        .query_selector("[data-message-list=\"attachments\"] span")
         .expect("query_selector must not fail")
         .expect("attachment label span must exist");
     attachment_span.set_text_content(Some("renamed.pdf"));
@@ -1607,19 +1559,19 @@ async fn flat_layout_nested_bind_list_text_content_replace_is_ignored() {
     assert_eq!(
         viewport.scroll_top(),
         before_top,
-        "フラット構成でもネストした data-bind-list 内の span への \
+        "フラット構成でもネストした data-message-list 内の span への \
          set_text_content 更新で scrollTop が変化しないこと"
     );
     assert!(
         !instance_root.has_attribute("data-has-new"),
-        "フラット構成でもネストした data-bind-list 内の span への \
+        "フラット構成でもネストした data-message-list 内の span への \
          set_text_content 更新が data-has-new を立てないこと"
     );
 }
 
 /// フラット構成 × `characterData` × ネスト `attachments` 内の組み合わせ。
 #[wasm_bindgen_test]
-async fn flat_layout_nested_bind_list_character_data_update_is_ignored() {
+async fn flat_layout_nested_message_list_character_data_update_is_ignored() {
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let container = create_container(&document, "ms-flat-nested-character-data-root");
@@ -1642,7 +1594,7 @@ async fn flat_layout_nested_bind_list_character_data_update_is_ignored() {
     let before_top = viewport.scroll_top();
 
     let attachment_span = content_el
-        .query_selector("[data-bind-list=\"attachments\"] span")
+        .query_selector("[data-message-list=\"attachments\"] span")
         .expect("query_selector must not fail")
         .expect("attachment label span must exist");
     let text_node = attachment_span
@@ -1659,21 +1611,21 @@ async fn flat_layout_nested_bind_list_character_data_update_is_ignored() {
     assert_eq!(
         viewport.scroll_top(),
         before_top,
-        "フラット構成でもネストした data-bind-list 内の characterData \
+        "フラット構成でもネストした data-message-list 内の characterData \
          更新で scrollTop が変化しないこと"
     );
     assert!(
         !instance_root.has_attribute("data-has-new"),
-        "フラット構成でもネストした data-bind-list 内の characterData \
+        "フラット構成でもネストした data-message-list 内の characterData \
          更新が data-has-new を立てないこと"
     );
 }
 
 /// 直接の再現: `content` 直下に
-/// 素のメッセージ要素（`data-bind-list` を一切持たない）を置き、その
-/// **内部だけ**で `attachments` の keyed list を使う構成（会話リスト
-/// 自体は `data-bind-list` を持たない、`content` から見て `attachments`
-/// は 2 階層深い）。幅優先探索で「最も浅い `data-bind-list`」を
+/// 素のメッセージ要素（`data-message-list` を一切持たない）を置き、その
+/// **内部だけ**で `attachments` の 一覧 を使う構成（会話リスト
+/// 自体は `data-message-list` を持たない、`content` から見て `attachments`
+/// は 2 階層深い）。幅優先探索で「最も浅い `data-message-list`」を
 /// 機械的に選ぶと `content` の孫要素である `attachments` まで潜って
 /// それを会話リスト本体と誤認する。`conversation_list` は `content`
 /// 自身・その直接の子（1 段のみ）にしか会話リストの候補を探さないため、
@@ -1720,7 +1672,7 @@ async fn no_list_content_with_nested_attachments_prepend_preserves_position_when
     let before_top = viewport.scroll_top();
     let before_height = viewport.scroll_height();
 
-    // `content` 自身（`data-bind-list` を持たないため会話リスト本体と
+    // `content` 自身（`data-message-list` を持たないため会話リスト本体と
     // みなされる）への先頭挿入。
     let prepend_html = render(&fixed_height_child(40));
     content_el
@@ -1734,7 +1686,7 @@ async fn no_list_content_with_nested_attachments_prepend_preserves_position_when
         viewport.scroll_top(),
         before_top + expected_delta,
         "content 直下に素のメッセージ要素を置きその内部だけで attachments \
-         keyed list を使う構成でも、content への先頭挿入が Prepend として \
+         一覧 を使う構成でも、content への先頭挿入が Prepend として \
          位置維持されること"
     );
 }
@@ -1778,14 +1730,14 @@ async fn no_list_content_with_nested_attachments_update_is_ignored() {
     let before_top = viewport.scroll_top();
     let before_height = viewport.scroll_height();
 
-    // 会話リスト本体は `content` 自身（`data-bind-list` を持たない）だが、
+    // 会話リスト本体は `content` 自身（`data-message-list` を持たない）だが、
     // メッセージ内部にネストした `attachments`（`content` から 2 階層
     // 深い）への先頭挿入は、幅優先探索だとこれを会話リスト本体と誤認し
     // 得る対象。
     let attachments_wrapper = content_el
-        .query_selector("[data-bind-list=\"attachments\"]")
+        .query_selector("[data-message-list=\"attachments\"]")
         .expect("query_selector must not fail")
-        .expect("nested attachments data-bind-list wrapper must exist");
+        .expect("nested attachments data-message-list wrapper must exist");
     let new_attachment = render(&fixed_height_child(30));
     attachments_wrapper
         .insert_adjacent_html("afterbegin", &new_attachment)
@@ -1810,7 +1762,7 @@ async fn no_list_content_with_nested_attachments_update_is_ignored() {
     // characterData 経路（`appendData`）でも同じくネスト除外されることを
     // 併せて確認する。
     let attachment_span = content_el
-        .query_selector("[data-bind-list=\"attachments\"] span")
+        .query_selector("[data-message-list=\"attachments\"] span")
         .expect("query_selector must not fail")
         .expect("attachment label span must exist");
     let text_node = attachment_span
@@ -2114,7 +2066,7 @@ async fn nested_instance_prepend_does_not_leak_into_outer_grow_classification() 
 
 // --- 祖先インスタンスのスナップショット再同期 ---
 
-/// 外側 content 直下に「`data-bind-list` を持つ会話リスト本体
+/// 外側 content 直下に「`data-message-list` を持つ会話リスト本体
 /// （messages）」と「`max-height` で高さが伸縮する内側 scroller」を兄弟
 /// として持つネスト構造を組み立てる。内側 viewport は
 /// `build_message_scroller`/`build_nested_message_scroller` の固定
@@ -2130,13 +2082,7 @@ fn build_nested_message_scroller_with_growable_inner_viewport(
     // 外側 viewport（height:100px）に対し十分な高さを持たせ、
     // simulate_user_scroll で確実に「free」（最下部でない）状態を作れる
     // ようにする（total content height > viewport clientHeight が前提）。
-    let messages = keyed_list(
-        "div",
-        vec![],
-        "messages",
-        vec![("m-1".to_string(), fixed_height_child(150))],
-    )
-    .expect("keyed_list must not fail for well-formed items");
+    let messages = message_list("messages", vec![fixed_height_child(150)]);
 
     let inner = root(
         MessageScrollerRootProps {
@@ -2245,9 +2191,9 @@ async fn ancestor_snapshot_resync_prevents_overcorrection_after_inner_growth() {
     // (2) 別バッチで、外側自身の会話リスト本体（messages）へ先頭挿入する
     // （履歴読み込み相当）。
     let messages_wrapper = outer_content
-        .query_selector("[data-bind-list]")
+        .query_selector("[data-message-list]")
         .expect("query_selector must not fail")
-        .expect("messages data-bind-list wrapper must exist");
+        .expect("messages data-message-list wrapper must exist");
     let outer_prepend_html = render(&fixed_height_child(50));
     messages_wrapper
         .insert_adjacent_html("afterbegin", &outer_prepend_html)

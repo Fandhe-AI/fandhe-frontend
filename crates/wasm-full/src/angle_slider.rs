@@ -173,11 +173,10 @@ mod wiring {
     /// `root` 配下の AngleSlider Thumb 要素を列挙する CSS セレクタ。
     const THUMB_SELECTOR: &str = "[data-scope='angle-slider'][data-part='thumb']";
 
-    /// 再描画（[`crate::owned_dom::Refresher::apply`] による `root` 配下の丸ごと
-    /// 差し替え）を挟んで「同じパーツ」を再解決するための識別子。
+    /// 要素の差し替え（一覧行の削除・再挿入、`on_action` による DOM の置き換え）を
+    /// 挟んで「同じパーツ」を再解決するための識別子。
     ///
-    /// 構造フォールバックは `state.view()` から DOM を作り直すため、要素参照も
-    /// 同一性も再描画をまたいで保持できない。再解決に使えるのは `view()` が
+    /// 差し替えでは要素参照も同一性も保持できない。再解決に使えるのは描画が
     /// 再現する属性だけで、本 enum はその候補を安定性の高い順に並べたもの。
     ///
     /// 位置ベースの識別（文書順の添字・要素数）は使わない。出現順・個数は状態で
@@ -275,7 +274,7 @@ mod wiring {
     /// 進行中のポインタドラッグを追跡する配線内部状態。
     ///
     /// pointerdown で `setPointerCapture` を設定した Control は、同じ dispatch が
-    /// 誘発する構造フォールバック（[`crate::owned_dom::Refresher::apply`]）で detach
+    /// 誘発する要素の差し替え（一覧行の削除・アプリによる DOM の置き換え）で detach
     /// され得る。detach で pointer capture は失われるため、`has_pointer_capture` だけ
     /// を判定に使うと以後の pointermove がすべて拒否され、ドラッグが止まる。
     ///
@@ -300,7 +299,7 @@ mod wiring {
     /// dispatch（＝再描画の可能性がある）後に、追跡中の Control へ
     /// `setPointerCapture` を再適用する。
     ///
-    /// 構造フォールバックで Control が差し替わった場合、新しい要素は
+    /// 要素の差し替えで Control が差し替わった場合、新しい要素は
     /// capture を持たないため、ここで掛け直して以後の pointermove を
     /// 通常のキャプチャ経路へ戻す。合成イベント環境（`wasm_bindgen_test`）の
     /// ように「アクティブな pointer が存在しない」場合 `setPointerCapture`
@@ -343,7 +342,7 @@ mod wiring {
     /// `on_action` は `"set"`/`"increment"`/`"decrement"` の dispatch 依頼を呼び出し側
     /// （`OwnedRuntime::wire_angle_slider`）へ渡す。本関数自体は状態更新・DOM 反映を
     /// 行わないが、呼び出し側が `OwnedRuntime::wire` と同じ閉包（dispatch 後の
-    /// `dirty_fields()` → `Refresher::apply`）を渡すため、DOM 反映は
+    /// `Refresher::apply`）を渡すため、DOM 反映は
     /// pointer/keydown 経路でも実行される。
     ///
     /// # Errors
@@ -419,8 +418,8 @@ mod wiring {
     /// pointer に固定する（`setPointerCapture` + [`DragState`] の記録）
     /// うえで最初の座標を反映する。
     ///
-    /// dispatch は `root` 配下を丸ごと差し替える構造フォールバックを誘発
-    /// し得るため、dispatch 後に [`reattach_pointer_capture`] で新しい
+    /// dispatch は Control を差し替える更新（一覧行の再挿入・アプリによる DOM の
+    /// 置き換え）を誘発し得るため、dispatch 後に [`reattach_pointer_capture`] で新しい
     /// Control へ capture を掛け直す（[`DragState`] doc 参照）。
     fn handle_pointerdown(
         root: &Element,
@@ -581,7 +580,7 @@ mod wiring {
     /// （`home_and_end_keys_are_intentionally_not_wired_pending_req11_budget`
     /// テスト参照）。
     ///
-    /// dispatch が構造フォールバックを誘発して Thumb ごと差し替えた場合は
+    /// dispatch が要素の差し替えを誘発して Thumb ごと差し替えた場合は
     /// [`restore_thumb_focus`] で再描画後の Thumb へフォーカスを戻し、
     /// 連続したキー操作が途切れないようにする。
     fn handle_keydown(
@@ -628,12 +627,12 @@ mod wiring {
         restore_thumb_focus(root, target_element, thumb_key.as_ref());
     }
 
-    /// keydown の dispatch 後、Thumb が構造フォールバックで detach されていた場合に
+    /// keydown の dispatch 後、Thumb が要素の差し替えで detach されていた場合に
     /// 再描画後の同じ Thumb へフォーカスを戻す。
     ///
-    /// keydown 配線が `OwnedRuntime::wire` の閉包を呼ぶため、束縛点にも keyed list にも対応
-    /// しない dirty field を積むアプリでは矢印キー 1 回で
-    /// [`crate::owned_dom::Refresher::apply`] が走り、フォーカス中の Thumb ごと削除される。
+    /// keydown 配線が `OwnedRuntime::wire` の閉包を呼ぶため、Thumb が一覧行にあるアプリや
+    /// `on_action` で DOM を置き換えるアプリでは、矢印キー 1 回でフォーカス中の Thumb ごと
+    /// 差し替えられる。
     /// フォーカスが `body` へ移ると以降のキー入力が Thumb に届かない。
     ///
     /// 復元は次の両方を満たす場合に限る（fail-closed）:

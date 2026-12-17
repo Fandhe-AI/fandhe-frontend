@@ -1,6 +1,6 @@
 //! `fandhe_frontend_pre_styled_ui::recipe::STAGGER_INDEX_VAR`（`motion`
 //! feature 配下、#2384）と `fandhe-frontend-wasm-full` 側の動的書き込み
-//! （`stagger_index::sync_stagger_index`、#2397）が使う CSS custom
+//! （`stagger_index::sync_stagger_index_rows`、#2397）が使う CSS custom
 //! property 名のドリフト検知。`content_height_var_drift.rs` と同型の
 //! ソース走査型 fail-closed 契約テストである（本クレートは
 //! `fandhe-frontend-wasm-full` に依存していないため型共有ができない）。

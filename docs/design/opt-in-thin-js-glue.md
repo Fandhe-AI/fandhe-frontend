@@ -191,18 +191,11 @@ wasm-bindgen --target web \
 を呼び出します。状態機械そのものは `fandhe-frontend-wasm-full` と共通の
 `fandhe-frontend-interactive` を使用します。
 
-**補足（イシュー #376）**: `AppState::view()`（`render_with_root_attrs` 経由で
-束縛点マーカーを付与する）が `fandhe-frontend-wasm-full` と共通のコードであるため、
-`initial_html()` / `apply()` の出力 HTML には `fandhe-frontend-wasm-full`
-と同様に `data-bind-*` / `data-key` / `data-hydrate-item-ids` マーカーが
-含まれます。ただし `fandhe-frontend-wasm-thin` の更新経路は本節の `apply` の説明の
-とおり戻り値の全置換 `innerHTML` 代入のみであり、これらのマーカーは
-`wasm-thin` 経路では**不活性（inert）**です（束縛点更新・keyed list の
-差分適用ロジック自体を `wasm-thin` / JS グルー側は持たないため）。属性値は
-既定エスケープ済みであり、不活性であっても無害です。この方針を束縛点更新
-一般化の対象に含めるかどうかの検討・結論は
-`docs/policy/intentional-non-adoption.md` §3.10 に記録しています
-（非採用確定）。
+**補足（イシュー #376・#4517）**: `AppState::view()` は `fandhe-frontend-wasm-full` と共通のコードです。
+#4517 で束縛点マーカー（`data-bind-*` / `data-key`）を出さなくなり、`initial_html()` / `apply()` の
+出力に含まれる追加属性は `data-hydrate-*` だけです。`wasm-thin` の更新経路は戻り値の全置換
+`innerHTML` 代入のみです。束縛点更新の一般化に含めない判断は
+`docs/policy/intentional-non-adoption.md` §3.10 に記録しています（非採用確定）。
 
 ### 4.3 JS 実効行数の操作的定義
 

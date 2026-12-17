@@ -2,7 +2,8 @@
 name = "fandhe-frontend-wasm-client"
 # 同じキー列の update で検証と再確保を省く。空列は省かない（内部実装のみ。0.12.0 から 0.12.2）。
 # イシュー #4503: `TemplateInstance::set_at` を追加（公開 API の加算のみ、0.12.2 から 0.12.3）。
-version = "0.12.3"
+# イシュー #4517: `BindingTable`・`BindingSource`・`BindingSpec` ほか束縛点走査を削除し、`BoundValue` だけ残す（破壊的変更、main の 0.12.3 から 0.13.0）。
+version = "0.13.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"
@@ -15,18 +16,16 @@ categories = ["wasm", "web-programming"]
 # `unsafe` は wasm-bindgen / web-sys の FFI 境界（依存クレート内部・自動生成
 # グルーコード）に限定して許容する（`wasm-full`/`wasm-thin` と同方針）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.7.0" }
-fandhe-frontend-app = { path = "../app", version = "0.4.5" }
-fandhe-frontend-interactive = { path = "../interactive", version = "0.3.6" }
+fandhe-frontend-core = { path = "../core", version = "0.8.0" }
+fandhe-frontend-app = { path = "../app", version = "0.4.6" }
 
 # wasm-bindgen と web-sys は wasm32 だけでコンパイルする DOM 操作のモジュール
-# （`dom_build`・`template_dom`・`template_list`・`binding_dom`・`subtree`・`timer` ほか）
+# （`dom_build`・`template_dom`・`template_list`・`subtree`・`timer` ほか）
 # が使う。native ではどのモジュールも使わないため、wasm32 限定の依存にする。
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"
 
-# - "HtmlInputElement": `data-bind-attr="value:..."` と `TemplateInstance` の
-#   value プロパティ同期（`binding_dom.rs`・`template_dom.rs`）。
+# - "HtmlInputElement": `TemplateInstance` の value プロパティ同期（`template_dom.rs`）。
 # - "HtmlTemplateElement": `<template>` からの実体化（`ParsedTemplate`、
 #   `template_dom.rs`）が `content()` で複製元の断片を得るために使う。
 [target.'cfg(target_arch = "wasm32")'.dependencies.web-sys]
@@ -95,10 +94,8 @@ fandhe-frontend-server = { path = "../server" }
 # [dependencies.web-sys] の features には触れず、テスト専用の feature 拡張に
 # 閉じる（`wasm-full/Cargo.toml` の dev-dependencies.web-sys と同じ方針）。
 # `HtmlElement` は `Document::body()` の戻り値型、`EventInit` は合成 click
-# イベント（`bubbles: true`）の組み立てに必要。`HtmlCollection` は #343 の
-# ブラウザテスト（`binding_browser.rs`）が `Element::children()` で
-# 「要素子が生成されていないこと」（受け入れ条件 2、innerHTML 不使用の
-# 回帰固定）を検証するために必要。
+# イベント（`bubbles: true`）の組み立てに必要。`HtmlCollection` は
+# `Element::children()` で要素子を数えるブラウザテストが使う。
 #
 # `MutationObserver`・`MutationObserverInit` は `template_list_browser.rs`・
 # `template_runtime_browser.rs`・`template_runtime_xss_browser.rs` が DOM の変更記録を

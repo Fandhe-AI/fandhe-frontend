@@ -319,8 +319,7 @@ $ cargo run -p fandhe-frontend-cli --bin fw -- structure
   `app::Loader` の実装（`impl Loader for <Type>`）は通常の pub Rust シンボルと
   同じ扱いであり、`role = "component"` ディレクトリのコンポーネント境界抽出・
   `fw impact <symbol>` の走査（`affected_loaders`、§4 参照）で既にカバーされる。
-  束縛点（`data-bind-text` 等）は HTML/ソース中の属性文字列として現れ
-  `grep` 等で機械検証可能（`docs/design/dom-binding-update-design.md` §7.4 の
-  明示性）。マニフェストへの重複宣言はコードとのドリフト（二重管理）を
+  束縛点は `template!` の記述としてソースに現れ、core の `const fn` が
+  コンパイル時に検証する。マニフェストへの重複宣言はコードとのドリフト（二重管理）を
   生みやすく、`[routing] handler_pattern` を v1 で廃止した理由（§2.2.2）と
   同じ判断で、新セクションは追加しない。

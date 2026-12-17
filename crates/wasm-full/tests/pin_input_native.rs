@@ -20,7 +20,7 @@ use fandhe_frontend_wasm_full::pin_input::{
     PinInputField, PinInputSnapshot, ReflectPlan, ValueScope, MAX_PASTE_CHARS,
 };
 
-/// ホストの `BindingSource::bound_value`（予約 field を状態へ委譲する最小実装）。
+/// ホストの `OwnedView::read_back`（予約 field を状態へ委譲する最小実装）。
 fn host_read(pin: &PinInput, ordinal: usize) -> impl Fn(&str) -> Option<BoundValue> + '_ {
     move |field| {
         let (n, f) = parse_field(field)?;

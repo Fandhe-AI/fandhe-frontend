@@ -581,7 +581,7 @@
 //! と同格のクレートそのものの推移的再エクスポート）をルートへ追加する。
 //! hydration/dispatch まで書く場合に必要な `Component`/`Hydrate`/`dispatch`/
 //! `HydrateError`/`render_for_hydration`/`HYDRATE_ATTR_PREFIX`/`codec` モジュール/
-//! `DirtyTracked` は `fandhe_frontend_pre_styled_ui::fandhe_frontend_interactive::{...}`
+//! `fandhe_frontend_pre_styled_ui::fandhe_frontend_interactive::{...}`
 //! パスで全て到達可能になる（SSR に限らず hydration まで単独依存で完結する）。
 //! ルート直下への個別型再エクスポートは、`dispatch` のような汎用名が名前衝突・
 //! 責務混濁を招くため見送った。`OpenState`/`Orientation` はルートへ置く実利用パス

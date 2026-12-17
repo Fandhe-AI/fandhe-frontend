@@ -339,7 +339,7 @@ async fn dynamically_added_element_is_observed_after_wiring() {
     wire_in_view(&container).expect("wire_in_view must not fail");
 
     // 配線後に新しい `[data-in-view]` 要素を top spacer 直後（offsetTop
-    // 300px 相当）へ追加する（keyed list Insert・構造フォールバックの
+    // 300px 相当）へ追加する（keyed list Insert・要素の差し替えの
     // DOM 追加を模す）。`scroll_top == 300` で表示域 [300,400) に収まる。
     let new_target = document
         .create_element("div")

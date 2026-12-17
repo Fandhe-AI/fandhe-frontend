@@ -21,9 +21,7 @@
 //! 本ファイルの XSS 回帰テストは `.claude/rules/coding-rust.md` の規約により、
 //! 以後の削除・弱体化・`#[ignore]` 化を禁止する。
 
-use fandhe_frontend_core::{
-    bind_attr_token, bind_text, el, escape_html, raw_html, render, text, Node,
-};
+use fandhe_frontend_core::{el, escape_html, raw_html, render, text, Node};
 
 /// OWASP XSS Prevention Cheat Sheet Rule #1 が挙げる脅威パターンを核とした
 /// 共有ペイロード集合。CSR（本ファイル `mod csr`）が使用する。
@@ -627,191 +625,16 @@ fn nested_tree_escapes_payload_at_any_depth() {
     assert!(ssg_html.contains("&lt;script&gt;alert(&#x27;deep&#x27;)&lt;/script&gt;"));
 }
 
-/// 束縛点マーキング API（イシュー #342、`core/src/bind.rs`）の XSS 回帰。
-///
-/// `bind_text`/`bind_attr_token` は既存 `el`/`render` への薄い委譲のみで
-/// 新しいエスケープ処理を持たない（設計書 §3.3・不変条件 1・2 の継承）ため、
-/// 本モジュールの既存ペイロード集合（`XSS_PAYLOADS`）に対しても同一の
-/// エスケープ貫通が成立することを固定する。
-mod bind_points {
-    use super::*;
-
-    /// `bind_text` の value に既存ペイロード集合を渡し、出力に生タグが
-    /// 現れないこと（既存テキストエスケープ経路への全面委譲の固定）。
-    #[test]
-    fn bind_text_value_escapes_xss_payloads() {
-        for payload in XSS_PAYLOADS {
-            let node = bind_text("span", vec![("class", "count")], "counter", *payload);
-            let html = render(&node);
-            assert!(
-                !html.contains("<script>") && !html.contains("<svg") && !html.contains("<iframe"),
-                "bind_text の value 経由で生タグが出力された（payload={payload}）: {html}"
-            );
-            // マーカー属性自体は常に出力され、束縛点対応表構築（#343）が
-            // 欠落しないことも併せて固定する。
-            assert!(html.contains("data-bind-text=\"counter\""));
-        }
-    }
-
-    /// `bind_attr_token` を値に持つ属性へペイロードを併置した要素で、
-    /// 属性値エスケープ（5 文字: `"` `'` `<` `>` `&`）が貫通すること。
-    #[test]
-    fn attribute_alongside_bind_attr_marker_is_escaped() {
-        for payload in XSS_PAYLOADS {
-            let node = el(
-                "button",
-                vec![
-                    ("aria-pressed", "false"),
-                    ("title", payload),
-                    (
-                        fandhe_frontend_core::BIND_ATTR_ATTR,
-                        &bind_attr_token("aria-pressed", "liked"),
-                    ),
-                ],
-                vec![text("いいね")],
-            );
-            let html = render(&node);
-            assert!(
-                !html.contains("<script>") && !html.contains("<svg") && !html.contains("<iframe"),
-                "bind_attr_token 併置要素の title 属性経由で生タグが出力された（payload={payload}）: {html}"
-            );
-            assert!(html.contains("data-bind-attr=\"aria-pressed:liked\""));
-        }
-    }
-
-    /// `Box::leak` で `'static` に昇格させた悪性フィールド名でも、属性値
-    /// コンテキストのエスケープにより breakout しないことを固定する
-    /// （既存の悪性タグ名テスト `invalid_tag_name_is_skipped_without_panic`
-    /// と対になる多層防御。フィールド名は本来 `&'static str` 定数のみを
-    /// 受理する設計だが、型制約をすり抜けた場合の防御を確認する）。
-    #[test]
-    fn malicious_leaked_field_name_does_not_break_out_of_attribute_context() {
-        let malicious_field: &'static str =
-            Box::leak(String::from("counter\" onmouseover=\"alert(1)").into_boxed_str());
-        let node = bind_text("span", vec![], malicious_field, "0");
-        let html = render(&node);
-        assert!(
-            !html.contains("onmouseover=\"alert(1)\""),
-            "悪性フィールド名経由で属性値 breakout が発生した: {html}"
-        );
-        assert!(html.contains("&quot;"));
-    }
-
-    /// 束縛点を使わない既存ノード構築の出力が不変であることの回帰
-    /// （受け入れ条件 1: `bind.rs` 追加後も既存 `render()` 経路にコード変更が
-    /// ないことのピン留め）。
-    #[test]
-    fn existing_node_construction_output_is_unaffected() {
-        let payload = "<script>alert('xss')</script>";
-        let tree = el("div", vec![], vec![text(payload)]);
-        let html = render(&tree);
-        assert_eq!(
-            html,
-            "<div>&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;</div>"
-        );
-    }
-}
-
-/// `keyed_list`（イシュー #344）の XSS 回帰テスト。
-///
-/// キー・項目テキスト・親属性値の 3 箇所に XSS ペイロードを注入し、
-/// `data-key`/`data-bind-list` を含む出力が SSR/SSG いずれの経路でも
-/// 既定エスケープを経由することを固定する。`keyed_list` は新しい
-/// レンダリング経路・新しいエスケープ処理を追加しない（`core/src/keyed.rs`
-/// 冒頭の不変条件参照）ため、本モジュールのテストは既存の
-/// `page_with_text_payload`/`ssg_write_and_read_back` と同じ検証形式を踏襲する。
-mod keyed_list_xss {
-    use super::*;
-    use fandhe_frontend_core::keyed::keyed_list;
-
-    /// キーはアプリ側の識別子（データベース ID 等）由来であり、外部入力に
-    /// 汚染され得る前提で扱う。XSS ペイロードをキーとして渡しても
-    /// `data-key` 属性値としてエスケープされることを検証する。
-    #[test]
-    fn key_attribute_value_is_escaped_on_both_paths() {
-        for payload in XSS_PAYLOADS {
-            let list = keyed_list(
-                "ul",
-                vec![],
-                "items",
-                vec![((*payload).to_string(), el("li", vec![], vec![text("item")]))],
-            )
-            .expect("payload はキー欠落・重複に該当しないため構築できる");
-            let ssr_html = render(&list);
-
-            assert!(
-                !ssr_html.contains("<script>"),
-                "data-key 経由で <script> の breakout が発生した（payload: {payload:?}）: {ssr_html}"
-            );
-            let expected_key_attr = format!("data-key=\"{}\"", escape_html(payload));
-            assert!(
-                ssr_html.contains(&expected_key_attr),
-                "data-key 属性値が期待どおりエスケープされていない（payload: {payload:?}）: {ssr_html}"
-            );
-
-            let ssg_html = ssg_write_and_read_back(&ssr_html, "keyed-key");
-            assert_eq!(
-                ssr_html, ssg_html,
-                "SSR/SSG 出力が一致しない（keyed_list キー、payload: {payload:?}）"
-            );
-        }
-    }
-
-    /// 項目テキストに XSS ペイロードを埋め込んでも、通常の `text()` 経路と
-    /// 同様にエスケープされることを確認する（`keyed_list` が子ノードの
-    /// テキストエスケープに影響しないことの回帰）。
-    #[test]
-    fn item_text_content_is_escaped_on_both_paths() {
-        for payload in XSS_PAYLOADS {
-            let list = keyed_list(
-                "ul",
-                vec![],
-                "items",
-                vec![("k1".to_string(), el("li", vec![], vec![text(*payload)]))],
-            )
-            .unwrap();
-            let ssr_html = render(&list);
-            assert_text_payload_neutralized(&ssr_html, payload);
-
-            let ssg_html = ssg_write_and_read_back(&ssr_html, "keyed-text");
-            assert_text_payload_neutralized(&ssg_html, payload);
-        }
-    }
-
-    /// 親要素の呼び出し側属性（`data-bind-list` を除く）に XSS ペイロードを
-    /// 埋め込んでも属性値としてエスケープされることを確認する。
-    #[test]
-    fn parent_attribute_value_is_escaped_on_both_paths() {
-        for payload in XSS_PAYLOADS {
-            let list = keyed_list(
-                "ul",
-                vec![("data-testid", payload)],
-                "items",
-                vec![("k1".to_string(), el("li", vec![], vec![text("item")]))],
-            )
-            .unwrap();
-            let ssr_html = render(&list);
-
-            assert!(
-                !ssr_html.contains("<script>"),
-                "親属性経由で <script> の breakout が発生した（payload: {payload:?}）: {ssr_html}"
-            );
-            let expected_attr = format!("data-testid=\"{}\"", escape_html(payload));
-            assert!(
-                ssr_html.contains(&expected_attr),
-                "親属性値が期待どおりエスケープされていない（payload: {payload:?}）: {ssr_html}"
-            );
-            // data-bind-list マーカー属性自体は呼び出し側入力に依存しない固定値
-            // （field は &'static str）であり、常にそのまま出力される。
-            assert!(ssr_html.contains("data-bind-list=\"items\""));
-
-            let ssg_html = ssg_write_and_read_back(&ssr_html, "keyed-parent-attr");
-            assert_eq!(
-                ssr_html, ssg_html,
-                "SSR/SSG 出力が一致しない（keyed_list 親属性、payload: {payload:?}）"
-            );
-        }
-    }
+/// 要素のテキスト子は既定エスケープを通る。
+#[test]
+fn existing_node_construction_output_is_unaffected() {
+    let payload = "<script>alert('xss')</script>";
+    let tree = el("div", vec![], vec![text(payload)]);
+    let html = render(&tree);
+    assert_eq!(
+        html,
+        "<div>&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;</div>"
+    );
 }
 
 /// URL スキーム検証・イベントハンドラ属性ブロックの XSS 回帰テスト

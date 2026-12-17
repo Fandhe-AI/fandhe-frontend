@@ -1,8 +1,7 @@
 //! TASK-1.3b（#92、親 #90、REQ-1）: WASM 経路（クライアントのイベント処理・
 //! DOM 更新）における既定エスケープ保証の実ブラウザ回帰テスト。
 //!
-//! `wasm-full/tests/dom_update.rs`（TASK-11.2c・#76）は DOM/`wasm-bindgen` に
-//! 依存しない純粋関数 [`fandhe_frontend_wasm_full::render_component_html`] までを native
+//! `wasm-full/tests/dom_update.rs` は DOM/`wasm-bindgen` に依存しない描画までを native
 //! `cargo test` で検証済みである。本ファイルはその先、**実ブラウザ
 //! （headless Chromium、`wasm-pack test --headless --chrome`）上で
 //! `set_inner_html` による実 DOM 反映まで含めた製品経路**を検証する点に
@@ -27,9 +26,8 @@
 //!
 //! # 検証する経路と不変条件
 //!
-//! - `fandhe_frontend_wasm_full::render_component_html`（[`dom` モジュール](../src/dom.rs)、
-//!   `fandhe_frontend_core::render` の呼び出しのみ）が返す文字列だけが `set_inner_html` に
-//!   渡ること。本ファイルは `format!` 等による HTML 文字列直接組み立てを
+//! - 本ファイルの `render_component_html`（`fandhe_frontend_core::render` の呼び出しのみ）が
+//!   返す文字列だけが `set_inner_html` に渡ること。本ファイルは `format!` 等による HTML 文字列直接組み立てを
 //!   一切行わず、`raw_html()` も呼ばない（不変条件、`.claude/rules/coding-rust.md`）。
 //! - テキストノード経由（`items` へ確定した値）・属性値経由（`draft` の
 //!   `value` 属性）の双方でエスケープが効くこと。
@@ -61,13 +59,17 @@ use fandhe_frontend_wasm_full::events::{wire_events, ActionRef};
 use fandhe_frontend_wasm_full::hydration::{read_hydration_attrs, restore_state};
 use fandhe_frontend_wasm_full::owned_app_state::mount_app_state;
 use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
-use fandhe_frontend_wasm_full::render_component_html;
 use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_test::*;
 use web_sys::{Document, Element, Event, EventInit};
 use web_sys::{HtmlElement, HtmlInputElement};
+
+/// `view()` を既定エスケープの `render` に通すだけの検証用ヘルパ（HTML 文字列は組み立てない）。
+fn render_component_html<C: Component>(component: &C) -> String {
+    fandhe_frontend_core::render(&component.view())
+}
 
 wasm_bindgen_test_configure!(run_in_browser);
 
@@ -328,9 +330,7 @@ fn set_draft_via_wired_click_event_preserves_escape_guarantee() {
 /// （`render_component_html` → `set_inner_html` → 実 DOM 読み戻し）とで、
 /// エスケープ保証の観点に矛盾がないことを確認する。
 ///
-/// `render_component_html`（`dom.rs`）は `fandhe_frontend_core::render` を呼ぶだけの薄い
-/// 層のため、両者の出力文字列は本来完全に一致する契約である
-/// （`wasm-full/src/dom.rs` 冒頭コメント）。本テストはその契約に加え、
+/// 両者の出力文字列は完全に一致する契約である。本テストはその契約に加え、
 /// ブラウザの HTML パーサを一度経由した実 DOM 上でも同じ保証
 /// （`<img onerror>` ペイロードが要素として生成されない）が崩れないことまで
 /// 検証する。
@@ -351,7 +351,7 @@ fn ssr_equivalent_render_and_wasm_dom_path_agree_on_escape_guarantee() {
 
     assert_eq!(
         ssr_html, wasm_html,
-        "render_component_html は fandhe_frontend_core::render の薄いラッパーであり、\
+        "render_component_html は fandhe_frontend_core::render の呼び出しのみであり、\
          SSR 相当の出力と完全に一致する契約であること"
     );
 

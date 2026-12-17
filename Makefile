@@ -39,7 +39,7 @@ lint: ## fmt チェック + clippy（-D warnings）を実行する（ソース�
 gate: ## fw gate --project . を実行する（fw 未導入時は cargo run にフォールバック）。直接: scripts/gate.sh
 	@scripts/gate.sh
 
-bench: ## 常設ベンチマーク 3 種（bench-ssr / bench-state-update / bench-binding-update）を実行する。直接: scripts/bench.sh
+bench: ## 常設ベンチマーク（bench-ssr）を実行する。直接: scripts/bench.sh
 	@scripts/bench.sh
 
 bench-cross: ## フレームワーク横断ベンチ（bench/PROTOCOL.md 参照。要 npm ci / chromium）。直接: scripts/bench-cross.sh
