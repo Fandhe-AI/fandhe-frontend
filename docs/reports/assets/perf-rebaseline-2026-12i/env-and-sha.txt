@@ -8,7 +8,7 @@ node: v24.21.0  npm: 11.11.1
 wasm-bindgen-cli (PATH, used): wasm-bindgen 0.2.127
 wasm-opt (PATH first, used): wasm-opt version 116 (version_116)
 wasm-opt (homebrew, not used): wasm-opt version 133
-chrome: Google Chrome 155.0.8059.80 
+chrome: Google Chrome 155.0.8059.80
 power: Now drawing from 'AC Power'
  lowpowermode         0
 bash(mac default): GNU bash, version 3.2.57(1)-release (arm64-apple-darwin26)
