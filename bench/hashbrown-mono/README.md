@@ -2,7 +2,7 @@
 
 fandhe の CSR ベンチ wasm（`bench/csr/fandhe`）で、hashbrown の単相化（マップの値型・hasher の統一）が
 payload をどれだけ減らすかを測る計測専用スパイクです。製品コード（`crates/*`）は変えません。
-結果と判定は `docs/reports/perf-baseline-2026-12.md` §30（#4358）にあります。
+結果と判定は `docs/reports/perf-baseline-2026-12-hashbrown-wasm-oz.md` §30（#4358）にあります。
 
 ## 仕組み
 

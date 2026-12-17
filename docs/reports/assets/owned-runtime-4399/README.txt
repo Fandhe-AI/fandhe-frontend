@@ -1,4 +1,4 @@
-#4399 create を詰めた新しい CSR ランタイムを Mac mini で再計測して採否を決める（perf-baseline-2026-12.md §38）の生データ。
+#4399 create を詰めた新しい CSR ランタイムを Mac mini で再計測して採否を決める（perf-baseline-2026-12-owned-runtime-adoption.md §38）の生データ。
 
 計測コミット: e7923bdb72ae82642af4a99eb04b57e1351e5890（main。#4405 を含む）
 構成: fandhe（新 API、OwnedRuntime、bench/csr/fandhe の既定ビルド）/ fandhe-legacy（旧 API、BENCH_FANDHE_API=legacy）。

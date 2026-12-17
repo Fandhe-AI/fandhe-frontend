@@ -1,7 +1,7 @@
 # bench/stage-timing
 
 fandhe の CSR ベンチ（`bench/csr/fandhe`）で、create・update・clear の op 時間を段階別に分ける計測専用スパイク（#4366）。
-製品コード（`crates/*`）・`templates/` は変えない。結果は `docs/reports/perf-baseline-2026-12.md` の該当節、生データは `docs/reports/assets/csr-stage-timing-4366/`。
+製品コード（`crates/*`）・`templates/` は変えない。結果は `docs/reports/perf-baseline-2026-12-csr-stage-timing.md` §33、生データは `docs/reports/assets/csr-stage-timing-4366/`。
 
 計測対象は `spike.sh` の固定 BASE（`5d754984`）にある旧 keyed 経路（`apply_keyed_list_*`）で、`stage-timing.patch` もこの BASE に当てる。旧経路は現在のツリーから削除済み（#4439）で、本スパイクは #4366 の報告を再現するためだけに使う。新 API の工程別計測は `bench/owned-stage-timing/`（PROTOCOL §10.8）を使う。
 

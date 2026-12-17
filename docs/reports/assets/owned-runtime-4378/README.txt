@@ -1,4 +1,4 @@
-#4378 bench を新しい CSR ランタイムへ移して Mac mini で旧 API と比べる（perf-baseline-2026-12.md §35）の生データ。
+#4378 bench を新しい CSR ランタイムへ移して Mac mini で旧 API と比べる（perf-baseline-2026-12-owned-dom-runtime.md §35）の生データ。
 
 計測コミット: a3ac7efb235243a6c10d37f95501e0cd173f7f90（base は main の 61fbe358866605917e6f2702934eb522ab4e4c90）
 構成: fandhe（新 API、OwnedRuntime、bench/csr/fandhe の既定ビルド）/ fandhe-legacy（旧 API、BENCH_FANDHE_API=legacy）。

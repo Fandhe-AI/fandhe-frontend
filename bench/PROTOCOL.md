@@ -198,7 +198,7 @@ DOM 適用は JS グルー）の payload を測る参考アプリで、CSR 時�
 `CSR_PAYLOAD_ONLY_FRAMEWORKS`（`csr/frameworks.mjs`）に載せ、既定実行（`ALL_FRAMEWORKS`）には
 入れない。`run_csr.mjs`（検証のみ）は `--framework fandhe-thin` の明示指定のときだけ受理する。
 `payload/measure.mjs` は `PAYLOAD_FRAMEWORKS` に含まれ、既定実行の対象（dist 必須、§2.2）である。`build.sh` と wasm-opt 契約は fandhe と同じ（fail-closed）。
-結果は `docs/reports/perf-baseline-2026-12.md` §3.7.2。
+結果は `docs/reports/perf-baseline-2026-12-initial-results.md` §3.7.2。
 
 **スパイク構成（`owned-dom`、#4367）**: Phase 10（#4365）の判定材料として、コンパイル時テンプレート +
 DOM 所有権モデル + 前回キー列 keyed 差分を手書きした wasm アプリ（`bench/owned-dom/`、手順は同
@@ -375,7 +375,7 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 - fandhe のベンチアプリは `core::fmt` を wasm へリンクさせないため、行 id の
   10 進文字列化を手書き変換（`csr/fandhe/src/lib.rs` の `decimal_digits`）で
   行う（出力は `u32::to_string` とバイト一致）。JS 勢は `String()` などの標準の
-  変換を使う。この差は payload を数百バイト動かす（`docs/reports/perf-baseline-2026-12.md` §26）
+  変換を使う。この差は payload を数百バイト動かす（`docs/reports/perf-baseline-2026-12-glue-loader-preload.md` §26）
 - wasm 3 構成（fandhe・fandhe-thin・leptos）は custom section（name / producers）の扱いを
   そろえている（§2.3）。JS 系フレームワークは esbuild minify のため対象外。payload の主指標は gzip で、
   Brotli は併記する（§2.3）
@@ -603,9 +603,9 @@ Rust テンプレート勢は木構築という独立工程を持たず、§6 �
   差し引きによる。`'` と `"` だけに帰属させない
 - バイト数が多いことは既定エスケープの保守性の対価である。SSR 時間の
   比較では fandhe にとって不利な方向の差である（時間への寄与は
-  `docs/reports/perf-baseline-2026-12.md` §3.10 で測った）
+  `docs/reports/perf-baseline-2026-12-create-escape-lto.md` §3.10 で測った）
 - 木構築の内訳（Node の属性・テキストを借用化した場合の時間・割り当て数）は
-  `docs/reports/perf-baseline-2026-12.md` §3.12 を参照する
+  `docs/reports/perf-baseline-2026-12-borrow-writer-escape.md` §3.12 を参照する
 - 上記の分解は 2026-08-24 の版（solid 1.9.15・vue 3.5.41 等）の記録値と、
   再実行時の版（solid 1.9.16・vue 3.5.43、`html_bytes_1k` は同値）の
   出力観察に基づく。版を上げた再計測では、この節も更新する

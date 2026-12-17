@@ -39,7 +39,7 @@ fandhe-frontend の配布形態は主に 2 通りです。
 - `prerender` 中は、グルー JS の `hydrate` を `document.prerendering` が false になる（`prerenderingchange`）まで遅らせてください。
   参照実装は `static/wasm-full-init.js` です。`data-nav` を `start_router` で横取りするページでは prerender した文書は使われません
 - 命中率が低く転送量だけが増えるときは `prefetch` へ戻します。ページは常に `Cache-Control: no-cache` で、bfcache を阻害しません
-- 計測結果は `docs/reports/perf-baseline-2026-12.md` §6.13 を参照してください。docs-site（GitHub Pages）は HTTP ヘッダを付けられないため対象外です
+- 計測結果は `docs/reports/perf-baseline-2026-12-phase2-implications.md` §6.13 を参照してください。docs-site（GitHub Pages）は HTTP ヘッダを付けられないため対象外です
 
 ## Vercel
 
