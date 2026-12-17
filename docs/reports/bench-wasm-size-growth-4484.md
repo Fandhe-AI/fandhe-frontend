@@ -1,0 +1,93 @@
+# bench の fandhe wasm の増分の切り分け（イシュー #4484）
+
+`bench/csr/fandhe` の `fandhe_bench_bg.wasm` が §38.5 の計測コミット `e7923bdb`（gzip 約 29.0 KB）から BASE `d0b5c45fb`（gzip 51,176 B）へ増えた原因を、コミット単位・関数単位で切り分け、削れる分を削った記録である。`perf-baseline-2026-12.md` §41.5 の増分（gzip +22 KB）が対象。生データは `assets/bench-wasm-growth-4484/`。
+
+## 1. 計測条件
+
+- 環境は手元のローカル機（Mac mini ではない）。絶対値は §38・§41 と比べられない。判断には同じ環境で取った値どうしの相対差だけを使う
+- ツールは一時ディレクトリへ `--locked` で導入した wasm-bindgen-cli 0.2.127（bench の lock と一致）と wasm-opt 116（pin と一致）。環境の詳細は `assets/bench-wasm-growth-4484/env.txt`
+- ビルドは各コミットを `git archive` で別ディレクトリへ展開し、`bash bench/csr/fandhe/build.sh`（既定の構成）で行った。gzip は zlib level 9（`bench/payload/lib/sizes.mjs` と同じ）
+- 再現: `e7923bdb` は gzip 29,017 B、BASE は 51,176 B で、増分 +22 KB を同じ環境で再現できた（§38.5・§41.5 の 28,888 B・51,038 B との差は gzip 実装の違い）
+
+## 2. 判断規則
+
+- 採る候補は、動作と公開 API を変えず、既存テストを弱めず、合計 gzip を 300 B 以上減らすもの
+- 行わないこと: §5 の常時配線（`wire_headless_component`・`wire_readonly_click_guard`）の feature ゲート化、`WASM_DIST_FEATURES`・`default` の変更、ハイドレーション・入れ子の一覧・フックの機能の除外、既定エスケープ・`BoundValue`・URL スキーム検証の弱体化。これらは契約・配布構成の変更（REQ-11）にあたりユーザー判断が要る
+
+## 3. コミットごとの増分
+
+`e7923bdb..BASE` の `core`・`interactive`・`wasm-client`・`wasm-full`・`bench/csr/fandhe` を変えた 22 コミットを順にビルドした（`payload-bisect.log`）。1 KB 以上の変化だけを示す。
+
+| コミット | PR | wasm gzip | 直前との差 | glue gzip |
+|---|---|---|---|---|
+| e7923bdb | §38.5 | 29,017 | - | 3,439 |
+| 89ea1fe4 | #4461 | 29,191 | 小 | 3,439 |
+| 71f52726 | #4462 | 42,936 | +13,745 | 3,940 |
+| 095e565b | #4465 | 43,626 | +690 | 3,959 |
+| 6107111a | #4467 | 52,037 | +8,445 | 3,959 |
+| d7b8a351 | #4469 | 51,214 | -823 | 3,840 |
+| BASE d0b5c45f | #4486 | 51,176 | -38 | 3,840 |
+
+- 増分の約 98% は #4462（`OwnedRuntime` の配線を旧 `Runtime` と揃える）と #4467（入れ子の一覧）の 2 つ。ほかは ±0.4 KB 以内
+- glue の +401 B は #4462（+501 B）の追加 import と #4469（-99 B）による
+
+## 4. 関数単位の内訳
+
+`twiggy diff`（`twiggy-diff-e7923bdb-base.txt`）で、wasm-opt 後の主な増分は次のとおり（raw、名前セクション除く）。
+
+| 項目 | 増分 | 由来 |
+|---|---|---|
+| `<f64 as Display>::fmt` と dragon 系ルーチン | +9.6 KB | `tabs_indicator::format_px` の `format!("{rounded:.2}")`。#4462 の常時配線が `sync_tabs_indicator` を経由して取り込む |
+| `Inner::apply_with` と `apply_nested` | +10.5 KB・+5.7 KB（`refresh` -7.4 KB を相殺） | 新ランタイムの反映と入れ子の一覧（#4465・#4467）。機能そのもの |
+| `.rodata` | +約 7 KB | テンプレート検証・MAPPING_TABLE 等の定数（機能そのもの） |
+| `core::template::build` の検査 | +5 KB | `child_allowed`・`check_in`・`anc_conflict`（#4407 の入れ子検証。機能そのもの） |
+| 常時配線（headless・readonly guard・content_height・tabs_indicator） | 合計 約 +6 KB | §5 の契約。ゲート化は行わない |
+
+## 5. feature 集合
+
+bench の `fandhe-frontend-wasm-full` は `default-features = false` のみで、`owned-dom` はすでに無い。配布の `WASM_DIST_FEATURES` は同じ no-default に 7 つの feature を足す構成のため、bench は配布の部分集合である。bench にしか無い feature・依存は無く、`Cargo.toml` から外せるものは無い。
+
+## 6. 候補ごとの採否
+
+| 候補 | 結果 | 採否 |
+|---|---|---|
+| `start` の `adopt` を const generic にする | gzip 51,176 → 51,216（変化なし） | 不採用。`hydrate` を呼ばない構成では `start::<true>` が単相化されず、すでに外れている |
+| `format_px` の f64 整形を整数演算へ置き換える | gzip 51,176 → 43,298（-7,878 B）、raw 118,138 → 101,519 | 採用 |
+
+`format_px` は、`(value * 100.0).round()` を整数へ落として整数部と小数 2 桁を組み立てる。出力は変えず（`{:.2}` 整形と末尾 0 除去の結果と一致することを、-5,000〜5,000 の走査テストで固定した）、非有限値は `None` のままである。
+
+## 7. 削った後の payload と §38.5 との差
+
+| | wasm gzip | wasm raw | glue gzip |
+|---|---|---|---|
+| e7923bdb | 29,017 | 64,050 | 3,439 |
+| BASE | 51,176 | 118,138 | 3,840 |
+| 変更後 | 43,298 | 101,519 | 3,840 |
+
+残りの +14.3 KB（対 e7923bdb）は削れない。理由は次のとおり。
+- 約 +6 KB は §5 の常時配線で、契約（`wasm-full-features.md` §5）を変えない限り外せない
+- 約 +8 KB は新ランタイムの反映・入れ子の一覧・テンプレート検証という機能そのもの。旧ランタイムはこれらを持たなかった
+- ゲート化などの構成変更は、ユーザー判断が要る後続の課題として 9 章に挙げる
+
+## 8. CSR の非退行
+
+BASE と変更後を交互に 3 ラン（各 25 反復）走らせた（手順は計画の 5 ランより少ない）。p50 は create が BASE 6.2・6.3・6.4 ms、変更後 6.3・6.3・6.3 ms、update が BASE 1.7・1.7・1.8 ms、変更後 1.7・1.7・1.7 ms で、+5% 以内。`format_px` は CSR の反映経路に無い。`rows_ok`・`escape_ok` に相当する検証はハーネスの fail-closed 検証を通った。生データは `csr-p50-summary.txt`。
+
+## 9. 後続の課題候補（未起票）
+
+- 常時配線（headless・tabs_indicator・content_height）を feature でゲートする案（契約変更。`docs/design/wasm-full-feature-gating-evaluation.md` の再評価が要る）
+- `.rodata` の主要な定数の特定と圧縮の余地の調査
+
+## 10. 未検証
+
+- Mac mini での再測定（本記録は手元のローカル機）
+- 配布 wasm（dist-server）の gzip の再測定（`format_px` を使う配線は配布にも含まれるため縮む見込み）
+- ブラウザテスト（`*_browser.rs`）のローカル実行（CI の結果で確かめる）
+- CSR は 3 ランのみ（5 ランではない）
+
+## 11. 再現手順
+
+1. `cargo install wasm-bindgen-cli --version 0.2.127 --locked --root <tmp>`、`cargo install wasm-opt --version 0.116.1 --locked --root <tmp>`、`(cd bench/csr && npm ci --ignore-scripts)`
+2. 各コミットを `git archive` で展開し、PATH の先頭に `<tmp>/bin` を置いて `bash bench/csr/fandhe/build.sh`
+3. `fandhe_bench_bg.wasm` と glue を zlib level 9 で gzip して測る
+4. 関数単位は `wasm-bindgen --keep-debug` → `wasm-opt -Os -g` → `twiggy top` / `twiggy diff`

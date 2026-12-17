@@ -1,0 +1,7 @@
+variant run create_p50_ms update_p50_ms
+base 1 6.2 1.7
+after 1 6.3 1.7
+base 2 6.3 1.7
+after 2 6.3 1.7
+base 3 6.4 1.8
+after 3 6.3 1.7

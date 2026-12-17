@@ -3852,3 +3852,7 @@ dist-server の `OUT_DIR/wasm-assets/` の 2 ファイル。bytes。差は after
 - 計測ドライバー（静かさの確認・ランの回し方）と集計スクリプトは §35.9 と同じくリポジトリへ入れていない
 
 判定: 基準を満たす
+
+## 42. bench の fandhe wasm の増分の切り分け（#4484）
+
+- 記録は `bench-wasm-size-growth-4484.md`。§41.5 の gzip +22 KB を #4462・#4467 に切り分け、`format_px` の f64 整形の除去で -7.9 KB を削った

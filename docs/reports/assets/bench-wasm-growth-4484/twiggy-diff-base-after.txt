@@ -1,0 +1,24 @@
+ Delta Bytes │ Item
+─────────────┼──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+      +10491 ┊ <fandhe_frontend_wasm_full[8a6aa0cd88091232]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[6f1bdb828ecc6973]::owned::Bench>>::apply_with
+      -10471 ┊ <fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::apply_with
+       -9644 ┊ <f64 as core[6a51abefd5362b2]::fmt::Display>::fmt
+       -7575 ┊ data segment ".rodata.8"
+       +5747 ┊ <fandhe_frontend_wasm_full[8a6aa0cd88091232]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[6f1bdb828ecc6973]::owned::Bench>>::apply_nested::{closure#0}
+       -5739 ┊ <fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::Inner<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::apply_nested::{closure#0}
+       +5403 ┊ data segment ".rodata.6"
+       -4269 ┊ fandhe_bench_csr_wasm[5097b1361ae62578]::owned::run
+       +4263 ┊ fandhe_bench_csr_wasm[6f1bdb828ecc6973]::owned::run
+       -2589 ┊ fandhe_frontend_core[2d4d03acd920dcdd]::template::build::child_allowed
+       +2589 ┊ fandhe_frontend_core[fa78b536fdcbbcf4]::template::build::child_allowed
+       -2573 ┊ fandhe_frontend_core[2d4d03acd920dcdd]::template::build::check_in
+       +2573 ┊ fandhe_frontend_core[fa78b536fdcbbcf4]::template::build::check_in
+       +2215 ┊ fandhe_frontend_wasm_full[8a6aa0cd88091232]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[8a6aa0cd88091232]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[6f1bdb828ecc6973]::owned::Bench>>::wire::{closure#0}>::{closure#0}
+       -2215 ┊ fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::events::wiring::wire_events::<<fandhe_frontend_wasm_full[9ee15b6da8a17cb5]::owned_dom::runtime::OwnedRuntime<fandhe_bench_csr_wasm[5097b1361ae62578]::owned::Bench>>::wire::{closure#0}>::{closure#0}
+       -2211 ┊ fandhe_frontend_core[2d4d03acd920dcdd]::url::is_safe_url
+       +2207 ┊ fandhe_frontend_core[fa78b536fdcbbcf4]::url::is_safe_url
+       -2202 ┊ <fandhe_frontend_wasm_client[7f6617122d95de44]::template_dom::ParsedTemplate>::instantiate
+       +2197 ┊ <fandhe_frontend_wasm_client[ab7f4113162a0795]::template_dom::ParsedTemplate>::instantiate
+       +2088 ┊ fandhe_frontend_wasm_full[8a6aa0cd88091232]::headless::wiring::wire_headless_events_scoped::<fandhe_frontend_wasm_full[8a6aa0cd88091232]::headless::wiring::wire_headless_events<fandhe_frontend_wasm_full[8a6aa0cd88091232]::headless::wire_headless
+       -7186 ┊ ... and 262 more.
+      -16901 ┊ Σ [282 Total Rows]
