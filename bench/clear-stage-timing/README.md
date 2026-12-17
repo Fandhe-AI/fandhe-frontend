@@ -52,7 +52,7 @@ pin の wasm-opt が無い手元では `BENCH_SKIP_WASM_OPT=1` でスモーク�
 
 決定的なカウンタ（DOM 呼び出し数・fandhe の確保と解放の数）は `BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh` と `node bench/csr/run_counters.mjs --framework fandhe|vanilla`（PROTOCOL §10）で採る。
 clear は確保が 0 件なので、`run_counters.mjs` の「確保 0 件は失敗」の確認が clear で誤って落ちる。手元では clear だけ確認を外した一時コピーで採った（リポジトリの `run_counters.mjs` は変えていない）。
-この誤判定は本スパイクの範囲外で、別 Issue での修正を提案している（起票は未実施。報告 §48.5）。直るまでは、counters の生データはリポジトリの道具だけでは再現できない。
+この誤判定は本スパイクの範囲外で、別 Issue での修正を提案している（未起票（要承認）。報告 §48.5）。直るまでは、counters の生データはリポジトリの道具だけでは再現できない。
 
 ## 読み方と限界
 
