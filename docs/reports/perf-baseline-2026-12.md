@@ -28,6 +28,7 @@
 | §36〜§37 | 新 CSR ランタイムの create の工程別計測と削減 | [`perf-baseline-2026-12-owned-create-tuning.md`](perf-baseline-2026-12-owned-create-tuning.md) |
 | §38〜§40 | create を詰めた新 CSR ランタイムの計測・旧経路の扱い・フック費用 | [`perf-baseline-2026-12-owned-runtime-adoption.md`](perf-baseline-2026-12-owned-runtime-adoption.md) |
 | §41 | 旧経路を削除した後の配布サイズと CSR | [`perf-baseline-2026-12-legacy-removal.md`](perf-baseline-2026-12-legacy-removal.md) |
+| §42 | create_op・update_op を上限から下げる余地（#4485） | [`perf-baseline-2026-12-create-update-headroom.md`](perf-baseline-2026-12-create-update-headroom.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 

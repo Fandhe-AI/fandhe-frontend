@@ -1,4 +1,4 @@
-# create_op・update_op の余地（#4485）
+# create_op・update_op の余地（§42、#4485）
 
 ## 状態
 
