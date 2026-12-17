@@ -10,10 +10,12 @@
 //!    expected_wasm_bindgen_version` と同一契約。不一致の CLI が生成する JS グルーは壊れ得るため。固定値ドリフトは
 //!    `xtask/tests/wasm_bindgen_version_sync.rs` が `cargo test` 時点で検出する）。
 //! 2. `--build-only` を除き [`check_node_available`] で `node` を確認し、[`run_wasm32_build`] で `cargo build --target
-//!    wasm32-unknown-unknown -p fandhe-frontend-wasm-thin`（debug）を実行する。
+//!    wasm32-unknown-unknown -p fandhe-frontend-wasm-thin`（debug）を、ビルド機の絶対パスを消す
+//!    `--remap-path-prefix`（`--config` 経由。`RUSTFLAGS` が設定されていれば停止）付きで実行する。
 //! 3. [`cargo_metadata_target_directory`] の `target_directory` から成果物・出力先を解決する（共有 `CARGO_TARGET_DIR`
 //!    環境下でも動くよう `target/` を決め打ちしない）。[`run_wasm_bindgen_nodejs`] は `--target nodejs` を
 //!    `<target_directory>/wasm-node/thin`（定数固定。§6.4 不変条件「`static/`・埋め込み入力への混入禁止」をコードで強制）へ生成する。
+//!    生成した `.wasm` にビルド機のパスが残っていれば [`check_no_build_paths`] が停止する。
 //! 4. `--build-only` を除き [`run_node_check`] で `node -e "<固定スクリプト>"`: `require()` → `initial_html()` が非空文字列、
 //!    `apply("set_draft", "<script>alert(1)</script>")` の戻り値に生の `<script>` が含まれない（既定エスケープ済み、REQ-1）
 //!    ことを検証する。スクリプトは定数文字列でユーザー入力を連結しない。
@@ -27,6 +29,7 @@
 //!   環境変数は設けない（`check-loc`/`check-core-deps` と同じ設計原則）。
 
 use crate::json::{self, Json};
+use crate::wasm_path_remap;
 use std::env;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -268,18 +271,10 @@ fn wasm_bindgen_out_dir(target_directory: &Path) -> PathBuf {
 
 /// `cargo build --target wasm32-unknown-unknown -p fandhe-frontend-wasm-thin --features demo`
 /// （debug プロファイル、§6.4 の実績コマンド踏襲）を実行する。
-fn run_wasm32_build() -> Result<(), SmokeError> {
+fn run_wasm32_build(remap_config: &str) -> Result<(), SmokeError> {
     let cargo_bin = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     let status = Command::new(cargo_bin)
-        .args([
-            "build",
-            "--target",
-            "wasm32-unknown-unknown",
-            "-p",
-            PACKAGE_NAME,
-            "--features",
-            DEMO_FEATURE,
-        ])
+        .args(build_args(remap_config))
         .status()
         .map_err(|e| {
             SmokeError::new(format!(
@@ -292,6 +287,66 @@ fn run_wasm32_build() -> Result<(), SmokeError> {
              Ensure the wasm32-unknown-unknown target is installed: \
              rustup target add wasm32-unknown-unknown"
         )));
+    }
+    Ok(())
+}
+
+/// `cargo build` の引数。`--config` は `build` より前に置く。
+fn build_args(remap_config: &str) -> Vec<String> {
+    [
+        "--config",
+        remap_config,
+        "build",
+        "--target",
+        "wasm32-unknown-unknown",
+        "-p",
+        PACKAGE_NAME,
+        "--features",
+        DEMO_FEATURE,
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect()
+}
+
+/// `RUSTFLAGS` / `CARGO_ENCODED_RUSTFLAGS` が非空なら停止する（`--config` の rustflags が黙って無視されるため）。
+fn reject_env_rustflags(rustflags: Option<&str>, encoded: Option<&str>) -> Result<(), SmokeError> {
+    let set = |v: Option<&str>| v.is_some_and(|s| !s.is_empty());
+    if set(rustflags) || set(encoded) {
+        return Err(SmokeError::new(
+            "RUSTFLAGS or CARGO_ENCODED_RUSTFLAGS is set; unset it so the build path remap can be applied",
+        ));
+    }
+    Ok(())
+}
+
+/// `out_dir` の `*.wasm` にビルド機の絶対パスが残っていれば停止する。
+/// 値は出さず種別ラベルだけを報告する。`.wasm` が無ければ偽 PASS を防ぐため停止する。
+fn check_no_build_paths(
+    out_dir: &Path,
+    needles: &[(&'static str, Vec<u8>)],
+) -> Result<(), SmokeError> {
+    let entries = std::fs::read_dir(out_dir)
+        .map_err(|e| SmokeError::new(format!("failed to read {}: {e}", out_dir.display())))?;
+    let mut checked = 0usize;
+    for entry in entries {
+        let path = entry
+            .map_err(|e| SmokeError::new(format!("failed to list nodejs output: {e}")))?
+            .path();
+        if path.extension().and_then(|e| e.to_str()) != Some("wasm") {
+            continue;
+        }
+        let bytes = std::fs::read(&path)
+            .map_err(|e| SmokeError::new(format!("failed to read {}: {e}", path.display())))?;
+        if let Some(label) = wasm_path_remap::find_leak(&bytes, needles) {
+            return Err(SmokeError::new(format!(
+                "build machine path ({label}) remains in the nodejs wasm output"
+            )));
+        }
+        checked += 1;
+    }
+    if checked == 0 {
+        return Err(SmokeError::new("no .wasm file found in the nodejs output"));
     }
     Ok(())
 }
@@ -389,8 +444,19 @@ pub fn run(mode: SmokeMode) -> Result<(), SmokeError> {
         check_node_available()?;
     }
 
-    // 3. wasm32 ビルド。
-    run_wasm32_build()?;
+    // 3. wasm32 ビルド（ビルド機の絶対パスは remap で消す）。
+    reject_env_rustflags(
+        env::var("RUSTFLAGS").ok().as_deref(),
+        env::var("CARGO_ENCODED_RUSTFLAGS").ok().as_deref(),
+    )?;
+    let workspace_root = env::current_dir()
+        .map_err(|e| SmokeError::new(format!("failed to resolve the current directory: {e}")))?;
+    let remap =
+        wasm_path_remap::RemapInputs::detect(&workspace_root, &wasm_path_remap::nested_build_env())
+            .map_err(SmokeError::new)?;
+    let flags = wasm_path_remap::remap_flags(&remap).map_err(SmokeError::new)?;
+    let remap_config = wasm_path_remap::cargo_config_arg(&flags).map_err(SmokeError::new)?;
+    run_wasm32_build(&remap_config)?;
 
     // 4. 成果物パス・出力先の解決（共有 CARGO_TARGET_DIR 環境に対応するため
     //    cargo metadata の target_directory を都度取得する）。
@@ -400,6 +466,7 @@ pub fn run(mode: SmokeMode) -> Result<(), SmokeError> {
 
     // 5. --target nodejs バインディング生成。
     run_wasm_bindgen_nodejs(&wasm_path, &out_dir)?;
+    check_no_build_paths(&out_dir, &wasm_path_remap::leak_needles(&remap))?;
 
     // 6. node 実行確認（--build-only 時はスキップ）。
     if matches!(mode, SmokeMode::Full) {
@@ -412,6 +479,19 @@ pub fn run(mode: SmokeMode) -> Result<(), SmokeError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn build_args_put_config_before_build() {
+        let args = build_args("x=[]");
+        assert_eq!(&args[..3], ["--config", "x=[]", "build"]);
+    }
+
+    #[test]
+    fn reject_env_rustflags_treats_empty_as_unset_and_rejects_set() {
+        assert!(reject_env_rustflags(None, Some("")).is_ok());
+        assert!(reject_env_rustflags(Some("-Dwarnings"), None).is_err());
+        assert!(reject_env_rustflags(None, Some("x")).is_err());
+    }
 
     #[test]
     fn format_report_matches_summary_contract_pass_full() {

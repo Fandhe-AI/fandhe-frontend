@@ -199,4 +199,4 @@ main の wasm（raw 89,866 B、gzip 38,453 B）の大きな項目を分類する
 
 - Mac mini での CSR の p50 の A/B（未検証）。ブラウザテスト（`wasm-bindgen-test`）はこの環境では実行していない
 - bench の `build.sh` 4 本の通し実行は、この環境の wasm-bindgen-cli が `Cargo.lock` と不一致で esbuild も未導入のため行っていない。remap と検査の部分は helper を単独で実行して確かめた（変更前は検査が停止し、変更後は通る。`RUSTFLAGS` 設定時は停止する）
-- `examples/interactive-view-transitions/tools/wasm/build.sh` と同梱コピー、`crates/xtask/src/wasm_node_smoke.rs`、`bench/owned-dom` は対象外。追跡する Issue は未起票で、`.claude/rules/out-of-scope-tracking.md` に従い承認を得てから起票する
+- `examples/interactive-view-transitions/tools/wasm/build.sh` と同梱コピー、`crates/xtask/src/wasm_node_smoke.rs`、`bench/owned-dom` は #4535 では対象外とし、[#4536](https://github.com/Fandhe-AI/fandhe-frontend/issues/4536) で同じ remap と残留検査を当てた。example の `_bg.wasm` と xtask の nodejs 用 wasm は、ホームとリポジトリの絶対パスが 0 件になったことを確かめた。`bench/owned-dom/build.sh` の通し実行は wasm-bindgen-cli が lock と不一致で esbuild も未導入のため行っておらず（未検証）、cargo 成果物への remap と検査だけを確かめた
