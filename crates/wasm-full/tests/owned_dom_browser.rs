@@ -1549,16 +1549,20 @@ mod angle_slider_owned {
         }
     }
 
-    fn pointerdown(target: &Element, x: f64, y: f64) {
+    fn pointer(target: &Element, kind: &str, x: f64, y: f64, buttons: u16) {
         let init = PointerEventInit::new();
         init.set_bubbles(true);
         init.set_cancelable(true);
         init.set_pointer_id(1);
         init.set_client_x(x.round() as i32);
         init.set_client_y(y.round() as i32);
-        init.set_buttons(1);
-        let ev = PointerEvent::new_with_event_init_dict("pointerdown", &init).unwrap();
+        init.set_buttons(buttons);
+        let ev = PointerEvent::new_with_event_init_dict(kind, &init).unwrap();
         target.dispatch_event(&ev).unwrap();
+    }
+
+    fn pointerdown(target: &Element, x: f64, y: f64) {
+        pointer(target, "pointerdown", x, y, 1);
     }
 
     fn mounted() -> (Element, OwnedRuntime<Host>) {
@@ -1617,6 +1621,41 @@ mod angle_slider_owned {
                 .get_attribute("aria-valuenow")
                 .unwrap(),
             "90"
+        );
+    }
+
+    /// pointerup を取り逃した追跡は、`buttons == 0` の pointermove で解除される。
+    /// 解除後は buttons を戻した pointermove でも値が動かない。
+    #[wasm_bindgen_test]
+    fn released_button_pointermove_drops_drag_tracking() {
+        let (root, rt) = mounted();
+        let control = part(&root, "angle-slider", "control");
+        control
+            .set_attribute("style", "display:block;width:100px;height:100px")
+            .unwrap();
+        // 追跡（DragState）は id で Control を再解決できるときだけ記録される。
+        control.set_id("wcontrol");
+        let rect = control.get_bounding_client_rect();
+        let (cx, cy) = (
+            rect.left() + rect.width() / 2.0,
+            rect.top() + rect.height() / 2.0,
+        );
+        pointerdown(&control, cx + 30.0, cy);
+        assert_eq!(rt.component().0, 90, "pointerdown (right = 90)");
+        // 対照: 追跡中の buttons=1 の移動は値を動かす。
+        pointer(&root, "pointermove", cx, cy + 30.0, 1);
+        assert_eq!(rt.component().0, 180, "tracked move (down = 180)");
+        // buttons=0 の移動は無視される。
+        pointer(&root, "pointermove", cx - 30.0, cy, 0);
+        assert_eq!(rt.component().0, 180, "buttons=0 move must be ignored");
+        // 追跡は解除済みなので、buttons=1 でも動かない。
+        pointer(&root, "pointermove", cx - 30.0, cy, 1);
+        assert_eq!(rt.component().0, 180, "tracking must be released");
+        assert_eq!(
+            part(&root, "angle-slider", "thumb")
+                .get_attribute("aria-valuenow")
+                .unwrap(),
+            "180"
         );
     }
 
