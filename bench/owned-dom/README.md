@@ -32,6 +32,7 @@ Phase 10（#4365）の判定材料となる、DOM 所有権モデルの手書き
 - wasm-bindgen-cli（`Cargo.lock` の wasm-bindgen と同一版）
 - wasm-opt（`bench/wasm-opt-pin.sh` の pin。未導入・版不一致は停止。`BENCH_SKIP_WASM_OPT=1` の明示オプトアウトのみ未最適化で継続し、`meta.json` へ `skipped` を記録する）
 - esbuild: `(cd bench/csr && npm ci --ignore-scripts)`
+- `RUSTFLAGS`・`CARGO_ENCODED_RUSTFLAGS` は未設定にする（設定されていると停止する）。最終 wasm にビルド機の絶対パスが残った場合も停止する（`bench/wasm-path-remap.sh`）
 - 検証: Chrome / Chromium（macOS は `BENCH_CHROMIUM` で実行ファイルを指定）
 
 ## 手順

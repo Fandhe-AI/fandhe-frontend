@@ -98,9 +98,9 @@ checksum = "a5ca13aa76772f9fc1045fb8b81b49de7bda8120d41878cb572921101877ec5b"
 
 [[package]]
 name = "fandhe-frontend-dist-server"
-version = "0.10.9"
+version = "0.10.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16917cd65274b88ea5de77580b8f95f8060cd4d134196bf95d4fddbc50ad841c"
+checksum = "8510377e9eb779e3209c19ad7d10c004bfb0ed59dd835df9da4d0adf48d32378"
 dependencies = [
  "brotli",
  "fandhe-frontend-app",

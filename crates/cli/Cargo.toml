@@ -93,7 +93,9 @@ name = "fandhe-frontend-cli"
 # 同梱テンプレート・examples の依存を wasm-client 0.12.3 / wasm-full 0.58.4 へ揃え lock を再生成（0.5.56 から 0.5.57）。
 # イシュー #4517: 同梱 app テンプレートの依存版数（core 0.8.0・app 0.4.6・wasm-client 0.13.0）を追随したことに伴う patch バンプ（main の 0.5.57 から 0.5.58）。
 # イシュー #4517: 公開した版（core 0.8.0・wasm-client 0.13.0・wasm-full 0.59.0 ほか）で同梱テンプレート・examples の依存と lock を揃えたことに伴う patch バンプ（main の 0.5.58 から 0.5.59）。
-version = "0.5.59"
+# イシュー #4527: 同梱 app テンプレートの `tools/wasm/build.sh` へ絶対パスの remap と漏れ検査を足したことに伴う patch バンプ（main の 0.5.59 から 0.5.60）。
+# イシュー #4536: 同梱 example `interactive-view-transitions` の `tools/wasm/build.sh` へ絶対パスの remap と漏れ検査を足したことに伴う patch バンプ（main の 0.5.60 から 0.5.61）。
+version = "0.5.62"
 edition = "2021"
 description = "fandhe-frontend-cli: AI 自己保守フック向け `fw` コマンド（TASK-13.1、structure.toml のスキーマ・パース・生成）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"
