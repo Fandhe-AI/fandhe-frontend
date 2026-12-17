@@ -149,4 +149,3 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）は次のとお
 - update は読み出しを 800 回減らしても total が動かなかった。§19.8 の読みどおり、残りの差は行単位の dirty 追跡（signal 相当、非採用）、REQ-1 の既定エスケープ、外部変更からの自己修復の読み出しによる
 - Phase 7 で評価した候補のうち、文字列 intern（§22）・wasm-bindgen 0.2.130（§24）・自前ローダー（§23）は採用していない。talc（`docs/ci/wasm-allocator-adoption-evaluation.md` の再評価節、合計 gzip −5.6% の計測値）と create の 1 回呼び出し化（§21、create_op −31%・payload +655 B の計測値）は、採否がユーザー判断待ちである。いずれも別機・高負荷下の値で、Mac mini では測っていない。本計測の値は、これらを含まない
 - preload（#4322）の効果は `run_load.mjs` の初期化時間で現れる指標で、本節の計測項目（§19 と同じ）には含めていない。Mac mini での `run_load.mjs` の計測は未実施である
-

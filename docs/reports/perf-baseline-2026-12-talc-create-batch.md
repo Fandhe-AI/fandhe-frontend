@@ -128,4 +128,3 @@ gzip / Brotli の bytes。合計は bootstrap（gzip 204 / Brotli 150）を含�
 - 生データ: [`docs/reports/assets/talc-create-batch-4347/`](assets/talc-create-batch-4347/)（`csr-<構成>.jsonl`・`payload-<構成>.jsonl`・`counters-*.jsonl`・`quiet.log`・`run-events.log`・`env.txt`・`wasm-sha256.txt`・`aggregate.txt`・`README.txt`）。`csr-*`・`counters*` は、従来どおり `notes` から Chrome 実行ファイルのパスを除いた
 - 手順: `(cd bench/csr && npm ci --ignore-scripts)` のあと、`SPIKE_TMPDIR=<専用ディレクトリ>` を指定して `bash bench/talc-alloc/spike.sh build`・`bash bench/create-batch/spike.sh build`・`BENCH_ALLOC_COUNTER=1 bash bench/create-batch/spike.sh build` を実行する。構成の切り替えは `spike.sh use <構成>`、計測は `node bench/csr/run_csr.mjs --framework fandhe`・`node bench/payload/measure.mjs --framework fandhe`・`node bench/csr/run_counters.mjs --framework fandhe [--stages]`
 - 計測ドライバーと集計スクリプトは §2.4・§27 と同じくリポジトリへ入れていない
-

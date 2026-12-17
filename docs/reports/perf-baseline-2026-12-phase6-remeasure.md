@@ -251,4 +251,3 @@ JS の追加は glue の import 分と snippet を合わせて約 584 B（gzip�
 - 計測機は PROTOCOL §7 の Mac mini ではない。counters と payload は決定的なので環境差の影響は小さいが、時間は未検証
 - 再現: `bash bench/intern/spike.sh build` → `spike.sh use <版>` → `node bench/payload/measure.mjs --framework fandhe`
 - 生データ: `docs/reports/assets/intern-spike-4319/`
-

@@ -194,4 +194,3 @@ T1-1（ノード木を作らず直接書き出す方式）で木構築込みが�
 - 全 5 ラン・両行数で `escape_ok`・`row_count_ok`・`writer_identical_ok`（`writer`・`writer_fmt` の出力が `render(&page(rows))` とバイト一致）が真だった
 - 生データは `assets/perf-baseline-2026-12/writer-api-4259-run1〜5.jsonl`（各ラン 1 行）
 - `workload_schema_version` を 2 から 3 に上げたため、旧版の baseline JSON は `--baseline` で拒否される
-

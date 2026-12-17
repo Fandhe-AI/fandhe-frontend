@@ -120,4 +120,3 @@ gzip / Brotli の bytes である。合計は bootstrap を含む。
 - 順位（gzip）は vanilla 570、preact 5,022、lit 7,423、fandhe-thin 16,829、svelte 21,966、vue 25,566、leptos 41,609、fandhe 43,983、react 60,773 である。Brotli も同じ並びで、vanilla 485、preact 4,573、lit 6,706、fandhe-thin 14,268、svelte 19,752、vue 23,209、leptos 34,788、fandhe 36,565、react 52,279 である。fandhe は react を除く全てより大きく、Rust/WASM 勢のうち同じ CSR アプリの leptos よりも大きい
 - leptos との差は gzip 2,374 B（前は 4,460 B）、Brotli 1,777 B（前は 3,061 B）である。内訳（gzip）は wasm が +3,250 B、glue が −867 B、bootstrap が −9 B である。Brotli は wasm が +2,571 B、glue が −792 B、bootstrap が −2 B である。差は引き続き wasm 側にある
 - fandhe-thin は leptos より小さいが、`demo` 相当を持たない別構成の参考値で、同じアプリではない（§3.7.2）。受入基準の比較相手は leptos と同じ CSR アプリの fandhe である
-

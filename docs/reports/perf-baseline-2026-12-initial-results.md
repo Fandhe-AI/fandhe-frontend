@@ -237,4 +237,3 @@ node bench/payload/measure.mjs --framework fandhe-thin
 | **`total_ms`** | **6744.44** | 6761.59 | 6603.69 | 6818.03 | 100% |
 
 内訳の推定は `render_only_ms_est` 86.85 ms と `write_ms_est` 56.49 ms で、合計は `generate_pages_ms` に近い。`render_write_share` は 0.0214 である。各工程の中央値の合計は `total_ms` の中央値と一致しない（工程ごとに別のランが中央値になるため）。`page_tree` の内部は今回分解していない。
-

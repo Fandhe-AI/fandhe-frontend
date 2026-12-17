@@ -151,4 +151,3 @@ dist-server に `FANDHE_FRONTEND_SPECULATION_RULES`（`off` 既定 / `prefetch` 
 
 - 読み取り: rtt100 では往復 1 回分（約 100 ms）短くなる。rtt0 では差は誤差の範囲で、転送量は約 1.9 倍（投機分）になる。headless では prerender の命中（`activationStart > 0`）が 0 件で、prefetch に縮退した。headed の run は反復が完了せず（Chrome の異常終了・高負荷）、prerender の実効果は**未検証**
 - rtt100 の prefetch と、ラン 3〜5 は異常終了と高負荷のため未取得。撤退基準（命中率が低く転送量だけ増えるなら prefetch のみへ縮退）に対しては、prefetch を最初から単独モードで持ち、docs では prefetch からの導入を推奨する。再計測は計測固定機で行う
-

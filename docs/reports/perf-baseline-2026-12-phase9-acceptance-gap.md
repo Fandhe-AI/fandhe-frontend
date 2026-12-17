@@ -78,4 +78,3 @@ fandhe の SSR と docs-site（5 ラン中央値、前 → 後）である。差
   - `quiet*.log` にはユーザー名・PID・パスを入れていない。`csr-*`・`counters*` は `notes` から Chrome 実行ファイルのパスを除いた
 - 手順: `(cd bench/csr && npm ci --ignore-scripts)` のあと `bench/csr/fandhe/build.sh`・`node bench/csr/build.mjs`・`BENCH_ALLOC_COUNTER=1` の別ビルドで成果物を作り、`bench/PROTOCOL.md` §7 のとおり、ラウンドごとに全フレームワークを交互に回す。SSR は `cargo run -p xtask --release --locked -- bench-ssr`・`node bench/ssr/run_ssr.mjs`・`bench/ssr-rust` の 6 メンバー、CSR は `node bench/csr/run_csr.mjs`、docs-site は `FANDHE_DOCS_SITE_TIMINGS=1 target/release/docs-site --out <dir>`、payload は `node bench/payload/measure.mjs`、counters は `node bench/csr/run_counters.mjs [--stages]` である
 - 計測ドライバー（zsh）・集計スクリプト・静かさの確認スクリプトは、§2.4・§27・§29 と同じくリポジトリへ入れていない（Mac mini の作業ディレクトリにある）
-

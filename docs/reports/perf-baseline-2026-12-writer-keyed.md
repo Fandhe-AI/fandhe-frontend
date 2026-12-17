@@ -161,4 +161,3 @@ rows1k の p50（ms、参考値）と比（`codegen-units = 1` の既定ビル�
 - update の p95 は前 3.1〜3.6、後 2.8〜3.2 である
 - update は約 0.3 ms（約 10%）短くなった。目標の 1.9 ms（react・preact 並み）には届いていない。create と clear は 0.1 ms 刻みの雑音の範囲である
 - 残りの update の読み出し（約 2,500 回）は、行ごとの `Update` の差分検証（`tagName`・`attributes`・`CharacterData.data` 等）で、本変更の対象外である
-

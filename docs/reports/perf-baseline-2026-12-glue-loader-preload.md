@@ -196,4 +196,3 @@ preload なしは `bench/csr/dist/fandhe/index.html` から 2 つの `<link>` �
 - twiggy での呼び出し元の分類（`Formatter::pad` の出所を含む）は未実施である。製品側の `format!` が bench の wasm に入っていないことは、P1 の差が 0 B であることから確認した
 - `bundle_size`（REQ-11）での P1 の効果は未計測である
 - 上記 2 件（hashbrown の単相化・twiggy での `Formatter::pad` の呼び出し元特定）は #4317 の「やること」のうち本変更の対象外で、本変更は #4317 の部分対応（`Refs`）である。後続の追跡先 Issue は起票未了（起票は承認待ち）で、承認後に番号を本節へ追記する
-

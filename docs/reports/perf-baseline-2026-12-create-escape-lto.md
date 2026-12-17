@@ -172,4 +172,3 @@ T1-5（高速版エスケープ、オプトイン）の実装前に、時間へ�
 - wasm の panic: `rustc --print cfg --target wasm32-unknown-unknown` は `panic="abort"` を返す。配布構成（`WASM_DIST_FEATURES`）の `wasm-full` を、通常（`-C opt-level=s` のみ）と `-C panic=abort` 追加の 2 通りでビルドしたところ、生 `.wasm` は 1,434,169 B・sha256 `0419639391c8a96d853cb2dea0d603dc2d9430639226243685e04d7e4fa4bb07` で完全に一致した。よって `.cargo/config.toml`（sha256 固定）は変えない。`catch_unwind` と panic フックは wasm 側に無い
 - LTO は `[profile.release]` のため、ネスト WASM ビルドにも効く。上の `bundle_size` は不変（-47 B）で、WASM だけを分ける手段は無い
 - 不採用のため、LTO 導入時に検討した `crates/dist-server/build.rs` の `rerun-if-changed` 追加は行っていない
-

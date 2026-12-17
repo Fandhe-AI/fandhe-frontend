@@ -154,4 +154,3 @@
 - 生データは [`docs/reports/assets/csr-stage-timing-4366/`](assets/csr-stage-timing-4366/)（`plain.jsonl`・`marks.jsonl`・`full.jsonl`・`csrbase.jsonl`・`vanilla.jsonl`・`quiet.log`・`run-events.log`・`env.txt`・`wasm-sha256.txt`・`aggregate.txt`）。`csrbase`・`vanilla` は従来どおり `notes` から Chrome 実行ファイルのパスを除いた。ランナーの JSONL は区間 × 分類を反復の合計（`ct_sum`・`cn_sum`）、区間の時間を反復ごとに持つ
 - 手順は `bench/stage-timing/README.md` と `bench/PROTOCOL.md` §10.7。`(cd bench/csr && npm ci --ignore-scripts)` のあと `bash bench/stage-timing/spike.sh build`、`node bench/stage-timing/run.mjs --mode plain|marks|full --dist bench/.tmp/stage-timing/fandhe-<base|timed> --reps 100 --out <jsonl>`、`node bench/stage-timing/aggregate.mjs --plain … --marks … --full …`。`csrbase` は `spike.sh use base` のあと `node bench/csr/run_csr.mjs --framework fandhe`、vanilla は `node bench/csr/build.mjs` のあと `--framework vanilla`
 - 計測ドライバー（5 ラウンド・静かさの確認）は §2.4・§27 と同じくリポジトリへ入れていない（Mac mini の作業ディレクトリにある）
-

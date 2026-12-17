@@ -222,4 +222,3 @@ gzip / Brotli の bytes。合計は bootstrap（gzip 204 / Brotli 150）を含�
 - 生データは [`docs/reports/assets/wasm-oz-4356/`](assets/wasm-oz-4356/)（`csr-<os|oz>.jsonl`・`payload-<os|oz>.jsonl`・`quiet.log`・`run-events.log`・`env.txt`・`wasm-sha256.txt`・`aggregate.txt`）。`csr-*` は従来どおり `notes` から Chrome 実行ファイルのパスを除いた
 - 手順: `(cd bench/csr && npm ci --ignore-scripts)` のあと、`SPIKE_TMPDIR=<専用ディレクトリ>` を指定して `bash bench/wasm-oz/spike.sh build`。構成の切り替えは `spike.sh use <os|oz>`、計測は `node bench/csr/run_csr.mjs --framework fandhe`・`node bench/payload/measure.mjs --framework fandhe`
 - 計測ドライバーと集計スクリプトは §2.4・§27 と同じくリポジトリへ入れていない
-

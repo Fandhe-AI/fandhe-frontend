@@ -130,4 +130,3 @@ gzip / Brotli の bytes。合計は bootstrap を含む。
 - feature を切った構成: `layout-animation`・`presence`・`stagger`・`drag-gesture` のすべてが無効ならモジュールは `cfg` で入らず、呼び出しは中身の無いスタブ（`owned_dom` の `no_hooks`、フィールドを持たない型と空の `#[inline(always)]` メソッド）になる。契約は `crates/wasm-full/tests/owned_list_hooks_contract.rs` が固定する。
 - 計測: wasm の raw・gzip・sha256 の比較と、feature 有効・opt-in なしでの create / update / clear の前後比較は未検証（手元の wasm-bindgen-cli が Cargo.lock の版と一致せず `bench/csr/fandhe/build.sh` が使えない。Mac mini でも未実施）。
 - 手順: `bash bench/csr/fandhe/build.sh` を `origin/main` と本変更で行い wasm の sha256 が一致することを確かめる。feature を足す構成は追跡ファイルを変えない一時コピーで 4 つを足してビルドし、`node bench/csr/run_csr.mjs --framework fandhe` を交互に走らせる。
-

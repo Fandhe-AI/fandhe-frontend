@@ -235,4 +235,3 @@ glue JS から型判定用の import と `console.warn` の import を除いた�
 | wasm（gzip） | 45,099 B | 44,339 B | −760 B |
 
 残る glue の `instanceof` と `warn` は wasm-bindgen の初期化関数の定型文である。import は `static_accessor_DOCUMENT` と `static_accessor_ARRAY_FILL` の 2 つの単純な参照だけが新たに入る。pin 環境での `measure.mjs` と `run_counters.mjs --stages` の値は、全件完了後の再計測で取る（未検証）。
-
