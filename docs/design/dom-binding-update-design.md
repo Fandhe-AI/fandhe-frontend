@@ -1,6 +1,6 @@
 # 実 DOM 束縛点更新・keyed list の設計確定（イシュー #340）
 
-> 注記: CSR の新しい描画モデルの設計は ADR-3（[`csr-dom-ownership-model.md`](csr-dom-ownership-model.md)）が決める。本書のうち、束縛点の部分（`binding.rs`・`binding_dom.rs`・core の `bind.rs`）は現存するコードの正本である。旧 `Runtime` の dirty tracking・keyed 適用・構造フォールバックの部分は、wasm-full 0.58.0（#4438）・wasm-client 0.12.0（#4439）で削除された経路の過去の記録である。
+> 注記: CSR の新しい描画モデルの設計は ADR-3（[`csr-dom-ownership-model.md`](csr-dom-ownership-model.md)）が決める。本書は全体が過去の記録である。旧 `Runtime` の dirty tracking・keyed 適用・構造フォールバックは wasm-full 0.58.0（#4438）・wasm-client 0.12.0（#4439）で、束縛点の部分（`binding.rs`・`binding_dom.rs`・core の `bind.rs`・`keyed_list`・interactive の `DirtyTracked`）も #4517 で削除した。現行の束縛点は `template!`（`crates/core/src/template.rs`）である。
 
 ## 1. 目的とトレーサビリティ
 
@@ -33,6 +33,8 @@
 記録するに留める。
 
 ## 2. 現状と課題
+
+> 注記（#4517）: 本節の `render_component_html`・`paint()` と §13.3 の `xtask bench-binding-update` は削除済みです。本書は当時の設計記録です。
 
 - `crates/wasm-full/src/dom.rs` の `paint()` は `render_component_html()`（`fandhe_frontend_core::render`
   の出力）を `web_sys::Element::set_inner_html` へ**全置換**で渡す
@@ -820,6 +822,8 @@ API 形状確定）であり、`fandhe_frontend_wasm_full::Runtime<C>`
   済む最小実装（コンテキスト消費小）。
 
 ### 13.3 計測結果
+
+> 注記（#4517）: `bench-binding-update`（`crates/xtask/src/bench_binding_update.rs`）は削除済みです。以下は当時の計測記録で、再実行はできません。
 
 `crates/xtask/src/bench_binding_update.rs`（`cargo run -p xtask --release
 -- bench-binding-update`）によるネイティブ計測の実測例（自動運転実行時、

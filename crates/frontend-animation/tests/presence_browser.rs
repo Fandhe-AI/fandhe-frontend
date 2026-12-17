@@ -9,7 +9,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use fandhe_frontend_animation::presence::{
-    ensure_positioned, insert_exit_ghost, remove_when_settled, snapshot_rows, RowSnapshot,
+    ensure_positioned, insert_exit_ghost, remove_when_settled, snapshot_keyed_rows, RowSnapshot,
 };
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
@@ -20,6 +20,19 @@ use web_sys::{Document, Element, FormData, HtmlElement, HtmlFormElement, HtmlInp
 wasm_bindgen_test_configure!(run_in_browser);
 
 const KEY_ATTR: &str = "data-key";
+
+/// `list` の直接の子のうち `key_attr` を持つ行を DOM 順に `snapshot_keyed_rows` へ渡す。
+fn snapshot_rows(list: &Element, key_attr: &str) -> Vec<RowSnapshot> {
+    let mut rows = Vec::new();
+    let mut current = list.first_element_child();
+    while let Some(el) = current {
+        if let Some(key) = el.get_attribute(key_attr) {
+            rows.push((key, el.clone()));
+        }
+        current = el.next_element_sibling();
+    }
+    snapshot_keyed_rows(rows.iter().map(|(k, e)| (k.as_str(), e)))
+}
 
 /// `flip_browser.rs::sleep_ms` と同じ意図: 実タイマーを `Promise` 化して
 /// `await` する決定的な待機。

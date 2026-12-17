@@ -1,24 +1,6 @@
 //! DOM 更新の内部モジュール（`docs/design/wasm-full-architecture.md` 第 3.1 節）。
 //!
-//! 本モジュールは DOM を参照しない純粋関数 [`render_component_html`] と、
-//! 各配線モジュール共通の DOM 補助（`set_dom_attribute` 等）を提供する。
-//!
-//! # 契約
-//!
-//! [`render_component_html`] が返す文字列は [`fandhe_frontend_core::render`] の既定
-//! エスケープ済み出力のみで、`format!` による HTML 組み立てや `raw_html()` を使わない。
-
-use fandhe_frontend_interactive::Component;
-
-/// コンポーネントの現在状態を既定エスケープ済み HTML 文字列へ変換する。
-///
-/// `component.view()`（`fandhe_frontend_core::Node` 木）を [`fandhe_frontend_core::render`] に通すだけの
-/// 純粋関数。DOM・`wasm-bindgen` に一切依存しないため、native（`rlib`）テストで
-/// XSS 回帰・dispatch 後の再描画内容を検証できる
-/// （`wasm-full/tests/dom_update.rs` 参照）。
-pub fn render_component_html<C: Component>(component: &C) -> String {
-    fandhe_frontend_core::render(&component.view())
-}
+//! 各配線モジュール共通の DOM 補助（`set_dom_attribute` 等）。
 
 /// `element.set_attribute(name, value)` の薄いガード付きラッパー
 /// （イシュー #401 の `fw gate` `url_validation_check` 契約に準拠、

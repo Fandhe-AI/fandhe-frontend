@@ -92,30 +92,12 @@ impl HtmlWriter {
         attrs: &[(&'static str, &str)],
         children: impl FnOnce(&mut Self),
     ) {
-        self.element_ext(tag, attrs, None, None, children);
-    }
-
-    /// [`element`](Self::element) の拡張版。`skip` と完全一致する属性を除き、`extra` を末尾に足す。
-    /// 束縛点・keyed の属性付加で属性列の複製を避けるための crate 内専用口。
-    pub(crate) fn element_ext(
-        &mut self,
-        tag: &'static str,
-        attrs: &[(&'static str, &str)],
-        skip: Option<&'static str>,
-        extra: Option<(&'static str, &str)>,
-        children: impl FnOnce(&mut Self),
-    ) {
         let class = classify_tag(tag);
         if class == TagClass::Invalid {
             return;
         }
         open_tag(&mut self.buf, tag);
         for (k, v) in attrs {
-            if skip != Some(*k) {
-                write_attr::<StrictCtx>(&mut self.buf, k, v);
-            }
-        }
-        if let Some((k, v)) = extra {
             write_attr::<StrictCtx>(&mut self.buf, k, v);
         }
         self.buf.push('>');
@@ -124,16 +106,6 @@ impl HtmlWriter {
         }
         children(self);
         close_tag(&mut self.buf, tag);
-    }
-
-    /// 現在の書き込み位置。[`rollback`](Self::rollback) に渡す。
-    pub(crate) fn mark(&self) -> usize {
-        self.buf.len()
-    }
-
-    /// `mark` より後に書いた内容を捨てる（fail-closed の巻き戻し）。
-    pub(crate) fn rollback(&mut self, mark: usize) {
-        self.buf.truncate(mark);
     }
 
     /// 追加で `additional` バイト分の容量を確保する。出力内容には影響しない。
@@ -482,32 +454,6 @@ mod tests {
         w.doctype();
         w.element("p", &[], |w| w.text("x"));
         assert_eq!(w.finish(), "<!DOCTYPE html>\n<p>x</p>");
-    }
-
-    #[test]
-    fn element_ext_skips_and_appends() {
-        let mut w = HtmlWriter::new();
-        w.element_ext(
-            "span",
-            &[("a", "1"), ("data-x", "old"), ("b", "2")],
-            Some("data-x"),
-            Some(("data-x", "n\"")),
-            |w| w.text("t"),
-        );
-        assert_eq!(
-            w.finish(),
-            "<span a=\"1\" b=\"2\" data-x=\"n&quot;\">t</span>"
-        );
-    }
-
-    #[test]
-    fn rollback_discards_output_after_mark() {
-        let mut w = HtmlWriter::new();
-        w.text("a");
-        let m = w.mark();
-        w.text("b");
-        w.rollback(m);
-        assert_eq!(w.finish(), "a");
     }
 
     #[test]

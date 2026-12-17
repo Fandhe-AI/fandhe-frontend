@@ -1705,8 +1705,8 @@ fn default_escape_check(manifest: &StructureManifest, project_dir: &Path) -> Gat
 // `core/src/url.rs`（イシュー #373、PR #386）が導入した URL スキーム検証
 // （`is_safe_url`/`is_safe_srcset`/`is_url_attr`/`is_event_handler_attr`、
 // 正本 allowlist `URL_ATTRS`）は SSR（`render_into`）・CSR 実 DOM
-// （`wasm-client::binding_dom::apply_one`/`TemplateInstance::set`）の
-// 3 経路へ適用されているが、この保証はレビュー・テストのみに依存しており
+// （`wasm-client` の `TemplateInstance::set`）の
+// 2 経路へ適用されているが、この保証はレビュー・テストのみに依存しており
 // `fw gate` は弱体化（検証を経由しない新規経路の追加・allowlist の緩和・
 // 既存ガード呼び出しの削除）を機械検出できていなかった。本セクションは
 // `default_escape_check` と同型の「外部コマンド起動なしの純粋関数走査」
@@ -2873,11 +2873,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// イシュー #353: 束縛点 API（`data-bind-text` 等の属性文字列・`bind_text(`
-    /// 呼び出し）・keyed list（`keyed_list(` 呼び出し）を使うソースが
-    /// `default_escape_check` に誤検知されないこと（新 API は `raw_html()` を
-    /// 経由しないため無関係）。同一ファイル内の未レビュー `raw_html()` 呼び出しは
-    /// 引き続き検出されること（新 API 混在時の見逃しがないこと）も併せて固定する。
+    /// テンプレート API（`template!`・`HtmlWriter::template`）を使うソースが
+    /// `default_escape_check` に誤検知されないこと（`raw_html()` を経由しないため無関係）。
+    /// 同一ファイル内の未レビュー `raw_html()` 呼び出しは引き続き検出されることも固定する。
     #[test]
     fn scan_file_ignores_new_api_usage_but_still_detects_unreviewed_raw_html() {
         let dir = crate::test_scratch::scratch_root().join(format!(
@@ -2888,7 +2886,7 @@ mod tests {
         let file = dir.join("lib.rs");
         std::fs::write(
             &file,
-            "fn f() -> Node {\n    let n = bind_text(\"counter\", \"0\");\n    let m = keyed_list(\"items\", &[]);\n    let attr = \"data-bind-text\";\n    raw_html(x);\n    n\n}\n",
+            "fn f() -> Node {\n    const T: Template = template!(\"li\" [ text ]);\n    let m = w.template(&T, &[b]);\n    let attr = \"data-action\";\n    raw_html(x);\n    n\n}\n",
         )
         .unwrap();
 
@@ -2897,7 +2895,7 @@ mod tests {
         assert_eq!(
             violations.len(),
             1,
-            "束縛点/keyed list の利用自体は違反として検出されないはず（誤検知なし）: {violations:?}"
+            "テンプレート API の利用自体は違反として検出されないはず（誤検知なし）: {violations:?}"
         );
         assert!(
             violations[0].contains("lib.rs:5"),

@@ -17,7 +17,7 @@
 
 ## 2. 破壊的変更
 
-`headless-wiring` を含意する 18 件を 1 つも選ばない `default-features = false` 構成（`wasm-bindgen-exports` だけ、bench など）では、クリック dispatch・content_height・tabs_indicator の同期・`position` の自動再配置が配線されなくなる。必要なら `headless-wiring` を明示する。scope feature を選ぶ利用者、既定構成、配布構成の挙動は変わらない。wasm-full は 0.58.4 から 0.59.0。
+`headless-wiring` を含意する 18 件を 1 つも選ばない `default-features = false` 構成（`wasm-bindgen-exports` だけ、bench など）では、クリック dispatch・content_height・tabs_indicator の同期・`position` の自動再配置が配線されなくなる。必要なら `headless-wiring` を明示する。scope feature を選ぶ利用者、既定構成、配布構成の挙動は変わらない。wasm-full は 0.59.0 から 0.60.0。
 
 ## 3. readonly click guard を常時配線に残す理由
 

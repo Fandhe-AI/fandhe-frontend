@@ -1,4 +1,4 @@
-//! `list_presence::capture_before`/`play_exit_after`（イシュー #2544）の
+//! `OwnedRuntime` の一覧フックが行う退場ゴーストの挿入（イシュー #2544）の
 //! 実ブラウザ統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `stagger_index_browser.rs` と同型の最小 component（[`ListState`]）を
@@ -34,7 +34,7 @@ fn create_placeholder(document: &Document, id: &str) -> Element {
 /// computed `animation-duration`/`animation-delay` の合計が 0ms なら
 /// ゴーストを**同一呼び出し内で同期的に**除去する（フェイルセーフ、
 /// `presence.rs` doc 参照）。本テストファイルは CSS を一切読み込まない
-/// ため、このスタイルシートを注入しないと `play_exit_after` の呼び出し
+/// ため、このスタイルシートを注入しないとゴースト挿入
 /// 直後（`dispatch_action` から戻った時点）には既にゴーストが除去済み
 /// になり、`remove_leaves_exiting_ghost_without_framework_attrs` の
 /// 属性検証（`data-state`/`aria-hidden`/剥離済みフレームワーク属性）が

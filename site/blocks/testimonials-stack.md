@@ -153,7 +153,7 @@ Motion+ は購入者限定素材のため、本節では取得手段・ファイ
   `@keyframes`・scroll-driven な仕組みは使っていないため、本 Block
   固有の `@media` 追加は不要です。
 - **カードは 3 枚固定・静的順**: 動的な index 書き戻し（wasm-full 側の
-  `stagger_index::sync_stagger_index`、未実装）は使わず、`:nth-child(N)`
+  `stagger_index::sync_stagger_index_rows`）は使わず、`:nth-child(N)`
   で各カードへ `--fandhe-motion-stagger-index` を直接代入しています。
 
 関連情報: [Card](../themes/card.md) / [Blockquote](../themes/blockquote.md) /

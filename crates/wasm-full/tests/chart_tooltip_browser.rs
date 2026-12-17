@@ -690,7 +690,7 @@ async fn structural_rerender_reapplies_enhance() {
 
     let svg = query(&container, "svg").expect("svg");
     // SSR 相当（`pointer-events="none" tabindex="-1"`）へ丸ごと差し替える
-    // 構造フォールバック再描画を模擬する。
+    // 要素を差し替える再描画を模擬する。
     let hit_reset = el(
         "rect",
         vec![

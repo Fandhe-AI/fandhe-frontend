@@ -45,7 +45,7 @@
 | OS | Ubuntu 26.04 LTS（Linux 7.0.0-28-generic） |
 | CPU | 12 vCPU（仮想化 CPU） |
 | rustc | 1.96.0 |
-| 実行コマンド | `cargo run -p xtask --release -- bench-ssr` / `bench-state-update` / `bench-binding-update` |
+| 実行コマンド | `cargo run -p xtask --release -- bench-ssr` / `bench-state-update` / `bench-binding-update`（後 2 つは #4517 で削除済み） |
 | 実行方式 | `--release` プロファイルでの単発実行（1 コマンド = 1 JSON/サマリ行） |
 | 計測日 | 2026-08-12 |
 
@@ -56,8 +56,8 @@
 - 常設 xtask コマンド（本レポートの [再計測] 分。追加ツール不要、`cargo
   run -p xtask --release -- <subcommand>` のみで再現可能）:
   - `bench-ssr [--baseline <FILE>]`（イシュー #1317・`crates/xtask/src/bench_ssr.rs`）
-  - `bench-state-update [--baseline <FILE>]`（イシュー #1328・`crates/xtask/src/bench_state_update.rs`）
-  - `bench-binding-update`（イシュー #592・`crates/xtask/src/bench_binding_update.rs`）
+  - `bench-state-update`・`bench-binding-update` は旧経路（`DirtyTracked`・`BindingTable`）を測るベンチで、
+    #4517 で旧経路とともに削除した。本レポートの該当数値は当時の記録で、再実行はできない
 - 非追跡ベンチハーネス（`_/bench/`、`_/bench/PROTOCOL.md` に手順記載。
   `run_ssr.py`（フレームワーク横断 SSR 比較）・`run_csr.mjs`（playwright +
   chromium による CSR create/update/clear 実測）・payload gzip 計測）は
@@ -309,7 +309,7 @@ PR #1337 本文に具体的な数値記載がなく（「実装内容の要約�
 | OS | Ubuntu 26.04 LTS（Linux 7.0.0-29-generic） |
 | CPU | 12 vCPU（仮想化 CPU） |
 | rustc | 1.96.0 |
-| 実行コマンド | `cargo run -p xtask --release -- bench-ssr` / `bench-state-update` / `bench-binding-update` |
+| 実行コマンド | `cargo run -p xtask --release -- bench-ssr` / `bench-state-update` / `bench-binding-update`（後 2 つは #4517 で削除済み） |
 | 実行方式 | `--release` プロファイルで各コマンドを 5 回反復実行し、代表 1 回分の出力とラン間範囲（min〜max）を転記 |
 | 計測日 | 2026-08-21 |
 
@@ -430,7 +430,7 @@ disclosure-toggle の ratio の見かけの変動（58.89 → 101.51〜104.60）
 | OS | macOS 26.6.2（Darwin 25.6.0） |
 | CPU | Apple M4 Max（16 コア） |
 | rustc | 1.96.0 (ac68faa20 2026-05-25) |
-| 実行コマンド | `cargo run -p xtask --release -- bench-ssr` / `bench-state-update` / `bench-binding-update` |
+| 実行コマンド | `cargo run -p xtask --release -- bench-ssr` / `bench-state-update` / `bench-binding-update`（後 2 つは #4517 で削除済み） |
 | 実行方式 | `--release` プロファイルでの単発実行（§11.1 の 5 回反復とは異なる） |
 | 計測日 | 2026-08-21 |
 

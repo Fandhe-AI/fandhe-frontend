@@ -31,9 +31,8 @@
 //!    されない）
 //!
 //! を検証する。`on_update` コールバックが行う `data-state` の DOM 反映は
-//! 本ファイルのテストハーネス自身が模擬する（本クレートの
-//! `Runtime`（`crates/wasm-full/src/lib.rs`）が本番で担う束縛点/構造
-//! フォールバック再描画の代わり。`headless_wiring_browser.rs` は
+//! 本ファイルのテストハーネス自身が模擬する（本番では
+//! `OwnedRuntime` の反映（`crate::owned_dom::Refresher::apply`）が担う。`headless_wiring_browser.rs` は
 //! `on_update` を no-op にして状態オブジェクトの変化のみを見るが、本
 //! モジュールの配線対象（`data-mobile`/Escape/pointerdown/tooltip）は
 //! いずれも DOM 属性を読むため、DOM 反映を模擬しないと検証にならない）。
@@ -517,7 +516,7 @@ fn multiple_providers_escape_dismiss_survives_sibling_structural_rerender() {
 
     // 1 個目（sub_a）の `on_update` は、自身の `data-state` 反映に加えて
     // `sub_b` の中身を丸ごと再構築する（モバイル drawer 開状態を維持した
-    // まま「共有ルートの子孫を再描画する」構造フォールバック再描画を
+    // まま「共有ルートの子孫を再描画する」要素を差し替える再描画を
     // 模擬する）。
     let update_sub_a = sub_a.clone();
     let rerender_sub_b = sub_b.clone();
@@ -886,7 +885,7 @@ fn multiple_providers_under_shared_root_collapse_survives_sibling_structural_rer
 
     // 1 個目（sub_a）の `on_update` は、自身の `data-state` 反映に加えて
     // `sub_b` の中身を丸ごと再構築する（「共有ルートの子孫を再描画する」
-    // 構造フォールバック再描画の模擬）。差し替え後も `sidebar_b`（state）は
+    // 要素を差し替える再描画の模擬）。差し替え後も `sidebar_b`（state）は
     // 元のまま `Expanded` を保つ（再描画は DOM のみを新調し、独立した
     // component_b の状態は変更しない）。
     let update_sub_a = sub_a.clone();
@@ -1579,7 +1578,7 @@ fn escape_dismiss_reads_mobile_before_sibling_close_rerender_drops_it() {
 fn outside_pointerdown_does_not_close_inside_drawer_after_sibling_close_rerender() {
     // 外側クリックの判定を再描画前に確定することの回帰テスト。
     // A を外側クリックで閉じる処理が引き起こす共有ルートの
-    // 構造フォールバック再描画により、B の内側クリックの
+    // 要素を差し替える再描画により、B の内側クリックの
     // `event.target()` が切断済み参照になり、内側クリックにも
     // かかわらず B まで誤って閉じられないことを確認する。
     let window = web_sys::window().expect("window must exist");

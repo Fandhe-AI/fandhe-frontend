@@ -193,8 +193,8 @@ fandhe-frontend-pre-styled-ui = { version = "0.192", features = ["motion"] }
     アニメーションを適用します（`recipe::stagger_delay_declaration` を
     再利用、`stagger` feature 無効時は既定 `--fandhe-motion-stagger-
     index: 0` のため遅延なしで動きます）。
-  - `list_motion::exit_css()`: `fandhe-frontend-wasm-full::
-    list_presence::play_exit_after` が挿入するゴースト（`data-state=
+  - `list_motion::exit_css()`: `OwnedRuntime` の
+    一覧フックが挿入するゴースト（`data-state=
     "exiting"`）へ exit アニメーションを適用します（`animation-delay:
     0s` で stagger を打ち消し、退場は一斉に行います）。
   - `list_motion::list_motion_css()`/`Theme::to_css_with_list_motion()`:
@@ -282,7 +282,7 @@ fandhe-frontend-pre-styled-ui = { version = "0.192", features = ["motion"] }
   `toast_motion::STACK_ATTR`（`"data-fandhe-toast-stack"`）を `toast::group`
   の `attrs` へ渡すと積層表示（後ろの通知ほど縮小・オフセット）になり、
   `:hover`/`:focus-within` で展開します。動的な追加・削除・並べ替えを
-  行う場合は `toast_motion::stack_group_keyed` が stagger 書き戻し
+  行う場合は `toast_motion::stack_group` が stagger 書き戻し
   （`stagger`）+ layout FLIP（`layout-animation`）を自動配線します。
   `Theme::to_css_with_toast_motion()`: `Theme::to_css()` の出力へ
   `toast_motion::TOAST_STACK_CSS` を追記して返す opt-in メソッド。

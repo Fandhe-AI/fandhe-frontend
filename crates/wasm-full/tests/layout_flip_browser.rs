@@ -1,4 +1,4 @@
-//! `layout_flip::capture_before`/`play_after`（イシュー #2518）の実ブラウザ
+//! `layout_flip::capture_before_rows`/`play_after_rows`（イシュー #2518）の実ブラウザ
 //! 統合テスト（`wasm-pack test --headless --chrome`）。
 //!
 //! `stagger_index_browser.rs` と同型の構成（本ファイル専用の最小

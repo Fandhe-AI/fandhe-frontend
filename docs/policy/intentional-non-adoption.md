@@ -21,6 +21,8 @@ enhancement（`@supports` 段階適用）のフォールバック設計案・非
 機能単位の保留を追記した。§3.27 は、束縛点ごとの前回値比較が §3.1・§3.4 の
 非採用に当たらないことの区別の記録である（イシュー #4369、ADR-3）。
 
+> 注記（#4517）: 本書の記録が束縛点方式として挙げる `data-bind-*` マーカー・`binding_dom.rs`・`bind.rs`・`keyed_list`（`data-key`）・`DirtyTracked` は削除済みです。現在の束縛点は `template!`（`crates/core/src/template.rs`）、一覧は `TemplateList`（`OwnedRuntime` の `Region::List`）です。各節の非採用判断はこの置き換え後も変わりません。
+
 **節番号の採番規則**（イシュー #398、§3.6〜§3.8 の重複発覚を受けて明記）:
 
 - 節番号（`### 3.N`）は本文書全体で一意とする。

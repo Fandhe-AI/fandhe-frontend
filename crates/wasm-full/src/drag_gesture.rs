@@ -484,10 +484,8 @@ mod wiring {
     /// # 再描画後にも再実行が必要
     ///
     /// 初回配線（[`crate::owned_dom::OwnedRuntime::mount`]/[`crate::owned_dom::OwnedRuntime::hydrate`]）に
-    /// 加え、[`crate::owned_dom::Refresher::apply`]（構造フォール
-    /// バック再描画・View Transitions 更新の両方が経由する唯一の DOM
-    /// 差し替え実装）が `root` の子ノードを新規ノードへ置き換えた**直後
-    /// にも**呼び直す。イベント委譲用の 5 リスナーは `root` 自身が
+    /// 加え、`OwnedRuntime` の一覧フック（`owned_list_hooks.rs`）が行を挿入・
+    /// 再挿入した**直後にも**呼び直す。イベント委譲用の 5 リスナーは `root` 自身が
     /// 差し替えられないため再登録不要だが、`touch-action: none` は要素ごと
     /// のインラインスタイル（[`DragController::attach`]）で新規ノードは
     /// 引き継がない。[`controller_for`] が切断済みエントリを間引き
@@ -668,7 +666,7 @@ pub use wiring::wire_drag_gesture;
 
 /// [`wiring::resync_drag_gesture_attachments`] を `crate::owned_dom::OwnedRuntime` から
 /// 呼べるよう再エクスポートする（[`crate::owned_dom::Refresher::apply`]
-/// が構造フォールバック再描画・View Transitions 更新後に呼び直す唯一の
+/// が要素を差し替える再描画・View Transitions 更新後に呼び直す唯一の
 /// 経路）。`wiring` モジュール自体は非公開
 /// のため、`wire_drag_gesture` と同型の再エクスポートで crate 内へ公開する。
 #[cfg(target_arch = "wasm32")]

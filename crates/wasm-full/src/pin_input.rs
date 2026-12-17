@@ -28,14 +28,12 @@
 //! 状態機械の中にしかない。受理・拒否・文字種判定・大文字そろえ・同じ文字の打ち直し・
 //! `focused` の前進は、すべて状態機械の結果として値とフォーカスに現れる。
 //!
-//! # 読み戻しの契約（`BindingSource` の予約 field）
+//! # 読み戻しの契約（`OwnedView::read_back` の予約 field）
 //!
 //! 正準ビューは `focused` を持たず、`OwnedRuntime<C>` の `C` はアプリ固有のホスト型のため、
 //! 状態の読み戻しは予約 field で行う（新しい trait 境界を足さない）。
-//! `OwnedRuntime` 経路では `OwnedView::read_back` が読み戻し口で、既定の `None` は DOM を書かない。
-//! [`fandhe_frontend_wasm_client::BindingSource`] は `OwnedRuntime` を介さない直接利用 API
-//! （[`wire_pin_input_component`]）が `C` へ要求する。どちらもホストは field 名を
-//! [`parse_field`] で解釈し [`bound_value_for`] へ委譲する。
+//! 読み戻し口は `OwnedView::read_back` で、既定の `None` は DOM を書かない。
+//! ホストは field 名を [`parse_field`] で解釈し [`bound_value_for`] へ委譲する。
 //!
 //! | field（[`field_name`]） | 値 |
 //! |---|---|
@@ -53,8 +51,7 @@
 //!
 //! - 桁 input の `value` を JS から直接読まない（拒否された文字を含みうる）。
 //! - フォーム送信値は `hidden_input`（状態機械の値）を使う。
-//! - `pin-input.` は予約接頭辞のため、アプリ独自の `BindingSource` field 名に使わない。
-//!   `pin-input.<n>.digit.<i>` を表示用の束縛（`data-bind-*`）に使わない（OTP が DOM へ露出する）。
+//! - `pin-input.` は予約接頭辞のため、アプリ独自の `read_back` field 名に使わない。
 //!
 //! 再描画で要素が差し替わっても追えるよう、要素参照は保持せず「何番目の Root か」と
 //! `data-index` から引き直す。
@@ -218,7 +215,7 @@ pub const ACTION_PASTE: &str = "paste";
 /// 貼り付け候補テキストの文字数上限（資源上限。値の検証ではない、モジュール doc 参照）。
 pub const MAX_PASTE_CHARS: usize = 256;
 
-/// `BindingSource` 予約 field の接頭辞（モジュール doc「読み戻しの契約」参照）。
+/// `read_back` 予約 field の接頭辞（モジュール doc「読み戻しの契約」参照）。
 const FIELD_PREFIX: &str = "pin-input.";
 
 /// `input` イベント後の `input.value` の分類（先頭 2 文字だけを読んだ結果）。
@@ -379,7 +376,7 @@ pub fn classify_paste_text(text: &str) -> PasteText<'_> {
     }
 }
 
-/// `BindingSource` の予約 field が指す状態の種別。
+/// `read_back` の予約 field が指す状態の種別。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PinInputField {
     /// 状態機械の `focused`（桁番号。未設定は空文字）。
@@ -415,7 +412,7 @@ pub fn parse_field(name: &str) -> Option<(usize, PinInputField)> {
     (field_name(ordinal, field) == name).then_some((ordinal, field))
 }
 
-/// ホストの `BindingSource::bound_value` が予約 field を [`PinInput`] の状態から答えるための
+/// ホストの `OwnedView::read_back` が予約 field を [`PinInput`] の状態から答えるための
 /// 委譲先（`parse_field` で解釈した種別を渡す）。範囲外の桁は空文字（`PinInput::digit` と同じ）。
 #[must_use]
 pub fn bound_value_for(pin: &PinInput, field: PinInputField) -> BoundValue {
@@ -1194,8 +1191,7 @@ mod wiring {
         if !dispatched {
             return;
         }
-        // 再描画（構造フォールバック）で桁 input が差し替わるとフォーカスを失うため、
-        // 状態機械の focused（読めなければ選ばれた桁）へ引き直した要素でフォーカスを戻す。
+        // 状態機械の focused（読めなければ選ばれた桁）へ引き直した要素へフォーカスを合わせる。
         reflect(
             root,
             ordinal,
@@ -1205,58 +1201,7 @@ mod wiring {
             read_bound,
         );
     }
-
-    /// [`wire_pin_input_events`] に `Component` の dispatch と状態の読み戻しを接続する。
-    ///
-    /// dispatch できたら `on_update` で再描画し `true` を返す。読み戻しは `C` の
-    /// `BindingSource::bound_value`（予約 field、モジュール doc 参照）。`OwnedRuntime::mount`/`hydrate`
-    /// から `OwnedRuntime::wire_pin_input` 経由で呼ばれる。
-    ///
-    /// # Errors
-    ///
-    /// [`wire_pin_input_events`] の失敗を伝播する。
-    pub fn wire_pin_input_component<C>(
-        root: Element,
-        component: std::rc::Rc<std::cell::RefCell<C>>,
-        on_update: impl FnMut(&C, &Element) + 'static,
-    ) -> Result<(), JsValue>
-    where
-        C: fandhe_frontend_interactive::Component
-            + fandhe_frontend_wasm_client::BindingSource
-            + 'static,
-    {
-        let on_update = std::rc::Rc::new(std::cell::RefCell::new(on_update));
-        let wired_root = root.clone();
-        let view_component = component.clone();
-        let read_bound = move |field: &str| {
-            view_component
-                .try_borrow()
-                .ok()
-                .and_then(|state| state.bound_value(field))
-        };
-        wire_pin_input_events(
-            root,
-            move |action_ref: ActionRef| {
-                let Ok(mut state) = component.try_borrow_mut() else {
-                    return false;
-                };
-                let dispatched = fandhe_frontend_interactive::dispatch(
-                    &mut *state,
-                    &action_ref.action,
-                    &action_ref.payload,
-                );
-                if !dispatched {
-                    return false;
-                }
-                if let Ok(mut cb) = on_update.try_borrow_mut() {
-                    (cb)(&state, &wired_root);
-                }
-                true
-            },
-            read_bound,
-        )
-    }
 }
 
 #[cfg(target_arch = "wasm32")]
-pub use wiring::{wire_pin_input_component, wire_pin_input_events};
+pub use wiring::wire_pin_input_events;

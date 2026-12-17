@@ -1,16 +1,11 @@
-//! `wasm-full/src/dom.rs` の native（rlib）統合テスト（TASK-11.2c・#76）。
-//!
-//! `dom::render_component_html`（`lib.rs` で再エクスポート）は DOM・
-//! `wasm-bindgen` に依存しない純粋関数のため、native `cargo test` で
-//! REQ-11 受け入れ基準「クライアント WASM のイベント処理・DOM 更新を
-//! 経由した出力にも同一のエスケープ保証が及ぶこと（REQ-1 関連）」を検証できる。
-//! （`docs/design/wasm-full-architecture.md` 第 5 節・テスト設計 §5 参照）。
-//!
-//! `set_inner_html` を伴う `paint()` の実ブラウザ検証は本コミット時点では
-//! 未実装であり、TASK-11.2d（#77）の統合テストへ引き継ぐ（実装計画 §5-4）。
+//! dispatch 後の `Component::view()` を `render` に通した出力の REQ-1 回帰（native）。
+//! DOM・`wasm-bindgen` に依存しないため native `cargo test` で検証できる。
 
-use fandhe_frontend_interactive::{dispatch, AppState};
-use fandhe_frontend_wasm_full::render_component_html;
+use fandhe_frontend_interactive::{dispatch, AppState, Component};
+
+fn render_component_html<C: Component>(component: &C) -> String {
+    fandhe_frontend_core::render(&component.view())
+}
 
 /// REQ-1 回帰: 状態にスクリプトタグ等の XSS ペイロードを持たせても、
 /// `render_component_html` の出力に生の `<script>` タグが現れないこと
@@ -61,29 +56,6 @@ fn render_component_html_escapes_xss_payload_in_attribute_value() {
     );
 }
 
-/// dispatch → 再描画のラウンドトリップ: 状態遷移後の
-/// `render_component_html` 出力が遷移後の状態を反映すること
-/// （`docs/design/wasm-full-architecture.md` 第 3.2 節の
-/// `dispatch_and_render_headless` 相当の経路を `dom` モジュール側からも確認）。
-#[test]
-fn render_component_html_reflects_state_after_dispatch() {
-    let mut state = AppState::new();
-    assert!(dispatch(&mut state, "increment", ""));
-    assert!(dispatch(&mut state, "increment", ""));
-    assert!(dispatch(&mut state, "decrement", ""));
-
-    let html = render_component_html(&state);
-
-    // カウンター値はイシュー #345 で静的テキストと分離した束縛点
-    // （`<span data-bind-text="counter">`）に出力されるため、
-    // 「カウント: 1」は連続した部分文字列にならない
-    // （`interactive/src/lib.rs` の `render_with_root_attrs` 参照）。
-    assert!(
-        html.contains(r#"data-bind-text="counter">1</span>"#),
-        "dispatch 後の状態（counter=1）が描画へ反映されること: {html}"
-    );
-}
-
 /// 未知アクションの安全側 no-op: `dispatch` が `false` を返した場合、
 /// `render_component_html` の出力が dispatch 前と変わらないこと
 /// （`fandhe-frontend-interactive` 不変条件 4 の継承確認、実装計画 §5-3）。
@@ -98,4 +70,18 @@ fn render_component_html_is_unchanged_after_unknown_action_noop() {
 
     assert!(!dispatched, "未知アクションは dispatch が false を返すこと");
     assert_eq!(before, after, "未知アクション後も描画出力が不変であること");
+}
+
+/// REQ-1 回帰: `set_draft` → `add_item` 経路でもエスケープ済みペイロードのみが出力される。
+#[test]
+fn render_component_html_escapes_xss_payload_after_add_item_dispatch() {
+    let mut state = AppState::new();
+    let payload = "<script>alert(1)</script>";
+
+    assert!(dispatch(&mut state, "set_draft", payload));
+    assert!(dispatch(&mut state, "add_item", ""));
+
+    let html = render_component_html(&state);
+    assert!(!html.contains("<script>alert"), "{html}");
+    assert!(html.contains("&lt;script&gt;alert"), "{html}");
 }

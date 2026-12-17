@@ -33,19 +33,15 @@
 //! 基準点、`wiring::conversation_list` が解決する）として**サポートする
 //! のは `content` 自身、または `content` の直接の子（1 段のみ）に限る**:
 //!
-//! 1. `content` 自身が `fandhe_frontend_core::keyed::keyed_list()` の
-//!    出力する `data-bind-list` を持つ（フラットな keyed list 構成）。
-//! 2. `content` の直接の子要素（1 段）が `data-bind-list` を持つ
-//!    （`content` → keyed list というラップされた構成）。
+//! 1. `content` 自身が [`LIST_ATTR`] を持つ（フラットな構成）。
+//! 2. `content` の直接の子要素（1 段）が [`LIST_ATTR`] を持つ
+//!    （`content` → 一覧というラップされた構成）。
 //!
-//! `content` から**2 階層以上深い** `data-bind-list`（メッセージ要素の
+//! `content` から**2 階層以上深い** [`LIST_ATTR`]（メッセージ要素の
 //! 内部にある添付・リアクション等の二次的なリスト）は会話リスト本体の
 //! 候補にならず、常にネストした二次的なリストとして扱われる
-//! （`scrollTop` 補正・`data-has-new` 付与の対象外）。`content` 直下に
-//! `data-bind-list` を持たない素のメッセージ要素を置き、その**内部だけ**
-//! で添付リストの keyed list を使う構成でも境界は変わらない: 会話リスト
-//! 本体は `content` 自身（`wiring::conversation_list` のフォールバック）
-//! になり、メッセージ内部の添付リストは常にネスト扱いになる。
+//! （`scrollTop` 補正・`data-has-new` 付与の対象外）。どこにも [`LIST_ATTR`] が
+//! 無ければ `content` 自身を会話リストとみなす。
 //!
 //! # 最下部判定（しきい値付き `scrollTop` 算術）
 //!
@@ -79,14 +75,10 @@
 //! とするのはバンドルサイズ抑制のため。REQ-11 gzip 上限）。smooth な
 //! ジャンプ演出はスコープ外。
 //!
-//! # 構造フォールバック（`apply`）で viewport が丸ごと
-//! 差し替えられた場合の方針
+//! # viewport が差し替えられた場合の方針
 //!
 //! 旧 viewport の `scrollTop` は復元しない。新 viewport は `scrollTop = 0`
-//! で現れ、アプリの `view()` が出力した `data-stuck`（既定 `Bottom`）に
-//! 従って初期同期される。サポートされる経路は「`content` 配下を keyed
-//! list（`data-keyed-list`）で差分更新し、ストリーミング本文を
-//! `bind_text` 束縛点で更新する構成」である。
+//! で現れ、`data-stuck`（既定 `Bottom`）に従って初期同期される。
 //!
 //! # 既知の限界
 //!
@@ -123,6 +115,12 @@ pub const PART_LOAD_MORE: &str = "load-more";
 /// `load-more` クリックをアプリへ通知するアクション名（`"questionnaire:*"`/
 /// `"timer:*"` と同じ名前空間付き語彙）。
 pub const ACTION_LOAD_MORE: &str = "message-scroller:load-more";
+
+/// 会話リスト・二次的なリストを示す opt-in 属性（値は不問、存在だけを見る）。
+///
+/// 会話リスト本体は `content` 自身か直接の子に付ける。メッセージ内部の添付・リアクション等の
+/// 一覧にも付けると、その中の変更を `scrollTop` 補正・`data-has-new` の根拠から外せる。
+pub const LIST_ATTR: &str = "data-message-list";
 
 /// 最下部判定のしきい値（px）。高 DPI 環境での `scrollTop` 端数誤差
 /// （1〜2px）を吸収する余裕を持たせた値。
@@ -207,7 +205,7 @@ pub enum ContentChange {
 ///   既存ノードの前（`previousSibling` が無く `nextSibling` がある
 ///   位置）へ挿入されたか）が `true` なら [`ContentChange::Prepend`]。
 /// - それ以外（`characterData` レコードのみで要素ノードの追加が無い
-///   場合、および空リスト・空の `data-bind-list` への初回追加
+///   場合、および空リスト・空の [`LIST_ATTR`] 要素への初回追加
 ///   〔`previousSibling`/`nextSibling` がともに無い〕を含む）は
 ///   [`ContentChange::Grow`]。
 ///
@@ -312,8 +310,9 @@ mod wiring {
     use super::ContentChange;
     use super::{
         classify_change, corrected_scroll_top, encode_notification_payload, is_at_bottom,
-        jump_visible, plan_after_change, stuck_from_attr, ACTION_LOAD_MORE, PART_CONTENT,
-        PART_JUMP_TO_LATEST, PART_LOAD_MORE, PART_ROOT, PART_VIEWPORT, SCOPE, STICK_THRESHOLD_PX,
+        jump_visible, plan_after_change, stuck_from_attr, ACTION_LOAD_MORE, LIST_ATTR,
+        PART_CONTENT, PART_JUMP_TO_LATEST, PART_LOAD_MORE, PART_ROOT, PART_VIEWPORT, SCOPE,
+        STICK_THRESHOLD_PX,
     };
     use crate::events::ActionRef;
     use std::cell::RefCell;
@@ -561,7 +560,7 @@ mod wiring {
     /// インスタンス分も無条件で `initial_sync_instance` を呼び直し、
     /// スナップショットを「今の」計測値で上書きする。`only_new == true`
     /// （`handle_mutations` の冒頭専用）ならスナップショット未登録の
-    /// viewport（構造フォールバック再描画で新規に現れたインスタンス）
+    /// viewport（再描画で新規に現れたインスタンス）
     /// のみへ適用し、既存インスタンスの `prev_scroll_top`/
     /// `prev_scroll_height` を後続の変化判定用に温存する（無条件で呼ぶと
     /// 既存インスタンス分の prev 値がミューテーション適用後の現在値で
@@ -722,28 +721,19 @@ mod wiring {
     /// 会話リスト本体を解決する。**サポートするレイアウトは `content`
     /// 自身、または `content` の直接の子（1 段のみ）に限る**:
     ///
-    /// 1. `content` 自身が `data-bind-list` を持てば `content` 自身
-    ///    （フラットな keyed list 構成）。
-    /// 2. そうでなければ `content` の直接の子要素のうち `data-bind-list`
-    ///    を持つ最初の 1 件（ラップされた keyed list 構成）。
-    /// 3. どちらも無ければ `content` 自身を会話リストとみなす（keyed
-    ///    list を使わない素の追記構成、`build_message_scroller` の
-    ///    テストフィクスチャ等）。
+    /// 1. `content` 自身が [`LIST_ATTR`] を持てば `content` 自身。
+    /// 2. そうでなければ `content` の直接の子要素のうち [`LIST_ATTR`] を持つ最初の 1 件。
+    /// 3. どちらも無ければ `content` 自身。
     ///
-    /// `content` から 2 階層以上深い `data-bind-list`（メッセージ要素の
-    /// **内部**にある `attachments`・`reactions` 等）は、いずれの段階でも
-    /// 会話リストの候補にならず、常に [`classify_target`] のネスト除外対象
-    /// になる。`content` 直下の素のメッセージ要素の**内部だけ**で
-    /// `attachments` の keyed list を使う構成でも、探索を `content` の
-    /// 直接の子までに固定し、これより深い階層を一切候補にしないことで、
-    /// 孫要素（`attachments`）を会話リストと誤認しない。
+    /// 2 階層以上深い [`LIST_ATTR`]（メッセージ内部の添付等）は候補にせず、
+    /// 常に [`classify_target`] のネスト除外対象にする。
     fn conversation_list(content: &Element) -> Element {
-        if content.has_attribute(fandhe_frontend_core::keyed::BIND_LIST_ATTR) {
+        if content.has_attribute(LIST_ATTR) {
             return content.clone();
         }
         let mut child = content.first_element_child();
         while let Some(element) = child {
-            if element.has_attribute(fandhe_frontend_core::keyed::BIND_LIST_ATTR) {
+            if element.has_attribute(LIST_ATTR) {
                 return element;
             }
             child = element.next_element_sibling();
@@ -774,14 +764,14 @@ mod wiring {
     /// message-scroller インスタンスの `root`（`data-scope="message-scroller"`/
     /// `data-part="root"`）を跨げば `None`（別インスタンスの変異、
     /// `scoped_parts` と同じネスト分離パターン）、(b) [`conversation_list`]
-    /// **以外**の `data-bind-list` を跨げば `None`（添付・リアクション・
+    /// **以外**の [`LIST_ATTR`] を跨げば `None`（添付・リアクション・
     /// ツールステップ等の二次的なリストへの変更は閲覧中の会話と無関係の
     /// ため `scrollTop` 補正・`data-has-new` の根拠にしない）。どちらにも
     /// 該当しなければ対象とし、`target_element` が会話リスト本体そのもの
     /// なら [`TargetRelevance::ConversationList`]、そうでなければ
     /// [`TargetRelevance::Other`] を返す。
     ///
-    /// **`childList`（target がリスト要素自身、または `data-bind-list` を
+    /// **`childList`（target がリスト要素自身、または [`LIST_ATTR`] を
     /// 持たない任意の子孫要素）と `characterData` の両方から、record の
     /// 種類・target の種類を問わずこの 1 つの関数を呼ぶ**。
     /// 経路ごとに別のヒューリスティックを持つと、ネストした `attachments`
@@ -803,12 +793,10 @@ mod wiring {
             {
                 return None;
             }
-            // (b) 会話リスト本体以外の data-bind-list を跨ぐ場合は除外
+            // (b) 会話リスト本体以外の LIST_ATTR を跨ぐ場合は除外
             // （会話リスト本体自身は跨いでもよい・むしろ跨ぐことが
             // ConversationList 判定の前提）。
-            if element.has_attribute(fandhe_frontend_core::keyed::BIND_LIST_ATTR)
-                && element != conversation
-            {
+            if element.has_attribute(LIST_ATTR) && element != conversation {
                 return None;
             }
             if element == *content {
@@ -834,8 +822,8 @@ mod wiring {
     ///   依存しない。
     /// - `Some(false)`: 会話リスト本体への追加だが先頭挿入ではない（末尾
     ///   追記等）、または
-    ///   [`TargetRelevance::Other`]（会話リストの内側の子孫・`bind_text`
-    ///   によるストリーミング本文のテキスト置換・ `characterData` 等）で、
+    ///   [`TargetRelevance::Other`]（会話リストの内側の子孫・ストリーミング本文の
+    ///   テキスト置換・ `characterData` 等）で、
     ///   高さ増分は正当な成長（`Grow`）として扱ってよい。
     /// - `None`: 今回のバッチに、scroller レベルの分類対象となる変更が
     ///   一切無い（[`classify_target`] がすべての record で `None` を返した
@@ -844,7 +832,7 @@ mod wiring {
     ///   （`ContentChange::None` 相当）。
     ///
     /// Prepend は `previousSibling` が無く `nextSibling` が存在する場合に
-    /// 限る: 空リスト（または空の `data-bind-list`）への初回追加は前後に
+    /// 限る: 空リスト（または空の [`LIST_ATTR`] 要素）への初回追加は前後に
     /// 既存ノードが無く、ともに `None` になり、初期成長（Grow）として扱う
     /// （Prepend 扱いにすると、Free 状態の
     /// 空リストへ viewport より高い新着メッセージを追加した場合に
@@ -896,18 +884,8 @@ mod wiring {
                     record.previous_sibling().is_none() && record.next_sibling().is_some(),
                 );
             }
-            // `bind_text`（`fandhe-frontend-wasm-client::binding_dom::
-            // apply_one` の `set_text_content`、ストリーミング本文の
-            // 更新）は本文を表示する、`data-bind-list` を持たない任意の
-            // 子孫要素（メッセージ 1 件の内部にあるテキスト表示要素）へ
-            // `childList` レコードを生む（既存の子ノードを丸ごと入れ替え
-            // るため、置き換え後の唯一の子ノードは `previousSibling` を
-            // 持たない）。本文内で子要素だけを追加するケース（テキスト
-            // ではなく Element を追記する段階的レンダリング）の target も
-            // 同様に `data-bind-list` を持たない子孫要素である。これらは
-            // 会話リスト本体そのものへの挿入ではないが、会話の一部として
-            // 表示される本文の成長であるため、Prepend には分類せず
-            // （先頭挿入と誤判定しない）、Grow の根拠としては許容する。
+            // 本文のテキスト置換（`set_text_content`）や段階的な要素追加は、会話リスト本体
+            // ではない子孫要素への childList を生む。先頭挿入とは判定せず Grow の根拠にする。
             has_growth_evidence = true;
         }
         if has_growth_evidence {
@@ -946,8 +924,7 @@ mod wiring {
             }
         }
 
-        // 新規インスタンス発見（構造フォールバック再描画で viewport が
-        // 作り直された場合を含む）にも対応するため、レコード解決に
+        // 新規インスタンス発見（再描画で viewport が作り直された場合を含む）にも対応するため、レコード解決に
         // 先立って現在の viewport 集合へ未登録分のみを初期同期しておく。
         // 既存インスタンス分は触らない: `only_new = false`（無条件で
         // 全 viewport を再同期し `data-stuck == Bottom` なら毎回
@@ -992,7 +969,7 @@ mod wiring {
                 continue;
             };
             // `None`（今回のバッチに scroller レベルの分類対象となる変更が
-            // 無い、ネストした keyed list への変更のみだった等）の場合は
+            // 無い、ネストした一覧への変更のみだった等）の場合は
             // `scrollTop` 補正・`data-has-new` のいずれも行わない
             // （`ContentChange::None` 相当。`first_relevant_change` doc
             // 参照）。

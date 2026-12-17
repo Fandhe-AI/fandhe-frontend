@@ -940,7 +940,7 @@ jobs:
       # （wasm-pack test の実体）は CHROMEDRIVER 環境変数を読み、指定された
       # バイナリを直接起動する（crates/cli/src/wasm_bindgen_test_runner/
       # headless.rs の Driver::find）。
-      # 実 DOM の XSS 回帰（hydration_browser.rs・subtree_browser.rs・binding_browser.rs）を
+      # 実 DOM の XSS 回帰（hydration_browser.rs・subtree_browser.rs・template_runtime_xss_browser.rs）を
       # 含むため、changed-paths の if を付けず常に実行する。
       - name: Run browser tests (headless Chrome)
         if: steps.check.outputs.exists == 'true'
@@ -1308,8 +1308,8 @@ jobs:
         run: CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test layout_flip_shared_layout_interaction_browser
 
       # イシュー #2544（list の並べ替え・追加削除遷移、`feature =
-      # "presence"` 既定 on）: keyed list の `Remove` 前後で
-      # `list_presence::capture_before`/`play_exit_after` が起動する
+      # "presence"` 既定 on）: 一覧の行の削除時に `owned_list_hooks` が
+      # `fandhe_frontend_animation::presence::insert_exit_ghost` で起動する
       # 退場ゴーストの実ブラウザ統合テスト
       # （crates/wasm-full/tests/list_presence_browser.rs）。並べ替え
       # （FLIP）自体は上記 `layout_flip_browser` ステップが既に検証済み

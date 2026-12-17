@@ -44,7 +44,7 @@
 //! セレクタのみで見た目（drawer 表示への切替）を制御する設計であり、
 //! 実行時に `data-mobile` を付け外しできる主体は本モジュールだけである。
 //! `provider`/`root` の `data-mobile` は headless の静的 `SidebarProps.mobile`
-//! から SSR 時に描画されるため、`OwnedRuntime` の構造フォールバック
+//! から SSR 時に描画されるため、`OwnedRuntime` の要素の差し替え
 //! （`apply`）で wasm が書いた属性が再描画のたびに消える。本
 //! モジュールは `MutationObserver`（`childList: true, subtree: true` の
 //! みを監視し `attributes` は監視しない＝自己発火ループを構造的に回避する）
@@ -294,7 +294,7 @@ mod wiring {
         /// 呼び出しごとに `root` を束縛する document pointerdown
         /// リスナー（[`wire_pointerdown`]）が個別に登録される。各リスナーが
         /// 自分の `root` だけを判定すると、先に処理された別リスナー
-        /// （ルート A）の合成 click による共有ルートの構造フォールバック
+        /// （ルート A）の合成 click による共有ルートの要素の差し替え
         /// 再描画が、後続リスナー（ルート B）の判定時点で既にルート B の
         /// 部分木を差し替え済みになり得る。この場合 `event.target()` は
         /// 切断済みの古い参照になり、ルート B の内側をクリックしていても
@@ -532,7 +532,7 @@ mod wiring {
     /// 経路のいずれかで誤判定が起こる。
     ///
     /// 1. **`data-mobile` の消失**: 先頭 provider への合成 click が
-    ///    dispatch → `on_update` を経て共有ルートの構造フォールバック
+    ///    dispatch → `on_update` を経て共有ルートの要素の差し替え
     ///    再描画を引き起こすと、headless-ui 側は `mobile` を知らない
     ///    （既定 `SidebarProps.mobile: false`）ため、後続 provider の
     ///    `data-mobile` がこの再描画で消え、`MutationObserver`
@@ -741,7 +741,7 @@ mod wiring {
             // Escape イベントをそれぞれ「自分の `root` だけ」を対象に
             // 処理すると、[`handle_document_pointerdown`] と同型の
             // 誤判定（先行するリスナーの合成 click が引き起こす共有
-            // ルートの構造フォールバック再描画で、後続リスナーが
+            // ルートの要素を差し替える再描画で、後続リスナーが
             // 読む `data-mobile`/クリック対象ノードが化ける）が起こり
             // 得る。[`mark_event_handled`] でこのイベントを最初に処理
             // する 1 個のリスナーだけを選び出し、既登録の全 `root` を
@@ -773,7 +773,7 @@ mod wiring {
             // `mobile`/`state` の判定は、いずれの provider への合成 click
             // よりも前に一括で確定する（[`resolve_and_dismiss_providers_across_roots`]
             // doc「`data-mobile` の消失」節参照）。先頭 provider への合成
-            // click が引き起こす共有ルートの構造フォールバック再描画は、
+            // click が引き起こす共有ルートの要素を差し替える再描画は、
             // headless-ui 側が `mobile` を知らない（既定
             // `SidebarProps.mobile: false`）ため後続 provider の
             // `data-mobile` を消し得る。判定をこの再描画より後に読むと
@@ -848,7 +848,7 @@ mod wiring {
         // 構成では、`root` ごとに独立した document pointerdown リスナーが
         // 登録される。各リスナーが「自分の `root` だけ」を対象に処理すると、
         // 先に実行されたリスナー（ルート A）の合成 click が共有ルートの
-        // 構造フォールバック再描画を引き起こし、別のリスナー（ルート B）の
+        // 要素を差し替える再描画を引き起こし、別のリスナー（ルート B）の
         // 部分木を丸ごと差し替え得る。後から実行される B のリスナーが
         // `target_node`（差し替え前の `event.target()` の古い参照）の
         // 内外判定を行うと、実際には B の内側をクリックしていても構造的に
@@ -1045,7 +1045,7 @@ mod wiring {
             // 集合に残る index だけを対象に、各 index を処理する直前に必ず
             // `all_providers` を呼び直し、その時点の生きた DOM から
             // provider を取得してから判定・click する（1 個目への合成
-            // click が構造フォールバック再描画を引き起こし、事前に収集した
+            // click が要素を差し替える再描画を引き起こし、事前に収集した
             // 参照が document から切り離されるケースへの対策）。この時点で
             // 既に collapsed（またはそもそも折りたたみ不要）な index は
             // [`confirm_collapsed_pending`] が担うため、ここでは click 合成
@@ -1099,7 +1099,7 @@ mod wiring {
     /// （`sidebar::wire_sidebar_dispatch`）が構造再描画を行う構成では、初回呼び出しの
     /// `entering_mobile` 分岐が合成する click →
     /// dispatch（`SidebarAction::Toggle`）→ 呼び出し側 `on_update` の
-    /// 構造フォールバック再描画が、初回呼び出し自身が付けた `data-mobile`
+    /// 要素を差し替える再描画が、初回呼び出し自身が付けた `data-mobile`
     /// を含む `provider`/`root` を巻き戻して消し得る。この巻き戻しを
     /// `MutationObserver` が捕捉できるのは、その click 合成より前に
     /// `observe` 済みである場合のみである（登録が初回呼び出しより後だと、
@@ -1152,7 +1152,7 @@ mod wiring {
         mql.add_event_listener_with_callback("change", change_closure.as_ref().unchecked_ref())?;
         change_closure.forget();
 
-        // `MutationObserver`: 構造フォールバック再描画で `data-mobile` が
+        // `MutationObserver`: 要素を差し替える再描画で `data-mobile` が
         // headless の静的出力（既定 `mobile: false`）へ巻き戻されるのを
         // 再適用する。`childList`/`subtree` のみ監視し `attributes` は
         // 監視しないため、本関数自身が書き込む `data-mobile` の変更では
@@ -1966,7 +1966,7 @@ mod wiring {
         //
         // `provider` 要素自身に
         // listener を付けると、モジュール doc「click 合成で完結させる設計」
-        // の構造フォールバック再描画（`provider` 要素自体が新しいノードへ
+        // の要素を差し替える再描画（`provider` 要素自体が新しいノードへ
         // 差し替わる）で listener ごと失われ、以後の trigger/rail クリックが
         // dispatch へ一切届かなくなる（`root` は再描画をまたいで生存する
         // 安定コンテナである前提を壊す）。

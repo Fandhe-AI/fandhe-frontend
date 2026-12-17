@@ -5,12 +5,12 @@
 //! 修飾キー/変換中の keydown・IME 確定・RFC 8628 想定の一連操作を実ブラウザで網羅検証する）。
 //!
 //! 検証する不変条件: 入力の受理・拒否と `focused` の位置は状態機械（`PinInput`）だけが決め、
-//! DOM 層は dispatch 後の状態（`BindingSource` の予約 field 経由）を読み戻して値とフォーカスを
+//! DOM 層は dispatch 後の状態（`OwnedView::read_back` の予約 field 経由）を読み戻して値とフォーカスを
 //! 反映するだけ。拒否された文字・正規化・同じ文字の打ち直し・要素の差し替え・`data-action-input`
 //! 経路・非連続桁は、いずれも「状態機械の結果が DOM に現れる」ことで検証する。
 //!
-//! ホスト（`TestPinHost`）は `Runtime` が要求する trait（`Component`/`DirtyTracked`/
-//! `BindingSource`/`Hydrate`）を `PinInput` へ委譲する最小実装。シナリオごとのフラグで
+//! ホストは `OwnedRuntime` が要求する trait（`Component`/`OwnedView`）を `PinInput` へ委譲する
+//! 最小実装。シナリオごとのフラグで
 //! 読み戻しの有無・再描画・アプリ所有の `data-action-input`・Root 自身への配線を切り替える。
 //! 実イベントの代わりに合成イベント（`input`/`focusin`、`bubbles: true`）を発火する。
 

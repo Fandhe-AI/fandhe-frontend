@@ -89,7 +89,7 @@ pub(crate) fn build_dom_node_with_namespace(
                     continue;
                 }
                 // `srcset` はカンマ区切りの URL 候補を持つ特殊構文のため
-                // `is_url_attr` の対象外。`render_into`/`binding_dom.rs` と
+                // `is_url_attr` の対象外。`render_into` と
                 // 同一の `is_safe_srcset` で候補分割検証する。
                 if name.eq_ignore_ascii_case("srcset")
                     && !fandhe_frontend_core::is_safe_srcset(value)
@@ -174,7 +174,7 @@ mod tests {
     }
 
     /// `srcset` の候補の 1 件でも危険スキームを含む場合、`is_safe_srcset` の
-    /// 候補分割検証により属性ごと書き込まない（`render_into`・`binding_dom.rs`
+    /// 候補分割検証により属性ごと書き込まない（`render_into`
     /// と同一の保証）。
     #[wasm_bindgen_test]
     fn build_dom_node_xss_drops_srcset_when_a_candidate_has_a_dangerous_scheme() {

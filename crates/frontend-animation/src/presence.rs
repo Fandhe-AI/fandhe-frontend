@@ -16,7 +16,7 @@
 //!
 //! [`parse_css_time_list`]/[`total_animation_ms`] は DOM 非依存の純粋関数
 //! で native `cargo test` から検証できる。DOM を触る
-//! [`snapshot_rows`]/[`ensure_positioned`]/[`insert_exit_ghost`]/
+//! [`snapshot_keyed_rows`]/[`ensure_positioned`]/[`insert_exit_ghost`]/
 //! [`remove_when_settled`] は wasm32 専用（呼び出し元は
 //! `#[cfg(target_arch = "wasm32")]` の外側で呼ばない）。
 //!
@@ -86,38 +86,6 @@ mod wiring {
         pub left: f64,
         pub width: f64,
         pub height: f64,
-    }
-
-    /// `list` の直接の子（keyed list の各行）を DOM 順に 1 パス走査し、
-    /// `key_attr`（呼び出し側が渡す `data-key` 属性名。本クレートは core
-    /// のリテラルへ依存しない、モジュール doc 参照）の値と `offsetTop`/
-    /// `offsetLeft`/`offsetWidth`/`offsetHeight` を記録する。
-    ///
-    /// `first_element_child`/`next_element_sibling` による 1 パス走査は
-    /// `HTMLCollection` のランダムアクセス退行を避けるための既存の踏襲
-    /// （`stagger_index.rs` と同型）。読み取りのみで DOM を変更しない。
-    ///
-    /// `key_attr` を持たない要素（`play_exit_after` が既に挿入した退場
-    /// ゴースト。`data-key` は `strip_selector` で必ず剥がされる、
-    /// `list_presence.rs` doc 参照）はスキップする: 空文字列キーの行
-    /// として記録すると、次回の構造変化コミットでリスト要素ごと置換
-    /// （タグ変更等）が起きたときゴースト自身も「切り離された行」として
-    /// 再検出され、既に退場中のゴーストが新しいリストへ再度ゴーストとして
-    /// 挿入されてしまう（`stagger_index::sync_stagger_index` が
-    /// `data-key` 無し要素を無視する既存契約と揃える）。
-    #[must_use]
-    pub fn snapshot_rows(list: &Element, key_attr: &str) -> Vec<RowSnapshot> {
-        let mut out = Vec::new();
-        let mut current = list.first_element_child();
-        while let Some(el) = current {
-            if let Some(html) = el.dyn_ref::<HtmlElement>() {
-                if let Some(key) = html.get_attribute(key_attr) {
-                    out.push(measure_row(key, html));
-                }
-            }
-            current = el.next_element_sibling();
-        }
-        out
     }
 
     /// 呼び出し側が持つ `(キー, 行の根)` の列から座標を撮る。DOM を走査せず、
@@ -343,8 +311,7 @@ pub(crate) use wiring::{disable_form_controls, isolate_radio_groups};
 
 #[cfg(target_arch = "wasm32")]
 pub use wiring::{
-    ensure_positioned, insert_exit_ghost, remove_when_settled, snapshot_keyed_rows, snapshot_rows,
-    RowSnapshot,
+    ensure_positioned, insert_exit_ghost, remove_when_settled, snapshot_keyed_rows, RowSnapshot,
 };
 
 #[cfg(test)]

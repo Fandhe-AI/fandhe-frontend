@@ -241,8 +241,8 @@ failed になった場合、コード内容起因の FAIL（clippy 違反・deny
 イシュー #373（PR #386）は `crates/core/src/url.rs` に URL スキーム検証
 （`is_safe_url`/`is_safe_srcset`/`is_url_attr`/`is_event_handler_attr`、
 正本 allowlist `URL_ATTRS`）を導入し、SSR（`HtmlWriter`）・CSR 実 DOM
-（`wasm-client::binding_dom::apply_one`/`keyed_dom::build_element`）の
-3 経路へ適用した。しかしこの保証はレビュー・テストのみに依存しており、
+（当時は `wasm-client::binding_dom::apply_one`/`keyed_dom::build_element`。
+現在は `template_dom.rs` の `TemplateInstance::set`・`dom_build.rs`）へ適用した。しかしこの保証はレビュー・テストのみに依存しており、
 `fw gate` は以下 3 種の弱体化を機械検出できていなかった:
 
 1. 検証関数を経由せず URL 属性を設定する新規経路の追加
@@ -787,7 +787,7 @@ TASK-13.3c（#141、`policy`/`test` チェックの実連携固定）の対応:
   REQ-1 は既存 3 層（`disallowed-methods` lint の主防御 + `default_escape_check`
   の保険層 + XSS 回帰テスト、§2.2）で担保される。`default_escape_check` は
   ソース走査ベースのため新 API の呼び出し自体には反応しないが誤検知もしない
-  （束縛点属性文字列・`keyed_list(` 呼び出しは `raw_html()` 呼び出しの
+  （`template!` の束縛点・`TemplateList` 呼び出しは `raw_html()` 呼び出しの
   パターンに一致しない、単体テスト
   `gate::tests::scan_file_ignores_new_api_usage_but_still_detects_unreviewed_raw_html`
   で固定）。Loader の fail-closed 契約は `app`/`server`/`wasm-full` 各クレートの
@@ -796,12 +796,10 @@ TASK-13.3c（#141、`policy`/`test` チェックの実連携固定）の対応:
   DOM 反映検証はブラウザテストの領分であり、`fw gate` はネイティブ高速
   チェックに限定する方針を維持する。5 チェック・JSON 契約（PoC-7 互換）は
   本イシューで変更していない。
-  束縛点整合性（`data-bind-*` マーカーと状態フィールドの突き合わせ）は
-  `fw gate` に追加せず、`wasm-client::binding` のテスト時検証ユーティリティ
-  （イシュー #380、`collect_binding_specs`/`unresolved_binding_specs`）が担う。
-  この検証は `test` チェック（`cargo test --locked -p <crate>`）経由で
-  そのままカバーされる位置付けであり、上記の非採用判断と矛盾しない
-  （詳細: `docs/design/dom-binding-update-design.md` #380 追補節）。
+  束縛点の整合性は `fw gate` に追加しない。`template!` の束縛点は core の
+  `const fn` がコンパイル時に検証し、`TemplateInstance` は解決できない束縛点を
+  `Err` で拒否する（`docs/design/csr-dom-ownership-model.md`）。この検証は
+  `test` チェック経由でカバーされ、上記の非採用判断と矛盾しない。
 - **AI 開発評価軸（明示性・決定性・機械検証可能性・コンテキスト消費）の
   専用チェック追加は非採用（イシュー #381 で判断）**: 4 軸のうち機械判定
   可能な下位項目はすべて既存の機械的担保（`lint`/`test` チェック・

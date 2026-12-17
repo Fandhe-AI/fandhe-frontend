@@ -22,7 +22,7 @@
 //! # 純 CSS の focus 時表示（docs-site は hydration を持たない）
 //!
 //! docs-site はテーマトグル用の素の JS（`crate::script`）を
-//! 持つが、`data-hydrate`/`data-bind-*` 束縛点による hydration は
+//! 持つが、`data-hydrate` による hydration は
 //! 引き続き持たない。そのため `fandhe_frontend_pre_styled_ui::skip_nav` が
 //! [`fandhe_frontend_pre_styled_ui::recipe::StateCondition::FocusVisible`]
 //! （`:focus-visible` 疑似クラス）のみで表現する focus 時表示規則は、本

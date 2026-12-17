@@ -43,7 +43,7 @@
 //! CSR/SSR 向けの実装であり docs には流用できないため、本モジュールは
 //! `base_path` を考慮したアセット参照（[`asset_href`]）を持つ `Node` 返却の
 //! 別実装として持つ。docs サイトはハイドレーションを行わない
-//! （`data-hydrate`/`data-bind-*` 束縛点を持たない）が、テーマトグル
+//! （`data-hydrate` を持たない）が、テーマトグル
 //! （ダーク/ライト切替）・GitHub リンクのため `<head>` に FOUC 抑止の
 //! 同期の `<script src>`（[`crate::script::THEME_INIT_REL_PATH`]、stylesheet より前）と
 //! `<script src>`（[`crate::script::SCRIPT_REL_PATH`]、`defer`）を含める。

@@ -1358,7 +1358,7 @@ name = "fandhe-frontend-wasm-full"
 # （本マージでの frontend-animation 統合バンプ値）へ追随する（`xtask
 # check-dep-versions --fix` 相当）。
 #
-# PR #2578 レビュー是正（イシュー #2536）: `play_after_excluding` が
+# PR #2578 レビュー是正（イシュー #2536）: `play_after_excluding`（#4517 で削除済み）が
 # keyed-list コンテナ配下の shared-layout 要素を丸ごと FLIP 対象から
 # 除外していたのを、直近の keyed-list FLIP で実際に transform を適用
 # 済みの子孫のみへ限定した（既存 API に破壊的変更はない）ため patch
@@ -1469,8 +1469,8 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4485: wasm-client 0.12.2 へ追随（内部実装のみ、main の 0.58.1 から 0.58.2）。
 # イシュー #4484: `format_px` の f64 整形を整数演算へ置き換えて wasm の浮動小数点整形を外す（内部実装のみ、main の 0.58.2 から 0.58.3）。
 # イシュー #4503: wasm-client 0.12.3 へ追随し set_at を使う（内部実装のみ、main の 0.58.3 から 0.58.4）。
-# イシュー #4519: `OwnedRuntime` の headless クリック配線を feature `headless-wiring` でゲート（破壊的変更、main の 0.58.4 から 0.59.0）。
-version = "0.59.0"
+# イシュー #4519: `OwnedRuntime` の headless クリック配線を feature `headless-wiring` でゲート（破壊的変更、main の 0.59.0 から 0.60.0）。
+version = "0.60.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
@@ -1481,7 +1481,7 @@ categories = ["wasm", "web-programming"]
 
 # TASK-11.2b（#75）でイベント処理（events モジュール）・wasm-bindgen/web-sys
 # 依存を追加。TASK-11.2c（#76）は #75 マージ後の rebase により、DOM 非依存の
-# 純粋関数 `render_component_html`（dom モジュール、fandhe-frontend-core::render 呼び出し）を
+# 純粋関数 `render_component_html`（dom モジュール、#4517 で削除済み）を
 # 追加する。dom モジュールは lib.rs（本クレートの公開面）から呼ばれるため
 # fandhe-frontend-core は通常の [dependencies] とする（fandhe-frontend-interactive 経由で既に依存グラフに
 # 含まれており、REQ-3 依存上限には影響しない）。TASK-11.2d（#77）で
@@ -1683,10 +1683,10 @@ categories = ["wasm", "web-programming"]
 # `cargo metadata` 実測（パッケージ数・依存グラフ深さ）に変化がないことを
 # PR 本文に記録する。
 [dependencies]
-fandhe-frontend-app = { path = "../app", version = "0.4.5" }
-fandhe-frontend-core = { path = "../core", version = "0.7.0" }
-fandhe-frontend-headless-ui = { path = "../headless-ui", version = "0.74.6" }
-fandhe-frontend-interactive = { path = "../interactive", version = "0.3.6" }
+fandhe-frontend-app = { path = "../app", version = "0.4.6" }
+fandhe-frontend-core = { path = "../core", version = "0.8.0" }
+fandhe-frontend-headless-ui = { path = "../headless-ui", version = "0.75.0" }
+fandhe-frontend-interactive = { path = "../interactive", version = "0.4.0" }
 # `default-features = false`: 本クレート独自の `wasm_bindgen` エクスポート
 # （`entry.rs` の `hydrate`/`mount`）と `fandhe-frontend-wasm-client` の REQ-6 デモ用
 # エクスポート（`hydrate`/`mount_csr`）とのシンボル重複（wasm-bindgen の
@@ -1708,7 +1708,7 @@ fandhe-frontend-interactive = { path = "../interactive", version = "0.3.6" }
 # へ再シードされる不具合を修正した。`Runtime` の公開シグネチャは不変・
 # 内部実装のみの変更のため、引き続き 0.7.4（本 PR で未公開のまま）へ
 # 吸収させ、追加のバンプは行わない。
-fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.12.3", default-features = false }
+fandhe-frontend-wasm-client = { path = "../wasm-client", version = "0.13.0", default-features = false }
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 
@@ -1827,7 +1827,7 @@ js-sys = "0.3"
 # 依存 `version` 要求を統合到達値 0.17.0 へ追随する。PR #2582 の再取り込み（origin/main
 # #2580 統合）で 0.17.1 へ追随する（`xtask
 # check-dep-versions --fix` 相当）。
-fandhe-frontend-animation = { path = "../frontend-animation", version = "0.18.6", optional = true }
+fandhe-frontend-animation = { path = "../frontend-animation", version = "0.19.0", optional = true }
 
 # イシュー #2130（charts のポインタ追従・キーボード移動・タッチ操作配線）:
 # `chart::wiring` が hit-area の `SvgElement::focus()`（キーボード移動時の
@@ -2334,12 +2334,12 @@ animation-driver = ["dep:fandhe-frontend-animation"]
 # （`data-fandhe-flip-auto`）を持つ keyed list へオプトインで限定する。
 layout-animation = ["dep:fandhe-frontend-animation"]
 
-# イシュー #2544: `Runtime::apply_update_for_dirty` の keyed list 構造反映
-# 前後で削除行の退場ゴースト（`list_presence::capture_before`/
-# `play_exit_after`）を起動する配線専用の feature（既定 on）。
+# イシュー #2544: `OwnedRuntime` の一覧フック（`owned_list_hooks.rs`）が行の削除時に
+# 退場ゴースト（`fandhe_frontend_animation::presence::insert_exit_ghost`）を
+# 起動する配線専用の feature（既定 on）。
 # `layout-animation` と同型の別枠 feature——`wasm-full` 側に座標計測・
 # ゴースト配置・除去タイマーのロジックは書かず、`crates/wasm-full/src/
-# list_presence.rs` は「いつ `fandhe_frontend_animation::presence` を
+# owned_list_hooks.rs` は「いつ `fandhe_frontend_animation::presence` を
 # 呼ぶか」の薄い配線のみを担う。対象リストは `list_presence::
 # PRESENCE_AUTO_ATTR`（`data-fandhe-presence-auto`）を持つ keyed list へ
 # オプトインで限定する。

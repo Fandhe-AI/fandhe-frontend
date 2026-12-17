@@ -11,7 +11,7 @@ name = "fandhe-frontend-core"
 # イシュー #4372: テンプレートの SSR 描画（render_template / HtmlWriter::template / TemplateValueError）を追加（公開 API の追加のみ）、patch バンプ（main の 0.6.2 から 0.6.3）。
 # イシュー #4434: template に子一覧の置き場 rows と HtmlWriter::template_nested を追加（公開 API の追加のみ）に伴う patch バンプ（main の 0.6.3 から 0.6.4）。
 # イシュー #4456: keyed 一覧の上限（項目数 4,096 から 65,536、キー合計 262,144 から 4,194,304 バイト）を引き上げた（公開定数の値の変更、main の 0.6.4 から 0.7.0）。
-version = "0.7.0"
+version = "0.8.0"
 edition = "2021"
 description = "fandhe-frontend-core: 描画コア（ノード木 API・既定エスケープレンダラ）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"

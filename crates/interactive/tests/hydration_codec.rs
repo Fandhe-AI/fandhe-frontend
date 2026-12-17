@@ -279,8 +279,8 @@ fn reset_counter_recovers_from_extreme_restored_value() {
 // --- hydration_attrs のキー集合固定（wasm-full/TASK-11.4 との契約） --------
 
 // 契約するキー集合は 4 件（`data-hydrate-item-ids` を含む）。下記
-// `item_ids_hydration_attr_roundtrips_and_matches_ssr_data_key` が
-// `data-hydrate-item-ids` の往復・SSR `data-key` との一致を検証する。
+// `item_ids_hydration_attr_roundtrips_and_matches_ssr_row_keys` が
+// `data-hydrate-item-ids` の往復・SSR の行キーとの一致を検証する。
 #[test]
 fn hydration_attrs_key_set_is_fixed_to_four_entries() {
     let s = AppState::new();
@@ -298,7 +298,7 @@ fn hydration_attrs_key_set_is_fixed_to_four_entries() {
     );
 }
 
-// --- item_ids の往復・SSR data-key との一致 ----------------------------
+// --- item_ids の往復・SSR の行キーとの一致 ----------------------------
 
 /// 中間削除で `item_ids` に欠番が生じた状態
 /// （`AddItem` × 3 → 中間の `RemoveItem` 相当）を組み立てるヘルパー。
@@ -313,11 +313,11 @@ fn state_with_gappy_item_ids() -> AppState {
 /// `item_ids` に欠番（非連番）があっても、`hydration_attrs` →
 /// `from_hydration_attrs` の往復で正確に復元されること。
 /// これが失敗する（`0..items.len()` へ再割当てされる）と、SSR が
-/// keyed list の `data-key` として出力した実 id とクライアント側
+/// 行キーとして使った実 id とクライアント側
 /// `item_ids` が食い違い、ハイドレーション後の最初の構造変化で
 /// 既存ノードを誤って破棄・再生成してしまう（このテストの再現条件）。
 #[test]
-fn item_ids_hydration_attr_roundtrips_and_matches_ssr_data_key() {
+fn item_ids_hydration_attr_roundtrips_and_matches_ssr_row_keys() {
     let s = state_with_gappy_item_ids();
     let attrs = s.hydration_attrs();
     let restored = AppState::from_hydration_attrs(&attrs).expect("valid attrs");
@@ -364,7 +364,7 @@ fn item_ids_hydration_attr_falls_back_on_length_mismatch() {
     assert_eq!(restored.item_ids, vec![0, 1]);
 }
 
-/// 重複 id（改ざん・破損）は `keyed_list` のキー一意性契約に反するため
+/// 重複 id（改ざん・破損）は行キーの一意性契約に反するため
 /// 破棄し、`0..items.len()` への再割当てへフォールバックすること。
 #[test]
 fn item_ids_hydration_attr_falls_back_on_duplicate_ids() {

@@ -22,11 +22,8 @@
 //! 参照）。この委譲先は `crate::owned_dom::OwnedRuntime::wire_splitter` が
 //! `crate::owned_dom::OwnedRuntime::wire` の返す閉包をそのまま `on_action` として
 //! `wire_splitter_events` へ渡すことで実装されている
-//! （`wire_angle_slider` と同型）。ただし `aria-valuenow` 等の属性自体が
-//! dispatch 後に更新されるにはアプリ側が `bind_attr_tokens` で
-//! `data-bind-attr` を明示付与している必要がある（`wire_splitter` の
-//! rustdoc 参照。`RESIZE_TRIGGER_RESERVED` に `data-bind-attr` は含まれない
-//! ため付与は可能）。
+//! （`wire_angle_slider` と同型）。`aria-valuenow` 等の属性は、アプリの
+//! `template!` が属性束縛として持つときに `Refresher::apply` が書き戻す。
 //!
 //! # `crate::keynav` へ統合しない理由
 //!
@@ -204,7 +201,7 @@ mod wiring {
     /// [`splitter_key_action`] への委譲・trigger index 導出をこの 1 関数に
     /// まとめる。
     ///
-    /// dispatch が構造フォールバックを誘発して resize-trigger ごと
+    /// dispatch が要素の差し替えを誘発して resize-trigger ごと
     /// 差し替えた場合は [`restore_trigger_focus`] で再描画後の同じ
     /// resize-trigger へフォーカスを戻し、連続した矢印キー操作が
     /// 途切れないようにする（`angle_slider::wiring::handle_keydown`/
@@ -282,7 +279,7 @@ mod wiring {
 
     /// 再描画をまたいで同じ resize-trigger を再解決するための識別子。
     ///
-    /// 構造フォールバック（[`crate::owned_dom::Refresher::apply`]）は
+    /// 要素の差し替え（一覧行の削除・アプリによる DOM の置き換え）は
     /// `state.view()` から DOM を作り直すため、要素参照も要素の同一性も
     /// 再描画をまたいで保持できない。Splitter Root の `id` と document
     /// 順序（trigger index）の組は、(1) 再解決時に
@@ -293,7 +290,7 @@ mod wiring {
     /// [`fandhe_frontend_headless_ui::splitter::resize_trigger`] はいずれも `id`
     /// 自動付与も必須付与もしないため、Root/resize-trigger に `id` を
     /// 付けない標準構成ではフォールバック自体が成立せずキーボード操作が
-    /// 構造フォールバック 1 回で途切れるため、フォールバック識別子に
+    /// 要素の差し替え 1 回で途切れるため、フォールバック識別子に
     /// 採用しない。
     ///
     /// resize-trigger は [`fandhe_frontend_headless_ui::splitter::resize_trigger`]
@@ -383,7 +380,7 @@ mod wiring {
         }
     }
 
-    /// keydown の dispatch 後、resize-trigger が構造フォールバックで
+    /// keydown の dispatch 後、resize-trigger が要素の差し替えで
     /// detach されていた場合に再描画後の同じ resize-trigger へフォーカスを
     /// 戻す（`angle_slider::wiring::restore_thumb_focus` と同型）。
     ///
