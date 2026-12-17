@@ -105,6 +105,9 @@ fn shift_after<S: SpanSlot>(
     Ok(())
 }
 
+/// 空バッファへの初回書き込みで先行確保する容量の上限（バイト）。
+const PREV_RESERVE_CAP: usize = 4096;
+
 /// `idx` の前回値を `next` にする（`None` なら末尾へ追加、`Some` なら範囲を置き換える）。
 ///
 /// - 前提: 呼び出し側は DOM へ書いた後に呼ぶ（書かずに失敗した値を前回値に残さないため）
@@ -120,7 +123,15 @@ pub(crate) fn set_prev<S: SpanSlot>(
     match old {
         None => {
             if buf.is_empty() {
-                buf.reserve(next.len().saturating_mul(slots.len()));
+                // 先行確保は上限付き。1 束縛だけ巨大な値で束縛数倍を要求しないため。
+                let extra = next
+                    .len()
+                    .saturating_mul(slots.len())
+                    .min(PREV_RESERVE_CAP)
+                    .max(next.len());
+                if buf.try_reserve(extra).is_err() {
+                    buf.reserve(next.len());
+                }
             }
             let start = u32::try_from(buf.len()).map_err(|_| PrevMismatch)?;
             u32::try_from(buf.len() + next.len()).map_err(|_| PrevMismatch)?;
@@ -390,6 +401,18 @@ mod tests {
         set_prev(&mut buf, &mut sl, 0, "XY").unwrap();
         assert_eq!(rd(&buf, &sl[0]), Some("XY"));
         assert_eq!(rd(&buf, &sl[1]), Some("abc"));
+    }
+
+    #[test]
+    fn prev_first_huge_value_does_not_reserve_per_slot() {
+        let mut sl: Vec<T> = (0..100).map(|_| T(None)).collect();
+        let mut buf = String::new();
+        let big = "a".repeat(1 << 20);
+        set_prev(&mut buf, &mut sl, 0, &big).unwrap();
+        assert!(buf.capacity() < 2 * big.len(), "cap={}", buf.capacity());
+        assert_eq!(rd(&buf, &sl[0]), Some(big.as_str()));
+        set_prev(&mut buf, &mut sl, 1, "x").unwrap();
+        assert_eq!(rd(&buf, &sl[1]), Some("x"));
     }
 
     #[test]
