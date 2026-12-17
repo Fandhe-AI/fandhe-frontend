@@ -6,7 +6,10 @@
 mod app;
 
 use app::{empty_page, has_dangerous_attr, ssr_page, App};
-use fandhe_frontend_wasm_full::owned_dom::OwnedRuntime;
+use fandhe_frontend_core::{template, Template};
+use fandhe_frontend_interactive::Component;
+use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+use std::borrow::Cow;
 use wasm_bindgen_test::*;
 use web_sys::{Document, Element};
 
@@ -212,5 +215,129 @@ fn payloads_written_through_view_transition_stay_text() {
         *rt.shared_component().borrow_mut() = hostile_app(p);
         rt.apply_with_view_transition();
         assert_inert(&root, p);
+    }
+}
+
+const PIC_ROW: Template = template!("li"[("img"("srcset" = bind)[])]);
+
+/// `srcset` を束縛した行だけを持つ一覧（キーと srcset の組）。
+#[derive(Default)]
+struct Pics {
+    rows: Vec<(String, String)>,
+}
+
+impl Component for Pics {
+    type Action = (bool, String, String);
+    fn update(&mut self, (is_push, k, v): Self::Action) {
+        if is_push {
+            self.rows.push((k, v));
+        } else if let Some(r) = self.rows.iter_mut().find(|r| r.0 == k) {
+            r.1 = v;
+        }
+    }
+    fn view(&self) -> fandhe_frontend_core::Node {
+        fandhe_frontend_core::text("")
+    }
+    fn decode_action(name: &str, payload: &str) -> Option<Self::Action> {
+        let (k, v) = payload.split_once('|')?;
+        match name {
+            "push" => Some((true, k.to_owned(), v.to_owned())),
+            "set" => Some((false, k.to_owned(), v.to_owned())),
+            _ => None,
+        }
+    }
+}
+
+impl OwnedView for Pics {
+    const REGIONS: &'static [Region] = &[Region::List {
+        container: "list",
+        row: PIC_ROW,
+    }];
+    fn value(&self, _region: usize, _b: usize) -> Option<Cow<'_, str>> {
+        None
+    }
+    fn row_count(&self, _r: usize) -> usize {
+        self.rows.len()
+    }
+    fn row_key(&self, _r: usize, row: usize) -> Cow<'_, str> {
+        Cow::Borrowed(self.rows[row].0.as_str())
+    }
+    fn row_value(&self, _r: usize, row: usize, _b: usize) -> Option<Cow<'_, str>> {
+        let v = self.rows[row].1.as_str();
+        (!v.is_empty()).then_some(Cow::Borrowed(v))
+    }
+}
+
+const BAD_SRCSETS: [&str; 4] = [
+    "javascript:alert(1) 1x",
+    "/a.png 1x, javascript:alert(1) 2x",
+    "JaVaScRiPt:alert(1) 2x",
+    "data:text/html,<script>alert(1)</script> 1x",
+];
+const SAFE_SRCSET: &str = "/a.png 1x, /b.png 2x";
+
+fn assert_srcset_absent(img: &Element, ctx: &str) {
+    assert!(!img.has_attribute("srcset"), "{ctx}");
+}
+
+fn first_img(root: &Element) -> Element {
+    root.query_selector("img").unwrap().unwrap()
+}
+
+/// 束縛した `srcset` は、危険な候補を含む更新で属性が外れ、安全な値で再び書かれる。
+/// 行ノードは作り直されない。
+#[wasm_bindgen_test]
+fn bound_srcset_rejects_dangerous_update_and_writes_safe() {
+    let root = empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", Pics::default()).unwrap();
+    rt.dispatch_action("push", &format!("k|{SAFE_SRCSET}"))
+        .unwrap();
+    let img = first_img(&root);
+    assert_eq!(img.get_attribute("srcset").as_deref(), Some(SAFE_SRCSET));
+    for bad in BAD_SRCSETS {
+        rt.dispatch_action("set", &format!("k|{bad}")).unwrap();
+        assert_srcset_absent(&img, bad);
+        assert!(first_img(&root).is_same_node(Some(&img)), "{bad}");
+        assert!(!has_dangerous_attr(&root), "{bad}");
+        rt.dispatch_action("set", &format!("k|{SAFE_SRCSET}"))
+            .unwrap();
+        assert_eq!(img.get_attribute("srcset").as_deref(), Some(SAFE_SRCSET));
+    }
+    let https = "https://example.com/c.png 1x";
+    rt.dispatch_action("set", &format!("k|{https}")).unwrap();
+    assert_eq!(img.get_attribute("srcset").as_deref(), Some(https));
+}
+
+/// 束縛した属性の毎回検証: 外部が書き換えた `srcset` は、次の反映で期待値へ戻るか外れる。
+/// 外部が行・親要素へ付けた属性の除去（REQ-1 の例外）とは別物。
+#[wasm_bindgen_test]
+fn bound_srcset_rewritten_externally_is_corrected_on_next_refresh() {
+    let root = empty_page(&doc());
+    let rt = OwnedRuntime::mount("root", Pics::default()).unwrap();
+    rt.dispatch_action("push", &format!("k|{SAFE_SRCSET}"))
+        .unwrap();
+    let img = first_img(&root);
+    img.set_attribute("srcset", "javascript:alert(1) 1x")
+        .unwrap();
+    rt.dispatch_action("set", &format!("k|{SAFE_SRCSET}"))
+        .unwrap();
+    assert_eq!(img.get_attribute("srcset").as_deref(), Some(SAFE_SRCSET));
+    img.set_attribute("srcset", "javascript:alert(1) 1x")
+        .unwrap();
+    rt.dispatch_action("set", &format!("k|{}", BAD_SRCSETS[1]))
+        .unwrap();
+    assert_srcset_absent(&img, "external rewrite then dangerous value");
+    assert!(!has_dangerous_attr(&root));
+}
+
+/// 危険な `srcset` の行を追加しても、`img` は作られるが `srcset` 属性は付かない。
+#[wasm_bindgen_test]
+fn bound_srcset_rejected_on_push() {
+    for bad in BAD_SRCSETS {
+        let root = empty_page(&doc());
+        let rt = OwnedRuntime::mount("root", Pics::default()).unwrap();
+        rt.dispatch_action("push", &format!("k|{bad}")).unwrap();
+        assert_srcset_absent(&first_img(&root), bad);
+        assert!(!has_dangerous_attr(&root), "{bad}");
     }
 }
