@@ -1,0 +1,99 @@
+== CSR
+-- create_ms
+vanilla      rep=5.9 range=5.8-6 p95=6.5 mean=6.05 runs=[5.8, 5.9, 5.9, 6, 6]
+react        rep=7.1 range=6.8-7.1 p95=7.7 mean=7.27 runs=[6.8, 7.1, 7, 7.1, 7.1]
+preact       rep=6.5 range=6.3-6.6 p95=7.3 mean=6.61 runs=[6.3, 6.6, 6.3, 6.5, 6.5]
+vue          rep=6.4 range=6.2-6.5 p95=7 mean=6.52 runs=[6.2, 6.3, 6.4, 6.5, 6.5]
+svelte       rep=7.9 range=7.7-8 p95=8.7 mean=8.05 runs=[7.7, 7.9, 7.9, 7.9, 8]
+lit          rep=7.5 range=7.3-7.6 p95=8.3 mean=7.58 runs=[7.3, 7.3, 7.6, 7.5, 7.5]
+fandhe       rep=7.0 range=6.9-7 p95=8.1 mean=7.18 runs=[6.9, 7, 7, 7, 7]
+-- update_ms
+vanilla      rep=6.8 range=6.7-7.1 p95=8 mean=7.02 runs=[6.8, 6.7, 6.8, 6.8, 7.1]
+react        rep=1.8 range=1.8-1.9 p95=2.1 mean=1.89 runs=[1.8, 1.8, 1.8, 1.9, 1.9]
+preact       rep=1.8 range=1.8-1.9 p95=2.1 mean=1.88 runs=[1.8, 1.8, 1.8, 1.8, 1.9]
+vue          rep=2.2 range=2.2-2.3 p95=2.6 mean=2.29 runs=[2.2, 2.2, 2.3, 2.3, 2.2]
+svelte       rep=2.2 range=2.2-2.3 p95=2.6 mean=2.27 runs=[2.2, 2.2, 2.3, 2.3, 2.2]
+lit          rep=1.6 range=1.6-1.7 p95=2 mean=1.7 runs=[1.6, 1.6, 1.7, 1.6, 1.6]
+fandhe       rep=1.6 range=1.6-1.7 p95=1.9 mean=1.68 runs=[1.6, 1.7, 1.6, 1.7, 1.6]
+-- clear_ms
+vanilla      rep=0.5 range=0.5-0.5 p95=0.6 mean=0.51 runs=[0.5, 0.5, 0.5, 0.5, 0.5]
+react        rep=0.9 range=0.9-0.9 p95=1.1 mean=0.94 runs=[0.9, 0.9, 0.9, 0.9, 0.9]
+preact       rep=0.6 range=0.6-0.6 p95=0.7 mean=0.62 runs=[0.6, 0.6, 0.6, 0.6, 0.6]
+vue          rep=0.8 range=0.7-0.8 p95=0.8 mean=0.71 runs=[0.8, 0.8, 0.7, 0.8, 0.7]
+svelte       rep=0.8 range=0.7-0.8 p95=0.9 mean=0.8 runs=[0.7, 0.8, 0.8, 0.8, 0.8]
+lit          rep=796.6 range=784.1-815.5 p95=1014.3 mean=812.03 runs=[815.5, 791.5, 809.7, 796.6, 784.1]
+fandhe       rep=0.6 range=0.5-0.6 p95=0.6 mean=0.55 runs=[0.5, 0.6, 0.6, 0.5, 0.6]
+-- create_op_ms
+vanilla      rep=0.6 range=0.6-0.6 p95=0.7 mean=0.59 runs=[0.6, 0.6, 0.6, 0.6, 0.6]
+react        rep=1.6 range=1.6-1.6 p95=1.8 mean=1.68 runs=[1.6, 1.6, 1.6, 1.6, 1.6]
+preact       rep=1.0 range=1-1 p95=1.1 mean=1.02 runs=[1, 1, 1, 1, 1]
+vue          rep=1.0 range=1-1 p95=1.2 mean=1.03 runs=[1, 1, 1, 1, 1]
+svelte       rep=2.4 range=2.4-2.5 p95=2.7 mean=2.42 runs=[2.4, 2.5, 2.4, 2.4, 2.4]
+lit          rep=1.5 range=1.5-1.5 p95=1.7 mean=1.51 runs=[1.5, 1.5, 1.5, 1.5, 1.5]
+fandhe       rep=1.4 range=1.4-1.5 p95=1.6 mean=1.45 runs=[1.4, 1.4, 1.4, 1.4, 1.5]
+-- update_op_ms
+vanilla      rep=1.2 range=1.1-1.2 p95=1.4 mean=1.22 runs=[1.2, 1.1, 1.2, 1.2, 1.2]
+react        rep=0.3 range=0.3-0.3 p95=0.4 mean=0.32 runs=[0.3, 0.3, 0.3, 0.3, 0.3]
+preact       rep=0.3 range=0.3-0.3 p95=0.4 mean=0.34 runs=[0.3, 0.3, 0.3, 0.3, 0.3]
+vue          rep=0.7 range=0.6-0.7 p95=0.8 mean=0.68 runs=[0.7, 0.6, 0.7, 0.7, 0.6]
+svelte       rep=0.7 range=0.7-0.7 p95=0.8 mean=0.69 runs=[0.7, 0.7, 0.7, 0.7, 0.7]
+lit          rep=0.1 range=0.1-0.1 p95=0.2 mean=0.11 runs=[0.1, 0.1, 0.1, 0.1, 0.1]
+fandhe       rep=0.1 range=0.1-0.1 p95=0.2 mean=0.12 runs=[0.1, 0.1, 0.1, 0.1, 0.1]
+-- clear_op_ms
+vanilla      rep=0.5 range=0.5-0.5 p95=0.6 mean=0.49 runs=[0.5, 0.5, 0.5, 0.5, 0.5]
+react        rep=0.9 range=0.9-0.9 p95=1 mean=0.91 runs=[0.9, 0.9, 0.9, 0.9, 0.9]
+preact       rep=0.6 range=0.6-0.6 p95=0.7 mean=0.6 runs=[0.6, 0.6, 0.6, 0.6, 0.6]
+vue          rep=0.7 range=0.7-0.8 p95=0.8 mean=0.7 runs=[0.7, 0.8, 0.7, 0.7, 0.7]
+svelte       rep=0.7 range=0.7-0.8 p95=0.9 mean=0.78 runs=[0.7, 0.7, 0.8, 0.7, 0.8]
+lit          rep=796.3 range=783.7-815 p95=1013.9 mean=811.66 runs=[815, 791.1, 809.5, 796.3, 783.7]
+fandhe       rep=0.5 range=0.5-0.6 p95=0.6 mean=0.54 runs=[0.5, 0.6, 0.5, 0.5, 0.6]
+== THIN
+-- create_ms
+fandhe-thin  rep=6.7 range=6.6-6.7 p95=7.1 mean=6.75 runs=[6.6, 6.6, 6.7, 6.7, 6.7]
+-- update_ms
+fandhe-thin  rep=7.7 range=7.5-7.7 p95=9 mean=7.89 runs=[7.7, 7.6, 7.5, 7.7, 7.7]
+-- clear_ms
+fandhe-thin  rep=0.5 range=0.5-0.5 p95=0.6 mean=0.51 runs=[0.5, 0.5, 0.5, 0.5, 0.5]
+-- create_op_ms
+fandhe-thin  rep=1.3 range=1.3-1.3 p95=1.4 mean=1.34 runs=[1.3, 1.3, 1.3, 1.3, 1.3]
+-- update_op_ms
+fandhe-thin  rep=1.9 range=1.8-1.9 p95=2.1 mean=1.92 runs=[1.9, 1.9, 1.9, 1.8, 1.9]
+-- clear_op_ms
+fandhe-thin  rep=0.5 range=0.5-0.5 p95=0.6 mean=0.49 runs=[0.5, 0.5, 0.5, 0.5, 0.5]
+== JUDGE
+create_ms: best=5.9 winners=['vanilla'] fandhe=7 range=6.9-7 -> FAIL
+   vs vanilla range=5.8-6 overlap=False
+update_ms: best=1.6 winners=['lit', 'fandhe'] fandhe=1.6 range=1.6-1.7 -> PASS(match)
+   vs lit range=1.6-1.7 overlap=True
+ANOMALY lit clear_ms=796.6
+clear_ms: best=0.5 winners=['vanilla'] fandhe=0.6 range=0.5-0.6 -> FAIL
+   vs vanilla range=0.5-0.5 overlap=True
+-- SSR rows1k
+fandhe-frontend  rep=0.1013 range=0.0973-0.1063 runs=[0.1063, 0.0973, 0.1057, 0.0985, 0.1013]
+vanilla          rep=0.5552 range=0.5399-0.5719 runs=[0.5399, 0.5552, 0.5708, 0.5549, 0.5719]
+react            rep=0.4425 range=0.4377-0.4526 runs=[0.4425, 0.4377, 0.4526, 0.448, 0.4418]
+preact           rep=0.3418 range=0.3387-0.3577 runs=[0.3418, 0.3483, 0.3577, 0.3414, 0.3387]
+vue              rep=0.4408 range=0.4234-0.4565 runs=[0.4234, 0.4408, 0.4296, 0.4565, 0.447]
+solid            rep=0.2252 range=0.2195-0.2285 runs=[0.2195, 0.2262, 0.2238, 0.2252, 0.2285]
+svelte           rep=0.1803 range=0.1725-0.1891 runs=[0.1757, 0.1891, 0.1725, 0.1845, 0.1803]
+lit              rep=0.7213 range=0.7087-0.7252 runs=[0.7222, 0.7087, 0.7144, 0.7213, 0.7252]
+dioxus           rep=0.3360 range=0.3312-0.4930 runs=[0.493, 0.3334, 0.3367, 0.3312, 0.336]
+sailfish         rep=0.0993 range=0.0934-0.2506 runs=[0.2506, 0.101, 0.0934, 0.0972, 0.0993]
+maud             rep=0.1033 range=0.1003-0.2516 runs=[0.2516, 0.1033, 0.1007, 0.1003, 0.1062]
+askama           rep=0.1418 range=0.1360-0.3172 runs=[0.3172, 0.1418, 0.136, 0.1461, 0.1363]
+hypertext        rep=0.0942 range=0.0909-0.2096 runs=[0.2096, 0.0943, 0.0935, 0.0942, 0.0909]
+leptos           rep=0.1531 range=0.1521-0.3370 runs=[0.337, 0.1521, 0.1531, 0.153, 0.1533]
+-- SSR with_tree_rows1k
+fandhe-frontend  rep=0.1771 range=0.1683-0.1832 runs=[0.1832, 0.1683, 0.1795, 0.1726, 0.1771]
+-- SSR writer_rows1k
+fandhe-frontend  rep=0.1434 range=0.1364-0.1515 runs=[0.1515, 0.1364, 0.1434, 0.139, 0.1435]
+== PAYLOAD
+fandhe       gzip=47738 brotli=39829 raw=114557 bootstrap.js:204/150 fandhe_bench.js:3841/3342 fandhe_bench_bg.wasm:43693/36337
+fandhe-thin  gzip=16832 brotli=14249 raw=36001 bootstrap.js:253/187 fandhe_thin_bench.js:1158/1019 fandhe_thin_bench_bg.wasm:15421/13043
+leptos       gzip=41609 brotli=34788 raw=107043 bootstrap.js:213/152 leptos_bench.js:3832/3402 leptos_bench_bg.wasm:37564/31234
+lit          gzip=7423 brotli=6706 raw=19059 bundle.js:7423/6706
+preact       gzip=5022 brotli=4573 raw=11910 bundle.js:5022/4573
+react        gzip=60773 brotli=52279 raw=195009 bundle.js:60773/52279
+svelte       gzip=21966 brotli=19752 raw=59239 bundle.js:21966/19752
+vanilla      gzip=570 brotli=485 raw=1174 bundle.js:570/485
+vue          gzip=25566 brotli=23209 raw=63521 bundle.js:25566/23209

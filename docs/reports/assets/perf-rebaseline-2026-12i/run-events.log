@@ -1,0 +1,57 @@
+2026-12-17 17:16:25 ROUND 1 start
+2026-12-17 17:16:25 done series=xtask-bench-ssr run=1 rc=0
+2026-12-17 17:16:26 done series=node-run_ssr run=1 rc=0
+2026-12-17 17:16:27 done series=rust-dioxus run=1 rc=0
+2026-12-17 17:16:27 done series=rust-sailfish run=1 rc=0
+2026-12-17 17:16:27 done series=rust-maud run=1 rc=0
+2026-12-17 17:16:28 done series=rust-askama run=1 rc=0
+2026-12-17 17:16:28 done series=rust-hypertext run=1 rc=0
+2026-12-17 17:16:28 done series=rust-leptos run=1 rc=0
+2026-12-17 17:17:04 done series=csr-run_csr run=1 rc=0
+2026-12-17 17:17:06 done series=csr-thin run=1 rc=0
+2026-12-17 17:17:06 ROUND 2 start
+2026-12-17 17:17:06 done series=xtask-bench-ssr run=2 rc=0
+2026-12-17 17:17:07 done series=node-run_ssr run=2 rc=0
+2026-12-17 17:17:07 done series=rust-sailfish run=2 rc=0
+2026-12-17 17:17:08 done series=rust-maud run=2 rc=0
+2026-12-17 17:17:08 done series=rust-askama run=2 rc=0
+2026-12-17 17:17:08 done series=rust-hypertext run=2 rc=0
+2026-12-17 17:17:08 done series=rust-leptos run=2 rc=0
+2026-12-17 17:17:08 done series=rust-dioxus run=2 rc=0
+2026-12-17 17:17:44 done series=csr-run_csr run=2 rc=0
+2026-12-17 17:17:46 done series=csr-thin run=2 rc=0
+2026-12-17 17:17:46 ROUND 3 start
+2026-12-17 17:17:46 done series=xtask-bench-ssr run=3 rc=0
+2026-12-17 17:17:47 done series=node-run_ssr run=3 rc=0
+2026-12-17 17:17:47 done series=rust-maud run=3 rc=0
+2026-12-17 17:17:47 done series=rust-askama run=3 rc=0
+2026-12-17 17:17:47 done series=rust-hypertext run=3 rc=0
+2026-12-17 17:17:48 done series=rust-leptos run=3 rc=0
+2026-12-17 17:17:48 done series=rust-dioxus run=3 rc=0
+2026-12-17 17:17:48 done series=rust-sailfish run=3 rc=0
+2026-12-17 17:18:24 done series=csr-run_csr run=3 rc=0
+2026-12-17 17:18:25 done series=csr-thin run=3 rc=0
+2026-12-17 17:18:25 ROUND 4 start
+2026-12-17 17:18:26 done series=xtask-bench-ssr run=4 rc=0
+2026-12-17 17:18:27 done series=node-run_ssr run=4 rc=0
+2026-12-17 17:18:27 done series=rust-askama run=4 rc=0
+2026-12-17 17:18:27 done series=rust-hypertext run=4 rc=0
+2026-12-17 17:18:27 done series=rust-leptos run=4 rc=0
+2026-12-17 17:18:28 done series=rust-dioxus run=4 rc=0
+2026-12-17 17:18:28 done series=rust-sailfish run=4 rc=0
+2026-12-17 17:18:28 done series=rust-maud run=4 rc=0
+2026-12-17 17:19:03 done series=csr-run_csr run=4 rc=0
+2026-12-17 17:19:05 done series=csr-thin run=4 rc=0
+2026-12-17 17:19:05 ROUND 5 start
+2026-12-17 17:19:05 done series=xtask-bench-ssr run=5 rc=0
+2026-12-17 17:19:07 done series=node-run_ssr run=5 rc=0
+2026-12-17 17:19:07 done series=rust-hypertext run=5 rc=0
+2026-12-17 17:19:07 done series=rust-leptos run=5 rc=0
+2026-12-17 17:19:07 done series=rust-dioxus run=5 rc=0
+2026-12-17 17:19:07 done series=rust-sailfish run=5 rc=0
+2026-12-17 17:19:07 done series=rust-maud run=5 rc=0
+2026-12-17 17:19:08 done series=rust-askama run=5 rc=0
+2026-12-17 17:19:43 done series=csr-run_csr run=5 rc=0
+2026-12-17 17:19:44 done series=csr-thin run=5 rc=0
+2026-12-17 17:19:45 done series=payload run=1 rc=0
+MEASURE_DONE

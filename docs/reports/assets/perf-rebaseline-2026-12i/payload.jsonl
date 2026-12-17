@@ -1,0 +1,9 @@
+{"framework":"fandhe","mode":"payload","files":[{"file":"bootstrap.js","raw":421,"gzip":204,"brotli":150},{"file":"fandhe_bench.js","raw":11747,"gzip":3841,"brotli":3342},{"file":"fandhe_bench_bg.wasm","raw":102389,"gzip":43693,"brotli":36337}],"total_raw":114557,"total_gzip":47738,"total_brotli":39829}
+{"framework":"fandhe-thin","mode":"payload","files":[{"file":"bootstrap.js","raw":555,"gzip":253,"brotli":187},{"file":"fandhe_thin_bench.js","raw":2948,"gzip":1158,"brotli":1019},{"file":"fandhe_thin_bench_bg.wasm","raw":32498,"gzip":15421,"brotli":13043}],"total_raw":36001,"total_gzip":16832,"total_brotli":14249}
+{"framework":"leptos","mode":"payload","files":[{"file":"bootstrap.js","raw":441,"gzip":213,"brotli":152},{"file":"leptos_bench.js","raw":11226,"gzip":3832,"brotli":3402},{"file":"leptos_bench_bg.wasm","raw":95376,"gzip":37564,"brotli":31234}],"total_raw":107043,"total_gzip":41609,"total_brotli":34788}
+{"framework":"lit","mode":"payload","files":[{"file":"bundle.js","raw":19059,"gzip":7423,"brotli":6706}],"total_raw":19059,"total_gzip":7423,"total_brotli":6706}
+{"framework":"preact","mode":"payload","files":[{"file":"bundle.js","raw":11910,"gzip":5022,"brotli":4573}],"total_raw":11910,"total_gzip":5022,"total_brotli":4573}
+{"framework":"react","mode":"payload","files":[{"file":"bundle.js","raw":195009,"gzip":60773,"brotli":52279}],"total_raw":195009,"total_gzip":60773,"total_brotli":52279}
+{"framework":"svelte","mode":"payload","files":[{"file":"bundle.js","raw":59239,"gzip":21966,"brotli":19752}],"total_raw":59239,"total_gzip":21966,"total_brotli":19752}
+{"framework":"vanilla","mode":"payload","files":[{"file":"bundle.js","raw":1174,"gzip":570,"brotli":485}],"total_raw":1174,"total_gzip":570,"total_brotli":485}
+{"framework":"vue","mode":"payload","files":[{"file":"bundle.js","raw":63521,"gzip":25566,"brotli":23209}],"total_raw":63521,"total_gzip":25566,"total_brotli":23209}

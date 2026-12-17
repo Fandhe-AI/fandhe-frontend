@@ -1,0 +1,510 @@
+=== 2026-12-17 17:16:25 series=xtask-bench-ssr run=1 load1=1.72
+17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+  4.9% syspolicyd
+  3.0% loginwindow
+  2.3% bluetoothd
+  2.1% runningboardd
+  2.1% sharingd
+  2.0% launchservicesd
+  1.7% trustd
+--- after: 17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+=== 2026-12-17 17:16:25 series=node-run_ssr run=1 load1=1.72
+17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+  5.0% trustd
+  3.5% syspolicyd
+  2.9% XprotectService
+  1.6% opendirectoryd
+  1.3% bluetoothd
+  1.3% sharingd
+  0.8% rapportd
+--- after: 17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+=== 2026-12-17 17:16:26 series=rust-dioxus run=1 load1=1.72
+17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+  8.8% mdworker_shared
+  7.3% mdworker_shared
+  3.2% trustd
+  3.0% backgroundtaskmanagementd
+  2.3% smd
+  1.6% bluetoothd
+  1.4% sharingd
+--- after: 17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+=== 2026-12-17 17:16:27 series=rust-sailfish run=1 load1=1.72
+17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+  3.5% syspolicyd
+  2.4% XprotectService
+  2.0% WindowServer
+  1.5% bluetoothd
+  1.4% sharingd
+  1.3% trustd
+  1.2% tccd
+--- after: 17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+=== 2026-12-17 17:16:27 series=rust-maud run=1 load1=1.72
+17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+  4.5% syspolicyd
+  1.6% bluetoothd
+  1.5% sharingd
+  1.2% opendirectoryd
+  0.9% rapportd
+  0.8% WindowServer
+  0.8% XprotectService
+--- after: 17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+=== 2026-12-17 17:16:27 series=rust-askama run=1 load1=1.72
+17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+  7.3% syspolicyd
+  4.9% XprotectService
+  2.9% tccd
+  1.9% trustd
+  1.4% bluetoothd
+  1.3% sharingd
+  1.1% opendirectoryd
+--- after: 17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+=== 2026-12-17 17:16:28 series=rust-hypertext run=1 load1=1.72
+17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+  6.5% syspolicyd
+  4.2% XprotectService
+  2.9% tccd
+  2.2% sharingd
+  2.2% WindowServer
+  2.2% bluetoothd
+  1.7% trustd
+--- after: 17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+=== 2026-12-17 17:16:28 series=rust-leptos run=1 load1=1.72
+17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+  6.7% syspolicyd
+  4.4% XprotectService
+  2.7% tccd
+  2.5% bluetoothd
+  2.4% sharingd
+  1.4% trustd
+  1.4% rapportd
+--- after: 17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+=== 2026-12-17 17:16:28 series=csr-run_csr run=1 load1=1.72
+17:16  up 67 days, 16:50, 1 user, load averages: 1.72 1.79 2.42
+  6.0% syspolicyd
+  4.4% XprotectService
+  2.7% tccd
+  1.8% sharingd
+  1.6% bluetoothd
+  1.3% trustd
+  1.2% mdworker_shared
+--- after: 17:17  up 67 days, 16:50, 1 user, load averages: 1.57 1.73 2.37
+=== 2026-12-17 17:17:04 series=csr-thin run=1 load1=1.57
+17:17  up 67 days, 16:50, 1 user, load averages: 1.57 1.73 2.37
+  23.7% fseventsd
+  8.5% mds
+  8.2% mds_stores
+  6.7% WindowServer
+  4.5% MenuBarAgent
+  2.8% launchservicesd
+  2.5% WindowManager
+--- after: 17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+=== 2026-12-17 17:17:06 series=xtask-bench-ssr run=2 load1=2.00
+17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+  23.8% fseventsd
+  9.4% mds
+  8.0% mds_stores
+  6.3% WindowServer
+  4.3% MenuBarAgent
+  2.2% backgroundtaskmanagementd
+  2.2% WindowManager
+--- after: 17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+=== 2026-12-17 17:17:06 series=node-run_ssr run=2 load1=2.00
+17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+  8.8% fseventsd
+  3.3% mds
+  3.0% mds_stores
+  3.0% syspolicyd
+  2.8% XprotectService
+  2.5% WindowServer
+  1.6% MenuBarAgent
+--- after: 17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+=== 2026-12-17 17:17:07 series=rust-sailfish run=2 load1=2.00
+17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+  3.0% rapportd
+  1.8% sharingd
+  1.2% com.apple.Virtualization.VirtualMachine
+  1.0% bluetoothd
+  0.4% nearbyd
+  0.4% com.apple.DriverKit-AppleBCMWLAN
+  0.4% secd
+--- after: 17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+=== 2026-12-17 17:17:07 series=rust-maud run=2 load1=2.00
+17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+  6.0% mdworker_shared
+  3.6% syspolicyd
+  2.7% XprotectService
+  2.3% opendirectoryd
+  1.9% rapportd
+  1.6% mds_stores
+  1.3% mds
+--- after: 17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+=== 2026-12-17 17:17:08 series=rust-askama run=2 load1=2.00
+17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+  7.2% syspolicyd
+  3.7% mdworker_shared
+  3.7% opendirectoryd
+  2.0% tccd
+  1.8% XprotectService
+  1.3% sharingd
+  1.3% rapportd
+--- after: 17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+=== 2026-12-17 17:17:08 series=rust-hypertext run=2 load1=2.00
+17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+  7.2% syspolicyd
+  4.5% opendirectoryd
+  4.2% XprotectService
+  3.4% tccd
+  2.3% mdworker_shared
+  1.8% trustd
+  1.2% zsh
+--- after: 17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+=== 2026-12-17 17:17:08 series=rust-leptos run=2 load1=2.00
+17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+  7.5% syspolicyd
+  5.5% XprotectService
+  4.9% opendirectoryd
+  4.2% tccd
+  2.2% trustd
+  1.4% mdworker_shared
+  1.3% zsh
+--- after: 17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+=== 2026-12-17 17:17:08 series=rust-dioxus run=2 load1=2.00
+17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+  11.2% syspolicyd
+  7.1% XprotectService
+  5.1% tccd
+  3.1% opendirectoryd
+  2.7% trustd
+  1.1% airportd
+  0.9% com.apple.DriverKit-AppleBCMWLAN
+--- after: 17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+=== 2026-12-17 17:17:08 series=csr-run_csr run=2 load1=2.00
+17:17  up 67 days, 16:50, 1 user, load averages: 2.00 1.82 2.40
+  8.0% syspolicyd
+  6.8% XprotectService
+  3.9% tccd
+  2.4% opendirectoryd
+  2.0% trustd
+  1.9% bluetoothd
+  1.7% rapportd
+--- after: 17:17  up 67 days, 16:51, 1 user, load averages: 1.73 1.78 2.35
+=== 2026-12-17 17:17:44 series=csr-thin run=2 load1=1.73
+17:17  up 67 days, 16:51, 1 user, load averages: 1.73 1.78 2.35
+  24.9% fseventsd
+  8.6% mds
+  8.2% mds_stores
+  8.0% WindowServer
+  4.3% MenuBarAgent
+  3.0% backgroundtaskmanagementd
+  2.5% launchservicesd
+--- after: 17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+=== 2026-12-17 17:17:46 series=xtask-bench-ssr run=3 load1=1.67
+17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+  8.5% WindowServer
+  4.5% MenuBarAgent
+  3.8% bluetoothd
+  2.3% sharingd
+  2.1% WindowManager
+  1.9% launchservicesd
+  1.8% cfprefsd
+--- after: 17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+=== 2026-12-17 17:17:46 series=node-run_ssr run=3 load1=1.67
+17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+  8.4% fseventsd
+  4.8% bluetoothd
+  3.7% cfprefsd
+  3.2% mds
+  2.7% mds_stores
+  2.7% XprotectService
+  2.6% syspolicyd
+--- after: 17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+=== 2026-12-17 17:17:47 series=rust-maud run=3 load1=1.67
+17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+  2.3% sharingd
+  2.2% bluetoothd
+  1.1% rapportd
+  0.8% nearbyd
+  0.7% trustd
+  0.7% backgroundtaskmanagementd
+  0.5% smd
+--- after: 17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+=== 2026-12-17 17:17:47 series=rust-askama run=3 load1=1.67
+17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+  5.8% mdworker_shared
+  5.0% syspolicyd
+  2.8% XprotectService
+  2.1% tccd
+  2.0% opendirectoryd
+  2.0% mds_stores
+  1.5% trustd
+--- after: 17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+=== 2026-12-17 17:17:47 series=rust-hypertext run=3 load1=1.67
+17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+  8.2% syspolicyd
+  4.6% XprotectService
+  3.6% mdworker_shared
+  3.4% tccd
+  3.4% opendirectoryd
+  2.6% sharingd
+  2.4% bluetoothd
+--- after: 17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+=== 2026-12-17 17:17:47 series=rust-leptos run=3 load1=1.67
+17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+  9.2% syspolicyd
+  5.9% XprotectService
+  4.2% opendirectoryd
+  3.5% tccd
+  2.2% mdworker_shared
+  1.6% sharingd
+  1.5% bluetoothd
+--- after: 17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+=== 2026-12-17 17:17:48 series=rust-dioxus run=3 load1=1.67
+17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+  9.4% syspolicyd
+  6.1% XprotectService
+  3.8% tccd
+  3.0% opendirectoryd
+  2.1% trustd
+  1.7% ControlCenter
+  1.6% sharingd
+--- after: 17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+=== 2026-12-17 17:17:48 series=rust-sailfish run=3 load1=1.67
+17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+  11.0% syspolicyd
+  7.8% XprotectService
+  4.2% tccd
+  3.6% opendirectoryd
+  2.3% trustd
+  1.0% sharingd
+  1.0% WindowServer
+--- after: 17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+=== 2026-12-17 17:17:48 series=csr-run_csr run=3 load1=1.67
+17:17  up 67 days, 16:51, 1 user, load averages: 1.67 1.76 2.35
+  6.7% syspolicyd
+  4.8% XprotectService
+  4.1% opendirectoryd
+  2.5% tccd
+  2.4% sharingd
+  2.2% bluetoothd
+  1.4% trustd
+--- after: 17:18  up 67 days, 16:52, 1 user, load averages: 1.90 1.83 2.35
+=== 2026-12-17 17:18:24 series=csr-thin run=3 load1=1.90
+17:18  up 67 days, 16:52, 1 user, load averages: 1.90 1.83 2.35
+  27.3% fseventsd
+  9.7% mds
+  9.3% mds_stores
+  7.6% WindowServer
+  4.8% MenuBarAgent
+  2.9% launchservicesd
+  2.6% loginwindow
+--- after: 17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+=== 2026-12-17 17:18:25 series=xtask-bench-ssr run=4 load1=1.83
+17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+  24.6% fseventsd
+  9.9% mds
+  8.4% mds_stores
+  6.0% WindowServer
+  4.0% MenuBarAgent
+  2.6% launchservicesd
+  2.4% loginwindow
+--- after: 17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+=== 2026-12-17 17:18:26 series=node-run_ssr run=4 load1=1.83
+17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+  9.1% fseventsd
+  3.5% mds
+  3.2% mds_stores
+  3.1% WindowServer
+  2.9% syspolicyd
+  2.7% XprotectService
+  1.5% MenuBarAgent
+--- after: 17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+=== 2026-12-17 17:18:27 series=rust-askama run=4 load1=1.83
+17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+  7.7% airportd
+  4.3% mDNSResponder
+  2.9% com.apple.DriverKit-AppleBCMWLAN
+  2.8% configd
+  2.1% sharingd
+  2.0% bluetoothd
+  1.2% rapportd
+--- after: 17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+=== 2026-12-17 17:18:27 series=rust-hypertext run=4 load1=1.83
+17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+  6.6% cfprefsd
+  6.0% mdworker_shared
+  5.5% airportd
+  4.7% bluetoothd
+  3.4% syspolicyd
+  2.9% trustd
+  2.9% backgroundtaskmanagementd
+--- after: 17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+=== 2026-12-17 17:18:27 series=rust-leptos run=4 load1=1.83
+17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+  4.6% syspolicyd
+  4.3% com.apple.DriverKit-AppleBCMWLAN
+  4.1% cfprefsd
+  3.7% mdworker_shared
+  3.4% opendirectoryd
+  3.3% airportd
+  3.0% bluetoothd
+--- after: 17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+=== 2026-12-17 17:18:27 series=rust-dioxus run=4 load1=1.83
+17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+  9.5% syspolicyd
+  5.5% XprotectService
+  4.0% tccd
+  2.7% opendirectoryd
+  2.6% trustd
+  2.0% bluetoothd
+  1.7% sharingd
+--- after: 17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+=== 2026-12-17 17:18:28 series=rust-sailfish run=4 load1=1.83
+17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+  7.3% syspolicyd
+  4.5% XprotectService
+  3.2% tccd
+  2.6% opendirectoryd
+  2.1% trustd
+  1.9% bluetoothd
+  1.9% sharingd
+--- after: 17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+=== 2026-12-17 17:18:28 series=rust-maud run=4 load1=1.83
+17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+  9.5% syspolicyd
+  5.7% XprotectService
+  5.6% mDNSResponder
+  4.2% tccd
+  3.3% opendirectoryd
+  2.4% trustd
+  1.5% sharingd
+--- after: 17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+=== 2026-12-17 17:18:28 series=csr-run_csr run=4 load1=1.83
+17:18  up 67 days, 16:52, 1 user, load averages: 1.83 1.82 2.34
+  10.9% syspolicyd
+  6.4% XprotectService
+  4.7% tccd
+  4.2% opendirectoryd
+  3.4% mDNSResponder
+  2.7% trustd
+  2.1% sharingd
+--- after: 17:19  up 67 days, 16:52, 1 user, load averages: 2.06 1.89 2.35
+=== 2026-12-17 17:19:03 series=csr-thin run=4 load1=2.06
+17:19  up 67 days, 16:52, 1 user, load averages: 2.06 1.89 2.35
+  7.9% WindowServer
+  2.1% bluetoothd
+  2.0% sharingd
+  1.2% WindowManager
+  1.1% rapportd
+  0.7% nearbyd
+  0.4% fontd
+--- after: 17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+=== 2026-12-17 17:19:05 series=xtask-bench-ssr run=5 load1=2.37
+17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+  8.0% WindowServer
+  5.5% fseventsd
+  4.8% MenuBarAgent
+  2.8% bluetoothd
+  2.5% mds
+  2.3% backgroundtaskmanagementd
+  2.2% launchservicesd
+--- after: 17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+=== 2026-12-17 17:19:05 series=node-run_ssr run=5 load1=2.37
+17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+  9.9% fseventsd
+  5.0% XprotectService
+  3.9% bluetoothd
+  3.4% mds
+  3.3% syspolicyd
+  3.1% mds_stores
+  2.6% sharingd
+--- after: 17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+=== 2026-12-17 17:19:07 series=rust-hypertext run=5 load1=2.37
+17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+  1.5% sharingd
+  1.5% bluetoothd
+  1.2% WindowServer
+  1.0% ControlCenter
+  0.6% rapportd
+  0.5% nearbyd
+  0.2% fseventsd
+--- after: 17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+=== 2026-12-17 17:19:07 series=rust-leptos run=5 load1=2.37
+17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+  6.0% mdworker_shared
+  5.3% syspolicyd
+  2.8% XprotectService
+  2.5% bluetoothd
+  2.4% sharingd
+  2.2% mds_stores
+  2.0% tccd
+--- after: 17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+=== 2026-12-17 17:19:07 series=rust-dioxus run=5 load1=2.37
+17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+  5.0% syspolicyd
+  3.7% mdworker_shared
+  3.2% opendirectoryd
+  2.8% trustd
+  1.8% XprotectService
+  1.6% bluetoothd
+  1.6% smd
+--- after: 17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+=== 2026-12-17 17:19:07 series=rust-sailfish run=5 load1=2.37
+17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+  7.5% syspolicyd
+  6.8% XprotectService
+  3.5% tccd
+  3.3% trustd
+  2.5% opendirectoryd
+  2.1% bluetoothd
+  1.9% com.apple.Virtualization.VirtualMachine
+--- after: 17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+=== 2026-12-17 17:19:07 series=rust-maud run=5 load1=2.37
+17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+  7.0% syspolicyd
+  4.2% XprotectService
+  3.6% opendirectoryd
+  2.1% tccd
+  2.0% trustd
+  1.7% bluetoothd
+  1.1% sharingd
+--- after: 17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+=== 2026-12-17 17:19:07 series=rust-askama run=5 load1=2.37
+17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+  7.1% syspolicyd
+  5.8% XprotectService
+  4.3% opendirectoryd
+  3.4% tccd
+  2.2% trustd
+  1.7% bluetoothd
+  1.3% sharingd
+--- after: 17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+=== 2026-12-17 17:19:08 series=csr-run_csr run=5 load1=2.37
+17:19  up 67 days, 16:52, 1 user, load averages: 2.37 1.96 2.37
+  9.3% syspolicyd
+  6.6% XprotectService
+  4.6% opendirectoryd
+  4.3% tccd
+  2.5% trustd
+  1.3% zsh
+  1.0% notifyd
+--- after: 17:19  up 67 days, 16:53, 1 user, load averages: 2.21 1.98 2.35
+=== 2026-12-17 17:19:43 series=csr-thin run=5 load1=2.21
+17:19  up 67 days, 16:53, 1 user, load averages: 2.21 1.98 2.35
+  21.1% fseventsd
+  17.3% WindowServer
+  7.3% mds
+  6.7% mds_stores
+  4.2% MenuBarAgent
+  3.7% mDNSResponder
+  2.5% launchservicesd
+--- after: 17:19  up 67 days, 16:53, 1 user, load averages: 2.21 1.98 2.35
+=== 2026-12-17 17:19:44 series=payload run=1 load1=2.21
+17:19  up 67 days, 16:53, 1 user, load averages: 2.21 1.98 2.35
+  26.0% fseventsd
+  9.4% mds
+  8.3% mds_stores
+  6.6% WindowServer
+  4.6% MenuBarAgent
+  2.5% launchservicesd
+  2.4% backgroundtaskmanagementd
+--- after: 17:19  up 67 days, 16:53, 1 user, load averages: 2.21 1.98 2.35
