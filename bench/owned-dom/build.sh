@@ -8,6 +8,8 @@
 # ツール整合性の検証は bench/csr/fandhe/build.sh と同一方式で、wasm-bindgen-cli と wasm-opt は
 # 版不一致・未導入で fail-closed に停止する（明示オプトアウトは BENCH_SKIP_WASM_OPT=1 のみ。
 # meta.json の "wasm_opt" へ "skipped" を記録する）。
+# ビルド機の絶対パスは remap で wasm へ残さず、最終 wasm を fail-closed で検査する
+# （bench/wasm-path-remap.sh。RUSTFLAGS・CARGO_ENCODED_RUSTFLAGS があれば停止する）。
 #
 # シェル変数はすべてクォートする（.claude/rules/security.md A01/A03）。
 set -euo pipefail
@@ -17,6 +19,8 @@ crate_dir="${script_dir}"
 # wasm-opt の版 pin（WASM_OPT_EXPECTED_VERSION）は bench/wasm-opt-pin.sh が唯一の定義。
 # shellcheck source=../wasm-opt-pin.sh
 . "${script_dir}/../wasm-opt-pin.sh"
+# shellcheck source=../wasm-path-remap.sh
+. "${script_dir}/../wasm-path-remap.sh"
 manifest="${crate_dir}/Cargo.toml"
 lock="${crate_dir}/Cargo.lock"
 out_dir="${script_dir}/../csr/dist/owned-dom"
@@ -100,7 +104,9 @@ if [ "${installed_version}" != "${expected_version}" ]; then
 fi
 
 # --- (c) wasm32 ビルド ---
+bench_wasm_path_remap_init "${script_dir}/../.." "${target_dir}"
 cargo build \
+  "${BENCH_WASM_REMAP_CARGO_ARGS[@]}" \
   --manifest-path "${manifest}" \
   --target wasm32-unknown-unknown \
   --release \
@@ -221,6 +227,8 @@ if ! node "${script_dir}/../wasm-sections.mjs" --forbid name,producers "${bg_was
   echo "fix: pass --remove-name-section --remove-producers-section to wasm-bindgen and --strip-debug --strip-producers to wasm-opt." >&2
   exit 1
 fi
+# ビルド機の絶対パスが残っていないこと（wasm-opt を skip した経路も検査する）。
+bench_wasm_assert_no_build_paths "${bg_wasm}"
 
 # --- (g) meta.json（bench/PROTOCOL.md §1 の framework/version 表記に対応） ---
 # "wasm_opt" は payload/measure.mjs が読む契約フィールド（§2.3）:

@@ -240,7 +240,7 @@ fail-closed でエラー終了、`"skipped"` の場合は fandhe の結果 JSON 
 `node bench/wasm-sections.test.mjs`。app テンプレート（`templates/app/tools/wasm/build.sh`）も同じ
 フラグだが、利用者環境に node を要求しないため検査は build.sh に持たず、
 `node bench/wasm-sections.mjs --forbid name,producers <static/wasm/*_bg.wasm>` を手動で当てる。
-**ビルド機の絶対パス（#4527）**: 4 構成の `build.sh`（csr の fandhe・fandhe-thin・leptos、jfb の fandhe）は
+**ビルド機の絶対パス（#4527・#4536）**: 5 構成の `build.sh`（csr の fandhe・fandhe-thin・leptos、jfb の fandhe、`owned-dom` スパイク）は
 `bench/wasm-path-remap.sh` を source し、cargo へ `--config target.wasm32-unknown-unknown.rustflags=[--remap-path-prefix...]`
 を渡して、ホーム・cargo home・rust-src・リポジトリの絶対パスを wasm へ残さない（payload が機械のパス長に依存しない）。
 wasm-opt の後に最終 `_bg.wasm` を検査し、残っていれば停止する（値は出さずラベルだけ報告）。
