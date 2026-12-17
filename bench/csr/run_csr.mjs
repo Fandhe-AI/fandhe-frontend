@@ -19,12 +19,15 @@
 // 計測前に「既定エスケープ経路のみで label が安全にテキスト挿入されているか」を検証し
 // （XSS 回帰の代理指標）、fail-closed で不合格を検知する。
 //
+// `--reps <n>` で create/update/clear の反復数を変えられる（既定 25。結果 JSON の iters で確かめる）。
+//
 // 統計（mean/p50/p95/min）は crates/xtask/src/bench_ssr.rs の percentile()（floor(p*(n-1)) 番目）と
 // 同一アルゴリズムで揃える。
 import { chromium } from "playwright-core";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ALL_FRAMEWORKS, EXPLICIT_FRAMEWORKS, parseFrameworkCliArgs } from "./frameworks.mjs";
+import { extractRepsArg } from "./lib/reps-arg.mjs";
 import {
   assertNoAllocCounter,
   callBench,
@@ -98,7 +101,7 @@ async function timedRuns(page, op, reps, before) {
 // 追加操作（swap / remove / select。#4367 のスパイクだけが持つ）。3 つ揃ったときだけ検証・計測する。
 const EXTRA_OPS = ["swap", "remove", "select"];
 
-async function runFramework(browser, name, chromiumNote, extraOps) {
+async function runFramework(browser, name, chromiumNote, extraOps, reps) {
   const distDir = frameworkDistDir(name);
   if (!existsSync(join(distDir, "index.html"))) {
     console.error(`[run] ${name}: skip (not built)`);
@@ -154,7 +157,7 @@ async function runFramework(browser, name, chromiumNote, extraOps) {
 
     await warmup(page, 5);
 
-    const REPS = 25;
+    const REPS = reps;
     const createDurations = await timedRuns(page, "create", REPS, "clear");
     // update は毎回、未計測の create（settleOp 経由。layout flush 込みの
     // リセット）で未更新の 1,000 行へ戻してから計測する。before を
@@ -215,7 +218,14 @@ async function main() {
   // 既定実行の対象・欠落判定（ALL_FRAMEWORKS）には含めない。
   // `--extra-ops`: swap / remove / select も計測する（これらを持つスパイク構成のみ。持たない対象は fail-closed）。
   // extraFlags は frameworks.mjs の parseFrameworkCliArgs が既に受理し、指定分を parsed.flags で返す。
-  const parsed = parseFrameworkCliArgs(process.argv.slice(2), EXPLICIT_FRAMEWORKS, {
+  // `--reps <1..1000>`（既定 25）は先に取り除く（PROTOCOL §2.2）。
+  const repsArg = extractRepsArg(process.argv.slice(2));
+  if (repsArg.error) {
+    console.error(`[run] ${repsArg.error}`);
+    process.exitCode = 1;
+    return;
+  }
+  const parsed = parseFrameworkCliArgs(repsArg.rest, EXPLICIT_FRAMEWORKS, {
     extraFlags: ["--extra-ops"],
   });
   if (parsed.error) {
@@ -252,7 +262,7 @@ async function main() {
     for (const name of targets) {
       let result;
       try {
-        result = await runFramework(browser, name, chromiumNote, parsed.flags.has("--extra-ops"));
+        result = await runFramework(browser, name, chromiumNote, parsed.flags.has("--extra-ops"), repsArg.reps);
       } catch (err) {
         // 1 フレームワークの実行時エラー（壊れた dist・meta.json 契約違反・
         // ページ内例外等）で残りの計測結果まで失わないよう、該当

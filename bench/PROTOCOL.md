@@ -150,6 +150,10 @@ js-framework-benchmark（JFB）は上表とは別系統の比較である。
   いなかったため是正した（PR #1370 レビュー指摘）。いずれのリセット
   手順も同じ layout flush 付きで未計測実行し、リセット由来の pending な
   レイアウト再計算が後続の計測値へ混入しないようにする
+- 反復数の変更: `--reps <1..1000>`（既定 25）で create / update / clear（`--extra-ops`
+  の各操作を含む）の反復数を変えられる。ウォームアップの 5 往復は変えない。範囲外・
+  非整数・値の欠落・重複はブラウザ起動前に終了コード 1 で拒否する。KPI の比較値は
+  既定のまま測る。変えた計測はレポートに回数を書き、結果 JSON の `iters` で確かめる
 - 実行系: playwright-core + システム chromium（ヘッドレス）。ブラウザ
   バイナリはダウンロードせず、`BENCH_CHROMIUM` 環境変数または既知パスから
   検出する。配信は 127.0.0.1 バインドのローカル http サーバ
@@ -284,6 +288,7 @@ done
 bash bench/csr/fandhe/build.sh
 node bench/csr/build.mjs
 node bench/csr/run_csr.mjs                            # 7 種の JSON
+node bench/csr/run_csr.mjs --framework vanilla --reps 100   # 反復を増やす（既定 25。事前宣言した計測だけ）
 
 # 3) payload（既定は CSR 7 種 + leptos + fandhe-thin の 9 種。leptos・fandhe-thin は先に build.sh が要る）
 bash bench/csr/leptos/build.sh
@@ -469,7 +474,8 @@ JFB（js-framework-benchmark）への fandhe 移植は §9 の手順で測る
 単発として扱う（ADR §3.5）。比較値として報告するときは次を守る。
 
 - **ラン**: ハーネスのプロセスを 1 回起動することを 1 ラン（run）と呼ぶ。
-  ウォームアップと反復の回数はラン内の定義（§2）に従い変えない
+  ウォームアップと反復の回数はラン内の定義（§2）に従い変えない。例外は、揺れの確認など
+  レポートで事前に宣言した計測に限り、`run_csr.mjs --reps <n>` で反復を増やすこと（§2.2）
 - **ラン数**: 独立した 5 ラン以上（N ≥ 5、奇数を推奨）。「5 回」はラン内の
   反復回数ではない。全フレームワークを同じ日・同じ環境・同じコミットで、
   ラン単位に交互に計測する（ラン 1 で全種、ラン 2 で全種、…）。時間帯の
