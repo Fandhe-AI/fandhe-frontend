@@ -6,11 +6,12 @@
 //! 両消費者を走査し、`nested_cargo_feature_args` を呼ぶこと・手書きの `"--features"` が無いことを固定する。
 //! 共有は `#[path]` のソースレベルで行う（`build.rs` は自 lib を `build-dependencies` にできない）。
 //!
-//! 7 件（`wasm-bindgen-exports` / `collapsible` / `dialog` / `popover` / `tooltip` / `position` / `action-keydown`）
+//! 8 件（`wasm-bindgen-exports` / `headless-wiring` / `collapsible` / `dialog` / `popover` / `tooltip` / `position` / `action-keydown`）
 //! の判断根拠:
 //!
 //! - REQ-11 のワークロード（カウンター・フォーム入力・動的リスト更新相当）は常時配線の `events::wire_events` と
 //!   束縛点更新で成立し、scope feature を要求しない（理論下限は `wasm-bindgen-exports` のみ）。
+//! - `headless-wiring` は `collapsible` 等が含意するが、配布が headless クリック配線に依存することを明示するため書く。
 //! - `collapsible`/`dialog`/`popover`/`tooltip` は `crates/wasm-full/src/keynav.rs` に cfg 分岐が無く、keynav off でも
 //!   WAI-ARIA 上のキーボード操作が欠けない。keynav の match arm を持つ他の scope feature と、単体 14〜28 KB を占める
 //!   `keynav`・`focus-visible`（評価文書 §5）は、keyboard 操作を欠いた部品を出荷しないよう除外する。
@@ -25,6 +26,7 @@
 /// が機械検証する）。
 pub const WASM_DIST_FEATURES: &[&str] = &[
     "wasm-bindgen-exports",
+    "headless-wiring",
     "collapsible",
     "dialog",
     "popover",
@@ -86,7 +88,7 @@ mod tests {
         assert_eq!(args[1], "--features");
         assert_eq!(
             args[2],
-            "wasm-bindgen-exports,collapsible,dialog,popover,tooltip,position,action-keydown"
+            "wasm-bindgen-exports,headless-wiring,collapsible,dialog,popover,tooltip,position,action-keydown"
         );
     }
 }

@@ -977,6 +977,9 @@ pub use wiring::{wire_headless_events, wire_headless_events_scoped};
 /// も呼び、tabs の `indicator` パーツの位置・寸法を CSS 変数へ同期する
 /// （イシュー #2211）。
 ///
+/// 直接利用の公開 API。`OwnedRuntime` の自動配線は feature `headless-wiring`
+/// （scope feature が含意）でゲートされ、`position` の自動再配置もこれを前提とする。
+///
 /// 同様に `crate::position::wiring::reposition_within` も呼び、popover /
 /// tooltip / menu / select の `positioner` へ実座標（`--fandhe-x`/
 /// `--fandhe-y`/`--fandhe-arrow-x`/`--fandhe-arrow-y`）を自動的に反映する

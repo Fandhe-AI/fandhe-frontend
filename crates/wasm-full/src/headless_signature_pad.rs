@@ -42,8 +42,8 @@
 //! `wire_headless_component` は `MAPPING_TABLE` 全行（signature-pad と無関係な
 //! 全 headless-ui 部品のクリック dispatch）を一括で担う汎用配線のため
 //! `wiring::wire_signature_pad_component` からは呼ばず、`lib.rs` の
-//! `headless::wire_headless_component`（`events::wire_events` と同じくどの feature にも
-//! ゲートされない常時配線）が 1 回だけ登録する。`signature-pad` feature を
+//! `headless::wire_headless_component`（`signature-pad` が含意する
+//! `headless-wiring` でゲートされた配線）が 1 回だけ登録する。`signature-pad` feature を
 //! 無効化しても他の headless-ui 部品のクリック配線は失われない。
 //! `wiring::wire_signature_pad_component` はポインタ座標収集配線のみを組み込む。
 //!

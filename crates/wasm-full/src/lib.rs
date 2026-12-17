@@ -319,10 +319,9 @@
 //!
 //! `headless_signature_pad::wire_signature_pad_component` が配線するのは
 //! SignaturePad のポインタ座標収集のみで、ClearTrigger のクリック配線は
-//! `Self::wire_headless`（`headless::wire_headless_component` 経由、
-//! `default-features = false` でも feature ゲートされない常時配線）が担う。
-//! `OwnedRuntime::mount`/`hydrate` を使う利用者は `Self::wire_headless`
-//! が自動的に呼ばれるため影響しないが、`OwnedRuntime` を経由せず
+//! `OwnedRuntime` が `headless-wiring`（`signature-pad` が含意）で
+//! 配線する `headless::wire_headless_component` が担う。
+//! `OwnedRuntime::mount`/`hydrate` を使う利用者は自動配線されるため影響しないが、`OwnedRuntime` を経由せず
 //! `wire_signature_pad_component` を直接呼ぶ利用者（自前のマウント処理を
 //! 組み立てているアプリ）は、既定 feature 構成であっても ClearTrigger の
 //! クリック配線を得られない。上記 `default-features = false` 節の feature
@@ -331,16 +330,24 @@
 //! 従来どおり ClearTrigger のクリックを配線するには、
 //! `wire_signature_pad_component` の呼び出しに加えて
 //! `headless::wire_headless_component` を同じ `root`/`component` へ
-//! 明示的に呼ぶこと（`Self::wire_headless` の実装と同型の呼び出しで足りる。
-//! `on_update` は SignaturePad 側と同じ束縛点更新ロジックを渡してよい）。
+//! 明示的に呼ぶこと
+//! （`on_update` は SignaturePad 側と同じ束縛点更新ロジックを渡してよい）。
+//!
+//! ## `headless-wiring`
+//!
+//! feature `headless-wiring`（既定 on）が `OwnedRuntime` の headless クリック配線
+//! （`headless::wire_headless_component`。content_height・tabs_indicator の同期を含む）と
+//! readonly RadioGroup の click guard の配線をゲートする。全 scope feature
+//! （`listbox` を除く）が含意する。`default-features = false` で scope feature を
+//! 選ばない構成ではこれらは配線されず、`position` の自動再配置も働かない。
+//! `events::wire_events` だけが feature に関わらず常時配線される。
 //!
 //! ## `keynav` off 時の注意
 //!
 //! readonly RadioGroup の click capture 保護は
 //! `keynav::wire_readonly_click_guard` へ分離済みで、`keynav` の
-//! 有効/無効に関わらず常時登録される
-//! （`docs/design/wasm-full-feature-gating-evaluation.md` §11
-//! 条件 4）。`keynav` を off にした場合に失われるのはキーボード操作
+//! 有効/無効に関わらず `headless-wiring` で登録される
+//! （`docs/design/wasm-full-headless-wiring-gate.md`）。`keynav` を off にした場合に失われるのはキーボード操作
 //! （Arrow/Home/End/typeahead 等）のみである。
 //!
 //! ## 新規配線を追加する場合の規約
@@ -405,8 +412,9 @@
 //! 節と同じ境界）。
 //!
 //! readonly RadioGroup の click capture 保護（`keynav::wire_readonly_click_guard`）
-//! はいずれの scope feature にも依存しない常時配線のまま（`keynav::wire_keynav`
-//! から分離済みで、`radio-group` を off にしても保護は失われない。
+//! は `keynav` に依存せず `headless-wiring`（全 scope feature が含意）で配線される
+//! （`keynav::wire_keynav` から分離済みで、`radio-group` を off にしても `headless-wiring` が
+//! 有効な限り保護は失われない。
 //! `crates/wasm-full/tests/keynav_browser.rs` の
 //! `radio_group_readonly_click_is_suppressed_by_readonly_click_guard_without_wire_keynav`
 //! が実測で固定する）。

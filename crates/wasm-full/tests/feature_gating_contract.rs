@@ -24,9 +24,9 @@
 //!    不変条件、`.claude/rules/coding-rust.md` #638 系の semver 方針とも
 //!    整合）。
 //! 4. `keynav.rs` の `pub fn wire_readonly_click_guard` 定義に `#[cfg(feature`
-//!    が付与されていないこと（readonly RadioGroup の click capture 保護が
-//!    いかなる feature にも依存しない常時配線であるという不変条件、イシュー #2333）。
-//!    `owned_dom.rs` の呼び出し側は `owned_runtime_wire_calls_are_cfg_gated` が固定する。
+//!    が付与されていないこと（直接利用の公開 API）。`owned_dom.rs` の自動配線の呼び出し側は
+//!    feature `headless-wiring` でゲートされ、全 scope feature（`listbox` 除く）が
+//!    `headless-wiring` を含意する。呼び出し側は `owned_runtime_wire_calls_are_cfg_gated` が固定する。
 
 use std::fs;
 use std::path::PathBuf;
@@ -287,11 +287,16 @@ fn scope_features_referenced_in_source_are_declared_and_defaulted_in_cargo_toml(
     let features_section = &cargo_toml[features_section_start..];
 
     for feature in &scope_features {
-        let decl = format!("\n{feature} = []\n");
+        // `listbox` は keynav 専用で配線に関与しないため `headless-wiring` を含意しない。
+        let decl = if feature == "listbox" {
+            format!("\n{feature} = []\n")
+        } else {
+            format!("\n{feature} = [\"headless-wiring\"]\n")
+        };
         assert!(
             features_section.contains(&decl),
             "feature_gating_contract: Cargo.toml の [features] に \
-             \"{feature} = []\" 宣言が見つからない"
+             {decl:?} 宣言が見つからない"
         );
         let default_entry = format!("\"{feature}\",\n");
         assert!(
@@ -316,7 +321,7 @@ fn scope_features_referenced_in_source_are_declared_and_defaulted_in_cargo_toml(
 }
 
 #[test]
-fn readonly_click_guard_wiring_is_never_feature_gated() {
+fn readonly_click_guard_definition_is_never_feature_gated() {
     let keynav_path = crate_root().join("src/keynav.rs");
     let keynav_src = fs::read_to_string(&keynav_path).expect("src/keynav.rs must be readable");
     let keynav_lines: Vec<&str> = keynav_src.lines().collect();
@@ -343,7 +348,7 @@ fn readonly_click_guard_wiring_is_never_feature_gated() {
             !prev_line.starts_with("#[cfg(feature"),
             "feature_gating_contract: keynav.rs の \
              pub fn wire_readonly_click_guard 定義自体に feature cfg が \
-             付与されている（常時配線の不変条件への違反）"
+             付与されている（直接利用の公開 API は cfg なしであること）"
         );
     }
 }
@@ -440,7 +445,7 @@ const OWNED_WIRE_METHODS: &[(&str, &str)] = &[
 ];
 
 /// `OwnedRuntime::wire` の feature ゲート付き配線は直前行が対応する cfg、
-/// readonly click guard は常時配線（cfg なし）であること。
+/// headless クリック配線と readonly click guard は `headless-wiring` の cfg であること。
 #[test]
 fn owned_runtime_wire_calls_are_cfg_gated() {
     let src = fs::read_to_string(crate_root().join("src/owned_dom.rs")).expect("owned_dom.rs");
@@ -478,9 +483,14 @@ fn owned_runtime_wire_calls_are_cfg_gated() {
     }
 
     let guard = expect_once("crate::keynav::wire_readonly_click_guard(root.clone())?;");
+    assert_eq!(
+        trimmed[guard - 1],
+        "#[cfg(feature = \"headless-wiring\")]",
+        "readonly click guard は `headless-wiring` でゲートされること"
+    );
     assert!(
-        !trimmed[guard - 1].starts_with("#[cfg("),
-        "readonly click guard は feature に依存させない常時配線であること"
+        cargo.contains("\nheadless-wiring = []\n") && cargo.contains("  \"headless-wiring\","),
+        "`headless-wiring` が Cargo.toml の [features] と default に存在すること"
     );
 }
 
@@ -617,10 +627,10 @@ fn owned_runtime_component_wiring_is_cfg_gated() {
     }
 }
 
-/// `OwnedRuntime::wire` の headless クリック配線と readonly click guard は常時配線、
-/// `wire_keynav` は `keynav` feature 付きの 1 文であること（旧 `Runtime` と同じ不変条件）。
+/// `OwnedRuntime::wire` の headless クリック配線と readonly click guard は `headless-wiring`、
+/// `wire_keynav` は `keynav` feature 付きの 1 文であること。
 #[test]
-fn owned_runtime_wire_keeps_headless_ungated_and_keynav_gated() {
+fn owned_runtime_wire_gates_headless_by_wiring_feature_and_keynav_by_keynav() {
     let src = fs::read_to_string(crate_root().join("src/owned_dom.rs"))
         .expect("src/owned_dom.rs must be readable");
     let lines = meaningful_lines(&src);
@@ -634,13 +644,14 @@ fn owned_runtime_wire_keeps_headless_ungated_and_keynav_gated() {
         assert_eq!(hits.len(), 1, "{needle} must appear exactly once");
         lines[hits[0] - 1].1.trim().to_string()
     };
-    for ungated in [
+    for gated in [
         "crate::headless::wire_headless_component(",
         "crate::keynav::wire_readonly_click_guard(root.clone())?;",
     ] {
-        assert!(
-            !prev_of(ungated).starts_with("#[cfg("),
-            "{ungated} must not be feature-gated"
+        assert_eq!(
+            prev_of(gated),
+            "#[cfg(feature = \"headless-wiring\")]",
+            "{gated} must be gated by headless-wiring"
         );
     }
     assert_eq!(

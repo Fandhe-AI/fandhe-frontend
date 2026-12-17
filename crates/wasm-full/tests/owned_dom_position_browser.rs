@@ -9,7 +9,11 @@
 //! のため、`window` への合成 `resize` で positioner が再計算されることで設置を確かめる
 //! （このファイルで controller を作る経路は `OwnedRuntime` の配線だけ）。
 
-#![cfg(all(target_arch = "wasm32", feature = "position"))]
+#![cfg(all(
+    target_arch = "wasm32",
+    feature = "position",
+    feature = "headless-wiring"
+))]
 
 #[path = "support/owned_dom_headless_app.rs"]
 mod app;
