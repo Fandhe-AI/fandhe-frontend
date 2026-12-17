@@ -164,7 +164,63 @@ if [ "${installed_version}" != "${expected_version}" ]; then
 fi
 
 # --- (c) wasm32 ビルド ---
+# ビルド機の絶対パス（ホーム・cargo home・rust-src・プロジェクト）を wasm へ残さないため
+# `--remap-path-prefix` を付ける。一致が複数なら後ろが優先なので、一般的なものを先に並べる。
+# TOML へ埋めるため、引用符・バックスラッシュ・制御文字・空白を含むパスは fail-closed で拒否する。
+if [ -n "${CARGO_ENCODED_RUSTFLAGS:-}" ]; then
+  echo "error: CARGO_ENCODED_RUSTFLAGS is set; unset it so the path remap can be applied." >&2
+  exit 1
+fi
+remap_home="${HOME:-}"
+remap_cargo_home="${CARGO_HOME:-${HOME:-}/.cargo}"
+remap_sysroot="$(rustc --print sysroot)"
+remap_rustc_vv="$(rustc -vV)"
+remap_commit="$(printf '%s\n' "${remap_rustc_vv}" | awk '/^commit-hash: /{print $2; exit}')"
+remap_roots=("${project_root}")
+remap_real_root="$(cd -- "${project_root}" && pwd -P)"
+if [ "${remap_real_root}" != "${project_root}" ]; then remap_roots+=("${remap_real_root}"); fi
+remap_flags=()
+leak_needles=()
+for p in "${remap_home}" "${remap_cargo_home}" "${remap_sysroot}" "${target_dir}" "${remap_roots[@]}"; do
+  case "${p}" in
+    *'"'* | *'\'* | *[[:space:]]* | *[[:cntrl:]]*)
+      echo "error: a build machine path contains a character that cannot be remapped safely (quote, backslash, whitespace or control character)." >&2
+      exit 1
+      ;;
+  esac
+done
+if [ -n "${remap_home}" ] && [ "${remap_home}" != "/" ]; then
+  remap_flags+=("--remap-path-prefix=${remap_home%/}/=~/")
+  leak_needles+=("HOME:${remap_home%/}/")
+fi
+if [ -n "${remap_cargo_home}" ] && [ "${remap_cargo_home}" != "/.cargo" ]; then
+  remap_flags+=("--remap-path-prefix=${remap_cargo_home%/}/=/cargo/")
+  leak_needles+=("CARGO_HOME:${remap_cargo_home%/}/registry/")
+fi
+if [ -n "${remap_sysroot}" ] && [ "${remap_sysroot}" != "/" ]; then
+  if [ -n "${remap_commit}" ]; then
+    remap_flags+=("--remap-path-prefix=${remap_sysroot%/}/lib/rustlib/src/rust/=/rustc/${remap_commit}/")
+  fi
+  leak_needles+=("SYSROOT:${remap_sysroot%/}/lib/rustlib/")
+fi
+for p in "${remap_roots[@]}"; do
+  remap_flags+=("--remap-path-prefix=${p%/}/=")
+  leak_needles+=("PROJECT_ROOT:${p%/}/")
+done
+remap_flags+=("--remap-path-prefix=${target_dir%/}/=/target/")
+leak_needles+=("TARGET_DIR:${target_dir%/}/")
+remap_cargo_args=()
+if [ -n "${RUSTFLAGS:-}" ]; then
+  # RUSTFLAGS があると config の rustflags は無視されるため、利用者の値の末尾へ足す。
+  export RUSTFLAGS="${RUSTFLAGS} ${remap_flags[*]}"
+else
+  remap_joined=""
+  for f in "${remap_flags[@]}"; do remap_joined="${remap_joined:+${remap_joined},}\"${f}\""; done
+  remap_cargo_args=(--config "target.wasm32-unknown-unknown.rustflags=[${remap_joined}]")
+fi
+
 cargo build \
+  ${remap_cargo_args[@]+"${remap_cargo_args[@]}"} \
   --manifest-path "${wasm_manifest}" \
   --target wasm32-unknown-unknown \
   --release
@@ -207,5 +263,13 @@ if command -v wasm-opt >/dev/null 2>&1; then
 else
   echo "warning: wasm-opt not found on PATH; skipping size optimization (output correctness unaffected, but bundle size will be larger than optimized builds). See https://github.com/Fandhe-AI/fandhe-frontend/blob/main/docs/ci/wasm-opt-adoption-evaluation.md for optional local installation." >&2
 fi
+
+# --- (f) ビルド機の絶対パスが残っていないこと（fail-closed。wasm-opt を skip した経路も検査） ---
+for entry in "${leak_needles[@]}"; do
+  if LC_ALL=C grep -a -F -q -e "${entry#*:}" -- "${bg_wasm}"; then
+    echo "error: a build machine path (${entry%%:*}) remains in ${bg_wasm}." >&2
+    exit 1
+  fi
+done
 
 echo "wasm build complete: ${out_dir}/fandhe_frontend_wasm_client.js, ${out_dir}/fandhe_frontend_wasm_client_bg.wasm"

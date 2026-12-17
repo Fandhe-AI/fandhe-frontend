@@ -167,3 +167,33 @@ fn served_wasm_binary_has_no_name_or_producers_custom_sections() {
         "expected no `producers` custom section, found sections: {names:?}"
     );
 }
+
+#[test]
+fn served_wasm_binary_has_no_build_machine_paths() {
+    // 配布 wasm にビルド機のホーム・checkout 先の絶対パスが残らないこと（値は出さずラベルだけ報告する）。
+    let response = route_request("/static/wasm/fandhe_frontend_wasm_full_bg.wasm");
+    assert_eq!(response.status, 200);
+    let mut needles: Vec<(&str, Vec<u8>)> = Vec::new();
+    if let Some(home) = std::env::var("HOME").ok().filter(|h| h.len() > 1) {
+        needles.push((
+            "HOME",
+            format!("{}/", home.trim_end_matches('/')).into_bytes(),
+        ));
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .and_then(|p| p.to_str());
+    if let Some(root) = root {
+        needles.push(("WORKSPACE_ROOT", format!("{root}/").into_bytes()));
+    }
+    for (label, needle) in &needles {
+        assert!(
+            !response
+                .body
+                .windows(needle.len())
+                .any(|w| w == needle.as_slice()),
+            "wasm binary still contains a build machine path ({label})"
+        );
+    }
+}

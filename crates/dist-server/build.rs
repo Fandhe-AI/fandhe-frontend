@@ -19,6 +19,8 @@
 //! - 後処理（`docs/ci/wasm-opt-adoption-evaluation.md`）: `wasm-bindgen` に [`WASM_BINDGEN_ARGS`] を渡し、
 //!   PATH に `wasm-opt` があるときだけ `wasm-opt -Os` を足す soft-skip（[`detect_wasm_opt`]・[`run_wasm_opt`]）。
 //!   構成は fingerprint の入力に含める。
+//! - 絶対パス除去: ネストビルドへ `--remap-path-prefix` を `--config` で渡し、最終 `_bg.wasm` にビルド機のパスが
+//!   残らないことを検査する（`wasm_path_remap`。漏れは fail-closed）。
 //! - feature 集合: ネストビルドは `wasm_dist_features::WASM_DIST_FEATURES` を `--no-default-features` で指定し、
 //!   `crates/wasm-full/tests/bundle_size.rs` が同じファイルを `#[path]` で取り込む（計測と配布物が乖離しない）。
 use std::env;
@@ -67,6 +69,10 @@ mod workspace_detect;
 // よるドリフトを構造的に防ぐ。`src/wasm_dist_features.rs` 冒頭コメント参照）。
 #[path = "src/wasm_dist_features.rs"]
 mod wasm_dist_features;
+
+// ネストビルドの絶対パス remap と成果物の漏れ検査（`bundle_size.rs` も共有）。
+#[path = "src/wasm_path_remap.rs"]
+mod wasm_path_remap;
 
 fn main() {
     // `CARGO_MANIFEST_DIR` は `crates/dist-server/` を指す。埋め込み対象の
@@ -244,6 +250,10 @@ fn main() {
         workspace_root.join("Cargo.lock").display()
     );
     println!("cargo:rerun-if-env-changed=FANDHE_FRONTEND_WASM_BUILD");
+    // remap の置き換え元（ホーム・cargo home・toolchain）が変わったら成果物を作り直す。
+    for key in ["HOME", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"] {
+        println!("cargo:rerun-if-env-changed={key}");
+    }
 }
 
 /// 圧縮済み表現 1 件（出力ファイルの絶対パスと、その本文から決めた ETag）。
@@ -436,7 +446,9 @@ fn run_wasm_stage(workspace_root: &Path, out_dir: &Path) -> Result<Vec<(String, 
     //
     // ネストビルド自体は cargo 標準の増分キャッシュが効くため常に実行する。
     // キャッシュ制御の対象はこの後段の `wasm-bindgen`/`wasm-opt` 実行のみ。
-    let wasm_binary_path = run_wasm_build(workspace_root)?;
+    let remap = wasm_path_remap::RemapInputs::detect(workspace_root, &nested_build_env())?;
+    let leak_needles = wasm_path_remap::leak_needles(&remap);
+    let wasm_binary_path = run_wasm_build(workspace_root, &remap)?;
     let wasm_assets_dir = out_dir.join("wasm-assets");
     let fingerprint_path = out_dir.join("wasm-stage.fingerprint");
 
@@ -496,6 +508,27 @@ fn run_wasm_stage(workspace_root: &Path, out_dir: &Path) -> Result<Vec<(String, 
             wasm_opt_version.as_deref(),
             &fingerprint_path,
         )?;
+    }
+
+    // キャッシュ HIT・MISS を問わず最終成果物を検査する。漏れは値を出さずラベルだけで停止する（fail-closed）。
+    for entry in fs::read_dir(&wasm_assets_dir)
+        .map_err(|e| format!("failed to read {}: {e}", wasm_assets_dir.display()))?
+    {
+        let path = entry
+            .map_err(|e| format!("failed to read wasm-assets entry: {e}"))?
+            .path();
+        if path.extension().is_some_and(|e| e == "wasm") {
+            let bytes =
+                fs::read(&path).map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+            if let Some(label) = wasm_path_remap::find_leak(&bytes, &leak_needles) {
+                return Err(format!(
+                    "build machine path ({label}) remains in a distributed wasm: {}",
+                    path.file_name()
+                        .map(|n| n.to_string_lossy())
+                        .unwrap_or_default()
+                ));
+            }
+        }
     }
 
     let mut raw_entries = Vec::new();
@@ -584,6 +617,20 @@ fn installed_wasm_bindgen_cli_version() -> Result<String, String> {
         .ok_or_else(|| "unexpected `wasm-bindgen --version` output format".to_string())
 }
 
+/// ネストビルドと `rustc` 検出へ引き継ぐ環境変数の許可リスト（これ以外は遮断する）。
+fn nested_build_env() -> Vec<(String, String)> {
+    [
+        "PATH",
+        "HOME",
+        "CARGO_HOME",
+        "RUSTUP_HOME",
+        "RUSTUP_TOOLCHAIN",
+    ]
+    .iter()
+    .filter_map(|key| env::var(key).ok().map(|v| (key.to_string(), v)))
+    .collect()
+}
+
 /// ネストした `cargo build -p fandhe-frontend-wasm-full --target wasm32-unknown-unknown
 /// --release` を実行し、生成された `.wasm` バイナリの絶対パスを返す。
 ///
@@ -598,24 +645,21 @@ fn installed_wasm_bindgen_cli_version() -> Result<String, String> {
 /// - プロファイルは常に release 固定（配布用埋め込み成果物。REQ-11 のバンドルサイズ基準に沿う）。
 ///   開発時の高速確認は `--target nodejs` のオプトイン経路
 ///   （`docs/design/wasm-build-integration.md` §6.4）が担う
-fn run_wasm_build(workspace_root: &Path) -> Result<PathBuf, String> {
+fn run_wasm_build(
+    workspace_root: &Path,
+    remap: &wasm_path_remap::RemapInputs,
+) -> Result<PathBuf, String> {
     let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
     let wasm_target_dir = workspace_root.join("target").join("wasm-dist");
+    // ビルド機の絶対パスを成果物へ残さない（`.cargo/config.toml` の rustflags と結合される）。
+    let remap_config = wasm_path_remap::cargo_config_arg(&wasm_path_remap::remap_flags(remap)?)?;
 
     let mut command = Command::new(&cargo);
     command.env_clear();
-    for key in [
-        "PATH",
-        "HOME",
-        "CARGO_HOME",
-        "RUSTUP_HOME",
-        "RUSTUP_TOOLCHAIN",
-    ] {
-        if let Ok(value) = env::var(key) {
-            command.env(key, value);
-        }
-    }
+    command.envs(nested_build_env());
     command
+        .arg("--config")
+        .arg(&remap_config)
         .current_dir(workspace_root)
         .args([
             "build",

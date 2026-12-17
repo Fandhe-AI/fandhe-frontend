@@ -90,6 +90,11 @@ use std::process::Command;
 #[path = "../../dist-server/src/wasm_dist_features.rs"]
 mod wasm_dist_features;
 
+// 配布物と同じ絶対パス remap・漏れ検査（`dist-server/src/wasm_path_remap.rs`）。
+#[allow(dead_code)]
+#[path = "../../dist-server/src/wasm_path_remap.rs"]
+mod wasm_path_remap;
+
 /// REQ-11 受け入れ基準が定めるバンドルサイズの上限（gzip 後バイト数）。
 ///
 /// 200KB = 200_000 バイト（10 進 KB。`xtask/src/check_image_size.rs` の
@@ -292,24 +297,37 @@ mod wasm_build_enabled_tests {
 /// ネストビルドへそのまま伝播し、ここで計測する `.wasm`/glue 成果物が
 /// `dist-server/build.rs`（REQ-11 サイズ計測の配布基準）が実際に生成する
 /// ものと異なりうる。
-fn build_wasm_full_release(workspace_root: &Path) -> PathBuf {
-    let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
-    let target_dir = workspace_root.join("target").join("bundle-size-check");
-
-    let mut command = Command::new(&cargo);
-    command.env_clear();
-    for key in [
+/// ネストビルドへ引き継ぐ環境変数の許可リスト（`dist-server/build.rs::nested_build_env` と同一）。
+fn nested_build_env() -> Vec<(String, String)> {
+    [
         "PATH",
         "HOME",
         "CARGO_HOME",
         "RUSTUP_HOME",
         "RUSTUP_TOOLCHAIN",
-    ] {
-        if let Ok(value) = env::var(key) {
-            command.env(key, value);
-        }
-    }
+    ]
+    .iter()
+    .filter_map(|key| env::var(key).ok().map(|v| (key.to_string(), v)))
+    .collect()
+}
+
+fn build_wasm_full_release(workspace_root: &Path) -> PathBuf {
+    let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
+    let target_dir = workspace_root.join("target").join("bundle-size-check");
+
+    let allowed_env = nested_build_env();
+    let remap = wasm_path_remap::RemapInputs::detect(workspace_root, &allowed_env)
+        .unwrap_or_else(|message| panic!("{message}"));
+    let remap_config = wasm_path_remap::remap_flags(&remap)
+        .and_then(|flags| wasm_path_remap::cargo_config_arg(&flags))
+        .unwrap_or_else(|message| panic!("{message}"));
+
+    let mut command = Command::new(&cargo);
+    command.env_clear();
+    command.envs(allowed_env);
     command
+        .arg("--config")
+        .arg(&remap_config)
         .current_dir(workspace_root)
         .args([
             "build",
@@ -810,6 +828,20 @@ fn wasm_full_bundle_gzip_size_within_req11_limit() {
         assets_dir.display(),
         files
     );
+
+    // 配布物と同じ remap を通した最終 `.wasm` にビルド機の絶対パスが残らないこと（値は出さずラベルだけ報告）。
+    let remap = wasm_path_remap::RemapInputs::detect(&workspace_root, &nested_build_env())
+        .unwrap_or_else(|message| panic!("{message}"));
+    let needles = wasm_path_remap::leak_needles(&remap);
+    for path in files
+        .iter()
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("wasm"))
+    {
+        let bytes = fs::read(path).unwrap_or_else(|e| panic!("failed to read wasm output: {e}"));
+        if let Some(label) = wasm_path_remap::find_leak(&bytes, &needles) {
+            panic!("build machine path ({label}) remains in the measured wasm");
+        }
+    }
 
     let total_gzip_bytes: u64 = files.iter().map(|path| gzip_compressed_size(path)).sum();
     let measurement = BundleSizeMeasurement {

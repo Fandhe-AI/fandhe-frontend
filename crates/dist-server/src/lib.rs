@@ -68,6 +68,10 @@ pub mod wasm_build_gate;
 /// モジュールと同様に `#[doc(hidden)]` とする。
 #[doc(hidden)]
 pub mod wasm_dist_features;
+/// wasm 成果物からビルド機の絶対パスを除く remap と漏れ検査（`build.rs`・`bundle_size.rs` と `#[path]` で共有、
+/// `src/wasm_path_remap.rs` 冒頭コメント参照）。
+#[doc(hidden)]
+pub mod wasm_path_remap;
 /// TASK-10.2c（イシュー #111）: `build.rs` の WASM ビルドステージ キャッシュ
 /// 判定ロジック（fingerprint 計算・成果物完全性チェック）。`build.rs` 自身は
 /// パッケージ自身の lib を `build-dependencies` にできないため、
