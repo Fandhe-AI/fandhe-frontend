@@ -182,6 +182,23 @@ config_has_build_rustflags() {
     END { exit found ? 0 : 1 }
   ' "$1"
 }
+# 設定ファイルの `target.wasm32-unknown-unknown.rustflags` が文字列か。配列なら cargo が `--config` の配列と連結するが、
+# 文字列は配列と連結できず cargo が設定の統合エラーで止まるため、配列への書き換えを案内して先に停止する。
+config_has_string_target_rustflags() {
+  awk '
+    { line = $0; sub(/#.*/, "", line); gsub(/[[:space:]]/, "", line) }
+    line ~ /^\[/ { h = line; gsub(/["\047]/, "", h); seen = 1; in_t = (h == "[target.wasm32-unknown-unknown]"); in_target = (h == "[target]"); next }
+    {
+      i = index(line, "="); if (i == 0) next
+      key = substr(line, 1, i - 1); gsub(/["\047]/, "", key); val = substr(line, i + 1)
+      if (val !~ /^["\047]/) next
+      if (in_t && key == "rustflags") found = 1
+      if (in_target && key == "wasm32-unknown-unknown.rustflags") found = 1
+      if (!seen && key == "target.wasm32-unknown-unknown.rustflags") found = 1
+    }
+    END { exit found ? 0 : 1 }
+  ' "$1"
+}
 remap_cargo_args=()
 if [ -n "${RUSTFLAGS:-}" ]; then
   # RUSTFLAGS があると config の rustflags は無視されるため、利用者の値の末尾へ足す。
@@ -189,7 +206,7 @@ if [ -n "${RUSTFLAGS:-}" ]; then
     case "${p}" in
       *[[:space:]]*)
         echo "error: a build machine path contains whitespace, which cannot be appended to RUSTFLAGS safely." >&2
-        echo "fix: unset RUSTFLAGS (put the flags in [target.wasm32-unknown-unknown] rustflags of .cargo/config.toml instead)." >&2
+        echo "fix: unset RUSTFLAGS (put the flags in [target.wasm32-unknown-unknown] rustflags of .cargo/config.toml as an array instead)." >&2
         exit 1
         ;;
     esac
@@ -198,21 +215,29 @@ if [ -n "${RUSTFLAGS:-}" ]; then
 else
   # cargo は target 別の rustflags があると `build.rustflags` を使わない。黙って落とさないよう停止する。
   build_rustflags_found=0
+  string_target_rustflags_found=0
   if [ -n "${CARGO_BUILD_RUSTFLAGS:-}" ]; then build_rustflags_found=1; fi
+  config_files=()
   config_dir="${PWD}"
-  while [ "${build_rustflags_found}" -eq 0 ]; do
-    for f in "${config_dir%/}/.cargo/config.toml" "${config_dir%/}/.cargo/config"; do
-      if [ -f "${f}" ] && config_has_build_rustflags "${f}"; then build_rustflags_found=1; fi
-    done
+  while :; do
+    config_files+=("${config_dir%/}/.cargo/config.toml" "${config_dir%/}/.cargo/config")
     if [ "${config_dir}" = "/" ]; then break; fi
     config_dir="$(dirname -- "${config_dir}")"
   done
-  for f in "${remap_cargo_home%/}/config.toml" "${remap_cargo_home%/}/config"; do
-    if [ -f "${f}" ] && config_has_build_rustflags "${f}"; then build_rustflags_found=1; fi
+  config_files+=("${remap_cargo_home%/}/config.toml" "${remap_cargo_home%/}/config")
+  for f in "${config_files[@]}"; do
+    if [ ! -f "${f}" ]; then continue; fi
+    if config_has_build_rustflags "${f}"; then build_rustflags_found=1; fi
+    if config_has_string_target_rustflags "${f}"; then string_target_rustflags_found=1; fi
   done
   if [ "${build_rustflags_found}" -ne 0 ]; then
     echo "error: build.rustflags is set (CARGO_BUILD_RUSTFLAGS or a [build] table in .cargo/config.toml); cargo would ignore it once this script adds target rustflags for the path remap." >&2
-    echo "fix: move the flags to [target.wasm32-unknown-unknown] rustflags in .cargo/config.toml, or pass them via RUSTFLAGS." >&2
+    echo "fix: move the flags to [target.wasm32-unknown-unknown] rustflags in .cargo/config.toml as an array (rustflags = [\"...\"]), or pass them via RUSTFLAGS." >&2
+    exit 1
+  fi
+  if [ "${string_target_rustflags_found}" -ne 0 ]; then
+    echo "error: [target.wasm32-unknown-unknown] rustflags in .cargo/config.toml is a string; cargo cannot merge it with the array this script adds for the path remap." >&2
+    echo "fix: write it as an array (rustflags = [\"...\"]), or pass the flags via RUSTFLAGS." >&2
     exit 1
   fi
   remap_joined=""
