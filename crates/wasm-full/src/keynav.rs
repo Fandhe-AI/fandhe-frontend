@@ -8514,13 +8514,9 @@ pub(crate) mod wiring {
     /// `stop_propagation`/`prevent_default` は冪等であり実害はない）。
     /// TreeView 復元（`tree_click_pending`）は本関数に含めない。
     ///
-    /// 直接利用の公開 API のため定義には cfg を付けない。`OwnedRuntime` の
-    /// 自動配線は `headless-wiring` でゲートされ、無効な構成（scope feature
-    /// なし）で SSR が readonly RadioGroup を出力すると、item への click で
-    /// ネイティブ `<input type="radio">` の checked が変わり、利用者が付けた
-    /// `data-action` は `wire_events` が dispatch する。これは UI の整合性の
-    /// 問題で信頼境界ではない（検証はサーバー側が担う）。`radio-group` を
-    /// 有効にすれば保護は保たれる。
+    /// 直接利用の公開 API のため定義には cfg を付けない。`headless-wiring`
+    /// 無効時は readonly item の click で checked が変わるが、信頼境界では
+    /// ない（`docs/design/wasm-full-headless-wiring-gate.md`）。
     ///
     /// # Errors
     ///
