@@ -38,9 +38,9 @@
 
 | 項目 | 増分 | 由来 |
 |---|---|---|
-| `<f64 as Display>::fmt` と dragon 系ルーチン | +9.6 KB | `tabs_indicator::format_px` の `format!("{rounded:.2}")`。#4462 の常時配線が `sync_tabs_indicator` を経由して取り込む |
+| `<f64 as Display>::fmt` と dragon 系ルーチン | +9.6 KB（変更後 -9,644 B） | `tabs_indicator::format_px` の `format!("{rounded:.2}")`。#4462 の常時配線が `sync_tabs_indicator` を経由して取り込む |
 | `Inner::apply_with` と `apply_nested` | +10.5 KB・+5.7 KB（`refresh` -7.4 KB を相殺） | 新ランタイムの反映と入れ子の一覧（#4465・#4467）。機能そのもの |
-| `.rodata` | +約 7 KB | テンプレート検証・MAPPING_TABLE 等の定数（機能そのもの） |
+| `.rodata`（`data segment ".rodata.8"`） | +7,575 B | 変更前後の `twiggy diff`（`twiggy-diff-base-after.txt`）で `format_px` 変更後にちょうど -7,575 B 消えるため、`f64` 整形（`Display`・dragon 系）が使う定数表である可能性が高い。ただし twiggy の項目名は `.rodata.8` のみで、由来のシンボルは未確定（§10）。`e7923bdb→BASE` の他の `.rodata` 系は `.rodata` +1,200 B・`.rodata.6` +1,429 B・`.rodata.5` -2,502 B 等で、テンプレート検証・MAPPING_TABLE 等の定数を含みうるが内訳は未特定 |
 | `core::template::build` の検査 | +5 KB | `child_allowed`・`check_in`・`anc_conflict`（#4407 の入れ子検証。機能そのもの） |
 | 常時配線（headless・readonly guard・content_height・tabs_indicator） | 合計 約 +6 KB | §5 の契約。ゲート化は行わない |
 
@@ -65,10 +65,16 @@ bench の `fandhe-frontend-wasm-full` は `default-features = false` のみで�
 | BASE | 51,176 | 118,138 | 3,840 |
 | 変更後 | 43,298 | 101,519 | 3,840 |
 
-残りの +14.3 KB（対 e7923bdb）は削れない。理由は次のとおり。
-- 約 +6 KB は §5 の常時配線で、契約（`wasm-full-features.md` §5）を変えない限り外せない
-- 約 +8 KB は新ランタイムの反映・入れ子の一覧・テンプレート検証という機能そのもの。旧ランタイムはこれらを持たなかった
-- ゲート化などの構成変更は、ユーザー判断が要る後続の課題として 9 章に挙げる
+残差は wasm gzip で +14,281 B（43,298 − 29,017）、raw で +37,469 B（101,519 − 64,050）である。gzip は圧縮後の値で関数単位に分けられないため、内訳は raw で示す。gzip の残差は raw の残差の約 38% で、以下の比率は概算である。
+
+| 区分（raw） | 増分 | 備考 |
+|---|---|---|
+| 新ランタイムの反映・入れ子の一覧（`apply_with` +10.5 KB、`apply_nested` +5.7 KB、`refresh` -7.4 KB） | 約 +8.8 KB | 機能そのもの。旧ランタイムは持たなかった |
+| テンプレート検証（`child_allowed`・`check_in` 等） | 約 +5 KB | 機能そのもの（#4407） |
+| 常時配線（§5 の契約） | 約 +6 KB | 契約（`wasm-full-features.md` §5）を変えない限り外せない |
+| 未分類 | 約 +17.7 KB | 上の 3 区分の合計（約 19.8 KB）を残差から引いた値。`.rodata` 系の残り、`wasm-client`・`core` の小さな増分、`apply_with` 以外の単相化された関数等を含み、twiggy の上位項目だけでは分けていない |
+
+分類できた約 19.8 KB（残差の約 53%）は削れない。未分類の約 17.7 KB は個別に確かめていないため、削れないとは断定しない。ゲート化などの構成変更は、ユーザー判断が要る後続の課題として 9 章に挙げる。
 
 ## 8. CSR の非退行
 
@@ -77,10 +83,11 @@ BASE と変更後を交互に 3 ラン（各 25 反復）走らせた（手順�
 ## 9. 後続の課題候補（未起票）
 
 - 常時配線（headless・tabs_indicator・content_height）を feature でゲートする案（契約変更。`docs/design/wasm-full-feature-gating-evaluation.md` の再評価が要る）
-- `.rodata` の主要な定数の特定と圧縮の余地の調査
+- `.rodata` の主要な定数の特定と圧縮の余地の調査。§7 の未分類（約 17.7 KB raw）の内訳特定を含む
 
 ## 10. 未検証
 
+- `.rodata.8`（+7,575 B）が `f64` 整形の定数表であることの確定（変更前後で同量が消えることからの推定）。`.rodata.6` の +5,403 B（変更前後の diff）は、`e7923bdb→BASE` では +1,429 B であり、セグメント番号の振り直しによる見かけの増減の可能性がある
 - Mac mini での再測定（本記録は手元のローカル機）
 - 配布 wasm（dist-server）の gzip の再測定（`format_px` を使う配線は配布にも含まれるため縮む見込み）
 - ブラウザテスト（`*_browser.rs`）のローカル実行（CI の結果で確かめる）
