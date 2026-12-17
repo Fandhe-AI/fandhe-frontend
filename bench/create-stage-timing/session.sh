@@ -40,13 +40,17 @@ ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
 
 # 1 回の確認: 1 分 load average < 3 かつ CPU 20% 以上のプロセスが無い（ps 自身と、名前が sshd で終わるものは除く。`sshd-session:` は対象に残る）。
 quiet_once() {
-  local l top busy
+  local l top busy procs ps_rc=0
   l="$(uptime | sed 's/.*load averages*: //' | awk '{print $1}' | tr -d ,)"
   # 他の利用者のプロセスは名前を出さず CPU だけを残す（quiet.log をそのままコミットできるように）。
   top="$(ps -Ao user,pcpu,comm -r | awk -v me="${ME}" 'NR>1 && NR<=6 {n=split($3,a,"/"); if ($1==me) printf "self %s %s; ", $2, a[n]; else printf "other %s; ", $2}')"
-  busy="$(ps -Ao pcpu,comm -r | awk 'NR>1 && $1>=20 && $2 !~ /(sshd|sshd-session|\/ps)$/' | wc -l | tr -d ' ')"
-  echo "$(date '+%F %T') $1 load1=${l} busy=${busy} top=[${top}]" >> "${QL}"
-  awk -v l="${l}" 'BEGIN{exit !(l<3)}' && [ "${busy}" -eq 0 ]
+  procs="$(ps -Ao pcpu,comm -r)" || ps_rc=$?
+  busy="$(printf '%s\n' "${procs}" | awk 'NR>1 && $1>=20 && $2 !~ /(sshd|sshd-session|\/ps)$/' | wc -l | tr -d ' ')"
+  echo "$(date '+%F %T') $1 load1=${l} busy=${busy} ps_rc=${ps_rc} top=[${top}]" >> "${QL}"
+  # 負荷を取れなかったときは静かと見なさない（fail-closed）。
+  [ "${ps_rc}" -eq 0 ] || return 1
+  [[ "${l}" =~ ^[0-9]+(\.[0-9]+)?$ ]] || return 1
+  awk -v l="${l}" 'BEGIN{exit !(l+0<3)}' && [ "${busy}" -eq 0 ]
 }
 
 # 3 回続けて静かなら 0。
@@ -145,7 +149,9 @@ assemble() {
     for k in 1 2 3 4 5; do
       for spec in "${RUNS[@]}"; do
         IFS=: read -r name _ mode <<<"${spec}"
+        # valid.list のキーは接尾辞（-redo・-retry）を含まないので、最後の行が採るラン。
         f="$(awk -v key="t${a}-r${k}-${name}-${mode}" '$1==key {f=$2} END{print f}' "${RAW}/valid.list")"
+        if [ -z "${f}" ] || [ ! -s "${f}" ]; then ev "ASSEMBLE_MISSING t${a}-r${k}-${name}-${mode}"; return 1; fi
         cat "${f}" >> "${OUT}/agg/${name}-${mode}.jsonl"
       done
     done
@@ -165,8 +171,14 @@ ev "BUILD_DONE"
 fi
 
 good=()
+start_attempt="${START_ATTEMPT:-1}"
+# 再開時は、それより前の試行で採ったセッションを events.log の SESSION_OK から引き継ぐ。
+if [ "${start_attempt}" -gt 1 ] && [ -f "${EV}" ]; then
+  while read -r prev; do good+=("${prev}"); done < <(awk -v s="${start_attempt}" '$3=="SESSION_OK" && $4 ~ /^attempt=[0-9]+$/ {n=substr($4, 9)+0; if (n < s) print n}' "${EV}" | sort -un)
+  ev "RESUME start=${start_attempt} good=[${good[*]:-}]"
+fi
 last_end="${LAST_END:-0}"
-for ((a = ${START_ATTEMPT:-1}; a <= 5; a++)); do
+for ((a = start_attempt; a <= 5; a++)); do
   [ "${#good[@]}" -ge 3 ] && break
   if [ "${last_end}" -ne 0 ]; then
     need=$((last_end + GAP_S - $(date +%s)))
@@ -204,7 +216,7 @@ done
 ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 
 if [ "${#good[@]}" -ge 2 ]; then
-  assemble "${good[@]}"
+  assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
   G="${OUT}/agg"
   node "${script_dir}/aggregate.mjs" --fandhe-base "${G}/fandhe-base-plain.jsonl" --fandhe-marks "${G}/fandhe-timed-marks.jsonl" \
     --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \

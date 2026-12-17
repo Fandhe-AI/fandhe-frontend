@@ -70,8 +70,10 @@ async function main() {
   const outIdx = rest.indexOf("--out");
   const { chromium } = createRequire(new URL("../csr/", import.meta.url))("playwright-core");
   const server = await startStaticServer(first);
-  const browser = await chromium.launch({ executablePath: resolveChromiumPath(), headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  // 探索・起動の失敗でもサーバーを閉じてプロセスを終わらせるため、try の内側で起動する。
+  let browser;
   try {
+    browser = await chromium.launch({ executablePath: resolveChromiumPath(), headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { waitUntil: "load" });
     await page.waitForFunction(() => typeof window.__bench === "object");
@@ -84,7 +86,7 @@ async function main() {
     if (outIdx >= 0) writeFileSync(rest[outIdx + 1], text);
     else process.stdout.write(text);
   } finally {
-    await browser.close();
+    await browser?.close();
     await new Promise((r) => server.close(r));
   }
 }
