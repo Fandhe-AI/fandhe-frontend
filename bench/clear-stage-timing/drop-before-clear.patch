@@ -1,0 +1,18 @@
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index 5a980fd..813fa88 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -173,6 +173,13 @@ impl TemplateList {
+         if !same {
+             validate_keys(keys)?;
+         }
++        if keys.is_empty() {
++            // 計測専用: 空列は状態を解放してから textContent 1 回で消す（fastpath と順序だけが違う）。
++            self.keys = Vec::new();
++            self.rows = Vec::new();
++            self.container.set_text_content(Some(""));
++            return Ok(());
++        }
+         let old_keys = std::mem::take(&mut self.keys);
+         let old_rows = std::mem::take(&mut self.rows);
+         match self.apply(document, &old_keys, old_rows, keys, &mut fill) {

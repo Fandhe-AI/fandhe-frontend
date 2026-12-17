@@ -1,0 +1,30 @@
+diff --git a/bench/csr/fandhe/src/owned.rs b/bench/csr/fandhe/src/owned.rs
+index be73e9d..309a622 100644
+--- a/bench/csr/fandhe/src/owned.rs
++++ b/bench/csr/fandhe/src/owned.rs
+@@ -33,6 +33,7 @@ impl Component for Bench {
+     fn update(&mut self, action: Act) {
+         match action {
+             Act::Create => {
++                DEFERRED.with(|d| d.borrow_mut().clear());
+                 self.rows = (0..1000u32)
+                     .map(|id| (id, u32_string(id), build_label(id)))
+                     .collect();
+@@ -44,7 +45,8 @@ impl Component for Bench {
+                     }
+                 }
+             }
+-            Act::Clear => self.rows = Vec::new(),
++            // 計測専用: 状態の Vec は次の create・update の冒頭へ回す（アプリ側の同期解放の費用を測る）。
++            Act::Clear => DEFERRED.with(|d| d.borrow_mut().push(std::mem::take(&mut self.rows))),
+         }
+     }
+ 
+@@ -93,6 +95,7 @@ impl OwnedView for Bench {
+ }
+ 
+ thread_local! {
++    static DEFERRED: RefCell<Vec<Vec<(u32, String, String)>>> = const { RefCell::new(Vec::new()) };
+     static RUNTIME: RefCell<Option<OwnedRuntime<Bench>>> = const { RefCell::new(None) };
+ }
+ 

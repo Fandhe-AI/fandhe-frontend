@@ -23,6 +23,7 @@ import {
 } from "../csr/lib/harness.mjs";
 import { CATEGORIES as LEGACY_CATEGORIES, IGNORED as LEGACY_IGNORED, RULES as LEGACY_RULES, baseName } from "./classify.mjs";
 import * as owned from "../owned-stage-timing/profile.mjs";
+import * as clear from "../clear-stage-timing/profile.mjs";
 
 // playwright-core は bench/csr の node_modules（npm ci --ignore-scripts 済み）から解決する。
 const { chromium } = createRequire(new URL("../csr/", import.meta.url))("playwright-core");
@@ -48,6 +49,9 @@ export const LEGACY_SECTIONS = [
 const PROFILES = {
   legacy: { sections: LEGACY_SECTIONS, categories: LEGACY_CATEGORIES, rules: LEGACY_RULES, ignored: LEGACY_IGNORED, timedMark: "+spike-timed" },
   owned: { sections: owned.SECTIONS, categories: owned.CATEGORIES, rules: owned.RULES, ignored: owned.IGNORED, timedMark: "+spike-owned-timed" },
+  // clear の内訳（bench/clear-stage-timing）。fandhe と vanilla は区間表が違うので別名にする。
+  clear: { sections: clear.SECTIONS, categories: clear.CATEGORIES, rules: clear.RULES, ignored: clear.IGNORED, timedMark: clear.TIMED_MARK },
+  "vanilla-clear": { sections: clear.VANILLA_SECTIONS, categories: clear.CATEGORIES, rules: clear.RULES, ignored: clear.IGNORED, timedMark: clear.VANILLA_TIMED_MARK },
 };
 
 function parseArgs(argv) {
@@ -64,7 +68,7 @@ function parseArgs(argv) {
     else throw new Error(`unknown argument: ${k}`);
   }
   if (!["plain", "marks", "full"].includes(out.mode)) throw new Error("--mode must be plain|marks|full");
-  if (!Object.hasOwn(PROFILES, out.profile)) throw new Error("--profile must be legacy|owned");
+  if (!Object.hasOwn(PROFILES, out.profile)) throw new Error("--profile must be legacy|owned|clear|vanilla-clear");
   if (!out.dist) throw new Error("--dist is required");
   if (!Number.isInteger(out.reps) || out.reps < 1) throw new Error("--reps must be a positive integer");
   return out;

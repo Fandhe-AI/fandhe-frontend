@@ -1,0 +1,35 @@
+diff --git a/bench/csr/apps/vanilla/main.js b/bench/csr/apps/vanilla/main.js
+index 963f460..d755537 100644
+--- a/bench/csr/apps/vanilla/main.js
++++ b/bench/csr/apps/vanilla/main.js
+@@ -13,7 +13,9 @@ function tbodyEl() {
+ // rows の内容を tbody へ全再構築する。create は DocumentFragment へ一括構築してから
+ // 1 回の appendChild でコミットし、レイアウトスラッシングを避ける。
+ function render() {
++  window.__fwStage.mark(2);
+   const tbody = tbodyEl();
++  window.__fwStage.mark(3);
+   const frag = document.createDocumentFragment();
+   for (const row of rows) {
+     const tr = document.createElement("tr");
+@@ -25,7 +27,9 @@ function render() {
+     tr.appendChild(tdLabel);
+     frag.appendChild(tr);
+   }
++  window.__fwStage.mark(4);
+   tbody.textContent = "";
++  window.__fwStage.mark(5);
+   tbody.appendChild(frag);
+ }
+ 
+@@ -40,8 +44,10 @@ function update() {
+ }
+ 
+ function clear() {
++  window.__fwStage.mark(1);
+   rows = [];
+   render();
++  window.__fwStage.mark(6);
+ }
+ 
+ function main() {
