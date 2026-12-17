@@ -534,3 +534,8 @@ SSR の骨格と CSR の骨格の一致は、「同じ状態で `mount` した D
 - 残る API: wasm-client の `BindingTable`・`build_dom_node`・`replace_subtree`・`hydrate`・`mount_csr`（REQ-6 デモ）、core の `keyed_list()`・`diff_keys`・`diff_keyed_items`・`KeyedOp`（削除するかどうかは別途検討）、interactive の `AppState`（`owned_app_state` 経由で `OwnedRuntime` に載る）。
 - 条件が未充足のまま削除したもの: 追補 #4419 の見直す条件（旧 `Runtime` を削除する前に svg への対応を決める）は満たしていない。SignaturePad の線を描画できない制限は残る（feature ガイド §15.1）。
 - 本追補より前の追補の日付つきの本文は、当時の記録として書き換えない。
+
+## 追補: #4517 の決定の発効（旧経路の入力形式の公開関数の削除）
+
+- 削除したもの: core の `diff_keys`・`diff_keyed_items`・`KeyedOp`・`keyed::template`（core 0.8.0）、wasm-full の `layout_flip`・`shared_layout`・`stagger_index`・`list_presence` のうち `data-key` や root 走査を入力にする関数（`shared_layout::{capture_before, play_after, play_after_excluding}`・`stagger_index::sync_stagger_index`・`list_presence::{capture_before, play_exit_after}`、wasm-full 0.59.0）、frontend-animation の `presence::snapshot_rows`（0.19.0）。一覧は `docs/reports/legacy-path-removal-4517.md` を正とする。
+- 置き換わる記述: 追補 #4438・#4439 の「残る API」のうち core の `diff_keys`・`diff_keyed_items`・`KeyedOp`。「旧経路での使い方」の表の関数は過去の記録で、現行は `OwnedRuntime` の一覧フックが行の列を受ける `capture_before_rows`・`play_after_rows`・`capture_before_in`・`play_after_excluding_in`・`sync_stagger_index_rows`・`snapshot_keyed_rows` を呼ぶ。

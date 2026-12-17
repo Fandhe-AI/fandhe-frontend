@@ -320,7 +320,7 @@ node -e "const m = require('./target/wasm-node/thin'); console.log(m.some_export
    （`crates/wasm-client/src/lib.rs:193,255`）のみで、いずれも `window()` /
    `document()` 等の実 DOM（`web-sys`）に依存します。nodejs 環境には
    DOM が存在しないため実行できません。node で検証する価値がある純粋
-   ロジック（`render_component_html`、`dispatch_and_render_headless`、
+   ロジック（`render_component_html`、`dispatch_and_render_headless`〔いずれも #4517 で削除〕、
    `render_list_page_html` / `render_detail_page_html` /
    `find_hydrate_target_kinds` / `find_list_nav_targets`
    （`crates/wasm-client/src/lib.rs:78-141`）等）は `#[wasm_bindgen]` が

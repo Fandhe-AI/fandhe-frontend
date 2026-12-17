@@ -30,7 +30,7 @@
 //!    `transform` プロパティには一切触れない（FLIP 非干渉契約）。
 //! 3. 挿入要素は CSS animation を挿入時に自動再生するため
 //!    `@starting-style` を要しない。退場ゴースト
-//!    （`fandhe-frontend-wasm-full::list_presence::play_exit_after`）も
+//!    （`fandhe-frontend-wasm-full` の `OwnedRuntime` の一覧フック）も
 //!    `data-state="exiting"` 付きで挿入するだけで再生が始まる。
 //!
 //! # `crate::recipe::SlotRecipe::presence_transition` を使わない理由
@@ -117,14 +117,14 @@ pub fn enter_css() -> String {
 
 /// 削除行（`data-state="exiting"`）の CSS 全文（末尾改行付き）。
 ///
-/// `fandhe-frontend-wasm-full::list_presence::play_exit_after` が挿入する
+/// `fandhe-frontend-wasm-full` の `OwnedRuntime` の一覧フックが挿入する
 /// ゴースト（`data-state="exiting"`）へ exit アニメーションを適用する。
 /// `animation-delay: 0s` で stagger を打ち消す（退場は一斉に行う）。
 /// `pointer-events: none`・`margin: 0` はゴースト自身の絶対配置座標を
 /// レイアウトへ影響させないための保険（`insert_exit_ghost` が inline で
 /// も設定する値だが、CSS が未読み込みの場合にも同じ値へ倒す）。
 ///
-/// ゴーストは削除前後で `list::item` のまま残る（`play_exit_after` が
+/// ゴーストは削除前後で `list::item` のまま残る（一覧フックが
 /// `data-key` 等の一部属性のみ剥がし `data-scope`/`data-part` は残す）ため、
 /// [`enter_css`] のセレクタ（詳細度 `(0,5,0)`）にも一致する。CSS の詳細度は
 /// ソース順に優先しないので、退場側にのみ存在する `data-state="exiting"` を

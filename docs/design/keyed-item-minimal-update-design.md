@@ -1,6 +1,6 @@
 # keyed list item 内部更新の最小差分化設計（イシュー #1379）
 
-> 注記（#4442）: wasm-client の DOM 適用経路（`keyed_dom`・`keyed_apply` ほか）は 0.12.0（#4439）で削除されました。本書の DOM 適用に関する部分は過去の設計記録です。core 側（`KeyedOp`・`diff_keys`・`diff_keyed_items`・`keyed::template::derive_item_template` など）は現存し、その部分は有効です。現行の CSR の更新は `docs/design/csr-dom-ownership-model.md`（ADR-3）を参照してください。
+> 注記（#4442）: wasm-client の DOM 適用経路（`keyed_dom`・`keyed_apply` ほか）は 0.12.0（#4439）で削除されました。本書の DOM 適用に関する部分は過去の設計記録です。core 側（`KeyedOp`・`diff_keys`・`diff_keyed_items`・`keyed::template`）も core 0.8.0（#4517）で削除したため、本書全体が過去の設計記録です。現行の CSR の更新は `docs/design/csr-dom-ownership-model.md`（ADR-3）を参照してください。
 
 ## 1. 目的とトレーサビリティ
 

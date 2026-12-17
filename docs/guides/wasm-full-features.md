@@ -285,7 +285,7 @@ AnimateOptions, WaapiKeyframe}` を呼び出せます。off にするとこの�
 `OwnedRuntime` の一覧の前後のフック（`owned_list_hooks`）から
 `fandhe_frontend_animation::flip`（layout FLIP アニメーション）の
 Before/After 計測・Invert・Play を起動する呼び出し（`layout_flip::
-capture_before`/`play_after`）をゲートします。`layout_flip` モジュール
+capture_before_rows`/`play_after_rows`）をゲートします。`layout_flip` モジュール
 自体・座標計測やアニメーション計算のロジックは `fandhe-frontend-animation`
 側の責務であり、本クレートはいつ呼ぶかのみを担います。対象リストは
 List 領域のコンテナに `data-fandhe-flip-auto` 属性を持つ一覧へオプトインで

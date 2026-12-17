@@ -237,15 +237,12 @@
 //! のまま、この自動呼び出しのみを off にできる。
 //!
 //! [`stagger_index`] モジュールも `position` と同型の
-//! 別枠 feature を持つ。`Refresher::apply` 内、keyed list の
-//! 構造変化（`Insert`/`Move`）を DOM へ反映した直後の
-//! `stagger_index::sync_stagger_index` 呼び出しのみを feature
+//! 別枠 feature を持つ。`OwnedRuntime` の一覧の後段のフックからの
+//! `stagger_index::sync_stagger_index_rows` 呼び出しのみを feature
 //! `"stagger"`（既定 on）でゲートし、`stagger_index` モジュール自体・
 //! `stagger_index_value` 公開関数はゲート対象外のまま維持する。本呼び出し
-//! も `OwnedRuntime::mount`/`hydrate` の配線群呼び出しではない（`dirty` 更新
-//! 経路から呼ばれる）ため上記対応表には含めない。`OwnedRuntime` は一覧の
-//! 後段のフックから `stagger_index::sync_stagger_index_rows` を呼び、同じ
-//! feature でゲートする。
+//! は `OwnedRuntime::mount`/`hydrate` の配線群呼び出しではないため上記対応表には
+//! 含めない。
 //!
 //! [`animation_driver`] モジュールも `position`/
 //! `stagger` と同型の別枠 feature を持つ。`"animation-driver"`（既定 on）は

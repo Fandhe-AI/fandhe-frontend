@@ -1,5 +1,7 @@
 # WASM 経路 XSS テスト設計（TASK-1.3a）
 
+> 注記（#4517）: wasm-full の `render_component_html` は削除しました。本書のテストは `crates/wasm-full/tests/xss_escape_wasm.rs` 内の同名のローカル関数（`fandhe_frontend_core::render(&component.view())`）で維持しています。
+
 ## 1. 目的とトレーサビリティ
 
 - `docs/spec/05-tasks.md` の TASK-1.3「WASM 経由イベント処理・DOM 更新のエスケープ

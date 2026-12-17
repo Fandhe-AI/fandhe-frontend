@@ -34,6 +34,8 @@
 
 ## 2. 現状と課題
 
+> 注記（#4517）: 本節の `render_component_html`・`paint()` と §13.3 の `xtask bench-binding-update` は削除済みです。本書は当時の設計記録です。
+
 - `crates/wasm-full/src/dom.rs` の `paint()` は `render_component_html()`（`fandhe_frontend_core::render`
   の出力）を `web_sys::Element::set_inner_html` へ**全置換**で渡す
   （`crates/wasm-full/src/dom.rs:44`）。イベントごとに DOM 全体を文字列化 →
@@ -820,6 +822,8 @@ API 形状確定）であり、`fandhe_frontend_wasm_full::Runtime<C>`
   済む最小実装（コンテキスト消費小）。
 
 ### 13.3 計測結果
+
+> 注記（#4517）: `bench-binding-update`（`crates/xtask/src/bench_binding_update.rs`）は削除済みです。以下は当時の計測記録で、再実行はできません。
 
 `crates/xtask/src/bench_binding_update.rs`（`cargo run -p xtask --release
 -- bench-binding-update`）によるネイティブ計測の実測例（自動運転実行時、
