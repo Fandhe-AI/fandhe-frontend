@@ -1,0 +1,69 @@
+2026-12-17 18:58:42 SESSION_START attempt=1 uptime=load averages: 1.63 4.16 4.60
+2026-12-17 18:58:42 ROUND t1 r1
+2026-12-17 18:58:45 RUN t1 r1 fandhe rc=0
+2026-12-17 18:58:49 RUN t1 r1 vanilla rc=0
+2026-12-17 18:58:53 RUN t1 r1 preact rc=0
+2026-12-17 18:58:53 ROUND t1 r2
+2026-12-17 18:58:57 RUN t1 r2 vanilla rc=0
+2026-12-17 18:59:00 RUN t1 r2 preact rc=0
+2026-12-17 18:59:03 RUN t1 r2 fandhe rc=0
+2026-12-17 18:59:03 ROUND t1 r3
+2026-12-17 18:59:06 RUN t1 r3 preact rc=0
+2026-12-17 18:59:09 RUN t1 r3 fandhe rc=0
+2026-12-17 18:59:13 RUN t1 r3 vanilla rc=0
+2026-12-17 18:59:13 ROUND t1 r4
+2026-12-17 18:59:16 RUN t1 r4 fandhe rc=0
+2026-12-17 18:59:20 RUN t1 r4 vanilla rc=0
+2026-12-17 18:59:23 RUN t1 r4 preact rc=0
+2026-12-17 18:59:23 ROUND t1 r5
+2026-12-17 18:59:27 RUN t1 r5 vanilla rc=0
+2026-12-17 18:59:30 RUN t1 r5 preact rc=0
+2026-12-17 18:59:33 RUN t1 r5 fandhe rc=0
+2026-12-17 18:59:33 SESSION_OK attempt=1 session=1
+2026-12-17 18:59:33 GAP wait 1260s
+2026-12-17 19:24:34 SESSION_START attempt=2 uptime=load averages: 1.16 1.61 2.60
+2026-12-17 19:24:34 ROUND t2 r1
+2026-12-17 19:24:37 RUN t2 r1 fandhe rc=0
+2026-12-17 19:24:41 RUN t2 r1 vanilla rc=0
+2026-12-17 19:24:44 RUN t2 r1 preact rc=0
+2026-12-17 19:24:44 ROUND t2 r2
+2026-12-17 19:24:48 RUN t2 r2 vanilla rc=0
+2026-12-17 19:24:51 RUN t2 r2 preact rc=0
+2026-12-17 19:24:54 RUN t2 r2 fandhe rc=0
+2026-12-17 19:24:54 ROUND t2 r3
+2026-12-17 19:24:57 RUN t2 r3 preact rc=0
+2026-12-17 19:25:00 RUN t2 r3 fandhe rc=0
+2026-12-17 19:25:04 RUN t2 r3 vanilla rc=0
+2026-12-17 19:25:04 ROUND t2 r4
+2026-12-17 19:25:07 RUN t2 r4 fandhe rc=0
+2026-12-17 19:25:11 RUN t2 r4 vanilla rc=0
+2026-12-17 19:25:14 RUN t2 r4 preact rc=0
+2026-12-17 19:25:14 ROUND t2 r5
+2026-12-17 19:25:18 RUN t2 r5 vanilla rc=0
+2026-12-17 19:25:21 RUN t2 r5 preact rc=0
+2026-12-17 19:25:25 RUN t2 r5 fandhe rc=0
+2026-12-17 19:25:25 SESSION_OK attempt=2 session=2
+2026-12-17 19:25:25 GAP wait 1260s
+2026-12-17 19:47:25 SESSION_START attempt=3 uptime=load averages: 1.37 1.55 1.74
+2026-12-17 19:47:25 ROUND t3 r1
+2026-12-17 19:47:28 RUN t3 r1 fandhe rc=0
+2026-12-17 19:47:32 RUN t3 r1 vanilla rc=0
+2026-12-17 19:47:35 RUN t3 r1 preact rc=0
+2026-12-17 19:47:35 ROUND t3 r2
+2026-12-17 19:47:39 RUN t3 r2 vanilla rc=0
+2026-12-17 19:47:42 RUN t3 r2 preact rc=0
+2026-12-17 19:47:45 RUN t3 r2 fandhe rc=0
+2026-12-17 19:47:45 ROUND t3 r3
+2026-12-17 19:47:48 RUN t3 r3 preact rc=0
+2026-12-17 19:47:51 RUN t3 r3 fandhe rc=0
+2026-12-17 19:47:55 RUN t3 r3 vanilla rc=0
+2026-12-17 19:47:55 ROUND t3 r4
+2026-12-17 19:47:58 RUN t3 r4 fandhe rc=0
+2026-12-17 19:48:02 RUN t3 r4 vanilla rc=0
+2026-12-17 19:48:05 RUN t3 r4 preact rc=0
+2026-12-17 19:48:05 ROUND t3 r5
+2026-12-17 19:48:09 RUN t3 r5 vanilla rc=0
+2026-12-17 19:48:12 RUN t3 r5 preact rc=0
+2026-12-17 19:48:15 RUN t3 r5 fandhe rc=0
+2026-12-17 19:48:15 SESSION_OK attempt=3 session=3
+2026-12-17 19:48:15 DRIVE_DONE good=3

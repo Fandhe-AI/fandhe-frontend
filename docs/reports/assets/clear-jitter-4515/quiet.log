@@ -1,0 +1,585 @@
+=== 2026-12-17 18:58:42 t1 r1 fandhe
+18:58  up 67 days, 18:32, 1 user, load averages: 1.63 4.16 4.60
+  3.6% cfprefsd
+  2.8% bluetoothd
+  2.6% WindowServer
+  1.1% Dock
+  1.0% sharingd
+  0.9% com.apple.DriverKit-AppleBCMWLAN
+  0.7% wifip2pd
+  0.6% backgroundtaskmanagementd
+  0.4% rapportd
+  0.4% smd
+  0.4% trustd
+=== 2026-12-17 18:58:45 t1 r1 vanilla
+18:58  up 67 days, 18:32, 1 user, load averages: 1.66 4.13 4.58
+  20.1% fseventsd
+  7.9% mds
+  7.5% WindowServer
+  7.0% mds_stores
+  4.6% MenuBarAgent
+  4.2% mdworker_shared
+  2.5% launchservicesd
+  2.4% backgroundtaskmanagementd
+  2.2% bluetoothd
+  2.0% WindowManager
+  1.9% loginwindow
+=== 2026-12-17 18:58:50 t1 r1 preact
+18:58  up 67 days, 18:32, 1 user, load averages: 1.66 4.13 4.58
+  27.1% fseventsd
+  9.3% mds
+  8.8% mds_stores
+  7.0% WindowServer
+  4.4% MenuBarAgent
+  3.7% launchd
+  2.4% launchservicesd
+  2.2% backgroundtaskmanagementd
+  2.2% loginwindow
+  2.0% WindowManager
+  1.2% trustd
+=== 2026-12-17 18:58:53 t1 r2 vanilla
+18:58  up 67 days, 18:32, 1 user, load averages: 1.61 4.08 4.56
+  23.2% fseventsd
+  7.3% WindowServer
+  6.0% mds
+  5.6% mds_stores
+  4.5% MenuBarAgent
+  2.5% launchservicesd
+  2.4% backgroundtaskmanagementd
+  2.3% WindowManager
+  2.2% tccd
+  1.9% loginwindow
+  1.7% bluetoothd
+=== 2026-12-17 18:58:57 t1 r2 preact
+18:58  up 67 days, 18:32, 1 user, load averages: 1.56 4.02 4.54
+  11.9% fseventsd
+  6.1% WindowServer
+  4.8% mds
+  4.2% backgroundtaskmanagementd
+  4.0% mds_stores
+  3.5% trustd
+  3.3% MenuBarAgent
+  2.5% loginwindow
+  2.4% launchservicesd
+  2.1% WindowManager
+  2.0% smd
+=== 2026-12-17 18:59:00 t1 r2 fandhe
+18:59  up 67 days, 18:32, 1 user, load averages: 1.56 4.02 4.54
+  7.0% WindowServer
+  6.6% fseventsd
+  4.6% backgroundtaskmanagementd
+  3.8% trustd
+  3.3% mds
+  3.1% mds_stores
+  3.0% MenuBarAgent
+  2.6% tccd
+  2.4% smd
+  1.4% trustd
+  1.4% launchservicesd
+=== 2026-12-17 18:59:03 t1 r3 preact
+18:59  up 67 days, 18:32, 1 user, load averages: 1.68 4.01 4.53
+  22.6% fseventsd
+  8.3% mds
+  8.1% mds_stores
+  6.5% WindowServer
+  4.1% backgroundtaskmanagementd
+  3.0% MenuBarAgent
+  2.0% smd
+  1.7% trustd
+  1.6% rtcreportingd
+  1.6% loginwindow
+  1.5% launchservicesd
+=== 2026-12-17 18:59:06 t1 r3 fandhe
+18:59  up 67 days, 18:32, 1 user, load averages: 2.10 4.06 4.54
+  18.9% fseventsd
+  8.0% WindowServer
+  7.1% mds
+  6.7% mds_stores
+  5.8% backgroundtaskmanagementd
+  4.6% MenuBarAgent
+  4.3% trustd
+  2.6% launchservicesd
+  2.4% rtcreportingd
+  2.4% cfprefsd
+  2.2% loginwindow
+=== 2026-12-17 18:59:09 t1 r3 vanilla
+18:59  up 67 days, 18:32, 1 user, load averages: 2.10 4.06 4.54
+  9.6% WindowServer
+  4.6% MenuBarAgent
+  4.5% backgroundtaskmanagementd
+  4.3% trustd
+  2.4% tccd
+  2.2% smd
+  2.0% WindowManager
+  1.8% launchservicesd
+  1.7% rtcreportingd
+  1.7% logd
+  1.5% trustd
+=== 2026-12-17 18:59:13 t1 r4 fandhe
+18:59  up 67 days, 18:32, 1 user, load averages: 2.09 4.02 4.53
+  17.5% fseventsd
+  8.6% WindowServer
+  6.1% mds
+  5.6% mds_stores
+  4.6% MenuBarAgent
+  3.6% bluetoothd
+  2.8% WindowManager
+  2.6% launchservicesd
+  2.2% backgroundtaskmanagementd
+  2.2% loginwindow
+  2.1% cfprefsd
+=== 2026-12-17 18:59:16 t1 r4 vanilla
+18:59  up 67 days, 18:33, 1 user, load averages: 2.09 3.99 4.51
+  24.3% fseventsd
+  7.2% WindowServer
+  6.8% mds
+  6.1% mds_stores
+  4.7% MenuBarAgent
+  2.4% launchservicesd
+  2.1% backgroundtaskmanagementd
+  1.9% WindowManager
+  1.7% loginwindow
+  1.5% rtcreportingd
+  1.4% tccd
+=== 2026-12-17 18:59:20 t1 r4 preact
+18:59  up 67 days, 18:33, 1 user, load averages: 2.09 3.99 4.51
+  28.4% fseventsd
+  10.0% mds
+  9.9% mds_stores
+  7.2% WindowServer
+  4.8% MenuBarAgent
+  2.8% launchservicesd
+  2.7% loginwindow
+  2.3% backgroundtaskmanagementd
+  2.2% com.apple.Virtualization.VirtualMachine
+  2.0% rtcreportingd
+  1.8% sharingd
+=== 2026-12-17 18:59:23 t1 r5 vanilla
+18:59  up 67 days, 18:33, 1 user, load averages: 2.00 3.94 4.49
+  11.1% fseventsd
+  8.7% WindowServer
+  4.6% MenuBarAgent
+  4.6% mds
+  4.4% mds_stores
+  2.5% WindowManager
+  2.5% launchservicesd
+  2.4% backgroundtaskmanagementd
+  2.2% loginwindow
+  2.0% rtcreportingd
+  1.8% bluetoothd
+=== 2026-12-17 18:59:27 t1 r5 preact
+18:59  up 67 days, 18:33, 1 user, load averages: 2.00 3.91 4.48
+  26.2% fseventsd
+  9.9% mds
+  9.1% mds_stores
+  6.5% WindowServer
+  4.3% MenuBarAgent
+  2.9% backgroundtaskmanagementd
+  2.4% launchservicesd
+  2.3% loginwindow
+  2.2% bluetoothd
+  2.2% WindowManager
+  2.0% sharingd
+=== 2026-12-17 18:59:30 t1 r5 fandhe
+18:59  up 67 days, 18:33, 1 user, load averages: 2.08 3.89 4.47
+  9.7% WindowServer
+  6.7% bluetoothd
+  5.3% cfprefsd
+  4.5% MenuBarAgent
+  3.2% sharingd
+  2.8% backgroundtaskmanagementd
+  2.4% WindowManager
+  1.9% launchservicesd
+  1.8% trustd
+  1.7% com.apple.DriverKit-AppleBCMWLAN
+  1.6% wifip2pd
+=== 2026-12-17 19:24:34 t2 r1 fandhe
+19:24  up 67 days, 18:58, 1 user, load averages: 1.16 1.61 2.60
+  1.1% WindowServer
+  0.8% bluetoothd
+  0.7% sharingd
+  0.6% ControlCenter
+  0.6% Application
+  0.6% com.apple.DriverKit-AppleBCMWLAN
+  0.3% launchd
+  0.3% airportd
+  0.3% rapportd
+  0.2% nearbyd
+  0.2% opendirectoryd
+=== 2026-12-17 19:24:37 t2 r1 vanilla
+19:24  up 67 days, 18:58, 1 user, load averages: 1.31 1.63 2.61
+  23.8% fseventsd
+  8.9% mds
+  7.9% mds_stores
+  7.0% WindowServer
+  4.6% MenuBarAgent
+  4.4% mdworker_shared
+  2.4% launchservicesd
+  2.2% loginwindow
+  2.2% WindowManager
+  2.1% dasd
+  2.1% backgroundtaskmanagementd
+=== 2026-12-17 19:24:41 t2 r1 preact
+19:24  up 67 days, 18:58, 1 user, load averages: 1.31 1.63 2.61
+  17.2% WindowServer
+  3.0% MenuBarAgent
+  1.2% cfprefsd
+  1.1% Dock
+  0.9% bluetoothd
+  0.8% WindowManager
+  0.7% com.apple.DriverKit-AppleBCMWLAN
+  0.5% fseventsd
+  0.4% logd
+  0.4% ControlCenter
+  0.3% symptomsd
+=== 2026-12-17 19:24:44 t2 r2 vanilla
+19:24  up 67 days, 18:58, 1 user, load averages: 1.44 1.66 2.61
+  8.7% WindowServer
+  3.4% bluetoothd
+  2.9% tccd
+  2.8% sharingd
+  2.2% trustd
+  2.1% rapportd
+  1.1% nearbyd
+  1.0% secd
+  1.0% ContinuityCaptureAgent
+  0.8% cfprefsd
+  0.7% com.apple.DriverKit-AppleBCMWLAN
+=== 2026-12-17 19:24:48 t2 r2 preact
+19:24  up 67 days, 18:58, 1 user, load averages: 1.57 1.68 2.61
+  8.9% WindowServer
+  6.2% airportd
+  3.8% mDNSResponder
+  3.7% cfprefsd
+  2.5% com.apple.DriverKit-AppleBCMWLAN
+  2.5% bluetoothd
+  1.7% sharingd
+  1.6% configd
+  1.4% WindowManager
+  0.9% rapportd
+  0.7% WirelessRadioManagerd
+=== 2026-12-17 19:24:51 t2 r2 fandhe
+19:24  up 67 days, 18:58, 1 user, load averages: 1.57 1.68 2.61
+  34.7% fseventsd
+  8.9% mds
+  8.6% mds_stores
+  6.3% WindowServer
+  4.5% MenuBarAgent
+  2.5% launchservicesd
+  2.3% backgroundtaskmanagementd
+  2.3% loginwindow
+  1.9% bluetoothd
+  1.8% trustd
+  1.8% sharingd
+=== 2026-12-17 19:24:54 t2 r3 preact
+19:24  up 67 days, 18:58, 1 user, load averages: 1.68 1.70 2.61
+  23.5% fseventsd
+  9.0% mds
+  8.3% mds_stores
+  5.1% WindowServer
+  4.8% MenuBarAgent
+  2.7% launchservicesd
+  2.3% bluetoothd
+  2.2% backgroundtaskmanagementd
+  2.1% WindowManager
+  1.9% loginwindow
+  1.7% tccd
+=== 2026-12-17 19:24:57 t2 r3 fandhe
+19:24  up 67 days, 18:58, 1 user, load averages: 1.71 1.71 2.61
+  9.6% fseventsd
+  7.9% WindowServer
+  4.3% MenuBarAgent
+  4.0% mds
+  3.8% mds_stores
+  2.8% WindowManager
+  2.6% tccd
+  2.5% launchservicesd
+  2.2% backgroundtaskmanagementd
+  1.6% bluetoothd
+  1.4% cfprefsd
+=== 2026-12-17 19:25:00 t2 r3 vanilla
+19:25  up 67 days, 18:58, 1 user, load averages: 1.71 1.71 2.61
+  25.5% fseventsd
+  9.0% mds
+  8.5% mds_stores
+  7.3% WindowServer
+  4.5% MenuBarAgent
+  2.6% bluetoothd
+  2.4% launchservicesd
+  2.4% backgroundtaskmanagementd
+  1.9% sharingd
+  1.9% loginwindow
+  1.4% WindowManager
+=== 2026-12-17 19:25:04 t2 r4 fandhe
+19:25  up 67 days, 18:58, 1 user, load averages: 1.73 1.71 2.60
+  18.8% fseventsd
+  7.5% WindowServer
+  7.2% mds
+  6.5% mds_stores
+  3.7% MenuBarAgent
+  2.7% loginwindow
+  2.3% launchservicesd
+  2.2% WindowManager
+  2.2% opendirectoryd
+  1.9% com.apple.Virtualization.VirtualMachine
+  1.8% backgroundtaskmanagementd
+=== 2026-12-17 19:25:07 t2 r4 vanilla
+19:25  up 67 days, 18:58, 1 user, load averages: 1.67 1.70 2.59
+  8.0% WindowServer
+  2.7% tccd
+  2.7% mdworker_shared
+  1.9% com.apple.Virtualization.VirtualMachine
+  1.4% trustd
+  1.3% WindowManager
+  0.9% cfprefsd
+  0.8% mds_stores
+  0.8% secd
+  0.7% fseventsd
+  0.6% com.apple.DriverKit-AppleBCMWLAN
+=== 2026-12-17 19:25:11 t2 r4 preact
+19:25  up 67 days, 18:58, 1 user, load averages: 1.67 1.70 2.59
+  25.6% fseventsd
+  9.0% mds
+  8.6% mds_stores
+  6.7% WindowServer
+  5.1% backgroundtaskmanagementd
+  4.5% MenuBarAgent
+  4.1% trustd
+  2.6% launchservicesd
+  2.4% WindowManager
+  2.2% loginwindow
+  2.0% smd
+=== 2026-12-17 19:25:14 t2 r5 vanilla
+19:25  up 67 days, 18:58, 1 user, load averages: 1.54 1.67 2.58
+  13.0% fseventsd
+  6.9% WindowServer
+  6.0% backgroundtaskmanagementd
+  5.3% mds
+  5.0% mds_stores
+  4.7% trustd
+  4.6% MenuBarAgent
+  2.5% WindowManager
+  2.5% launchservicesd
+  2.4% opendirectoryd
+  2.2% tccd
+=== 2026-12-17 19:25:18 t2 r5 preact
+19:25  up 67 days, 18:59, 1 user, load averages: 1.73 1.71 2.59
+  7.8% WindowServer
+  4.4% MenuBarAgent
+  2.4% bluetoothd
+  2.1% sharingd
+  1.8% launchservicesd
+  1.3% backgroundtaskmanagementd
+  1.0% WindowManager
+  1.0% nearbyd
+  0.8% rapportd
+  0.6% nsurlsessiond
+  0.6% trustd
+=== 2026-12-17 19:25:21 t2 r5 fandhe
+19:25  up 67 days, 18:59, 1 user, load averages: 1.73 1.71 2.59
+  21.5% fseventsd
+  8.1% mds
+  7.8% WindowServer
+  7.4% mds_stores
+  4.7% MenuBarAgent
+  2.6% launchservicesd
+  2.2% WindowManager
+  2.2% backgroundtaskmanagementd
+  2.0% bluetoothd
+  1.9% loginwindow
+  1.6% sharingd
+=== 2026-12-17 19:47:25 t3 r1 fandhe
+19:47  up 67 days, 19:21, 1 user, load averages: 1.37 1.55 1.74
+  1.2% ContinuityCaptureAgent
+  1.0% WindowServer
+  0.9% Application
+  0.9% bluetoothd
+  0.7% sharingd
+  0.7% com.apple.cmio.registerassistantservice
+  0.7% com.apple.DriverKit-AppleBCMWLAN
+  0.6% parsecd
+  0.6% rapportd
+  0.6% ControlCenter
+  0.3% wifip2pd
+=== 2026-12-17 19:47:28 t3 r1 vanilla
+19:47  up 67 days, 19:21, 1 user, load averages: 1.58 1.59 1.76
+  24.1% fseventsd
+  9.0% mds
+  8.4% mds_stores
+  6.7% WindowServer
+  4.6% mdworker_shared
+  4.6% MenuBarAgent
+  2.6% loginwindow
+  2.6% launchservicesd
+  2.2% backgroundtaskmanagementd
+  2.2% WindowManager
+  2.0% tccd
+=== 2026-12-17 19:47:32 t3 r1 preact
+19:47  up 67 days, 19:21, 1 user, load averages: 1.85 1.65 1.78
+  28.7% fseventsd
+  10.2% mds
+  9.7% mds_stores
+  6.9% WindowServer
+  4.9% MenuBarAgent
+  2.8% loginwindow
+  2.7% launchservicesd
+  2.1% backgroundtaskmanagementd
+  1.4% WindowManager
+  1.2% trustd
+  0.8% Finder
+=== 2026-12-17 19:47:35 t3 r2 vanilla
+19:47  up 67 days, 19:21, 1 user, load averages: 1.85 1.65 1.78
+  30.2% fseventsd
+  10.6% mds
+  10.1% mds_stores
+  6.4% WindowServer
+  4.3% MenuBarAgent
+  3.0% bluetoothd
+  2.7% launchservicesd
+  2.6% loginwindow
+  2.2% sharingd
+  2.1% backgroundtaskmanagementd
+  2.0% tccd
+=== 2026-12-17 19:47:39 t3 r2 preact
+19:47  up 67 days, 19:21, 1 user, load averages: 2.10 1.70 1.79
+  9.0% WindowServer
+  3.0% MenuBarAgent
+  2.9% bluetoothd
+  2.3% WindowManager
+  2.1% sharingd
+  1.3% cfprefsd
+  0.9% rapportd
+  0.7% backgroundtaskmanagementd
+  0.7% nearbyd
+  0.6% trustd
+  0.4% smd
+=== 2026-12-17 19:47:42 t3 r2 fandhe
+19:47  up 67 days, 19:21, 1 user, load averages: 2.09 1.71 1.79
+  28.3% fseventsd
+  9.7% mds
+  9.5% dasd
+  9.3% mds_stores
+  8.2% WindowServer
+  4.5% MenuBarAgent
+  2.6% backgroundtaskmanagementd
+  2.4% launchservicesd
+  2.3% trustd
+  2.2% bluetoothd
+  2.2% loginwindow
+=== 2026-12-17 19:47:45 t3 r3 preact
+19:47  up 67 days, 19:21, 1 user, load averages: 2.09 1.71 1.79
+  11.7% fseventsd
+  7.8% WindowServer
+  5.3% launchservicesd
+  5.0% mds
+  4.7% mds_stores
+  4.4% MenuBarAgent
+  2.7% bluetoothd
+  2.4% backgroundtaskmanagementd
+  2.1% WindowManager
+  2.1% loginwindow
+  2.0% tccd
+=== 2026-12-17 19:47:48 t3 r3 fandhe
+19:47  up 67 days, 19:21, 1 user, load averages: 2.65 1.83 1.84
+  9.7% fseventsd
+  8.3% WindowServer
+  4.9% MenuBarAgent
+  4.5% mds
+  4.4% mds_stores
+  2.9% launchservicesd
+  2.7% backgroundtaskmanagementd
+  2.6% tccd
+  2.4% WindowManager
+  1.8% bluetoothd
+  1.7% sharingd
+=== 2026-12-17 19:47:51 t3 r3 vanilla
+19:47  up 67 days, 19:21, 1 user, load averages: 2.51 1.81 1.83
+  8.3% WindowServer
+  2.5% tccd
+  1.6% trustd
+  1.4% bluetoothd
+  1.3% sharingd
+  1.0% WindowManager
+  0.8% secd
+  0.8% fseventsd
+  0.6% rapportd
+  0.5% nearbyd
+  0.5% com.apple.DriverKit-AppleBCMWLAN
+=== 2026-12-17 19:47:55 t3 r4 fandhe
+19:47  up 67 days, 19:21, 1 user, load averages: 2.51 1.81 1.83
+  30.6% fseventsd
+  10.4% mds
+  9.5% mds_stores
+  5.5% WindowServer
+  4.6% MenuBarAgent
+  2.7% launchservicesd
+  2.6% rapportd
+  2.5% sharingd
+  2.4% bluetoothd
+  2.3% loginwindow
+  2.1% backgroundtaskmanagementd
+=== 2026-12-17 19:47:58 t3 r4 vanilla
+19:47  up 67 days, 19:21, 1 user, load averages: 3.03 1.93 1.87
+  14.3% fseventsd
+  7.1% WindowServer
+  5.8% mds
+  5.2% mds_stores
+  4.5% MenuBarAgent
+  2.6% com.apple.DriverKit-AppleBCMWLAN
+  2.3% launchservicesd
+  2.2% WindowManager
+  2.1% backgroundtaskmanagementd
+  1.9% loginwindow
+  1.9% tccd
+=== 2026-12-17 19:48:02 t3 r4 preact
+19:48  up 67 days, 19:21, 1 user, load averages: 3.11 1.97 1.89
+  8.5% WindowServer
+  4.6% MenuBarAgent
+  2.7% WindowManager
+  2.2% backgroundtaskmanagementd
+  2.0% launchservicesd
+  1.3% trustd
+  1.2% bluetoothd
+  0.9% sharingd
+  0.8% fseventsd
+  0.6% logd
+  0.6% nsurlsessiond
+=== 2026-12-17 19:48:05 t3 r5 vanilla
+19:48  up 67 days, 19:21, 1 user, load averages: 3.11 1.97 1.89
+  30.6% fseventsd
+  10.1% mds
+  9.6% mds_stores
+  6.2% WindowServer
+  4.7% MenuBarAgent
+  2.3% launchservicesd
+  2.1% loginwindow
+  2.1% backgroundtaskmanagementd
+  1.9% sharingd
+  1.8% rapportd
+  1.8% WindowManager
+=== 2026-12-17 19:48:09 t3 r5 preact
+19:48  up 67 days, 19:21, 1 user, load averages: 3.02 1.97 1.89
+  9.0% WindowServer
+  4.8% fseventsd
+  4.3% MenuBarAgent
+  2.4% WindowManager
+  2.4% backgroundtaskmanagementd
+  1.8% launchservicesd
+  1.7% mds_stores
+  1.7% mds
+  1.4% trustd
+  1.1% bluetoothd
+  1.0% sharingd
+=== 2026-12-17 19:48:12 t3 r5 fandhe
+19:48  up 67 days, 19:21, 1 user, load averages: 2.94 1.97 1.89
+  29.9% fseventsd
+  10.2% mds
+  9.8% mds_stores
+  6.4% WindowServer
+  4.6% MenuBarAgent
+  3.4% bluetoothd
+  2.5% sharingd
+  2.4% backgroundtaskmanagementd
+  2.4% launchservicesd
+  2.2% loginwindow
+  1.8% WindowManager
