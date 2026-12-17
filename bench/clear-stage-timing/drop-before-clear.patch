@@ -7,7 +7,7 @@ index 5a980fd..813fa88 100644
              validate_keys(keys)?;
          }
 +        if keys.is_empty() {
-+            // 計測専用: 空列は状態を解放してから textContent 1 回で消す（fastpath と順序だけが違う）。
++            // 計測専用: 空列は状態を解放してから textContent 1 回で消す（fastpath とは順序と Vec の容量の解放が違う）。
 +            self.keys = Vec::new();
 +            self.rows = Vec::new();
 +            self.container.set_text_content(Some(""));

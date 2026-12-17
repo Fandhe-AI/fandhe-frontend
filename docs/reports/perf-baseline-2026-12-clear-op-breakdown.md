@@ -11,14 +11,14 @@
 - **差は同じランナーで再現し（G）、段の帰属は説明済み（S）**。共有計測機（Mac mini）で 2 セッション（n=10）を採った。fandhe-base − vanilla-base は中央値 0.066 ms（範囲 0.059〜0.075）で 10 対すべて正（p = 0.0020）
 - 差の内訳（マーク構成、ラウンドごとの差の中央値）は、`textContent` の set 自体の差が 0.028 ms、fandhe の `textContent` 以外の段の和から vanilla の同じ和を引いた値が 0.043 ms で、残差は 0.000 ms。fandhe の `textContent` 以外の段は、ほぼすべてが解放（行の破棄 `row_drop` 0.025・アプリの状態の解放 `state_drop` 0.013・キー列の解放 `keys_drop` 0.006 ms、和 0.044 ms）
 - ハンドル保持（R）は有意でない。vanilla に行のハンドルを持たせても `textContent` は遅くならない（中央値 0.001 ms、p = 0.34）。`textContent` の差 0.028 ms の原因は未検証
-- 候補（C）でフレームワーク側の「見込みあり」は無い。近道（fastpath）と順序（dropfirst）は見込みなしで、dropfirst はむしろ遅い。deferdrop（0.030 ms）は解放を窓の外へ移すだけで削減に数えず、statedefer はアプリ側で対象外。マークだけで見積もる `row_drop`（上限 0.025）と `keys_drop`（上限 0.006）は「上限のみ（未検証）」である（§48.4）
+- 候補（C）でフレームワーク側の「見込みあり」は無い。近道（fastpath）と解放を先にする構成（dropfirst）は見込みなしで、dropfirst はむしろ遅い。dropfirst は fastpath と順序だけでなく Vec の容量の扱い（dropfirst は解放、fastpath の `clear` は保持）も違うため、両者の差を順序だけに帰属できない。deferdrop（0.030 ms）は解放を窓の外へ移すだけで削減に数えず、statedefer はアプリ側で対象外。マークだけで見積もる `row_drop`（上限 0.025）と `keys_drop`（上限 0.006）は「上限のみ（未検証）」である（§48.4）
 - 受け入れ条件 2（候補が見込める時間つきで並ぶ）は §48.4 で満たす。ただし時間は 2 セッション（規則の下限）で、3 セッションは採れていない。理由は共有計測機が断続的に使われていたためで、経過は §48.8 にある
 
 **計測条件**
 
 - 計測機は Mac mini（Apple M4・10 コア・16 GiB、macOS 27.0.1、AC 電源、低電力モード無効）。rustc / cargo 1.100.0、node v24.21.0・npm 11.11.1、wasm-bindgen 0.2.127、wasm-opt 116（pin）、Chrome 155.0.8059.80。`BENCH_SKIP_WASM_OPT` は使っていない
 - ビルドは BASE `9b12ae44c` に各パッチを当てた 9 構成。採ったセッションはすべて 01:47 のビルド（`build-sha.txt`）を使った。wasm・bundle の sha256 は各試行の開始時と、成立した試行 4・5 の終了時に照合し、すべて一致した（`events.log` の `SHA_OK`）。最初の試行の 00:19 のビルドは別の一時パスで作ったため fandhe の wasm の sha256 が違う（vanilla は同じ）。そのビルドでの時間の値は採っていない。fandhe は wasm-client 0.13.0 / wasm-full 0.60.1
-- ドライバーは `bench/clear-stage-timing/session.sh`（計測で使ったものとの差は、コメント、`quiet.log` に他の利用者のプロセス名を出さないこと、集計で使わない `--fandhe-full` を渡さないことだけ。計測時の `quiet.log` は他の利用者のプロセス名を後から除いた）。各ラン 100 反復で、無効ランは 0 件（全 100 ランで終了コード 0、`rows_ok`・`escape_ok` 真、反復 100、版数の印一致、マークの恒等式 1% 以内、full の clear に `unclassified` 0 件）。full の clear の import 呼び出しは `text_content` 区間の `clear` 分類 1 回 × 100 反復だけだった
+- ドライバーは `bench/clear-stage-timing/session.sh`（計測で使ったものとの差は、コメント、`quiet.log` に他の利用者のプロセス名を出さないこと、集計で使わない `--fandhe-full` を渡さないこと、集計が失敗したら終了コード 5 で終えることだけ。計測時の `quiet.log` は他の利用者のプロセス名を後から除いた）。各ラン 100 反復で、無効ランは 0 件（全 100 ランで終了コード 0、`rows_ok`・`escape_ok` 真、反復 100、版数の印一致、マークの恒等式 1% 以内、full の clear に `unclassified` 0 件）。full の clear の import 呼び出しは `text_content` 区間の `clear` 分類 1 回 × 100 反復だけだった
 - 手元機の負荷が高かったため、手元では数値を採っていない。決定的なカウンタ（§48.3）は手元で `BENCH_SKIP_WASM_OPT=1` で採った
 
 ### 48.1 判定規則（計測前に固定）
@@ -70,7 +70,7 @@
 | fandhe-timed / vanilla-timed | 区間マーク | 段ごとの時間（形の確認。寄与の判定は plain の対で行う） |
 | vanilla-retain | 行ごとに `tr`・`td` 2 個の参照を保持 | 保持された参照が `textContent` を遅くするか |
 | fandhe-fastpath | 空列は `TemplateList::clear` と同じ処理で戻る | `apply`・`host`・`old_slots`・`rows` の確保を通らない効果 |
-| fandhe-dropfirst | 空列は状態を解放してから `textContent` | 解放の順序（fastpath との差） |
+| fandhe-dropfirst | 空列は状態を解放してから `textContent` | 解放の順序と Vec の容量の解放（fastpath との差。両者は分離していない） |
 | fandhe-deferdrop | 行・キーの解放を次の反映へ回す | 解放の費用（窓の外へ移すだけ） |
 | fandhe-statedefer | アプリの状態 Vec の解放を次の create へ回す | アプリ側の解放の費用（フレームワークの候補ではない） |
 
@@ -100,7 +100,7 @@
 | slot・前回値の集約（`row_drop` の内訳） | 上限 0.025 ms の一部（内訳は未検証） | 上限のみ（未検証） | 前回値（`prev`）の保持はやめない形に限る | 行あたりの `Vec<Slot>` と前回値 `String` 2 個の解放を減らす |
 | キー列の一括格納（`keys_drop`） | 上限 0.006 ms（範囲 0.006〜0.007） | 上限のみ（未検証） | キー検証は弱めない | キーの `String` 1,000 個を 1 つの領域へ。状態の重複保持に関わるため設計が要る |
 | N→0 の近道（fastpath） | d = −0.003 ms（−0.017〜0.004）、正 2 / 負 8、p = 0.11 | 見込みなし（数値を記録） | 空列の検証は残す。終状態は `clear` と同じ。fail-closed は弱めない | 分岐と準備を省いても速くならない |
-| 解放の順序（dropfirst） | d = −0.007 ms（−0.034〜0.001）、正 1 / 負 9、p = 0.021 | 見込みなし（数値を記録） | なし | 有意に遅い。fastpath − dropfirst は −0.005 ms（p = 0.11）で、順序だけの差は有意でない |
+| 解放の順序と容量の解放（dropfirst） | d = −0.007 ms（−0.034〜0.001）、正 1 / 負 9、p = 0.021 | 見込みなし（数値を記録） | なし | 有意に遅い。fastpath − dropfirst は −0.005 ms（p = 0.11）で有意でない。dropfirst は `Vec::new()` で容量も解放し、fastpath の `clear` は容量を保持するため、この差は順序だけの差ではない（順序だけの影響は未検証） |
 | `textContent` 自体 | 差 0.028 ms（0.022〜0.044） | 未検証（候補なし） | なし | (R) は有意でない（0.001 ms、p = 0.34）。保持された参照では説明できず、原因は未検証 |
 | 固定費（`entry`・`lookup`・`tail`・`exit`） | 上限 約 0.003 ms | 上限のみ（未検証） | なし | 区間の中央値の和 |
 | 解放を窓の外へ移す（deferdrop） | d = 0.030 ms（0.016〜0.057）、正 10 / 負 0、p = 0.0020 | 削減に数えない | なし | 集計の表示は「見込みあり」だが、総仕事量は減らず測定窓の外へ移すだけ |

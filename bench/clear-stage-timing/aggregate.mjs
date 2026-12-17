@@ -117,7 +117,7 @@ export function render(r) {
     L.push("### ハンドル保持の影響（R）", "");
     L.push(`vanilla-retain − vanilla-base（clear の op）: ${cell(s)} ms、正 ${s.pos} / 負 ${s.neg}、p = ${fmt(s.p, 4)}。` + (s.sig && s.median > 0 ? "保持された参照が clear を遅くする。" : "有意な遅延は見えない。"), "");
   }
-  const cands = [["deferdrop", "行・キーの解放を次の op へ回す（窓の外へ移すだけ）"], ["dropfirst", "状態を解放してから textContent（apply を通らない近道。順序の影響は fastpath と比べる）"], ["fastpath", "N→0 の近道（apply を通らず clear と同じ）"], ["statedefer", "アプリ側の状態の解放を次の op へ回す（アプリ側。対象外）"]];
+  const cands = [["deferdrop", "行・キーの解放を次の op へ回す（窓の外へ移すだけ）"], ["dropfirst", "状態を解放してから textContent（apply を通らない近道。fastpath とは順序と Vec の容量の解放の両方が違う）"], ["fastpath", "N→0 の近道（apply を通らず clear と同じ）"], ["statedefer", "アプリ側の状態の解放を次の op へ回す（アプリ側。対象外）"]];
   L.push("### 候補の見込み（C）", "", "| 構成 | 内容 | fandhe-base − 構成 ms 中央値 [範囲] | 正/負 | p | 判定 |", "|---|---|---|---|---|---|");
   for (const [key, label] of cands) {
     if (!r[key]) continue;
@@ -126,7 +126,7 @@ export function render(r) {
   }
   if (r.dropfirst && r.fastpath) {
     const c = summarize(pairDiffs(r.fastpath, r.dropfirst, opMean));
-    L.push("", `順序だけの差（fastpath − dropfirst）: ${cell(c)} ms、p = ${fmt(c.p, 4)}。`);
+    L.push("", `順序と Vec の容量の解放を合わせた差（fastpath − dropfirst。順序だけの差ではない）: ${cell(c)} ms、p = ${fmt(c.p, 4)}。`);
   }
   return L.join("\n");
 }

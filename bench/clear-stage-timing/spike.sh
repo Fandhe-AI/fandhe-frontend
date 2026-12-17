@@ -77,7 +77,7 @@ verify_applied() {
   case "${name}" in
     fandhe-timed) [ -f "${w}/crates/wasm-client/src/stage_mark.rs" ] ;;
     fandhe-deferdrop) grep -q 'DEFER_ROWS' "${w}/${f}" ;;
-    fandhe-dropfirst) grep -q 'fastpath と順序だけが違う' "${w}/${f}" ;;
+    fandhe-dropfirst) grep -q 'fastpath とは順序と Vec の容量の解放が違う' "${w}/${f}" ;;
     fandhe-fastpath) grep -q 'self.clear();' "${w}/${f}" ;;
     fandhe-statedefer) grep -q 'DEFERRED' "${w}/bench/csr/fandhe/src/owned.rs" ;;
     vanilla-timed) grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" ;;
