@@ -5,7 +5,8 @@
 //     [--value f] [--checked f] [--findslot f] [--compare f] [--setprev f] [--fill f] [--move f]
 //
 // 各ファイルは 1 行 = 1 ラン（ラウンド順）。値は反復の平均をランごとに出し、ラウンド間の中央値と範囲で示す。
-// 対はラウンド単位（同じ行番号どうし）で組み、正確な両側の符号検定（p < 0.05）で判定する。判定規則は報告の §57.1 が正。
+// 対はラウンド単位（同じ行番号どうし）で組む。判定（verdict）は §57.1 の規則（n、中央値の割合、範囲の下端）だけで行い、
+// 正確な両側の符号検定の p は参考表示で判定に使わない。判定規則は報告の §57.1 が正。
 import { fileURLToPath } from "node:url";
 import { mean, median, range, readJsonl } from "../stage-timing/aggregate.mjs";
 import { signTest } from "../clear-stage-timing/aggregate.mjs";
