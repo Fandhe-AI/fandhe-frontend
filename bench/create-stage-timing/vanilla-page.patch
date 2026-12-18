@@ -1,0 +1,34 @@
+diff --git a/bench/csr/common/index.template.html b/bench/csr/common/index.template.html
+index e577dd0..daacea5 100644
+--- a/bench/csr/common/index.template.html
++++ b/bench/csr/common/index.template.html
+@@ -1,15 +1,16 @@
+ <!doctype html>
+-<html lang="en">
+-<head>
+-<meta charset="utf-8" />
+-<title>csr-bench: __FRAMEWORK_NAME__</title>
+-</head>
+-<body>
+-<button id="create">create</button>
+-<button id="update">update</button>
+-<button id="clear">clear</button>
+-<div id="status"></div>
+-<table id="bench-table"><tbody></tbody></table>
+-<script src="bundle.js"></script>
+-</body>
++<html lang="ja">
++  <head>
++    <meta charset="utf-8" />
++    <title>csr-bench: __FRAMEWORK_NAME__</title>
++  </head>
++  <body>
++    <button id="create" type="button">Create 1,000 rows</button>
++    <button id="update" type="button">Update every 10th row</button>
++    <button id="clear" type="button">Clear</button>
++    <table id="bench-table">
++      <tbody id="bench-body"></tbody>
++    </table>
++    <script src="bundle.js"></script>
++  </body>
+ </html>

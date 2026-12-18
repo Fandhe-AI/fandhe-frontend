@@ -2,7 +2,7 @@
 // create の内訳（run.mjs --profile create / vanilla-create の JSONL）を markdown へ集計する（#4530）。
 //
 //   node bench/create-stage-timing/aggregate.mjs --fandhe-base f --fandhe-marks f --vanilla-base f --vanilla-marks f \
-//     [--fandhe-full f] [--vanilla-clone f] [--clonex8 f] [--resolvex8 f] [--writex8 f] [--callx8 f] [--allocx8 f]
+//     [--fandhe-full f] [--vanilla-clone f] [--vanilla-shape f] [--vanilla-page f] [--clonex8 f] [--resolvex8 f] [--writex8 f] [--callx8 f] [--allocx8 f]
 //
 // 各ファイルは 1 行 = 1 ラン（ラウンド順）。値は反復の平均をランごとに出し、ラウンド間の中央値と範囲で示す。
 // 対はラウンド単位（同じ行番号どうし）で組み、正確な両側の符号検定（p < 0.05）で判定する。判定規則は報告の §50.1 が正。
@@ -106,6 +106,68 @@ export function categoryTotals(full) {
   });
 }
 
+
+/** full の create の 6 段（1 op あたり ms。ラッパー込みの上限）。Rust のみは rows_build 区間から同区間の全 import 時間を引いた推定。 */
+export function sixStages(full) {
+  const nc = full.categories.length;
+  const reps = full.reps;
+  const ct = full.ops[OP].ct_sum;
+  const at = (sec, cat) => {
+    const s = full.sections.indexOf(sec);
+    const j = full.categories.indexOf(cat);
+    return s < 0 || j < 0 ? 0 : ct[s * nc + j] / reps;
+  };
+  const sec = sectionMeans(full);
+  const rb = full.sections.indexOf("rows_build");
+  let rbImport = 0;
+  for (let j = 0; j < nc; j += 1) rbImport += ct[rb * nc + j] / reps;
+  const named = ["clone", "resolve", "write", "insert"].reduce((a, c) => a + at("rows_build", c), 0);
+  return {
+    clone: at("rows_build", "clone"),
+    resolve: at("rows_build", "resolve"),
+    write: at("rows_build", "write"),
+    append: at("rows_build", "insert"),
+    insert: sec.insert,
+    other_import: rbImport - named,
+    rust_only: sec.rows_build - rbImport,
+  };
+}
+
+export const STAGES6 = [
+  ["clone", "テンプレートの複製（cloneNode）"],
+  ["resolve", "束縛点の解決（走査 + 型確認）"],
+  ["write", "値の書き込み（set_nodeValue 等）"],
+  ["append", "fragment への追加（appendChild）"],
+  ["insert", "コンテナへの挿入（insert 区間の全体）"],
+  ["other_import", "その他の import（rows_build 区間）"],
+  ["rust_only", "Rust のみ（推定: rows_build − 同区間の import 合計）"],
+];
+
+/**
+ * (L): layout の差の原因を段階的に判定する。引数は構成ごとのラン配列。
+ * 外枠（vs）→ ページ骨格（vp）→ 組み立て方（vc）の順に、残りが無視できる（無効または MIN_LAYOUT_GAP_MS 未満）かつその段の差が有意なら帰属する。
+ */
+export function layoutCause({ fb, vb, vs, vp, vc }) {
+  const g = gap(fb, vb, layoutMean, MIN_LAYOUT_GAP_MS);
+  if (!g.reproduced) return { cause: "not-reproduced", detail: "layout の差が再現しない" };
+  const small = (s) => !s.sig || s.median < MIN_LAYOUT_GAP_MS;
+  const big = (s) => s.sig && s.median >= MIN_LAYOUT_GAP_MS;
+  const d = (a, b) => summarize(pairDiffs(a, b, layoutMean));
+  if (vs && vp) {
+    const rest1 = d(fb, vs);
+    const frame = d(vs, vb);
+    if (small(rest1) && big(frame)) return { cause: "table-frame", detail: "表の外枠の差に帰属", rest: rest1, step: frame };
+    const rest2 = d(fb, vp);
+    const page = d(vp, vs);
+    if (small(rest2) && big(page)) return { cause: "page-skeleton", detail: "ページの骨格の差に帰属", rest: rest2, step: page };
+  }
+  if (vc) {
+    const asm = d(vc, vb);
+    if (big(asm)) return { cause: "assembly", detail: "組み立て方（複製と走査）に帰属", step: asm };
+  }
+  return { cause: "unexplained", detail: "外枠・ページ骨格・組み立て方では説明できない（原因は未検証）" };
+}
+
 export function render(r) {
   const L = [];
   const g = gap(r.fb, r.vb, opMean, MIN_OP_GAP_MS);
@@ -148,6 +210,24 @@ export function render(r) {
     L.push(`- vanilla-clone − vanilla-base（組み立て方: 複製と走査）: op ${cell(a)} ms、正 ${a.pos}/負 ${a.neg}、p = ${fmt(a.p, 4)}。layout ${cell(lb)} ms、p = ${fmt(lb.p, 4)}`);
     L.push(`- fandhe-base − vanilla-clone（wasm の境界・Rust の管理）: op ${cell(b)} ms、正 ${b.pos}/負 ${b.neg}、p = ${fmt(b.p, 4)}。layout ${cell(lc)} ms、p = ${fmt(lc.p, 4)}`, "");
   }
+  if (r.ff) {
+    L.push("### create_op の 6 段（full。時間はラッパー込みの上限、Rust のみは推定）", "", "| 段 | ms 中央値 [範囲] |", "|---|---|");
+    const rows = r.ff.map(sixStages);
+    for (const [k, label] of STAGES6) L.push(`| ${label} | ${cell(mr(rows.map((x) => x[k])))} |`);
+    L.push("");
+  }
+  if (r.vs || r.vp) {
+    L.push("### layout の差の原因（L）", "");
+    const line = (label, a, b) => {
+      const s = summarize(pairDiffs(a, b, layoutMean));
+      return `- ${label}: layout ${cell(s)} ms、正 ${s.pos}/負 ${s.neg}、p = ${fmt(s.p, 4)}`;
+    };
+    if (r.vs) L.push(line("vanilla-shape − vanilla-base（表の外枠）", r.vs, r.vb), line("fandhe-base − vanilla-shape", r.fb, r.vs));
+    if (r.vp && r.vs) L.push(line("vanilla-page − vanilla-shape（ページ骨格）", r.vp, r.vs));
+    if (r.vp) L.push(line("fandhe-base − vanilla-page", r.fb, r.vp));
+    const lc = layoutCause({ fb: r.fb, vb: r.vb, vs: r.vs, vp: r.vp, vc: r.vc });
+    L.push("", `- 判定: ${lc.cause}（${lc.detail}）`, "");
+  }
   const amps = [
     ["clonex8", "複製（cloneNode）"],
     ["resolvex8", "束縛点の解決（走査 + 型確認）"],
@@ -166,7 +246,7 @@ export function render(r) {
 }
 
 function parse(argv) {
-  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--fandhe-full": "ff", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-clone": "vc", "--clonex8": "clonex8", "--resolvex8": "resolvex8", "--writex8": "writex8", "--callx8": "callx8", "--allocx8": "allocx8" };
+  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--fandhe-full": "ff", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-clone": "vc", "--vanilla-shape": "vs", "--vanilla-page": "vp", "--clonex8": "clonex8", "--resolvex8": "resolvex8", "--writex8": "writex8", "--callx8": "callx8", "--allocx8": "allocx8" };
   const out = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = m[argv[i]];

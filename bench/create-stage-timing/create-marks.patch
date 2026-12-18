@@ -24,7 +24,7 @@ index be73e9d..7d2aa3f 100644
  
  /// create: 1,000 行を描画する。
 diff --git a/crates/wasm-client/src/lib.rs b/crates/wasm-client/src/lib.rs
-index e1f758b..607ca24 100644
+index 6936e32..635c447 100644
 --- a/crates/wasm-client/src/lib.rs
 +++ b/crates/wasm-client/src/lib.rs
 @@ -167,6 +167,9 @@ use fandhe_frontend_core::Node;
@@ -34,9 +34,9 @@ index e1f758b..607ca24 100644
 +#[cfg(target_arch = "wasm32")]
 +#[doc(hidden)]
 +pub mod stage_mark;
- #[cfg(target_arch = "wasm32")]
- mod template_dom;
  #[cfg(any(test, target_arch = "wasm32"))]
+ mod key_list;
+ #[cfg(target_arch = "wasm32")]
 diff --git a/crates/wasm-client/src/stage_mark.rs b/crates/wasm-client/src/stage_mark.rs
 new file mode 100644
 index 0000000..e19b065
@@ -59,17 +59,15 @@ index 0000000..e19b065
 +    mark_raw(id);
 +}
 diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
-index 5a980fd..9c9d928 100644
+index 3f04c6d..f1361cc 100644
 --- a/crates/wasm-client/src/template_list.rs
 +++ b/crates/wasm-client/src/template_list.rs
-@@ -167,12 +167,14 @@ impl TemplateList {
+@@ -168,10 +168,12 @@ impl TemplateList {
      {
          // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
          // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
 +        crate::stage_mark::mark(5);
-         let same = !keys.is_empty()
-             && self.keys.len() == keys.len()
-             && self.keys.iter().zip(keys).all(|(a, b)| a == b.as_ref());
+         let same = !keys.is_empty() && self.keys.eq_keys(keys);
          if !same {
              validate_keys(keys)?;
          }
@@ -77,7 +75,7 @@ index 5a980fd..9c9d928 100644
          let old_keys = std::mem::take(&mut self.keys);
          let old_rows = std::mem::take(&mut self.rows);
          match self.apply(document, &old_keys, old_rows, keys, &mut fill) {
-@@ -309,12 +311,15 @@ where
+@@ -308,12 +310,15 @@ where
              return self.store(run.start, row);
          }
          let fragment = self.document.create_document_fragment();
