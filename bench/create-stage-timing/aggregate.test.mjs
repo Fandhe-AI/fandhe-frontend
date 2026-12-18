@@ -63,6 +63,9 @@ const lay = (v) => Array.from({ length: 15 }, () => mk(SECTIONS, 1, {}, v));
 assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.5) }).cause, "not-reproduced");
 assert.equal(layoutCause({ fb: lay(5.5).slice(0, 5), vb: lay(5.3).slice(0, 5) }).cause, "undecided");
 assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.5), vp: lay(5.5) }).cause, "table-frame");
+assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.5) }).cause, "table-frame");
+// 残りが負方向に有意なら「差なし」と扱わない。
+assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.7) }).cause, "unexplained");
 assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.3), vp: lay(5.5) }).cause, "page-skeleton");
 assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.3), vp: lay(5.3), vc: lay(5.5) }).cause, "assembly");
 assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.3), vp: lay(5.3), vc: lay(5.3) }).cause, "unexplained");

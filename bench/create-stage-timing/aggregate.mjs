@@ -152,13 +152,15 @@ export function layoutCause({ fb, vb, vs, vp, vc }) {
   if (Math.min(fb.length, vb.length) < MIN_N) return { cause: "undecided", detail: `n < ${MIN_N}（規則の最小）のため判定しない（未検証）` };
   const g = gap(fb, vb, layoutMean, MIN_LAYOUT_GAP_MS);
   if (!g.reproduced) return { cause: "not-reproduced", detail: "layout の差が再現しない" };
-  const small = (s) => !s.sig || s.median < MIN_LAYOUT_GAP_MS;
+  const small = (s) => !s.sig || Math.abs(s.median) < MIN_LAYOUT_GAP_MS;
   const big = (s) => s.sig && s.median >= MIN_LAYOUT_GAP_MS;
   const d = (a, b) => summarize(pairDiffs(a, b, layoutMean));
-  if (vs && vp) {
+  if (vs) {
     const rest1 = d(fb, vs);
     const frame = d(vs, vb);
     if (small(rest1) && big(frame)) return { cause: "table-frame", detail: "表の外枠の差に帰属", rest: rest1, step: frame };
+  }
+  if (vs && vp) {
     const rest2 = d(fb, vp);
     const page = d(vp, vs);
     if (small(rest2) && big(page)) return { cause: "page-skeleton", detail: "ページの骨格の差に帰属", rest: rest2, step: page };
