@@ -3,7 +3,7 @@
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/create-stage-timing/session.sh <出力ディレクトリ>
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
-# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）
+# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）。SESSION_SET=clone-method では shape-*.json と raw/shape-diff.log も出す
 # - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書き、名前・利用者・ホスト・パスは書かない（規則は bench/quiet/README.md）
 set -uo pipefail
@@ -20,7 +20,7 @@ GAP_S=1260
 waited="${WAITED_S:-0}"
 mkdir -p "${RAW}" "${OUT}/agg"
 
-# 1 ラウンドのラン（構成:profile:mode）。plain 10・marks 2・full 1 の計 13 ラン。ラウンド k では k−1 回転させる。
+# 1 ラウンドのラン（構成:profile:mode）。SESSION_SET で縮小できる（下）。plain 10・marks 2・full 1 の計 13 ラン。ラウンド k では k−1 回転させる。
 RUNS=(
   "fandhe-base:create:plain"
   "fandhe-timed:create:marks"
@@ -36,6 +36,16 @@ RUNS=(
   "vanilla-shape:vanilla-create:plain"
   "vanilla-page:vanilla-create:plain"
 )
+
+# SESSION_SET=clone-method（#4557）: 複製方法の 4 構成だけを plain で回す（1 ラウンド 4 ラン）。判定は clone-method.mjs。
+if [ "${SESSION_SET:-}" = "clone-method" ]; then
+  RUNS=(
+    "fandhe-base:create:plain"
+    "fandhe-createel:create:plain"
+    "fandhe-createel-direct:create:plain"
+    "fandhe-importnode:create:plain"
+  )
+fi
 
 ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
 
@@ -78,7 +88,14 @@ sha_of() {
   [ -f "${f}" ] || f="${D}/$1/bundle.js"
   shasum -a 256 "${f}" | awk '{print $1}'
 }
-sha_all() { local v; for v in fandhe-base fandhe-timed fandhe-clonex8 fandhe-resolvex8 fandhe-writex8 fandhe-callx8 fandhe-allocx8 vanilla-base vanilla-timed vanilla-clone vanilla-shape vanilla-page; do echo "${v} $(sha_of "${v}")"; done; }
+sha_all() {
+  local v
+  if [ "${SESSION_SET:-}" = "clone-method" ]; then
+    for v in fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode; do echo "${v} $(sha_of "${v}")"; done
+    return 0
+  fi
+  for v in fandhe-base fandhe-timed fandhe-clonex8 fandhe-resolvex8 fandhe-writex8 fandhe-callx8 fandhe-allocx8 vanilla-base vanilla-timed vanilla-clone vanilla-shape vanilla-page; do echo "${v} $(sha_of "${v}")"; done
+}
 sha_ok() {
   if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
@@ -143,7 +160,7 @@ if [ -s "${OUT}/build-sha.txt" ]; then
 else
 gate pre-build
 ev "BUILD_START"
-if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
+if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && SPIKE_ONLY="${SPIKE_ONLY:-$([ "${SESSION_SET:-}" = clone-method ] && echo "fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode")}" bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
   ev "BUILD_FAIL"; exit 4
 fi
 sha_all > "${OUT}/build-sha.txt"
@@ -198,11 +215,34 @@ ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 if [ "${#good[@]}" -ge 2 ]; then
   assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
   G="${OUT}/agg"
+  if [ "${SESSION_SET:-}" = "clone-method" ]; then
+    # 決定的な前提（§56.1）: dom-shape が fandhe-base と same の構成だけを --shape-same で渡す。取得・比較に失敗した構成は除外する。
+    # 取得の stderr はパスを含みうるので残さない（失敗は events.log の SHAPE_FAIL・SHAPE_DIFF）。
+    same=()
+    if node "${script_dir}/dom-shape.mjs" "${D}/fandhe-base" --out "${OUT}/shape-fandhe-base.json" 2>/dev/null; then
+      for pair in fandhe-createel:createel fandhe-createel-direct:direct fandhe-importnode:importnode; do
+        IFS=: read -r v k <<<"${pair}"
+        if node "${script_dir}/dom-shape.mjs" "${D}/${v}" --out "${OUT}/shape-${v}.json" 2>/dev/null \
+          && node "${script_dir}/dom-shape.mjs" --diff "${OUT}/shape-fandhe-base.json" "${OUT}/shape-${v}.json" >> "${RAW}/shape-diff.log" 2>/dev/null; then
+          same+=("${k}"); ev "SHAPE_SAME ${v}"
+        else
+          ev "SHAPE_DIFF ${v}"
+        fi
+      done
+    else
+      ev "SHAPE_FAIL fandhe-base"
+    fi
+    same_csv="$(IFS=,; echo "${same[*]:-}")"
+    node "${script_dir}/clone-method.mjs" --base "${G}/fandhe-base-plain.jsonl" --createel "${G}/fandhe-createel-plain.jsonl" \
+      --direct "${G}/fandhe-createel-direct-plain.jsonl" --importnode "${G}/fandhe-importnode-plain.jsonl" \
+      --shape-same "${same_csv}" > "${G}/clone-method.md" 2> "${G}/aggregate.stderr"
+  else
   node "${script_dir}/aggregate.mjs" --fandhe-base "${G}/fandhe-base-plain.jsonl" --fandhe-marks "${G}/fandhe-timed-marks.jsonl" \
     --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
     --fandhe-full "${G}/fandhe-timed-full.jsonl" --vanilla-clone "${G}/vanilla-clone-plain.jsonl" --vanilla-shape "${G}/vanilla-shape-plain.jsonl" --vanilla-page "${G}/vanilla-page-plain.jsonl" \
     --clonex8 "${G}/fandhe-clonex8-plain.jsonl" --resolvex8 "${G}/fandhe-resolvex8-plain.jsonl" --writex8 "${G}/fandhe-writex8-plain.jsonl" \
     --callx8 "${G}/fandhe-callx8-plain.jsonl" --allocx8 "${G}/fandhe-allocx8-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
+  fi
   agg_rc=$?
   ev "AGGREGATE rc=${agg_rc}"
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi

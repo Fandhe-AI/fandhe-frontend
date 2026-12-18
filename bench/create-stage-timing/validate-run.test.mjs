@@ -20,6 +20,8 @@ const ok = (over = {}) => ({
 
 assert.equal(suffixOf("fandhe-timed"), "+spike-create-timed");
 assert.equal(suffixOf("vanilla-timed"), "+spike-vcreate-timed");
+assert.equal(suffixOf("fandhe-createel-direct"), "+spike-fandhe-createel-direct");
+assert.equal(suffixOf("fandhe-importnode"), "+spike-fandhe-importnode");
 assert.equal(suffixOf("fandhe-base"), "+spike-fandhe-base");
 
 assert.equal(invalidReason([ok()], "fandhe-timed", "marks"), null);
