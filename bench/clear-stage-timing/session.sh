@@ -5,7 +5,7 @@
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）
 # - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗
-# - 他の利用者のプロセスは止めない。quiet.log は利用者名・パスを残さず、自分か他かと実行ファイル名だけを書く
+# - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書き、名前・利用者・ホスト・パスは書かない（規則は bench/quiet/README.md）
 set -uo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -18,7 +18,6 @@ D="${repo_root}/bench/.tmp/clear-stage-timing"
 WAIT_BUDGET_S=14400
 GAP_S=1260
 waited="${WAITED_S:-0}"
-ME="$(id -un)"
 mkdir -p "${RAW}" "${OUT}/agg"
 
 # 1 ラウンドのラン（構成:profile:mode）。ラウンド k では k−1 回転させる。
@@ -37,26 +36,8 @@ RUNS=(
 
 ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
 
-# 1 回の確認: 1 分 load average < 3 かつ CPU 20% 以上のプロセスが無い（ps 自身と、名前が sshd で終わるものは除く。`sshd-session:` は対象に残る）。
-quiet_once() {
-  local l top busy
-  l="$(uptime | sed 's/.*load averages*: //' | awk '{print $1}' | tr -d ,)"
-  # 他の利用者のプロセスは名前を出さず CPU だけを残す（quiet.log をそのままコミットできるように）。
-  top="$(ps -Ao user,pcpu,comm -r | awk -v me="${ME}" 'NR>1 && NR<=6 {n=split($3,a,"/"); if ($1==me) printf "self %s %s; ", $2, a[n]; else printf "other %s; ", $2}')"
-  busy="$(ps -Ao pcpu,comm -r | awk 'NR>1 && $1>=20 && $2 !~ /(sshd|sshd-session|\/ps)$/' | wc -l | tr -d ' ')"
-  echo "$(date '+%F %T') $1 load1=${l} busy=${busy} top=[${top}]" >> "${QL}"
-  awk -v l="${l}" 'BEGIN{exit !(l<3)}' && [ "${busy}" -eq 0 ]
-}
-
-# 3 回続けて静かなら 0。
-quiet3() {
-  local i
-  for i in 1 2 3; do
-    quiet_once "$1#${i}" || return 1
-    [ "${i}" -lt 3 ] && sleep 5
-  done
-  return 0
-}
+# 静かさの確認（3 標本 × 5 秒）。規則・ログ書式は bench/quiet/README.md を正とする。0 以外は静かでない（fail-closed）。
+quiet3() { node "${repo_root}/bench/quiet/check.mjs" --label "$1" --log "${QL}" >/dev/null; }
 
 # ラン直前: 直前のランの後始末（fseventsd 等）が収まるのを最大 SETTLE_S 秒待ち、3 回続けて静かなら 0。
 SETTLE_S=120
@@ -81,9 +62,10 @@ gate() {
       continue
     fi
     n=0
-    if [ "${waited}" -ge "${WAIT_BUDGET_S}" ]; then ev "GATE_ABORT $1 waited=${waited}s"; exit 3; fi
+    if [ "${waited}" -ge "${WAIT_BUDGET_S}" ]; then ev "UNVERIFIED gate=$1 waited=${waited}s (quiet budget exhausted)"; ev "GATE_ABORT $1 waited=${waited}s"; exit 3; fi
     sleep 60
-    waited=$((waited + 60))
+    # 当たった確認自体の約 10 秒（3 標本 × 5 秒）も待ちに数える。
+    waited=$((waited + 70))
   done
   ev "QUIET_OK $1 waited=${waited}s"
 }

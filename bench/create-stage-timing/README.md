@@ -18,7 +18,7 @@ CSR の create の fandhe と vanilla の差を、create_op の段と op の外�
 | `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・組み立て方と境界の分離（V）・増幅の傾き（C）の markdown |
 | `dom-shape.mjs` | create 後の `#bench-table` の形（ノード数・コメント・属性・テキストの分け方）を JSON で出し、`--diff` で比較する |
 | `layout-probe.mjs` | create の前後の CDP `Performance.getMetrics` の差分（style 再計算・layout の回数と時間）。時間の判定には使わない補助 |
-| `session.sh` | 共有計測機で静かさの確認・ビルド・セッション（11 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない |
+| `session.sh` | 共有計測機で静かさの確認・ビルド・セッション（11 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README）。§48・§50 の値は旧規則（単発 20%）で採取 |
 
 増幅パッチの限界: `write-x8` は切り離した Text へ 2 値を交互に書く（同値書き込みの近道を避けるため）。`call-x8` は no-op の import 呼び出しで、JS 側の本体が空なので境界の固定費の下限に近い。`alloc-x8` は確保と解放の対で、再確保（realloc）の費用は含まない。`bookkeep-x8`（`find_slot_at`・`needs_write`・前回値の更新）は未実装。
 
