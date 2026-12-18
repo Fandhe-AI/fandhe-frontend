@@ -138,7 +138,7 @@ fandhe の p95・`mean`（中央値）・ラン別 `p50_ms` は次のとおり�
   - update: lit 1.6、fandhe 1.7、react・preact 1.8、vue・svelte 2.2、vanilla 6.8。2 位
   - clear: vanilla・fandhe 0.5（同率 1 位）、preact 0.6、vue 0.7、svelte 0.8、react 0.9
 - fandhe-thin は参考で、順位に入れない。値は create 6.6、update 7.6、clear 0.5、create_op 1.3、update_op 1.9、clear_op 0.5 ms である
-- §44.3 との差（参考。別セッションの値）。fandhe は create 7.0 → 6.8、update 1.6 → 1.7、clear 0.6 → 0.5、create_op 1.4 → 1.3、update_op 0.1 → 0.1、clear_op 0.5 → 0.5 ms である。他 FW は create が vanilla 5.9 → 5.9、preact 6.5 → 6.5、vue 6.4 → 6.4、react 7.1 → 7.0、svelte 7.9 → 7.8、lit 7.5 → 7.5 とほぼ同じで、fandhe の create の 0.2 ms の改善は他の FW の動き（−0.1〜0）より大きい。update は lit が 1.6 のまま、fandhe が 1.6 → 1.7 と動いた。fandhe の update に効く変更は #4542・#4546・#4548 に無い（update 経路は触れていない見込みだが、diff では確かめていない。未検証）ため、この 0.1 ms は揺れと見る（推定）
+- §44.3 との差（参考。別セッションの値）。fandhe は create 7.0 → 6.8、update 1.6 → 1.7、clear 0.6 → 0.5、create_op 1.4 → 1.3、update_op 0.1 → 0.1、clear_op 0.5 → 0.5 ms である。他 FW は create が vanilla 5.9 → 5.9、preact 6.5 → 6.5、vue 6.4 → 6.4、react 7.1 → 7.0、svelte 7.9 → 7.8、lit 7.5 → 7.5 とほぼ同じで、fandhe の create の 0.2 ms の改善は他の FW の動き（−0.1〜0）より大きい。update は lit が 1.6 のまま、fandhe が 1.6 → 1.7 と動いた。#4542 は update の `set_at` が読み書きする前回値の保持を共有バッファ `prev_buf` に変えている。ただし `update_op` は lit と同じ 0.1 ms で、差は `update_layout` に乗っている。この 0.1 ms が揺れか実差かは未検証である
 - create の 1 位 vanilla との差 0.9 ms の内訳（代表値）は、`create_op` が 0.7 ms（1.3 対 0.6）、`create_layout` が 0.2 ms（5.5 対 5.3）である
 - update の 1 位 lit との差 0.1 ms は、`update_op` が同じ 0.1 で、`update_layout` が fandhe 1.6（1.5〜1.8）対 lit 1.5（1.4〜1.7）である（参考）
 
@@ -217,13 +217,13 @@ total の差は op に乗っており、layout の差は確認できない。pai
 
 - **全体の合否: 未達**である。4 項目のうち合格は payload だけで、update は §44 の合格から不合格に変わった（0.1 ms の最小刻みの差。§44 では 1.6 で同率、本節は 1.7）。#4181 を close するかはユーザーの判断で、本節は合否の記録にとどめる
 - §44・§45・§47 からの変化: create は 1 位との差が 1.1 → 0.9 ms（`create_op` は 1.4 → 1.3 ms、vanilla は 0.6 ms のまま）、clear は `mean` の差が +0.072 → +0.062 ms と縮んだが実差のままである。payload は合格を保ったが、+1,572 B 増えた。update は §44 の同率から 1 刻み遅れたが、`mean` の差は 0.016 ms で、範囲が重なる
-- update の判定は、規則（計測前に固定した §44.1 の「代表値が 1 位より大きければ不合格」）の機械的な適用である。0.1 ms の刻みの差で、揺れの可能性が高い（ラン別 p50 は 1.6〜1.9、lit は 1.5〜1.8）が、組 S のような複数セッションの検定は update に対して行っていない。update が揺れか実差かは未検証である
+- update の判定は、規則（計測前に固定した §44.1 の「代表値が 1 位より大きければ不合格」）の機械的な適用である。0.1 ms の刻みの差で、範囲は重なる（ラン別 p50 は 1.6〜1.9、lit は 1.5〜1.8）。update に複数セッションの検定は行っておらず、揺れか実差かは未検証である
 
 ### 52.7 残る差
 
 - create（0.9 ms）: 差の大半は `create_op`（0.7 ms、fandhe 1.3 対 vanilla 0.6）で、`create_layout` は 0.2 ms である。layout は DOM の量で決まり、fandhe 側で縮める余地は小さい（推定）。`create_op` の内訳は [`perf-baseline-2026-12-create-op-breakdown.md`](perf-baseline-2026-12-create-op-breakdown.md)（§50・§51）にあり、安全機構（既定エスケープ・`BoundValue`・属性 sink の検証）の内側の確保・複製・束縛解決が残る。本節では新しい内訳を測っていない。後続案は、§51 の残りの段の削減と、`create_op` を vanilla に近づけるための DOM 書き込み回数の削減だが、実測が無く、効果は未検証である。起票はしない（ユーザーの承認待ち）
 - clear（+0.06 ms）: 差は op に乗っている。[`perf-baseline-2026-12-clear-op-breakdown.md`](perf-baseline-2026-12-clear-op-breakdown.md) の §48・§49 と #4544 の節で解放の段を削った後も、15 対すべてで遅い。残る差は、キー列・前回値の解放と DOM の取り外しの回数の差と見ている（推定。段別の実測は本節で行っていない。未検証）
-- update（0.1 ms）: 規則の上は不合格である。`update_op` は lit と同じ 0.1 ms で、差は `update_layout`（1.6 対 1.5、§52.3）に乗っている。範囲は重なっている
+- update（0.1 ms）: 規則の上は不合格である。`update_op` は lit と同じ 0.1 ms で、差は `update_layout`（1.6 対 1.5、§52.3）に乗っている。範囲は重なっている。#4542 の寄与は未測定である
 - payload の増加（+1,572 B）は合否に影響しない。寄与の分離は未測定である
 
 ### 52.8 限界
