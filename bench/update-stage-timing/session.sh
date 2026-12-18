@@ -39,33 +39,47 @@ ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
 # 静かさの確認（3 標本 × 5 秒）。規則・ログ書式は bench/quiet/README.md を正とする。0 以外は静かでない（fail-closed）。
 quiet3() { node "${repo_root}/bench/quiet/check.mjs" --label "$1" --log "${QL}" >/dev/null; }
 
+# 待ちの計上: settle・gate の実経過時間（確認自体と sleep を含む）を waited に足す。
+# 合計が上限に達したら、確認の結果にかかわらず UNVERIFIED を書いて 3 で終える。
+wait_t0=0
+wait_begin() { wait_t0=$(date +%s); }
+wait_charge() {
+  local now
+  now=$(date +%s)
+  waited=$((waited + now - wait_t0))
+  wait_t0=${now}
+  if [ "${waited}" -ge "${WAIT_BUDGET_S}" ]; then ev "UNVERIFIED gate=$1 waited=${waited}s (quiet budget exhausted)"; ev "GATE_ABORT $1 waited=${waited}s"; exit 3; fi
+}
+
 # ラン直前: 直前のランの後始末（fseventsd 等）が収まるのを最大 SETTLE_S 秒待ち、3 回続けて静かなら 0。
 SETTLE_S=120
 settle() {
-  local end=$(($(date +%s) + SETTLE_S))
+  local end
+  wait_begin
+  end=$((wait_t0 + SETTLE_S))
   until quiet3 "$1"; do
+    wait_charge "$1"
     [ "$(date +%s)" -ge "${end}" ] && return 1
     sleep 5
   done
+  wait_charge "$1"
   return 0
 }
 
 # 静かな状態が GATE_PASSES 回（30 秒おき）続くまで待つ。断続的な他の負荷でセッションをすぐ捨てないため。
-# 待ちの合計が上限に達したら 3 で終える。
 GATE_PASSES=10
 gate() {
   local n=0
+  wait_begin
   while [ "${n}" -lt "${GATE_PASSES}" ]; do
     if quiet3 "$1"; then
       n=$((n + 1))
-      [ "${n}" -lt "${GATE_PASSES}" ] && { sleep 30; waited=$((waited + 40)); }
-      continue
+      [ "${n}" -lt "${GATE_PASSES}" ] && sleep 30
+    else
+      n=0
+      sleep 60
     fi
-    n=0
-    if [ "${waited}" -ge "${WAIT_BUDGET_S}" ]; then ev "UNVERIFIED gate=$1 waited=${waited}s (quiet budget exhausted)"; ev "GATE_ABORT $1 waited=${waited}s"; exit 3; fi
-    sleep 60
-    # 当たった確認自体の約 10 秒（3 標本 × 5 秒）も待ちに数える。
-    waited=$((waited + 70))
+    wait_charge "$1"
   done
   ev "QUIET_OK $1 waited=${waited}s"
 }

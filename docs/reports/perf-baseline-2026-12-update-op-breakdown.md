@@ -51,7 +51,7 @@
 | K3 | `read_prev` の範囲確認を省く | 不一致時の fail-closed を弱める | 不採用 |
 | K4 | 行の値を一括で受け取る形（`row_value` のクロージャ経由・束縛ごとの `Cow` の費用） | `OwnedView` の API の変更を伴う | 未検証（`value-x8` の傾きで判定） |
 | K5 | `write` → `write_op` → `set_at` の match の重複を除く | 変えない | 未検証（`fill-x8` の傾きと 4 段の和の差で判定） |
-| K6 | `set_prev_from` の span の shift（伸びる label） | 前回値の保持は維持する | 未検証（上限は `setprev-x8` と DOM 回数 100 から出す） |
+| K6 | `set_prev_from` の span の shift（伸びる label） | 前回値の保持は維持する | 未検証（`setprev-x8` の傾きは shift を含まない下限の参考値。shift を含む上限はこの構成では評価できない） |
 | K7 | ループの骨格（take・push） | 変えない | 参照のみ（C4 と重なる） |
 
 新しい候補の起票は、ユーザー承認を得てから行う。

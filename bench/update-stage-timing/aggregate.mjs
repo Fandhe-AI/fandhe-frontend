@@ -47,11 +47,11 @@ export function slope(x8, base) {
 }
 
 /**
- * 段の判定。n < MIN_N は undecided（参考値）。
+ * 段の判定。対の総数 d.length < MIN_N は undecided（参考値）。符号検定の n（差ゼロを除く件数）は使わない。
  * 後続候補: 中央値が base 平均の PROMISING_SHARE 以上で、範囲の下端が 0 より大きい。
  */
 export function verdict(s, baseMs) {
-  if (s.n < MIN_N) return "undecided";
+  if (s.d.length < MIN_N) return "undecided";
   return s.median >= PROMISING_SHARE * baseMs && s.range[0] > 0 ? "candidate" : "small";
 }
 

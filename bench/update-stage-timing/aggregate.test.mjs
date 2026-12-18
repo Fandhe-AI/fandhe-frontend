@@ -23,6 +23,11 @@ assert.equal(verdict(s, 0.1), "candidate");
 assert.equal(verdict(s, 0.3), "small");
 assert.equal(verdict(slope(x8.slice(0, 4), base.slice(0, 4)), 0.1), "undecided");
 assert.equal(MIN_N, 10);
+// 差ゼロの対を含んでも、対の総数が 10 なら判定する（符号検定の n は 9）。
+const z = slope([mk(0.1), ...x8.slice(1)], base);
+assert.equal(z.n, 9);
+assert.equal(z.d.length, 10);
+assert.equal(verdict(z, 0.3), "small");
 
 // full: assemble の import 時間を引いた Rust のみ
 const full = mk(0.1, { assemble: 0.1 });
