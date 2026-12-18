@@ -1,0 +1,88 @@
+2026-12-18 13:15:08 QUIET_OK pre-build waited=3760s
+2026-12-18 13:15:08 BUILD_START
+2026-12-18 13:17:01 BUILD_DONE
+2026-12-18 13:56:42 QUIET_OK attempt1-pre waited=6120s
+2026-12-18 13:56:42 SHA_OK attempt1-start
+2026-12-18 13:56:42 SESSION_START attempt=1
+2026-12-18 13:58:53 ROUND_DISCARD t1 r1 (quiet)
+2026-12-18 14:01:05 ROUND_DISCARD t1 r2 (quiet)
+2026-12-18 14:03:16 ROUND_DISCARD t1 r3 (quiet)
+2026-12-18 14:05:28 ROUND_DISCARD t1 r4 (quiet)
+2026-12-18 14:07:39 ROUND_DISCARD t1 r5 (quiet)
+2026-12-18 14:07:39 ROUND_RETRY t1 r1
+2026-12-18 14:09:51 SESSION_ABORT t1 r1 (retry failed)
+2026-12-18 14:09:51 SESSION_DISCARD attempt=1
+2026-12-18 14:09:51 GAP wait 1260s
+2026-12-18 15:55:06 QUIET_OK attempt2-pre waited=11150s
+2026-12-18 15:55:07 SHA_OK attempt2-start
+2026-12-18 15:55:07 SESSION_START attempt=2
+2026-12-18 15:55:20 RUN t2 r1 fandhe-base-plain rc=0
+2026-12-18 15:55:48 RUN t2 r1 fandhe-timed-marks rc=0
+2026-12-18 15:56:17 RUN t2 r1 fandhe-timed-full rc=0
+2026-12-18 15:56:47 RUN t2 r1 vanilla-base-plain rc=0
+2026-12-18 15:57:16 RUN t2 r1 vanilla-timed-marks rc=0
+2026-12-18 15:57:46 RUN t2 r1 vanilla-clone-plain rc=0
+2026-12-18 15:57:59 RUN t2 r1 fandhe-clonex8-plain rc=0
+2026-12-18 15:58:13 RUN t2 r1 fandhe-resolvex8-plain rc=0
+2026-12-18 15:58:42 RUN t2 r1 fandhe-writex8-plain rc=0
+2026-12-18 15:59:11 RUN t2 r1 fandhe-callx8-plain rc=0
+2026-12-18 15:59:39 RUN t2 r1 fandhe-allocx8-plain rc=0
+2026-12-18 16:00:09 RUN t2 r1 vanilla-shape-plain rc=0
+2026-12-18 16:00:38 RUN t2 r1 vanilla-page-plain rc=0
+2026-12-18 16:00:51 RUN t2 r2 fandhe-timed-marks rc=0
+2026-12-18 16:01:20 RUN t2 r2 fandhe-timed-full rc=0
+2026-12-18 16:01:50 RUN t2 r2 vanilla-base-plain rc=0
+2026-12-18 16:02:19 RUN t2 r2 vanilla-timed-marks rc=0
+2026-12-18 16:02:33 RUN t2 r2 vanilla-clone-plain rc=0
+2026-12-18 16:02:47 RUN t2 r2 fandhe-clonex8-plain rc=0
+2026-12-18 16:03:00 RUN t2 r2 fandhe-resolvex8-plain rc=0
+2026-12-18 16:03:14 RUN t2 r2 fandhe-writex8-plain rc=0
+2026-12-18 16:03:43 RUN t2 r2 fandhe-callx8-plain rc=0
+2026-12-18 16:04:11 RUN t2 r2 fandhe-allocx8-plain rc=0
+2026-12-18 16:04:26 RUN t2 r2 vanilla-shape-plain rc=0
+2026-12-18 16:04:40 RUN t2 r2 vanilla-page-plain rc=0
+2026-12-18 16:05:08 RUN t2 r2 fandhe-base-plain rc=0
+2026-12-18 16:05:22 RUN t2 r3 fandhe-timed-full rc=0
+2026-12-18 16:05:36 RUN t2 r3 vanilla-base-plain rc=0
+2026-12-18 16:06:06 RUN t2 r3 vanilla-timed-marks rc=0
+2026-12-18 16:06:20 RUN t2 r3 vanilla-clone-plain rc=0
+2026-12-18 16:06:49 RUN t2 r3 fandhe-clonex8-plain rc=0
+2026-12-18 16:07:17 RUN t2 r3 fandhe-resolvex8-plain rc=0
+2026-12-18 16:07:31 RUN t2 r3 fandhe-writex8-plain rc=0
+2026-12-18 16:08:00 RUN t2 r3 fandhe-callx8-plain rc=0
+2026-12-18 16:08:13 RUN t2 r3 fandhe-allocx8-plain rc=0
+2026-12-18 16:08:43 RUN t2 r3 vanilla-shape-plain rc=0
+2026-12-18 16:09:12 RUN t2 r3 vanilla-page-plain rc=0
+2026-12-18 16:09:25 RUN t2 r3 fandhe-base-plain rc=0
+2026-12-18 16:09:54 RUN t2 r3 fandhe-timed-marks rc=0
+2026-12-18 16:10:23 RUN t2 r4 vanilla-base-plain rc=0
+2026-12-18 16:10:53 RUN t2 r4 vanilla-timed-marks rc=0
+2026-12-18 16:11:22 RUN t2 r4 vanilla-clone-plain rc=0
+2026-12-18 16:11:36 RUN t2 r4 fandhe-clonex8-plain rc=0
+2026-12-18 16:12:05 RUN t2 r4 fandhe-resolvex8-plain rc=0
+2026-12-18 16:12:33 RUN t2 r4 fandhe-writex8-plain rc=0
+2026-12-18 16:13:02 RUN t2 r4 fandhe-callx8-plain rc=0
+2026-12-18 16:13:31 RUN t2 r4 fandhe-allocx8-plain rc=0
+2026-12-18 16:14:00 RUN t2 r4 vanilla-shape-plain rc=0
+2026-12-18 16:14:14 RUN t2 r4 vanilla-page-plain rc=0
+2026-12-18 16:14:43 RUN t2 r4 fandhe-base-plain rc=0
+2026-12-18 16:15:11 RUN t2 r4 fandhe-timed-marks rc=0
+2026-12-18 16:15:25 RUN t2 r4 fandhe-timed-full rc=0
+2026-12-18 16:15:55 RUN t2 r5 vanilla-timed-marks rc=0
+2026-12-18 16:16:09 RUN t2 r5 vanilla-clone-plain rc=0
+2026-12-18 16:16:38 RUN t2 r5 fandhe-clonex8-plain rc=0
+2026-12-18 16:17:07 RUN t2 r5 fandhe-resolvex8-plain rc=0
+2026-12-18 16:17:35 RUN t2 r5 fandhe-writex8-plain rc=0
+2026-12-18 16:17:49 RUN t2 r5 fandhe-callx8-plain rc=0
+2026-12-18 16:18:18 RUN t2 r5 fandhe-allocx8-plain rc=0
+2026-12-18 16:18:32 RUN t2 r5 vanilla-shape-plain rc=0
+2026-12-18 16:18:46 RUN t2 r5 vanilla-page-plain rc=0
+2026-12-18 16:18:59 RUN t2 r5 fandhe-base-plain rc=0
+2026-12-18 16:19:43 RUN t2 r5 fandhe-timed-marks rc=0
+2026-12-18 16:20:12 RUN t2 r5 fandhe-timed-full rc=0
+2026-12-18 16:20:26 RUN t2 r5 vanilla-base-plain rc=0
+2026-12-18 16:20:26 SHA_OK attempt2-end
+2026-12-18 16:20:26 SESSION_OK attempt=2 session=1
+2026-12-18 16:20:26 GAP wait 1260s
+2026-12-18 17:36:55 UNVERIFIED gate=attempt3-pre waited=14460s (quiet budget exhausted)
+2026-12-18 17:36:55 GATE_ABORT attempt3-pre waited=14460s

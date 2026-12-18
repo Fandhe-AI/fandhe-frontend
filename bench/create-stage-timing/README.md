@@ -1,7 +1,7 @@
 # bench/create-stage-timing
 
 CSR の create の fandhe と vanilla の差を、create_op の段と op の外（layout）に分けて測る計測専用スパイク（#4530）。
-製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。パッチは BASE を一時ディレクトリへ展開したコピーにだけ当てる。結果と判定規則は `docs/reports/perf-baseline-2026-12-create-op-breakdown.md`（§50）。
+製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。パッチは BASE を一時ディレクトリへ展開したコピーにだけ当てる。結果と判定規則は `docs/reports/perf-baseline-2026-12-create-op-breakdown.md`（§50）と `docs/reports/perf-baseline-2026-12-create-stage-layout.md`（§53。BASE を `41fc0aff3` へ上げ、vanilla-shape・vanilla-page を足した）。
 
 ## 構成
 
@@ -11,14 +11,15 @@ CSR の create の fandhe と vanilla の差を、create_op の段と op の外�
 | `vanilla-build.mjs` | spike.sh 専用。パッチ済みの vanilla を `bench/csr/build.mjs` と同じ esbuild 設定でバンドルする |
 | `create-marks.patch` | `fandhe-timed`。create の経路に 11 個の区間マーク（`__fwStage.mark`）。行ループの内側にはマークを置かない |
 | `vanilla-marks.patch` | `vanilla-timed`。vanilla の `create`・`render` に区間マーク |
+| `vanilla-shape.patch`・`vanilla-page.patch` | `vanilla-shape` は vanilla の `#bench-table` を fandhe と同じ外枠（`tbody#bench-body`・`table` 直下の空白テキスト 2 個）にする。`vanilla-page` はさらにページ骨格（`lang="ja"`・ボタンの文言と `type`・`div#status` なし）をそろえる。layout の差の原因（§53 の (L)）の切り分け用 |
 | `vanilla-clone.patch` | `vanilla-clone`。fandhe と同じ組み立て方（`<tr>` 雛形の `cloneNode` + `firstChild`/`nextSibling` の走査 + `nodeType` 確認 + `nodeValue` 書き込み）を JS で行う。`innerHTML` は使わない |
 | `clone-x8.patch` ほか `*-x8.patch` | 増幅。1 行（書き込みは 1 束縛）あたり当該の仕事を 7 回余分に行い捨てる。`(x8 − base) / 7` が 1 op あたりの当該段の費用。安全判定とライブ DOM は変えない |
 | `profile.mjs` | 区間表（fandhe 12・vanilla 7）。`bench/stage-timing/run.mjs` の `--profile create` / `vanilla-create` が読む |
 | `validate-run.mjs` | 1 ランの JSONL が無効ランの条件に当たらないかを確かめる |
-| `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・組み立て方と境界の分離（V）・増幅の傾き（C）の markdown |
+| `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S。full からの 6 段の表を含む）・組み立て方と境界の分離（V）・layout の差の原因（L）・増幅の傾き（C）の markdown |
 | `dom-shape.mjs` | create 後の `#bench-table` の形（ノード数・コメント・属性・テキストの分け方）を JSON で出し、`--diff` で比較する |
 | `layout-probe.mjs` | create の前後の CDP `Performance.getMetrics` の差分（style 再計算・layout の回数と時間）。時間の判定には使わない補助 |
-| `session.sh` | 共有計測機で静かさの確認・ビルド・セッション（11 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README）。§48・§50 の値は旧規則（単発 20%）で採取 |
+| `session.sh` | 共有計測機で静かさの確認・ビルド・セッション（13 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README）。§48・§50 の値は旧規則（単発 20%）で採取 |
 
 増幅パッチの限界: `write-x8` は切り離した Text へ 2 値を交互に書く（同値書き込みの近道を避けるため）。`call-x8` は no-op の import 呼び出しで、JS 側の本体が空なので境界の固定費の下限に近い。`alloc-x8` は確保と解放の対で、再確保（realloc）の費用は含まない。`bookkeep-x8`（`find_slot_at`・`needs_write`・前回値の更新）は未実装。
 

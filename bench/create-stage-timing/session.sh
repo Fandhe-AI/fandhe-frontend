@@ -20,7 +20,7 @@ GAP_S=1260
 waited="${WAITED_S:-0}"
 mkdir -p "${RAW}" "${OUT}/agg"
 
-# 1 ラウンドのラン（構成:profile:mode）。plain 8・marks 2・full 1 の計 11 ラン。ラウンド k では k−1 回転させる。
+# 1 ラウンドのラン（構成:profile:mode）。plain 10・marks 2・full 1 の計 13 ラン。ラウンド k では k−1 回転させる。
 RUNS=(
   "fandhe-base:create:plain"
   "fandhe-timed:create:marks"
@@ -33,6 +33,8 @@ RUNS=(
   "fandhe-writex8:create:plain"
   "fandhe-callx8:create:plain"
   "fandhe-allocx8:create:plain"
+  "vanilla-shape:vanilla-create:plain"
+  "vanilla-page:vanilla-create:plain"
 )
 
 ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
@@ -76,7 +78,7 @@ sha_of() {
   [ -f "${f}" ] || f="${D}/$1/bundle.js"
   shasum -a 256 "${f}" | awk '{print $1}'
 }
-sha_all() { local v; for v in fandhe-base fandhe-timed fandhe-clonex8 fandhe-resolvex8 fandhe-writex8 fandhe-callx8 fandhe-allocx8 vanilla-base vanilla-timed vanilla-clone; do echo "${v} $(sha_of "${v}")"; done; }
+sha_all() { local v; for v in fandhe-base fandhe-timed fandhe-clonex8 fandhe-resolvex8 fandhe-writex8 fandhe-callx8 fandhe-allocx8 vanilla-base vanilla-timed vanilla-clone vanilla-shape vanilla-page; do echo "${v} $(sha_of "${v}")"; done; }
 sha_ok() {
   if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
@@ -198,7 +200,7 @@ if [ "${#good[@]}" -ge 2 ]; then
   G="${OUT}/agg"
   node "${script_dir}/aggregate.mjs" --fandhe-base "${G}/fandhe-base-plain.jsonl" --fandhe-marks "${G}/fandhe-timed-marks.jsonl" \
     --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
-    --fandhe-full "${G}/fandhe-timed-full.jsonl" --vanilla-clone "${G}/vanilla-clone-plain.jsonl" \
+    --fandhe-full "${G}/fandhe-timed-full.jsonl" --vanilla-clone "${G}/vanilla-clone-plain.jsonl" --vanilla-shape "${G}/vanilla-shape-plain.jsonl" --vanilla-page "${G}/vanilla-page-plain.jsonl" \
     --clonex8 "${G}/fandhe-clonex8-plain.jsonl" --resolvex8 "${G}/fandhe-resolvex8-plain.jsonl" --writex8 "${G}/fandhe-writex8-plain.jsonl" \
     --callx8 "${G}/fandhe-callx8-plain.jsonl" --allocx8 "${G}/fandhe-allocx8-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
   agg_rc=$?
