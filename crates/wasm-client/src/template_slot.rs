@@ -109,6 +109,23 @@ fn shift_after<S: SpanSlot>(
 /// 空バッファへの初回書き込みで先行確保する容量の上限（バイト）。
 const PREV_RESERVE_CAP: usize = 4096;
 
+/// 同じ一覧の新規行で `prev_buf` へ先に確保する容量の見積もりを更新する。
+///
+/// `observed` は直前に作った行の最終長。`current` が 0 なら `observed` を採る。
+/// `current` の 2 倍を超える実績は外れ値として見積もりに入れず、半分未満なら実績まで下げ、
+/// その間なら大きい方を採る。結果は `PREV_RESERVE_CAP` で頭打ちにする。
+/// 1 行の巨大な値が後続の行の確保を膨らませるのは、その行が先頭のときの直後 1 行だけになる。
+pub(crate) fn prev_capacity_hint(current: usize, observed: usize) -> usize {
+    let next = if current == 0 || observed.saturating_mul(2) < current {
+        observed
+    } else if observed > current.saturating_mul(2) {
+        current
+    } else {
+        current.max(observed)
+    };
+    next.min(PREV_RESERVE_CAP)
+}
+
 /// `idx` の前回値を `next` にする（`None` なら末尾へ追加、`Some` なら範囲を置き換える）。
 ///
 /// - 前提: 呼び出し側は DOM へ書いた後に呼ぶ（書かずに失敗した値を前回値に残さないため）
@@ -404,6 +421,64 @@ mod tests {
         assert!(needs_clear(BindKind::Attr("class"), Some("a")));
         assert!(needs_clear(BindKind::UrlAttr("href"), None));
         assert!(needs_clear(BindKind::UrlAttr("href"), Some("/x")));
+    }
+
+    #[test]
+    fn prev_capacity_hint_skips_outliers_and_is_capped() {
+        assert_eq!(prev_capacity_hint(0, 0), 0);
+        assert_eq!(prev_capacity_hint(0, 56), 56);
+        assert_eq!(prev_capacity_hint(56, 30), 56);
+        assert_eq!(prev_capacity_hint(56, 80), 80);
+        // 2 倍を超える実績は外れ値として入れない。
+        assert_eq!(prev_capacity_hint(56, 9000), 56);
+        assert_eq!(prev_capacity_hint(56, usize::MAX), 56);
+        // 半分未満の実績では見積もりを下げる。
+        assert_eq!(prev_capacity_hint(PREV_RESERVE_CAP, 56), 56);
+        assert_eq!(prev_capacity_hint(0, usize::MAX), PREV_RESERVE_CAP);
+    }
+
+    /// 行の長さの列に沿って見積もりを回し、各行で先に確保した容量を返す。
+    fn reserved_per_row(lens: &[usize]) -> Vec<usize> {
+        let mut hint = 0;
+        lens.iter()
+            .map(|&len| {
+                let reserved = hint;
+                hint = prev_capacity_hint(hint, len);
+                reserved
+            })
+            .collect()
+    }
+
+    #[test]
+    fn outlier_row_does_not_inflate_following_rows() {
+        // 途中の外れ値: 後続の行は実績相当の見積もりのまま。
+        let mid = reserved_per_row(&[56, 9000, 56, 57, 55, 56]);
+        assert_eq!(mid, [0, 56, 56, 56, 57, 57]);
+        // 先頭の外れ値: 膨らむのは直後 1 行だけで、その次から実績へ戻る。
+        let head = reserved_per_row(&[9000, 56, 56, 57]);
+        assert_eq!(head, [0, PREV_RESERVE_CAP, 56, 56]);
+    }
+
+    #[test]
+    fn row_after_outlier_keeps_capacity_near_actual() {
+        let hint = prev_capacity_hint(prev_capacity_hint(0, 56), 9000);
+        let mut buf = String::new();
+        buf.try_reserve_exact(hint).unwrap();
+        let mut slots = [T(None), T(None)];
+        set_prev(&mut buf, &mut slots, 0, "123").unwrap();
+        set_prev(&mut buf, &mut slots, 1, &"x".repeat(53)).unwrap();
+        assert!(buf.capacity() < 2 * 56, "capacity {}", buf.capacity());
+    }
+
+    #[test]
+    fn hinted_capacity_avoids_growth_for_bench_shaped_row() {
+        let mut buf = String::new();
+        buf.try_reserve_exact(prev_capacity_hint(0, 56)).unwrap();
+        let cap = buf.capacity();
+        let mut slots = [T(None), T(None)];
+        set_prev(&mut buf, &mut slots, 0, "123").unwrap();
+        set_prev(&mut buf, &mut slots, 1, &"x".repeat(53)).unwrap();
+        assert_eq!(buf.capacity(), cap);
     }
 
     struct T(Option<Span>);

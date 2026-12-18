@@ -216,7 +216,7 @@ if [ "${#good[@]}" -ge 2 ]; then
   assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
   G="${OUT}/agg"
   if [ "${SESSION_SET:-}" = "clone-method" ]; then
-    # 決定的な前提（§55.1）: dom-shape が fandhe-base と same の構成だけを --shape-same で渡す。取得・比較に失敗した構成は除外する。
+    # 決定的な前提（§56.1）: dom-shape が fandhe-base と same の構成だけを --shape-same で渡す。取得・比較に失敗した構成は除外する。
     # 取得の stderr はパスを含みうるので残さない（失敗は events.log の SHAPE_FAIL・SHAPE_DIFF）。
     same=()
     if node "${script_dir}/dom-shape.mjs" "${D}/fandhe-base" --out "${OUT}/shape-fandhe-base.json" 2>/dev/null; then

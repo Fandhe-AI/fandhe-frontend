@@ -476,6 +476,18 @@ impl TemplateInstance {
         self.template.bindings()
     }
 
+    /// 空の `prev_buf` へ `additional` バイトを先に確保する（失敗・0 は何もせず従来の伸長に任せる）。
+    pub(crate) fn reserve_prev(&mut self, additional: usize) {
+        if additional > 0 && self.prev_buf.is_empty() {
+            let _ = self.prev_buf.try_reserve_exact(additional);
+        }
+    }
+
+    /// 前回値バッファの現在長（バイト）。
+    pub(crate) fn prev_len(&self) -> usize {
+        self.prev_buf.len()
+    }
+
     /// `parsed` と同じテンプレート（静的 HTML と束縛点が一致）から作った行なら `true`。
     pub(crate) fn is_from(&self, parsed: &ParsedTemplate) -> bool {
         self.template.html() == parsed.template.html()

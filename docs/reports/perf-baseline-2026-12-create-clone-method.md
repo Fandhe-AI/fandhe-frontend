@@ -1,6 +1,6 @@
-# 性能の再ベースライン（2026-12）: create の行の複製方法（cloneNode と createElement ほか）の比較（§55）
+# 性能の再ベースライン（2026-12）: create の行の複製方法（cloneNode と createElement ほか）の比較（§56）
 
-本ファイルは [`perf-baseline-2026-12.md`](perf-baseline-2026-12.md) の分割先で、§55 を収める。§53（[`perf-baseline-2026-12-create-stage-layout.md`](perf-baseline-2026-12-create-stage-layout.md)）の道具と無効ラン規則を引き継ぎ、§53.7 が #4557 へ割り当てた「複製の方法」を、共有計測機（Mac mini）で比べる。§1〜§53 の数値と判定は書き換えない。
+本ファイルは [`perf-baseline-2026-12.md`](perf-baseline-2026-12.md) の分割先で、§56 を収める。§53（[`perf-baseline-2026-12-create-stage-layout.md`](perf-baseline-2026-12-create-stage-layout.md)）の道具と無効ラン規則を引き継ぎ、§53.7 が #4557 へ割り当てた「複製の方法」を、共有計測機（Mac mini）で比べる。§1〜§53 の数値と判定は書き換えない。
 
 ## 55. 行の複製方法を比べ、速い方に替えるかを判定する（#4557）
 
@@ -28,7 +28,7 @@
 ### 55.2 計測環境と手順
 
 - 共有計測機 Mac mini（M4・16 GiB）。`SESSION_SET=clone-method` の `session.sh`（4 構成の plain × 5 ラウンド、ラウンドごとに回転）。環境は [`assets/create-clone-method-4557/env.txt`](assets/create-clone-method-4557/env.txt)。
-- 静かさの待ちは 4 時間（14,490 秒）を使い切った。試行 1・2 は他の利用者の高 CPU プロセス（`quiet.log` の `other-uid`）でラウンド 2 のやり直しが静かさに当たり、セッションごと破棄した。試行 3・4 が有効で、試行 5 は静かさの待ちの上限（`GATE_ABORT`）で始められなかった。このためセッションは 2 つ（n=10）で、規則（§55.1）の n=10 で判定する。ドライバーは上限で集計前に終了したため、`START_ATTEMPT=6` で再開して集計だけを実行した（計測は追加していない）。
+- 静かさの待ちは 4 時間（14,490 秒）を使い切った。試行 1・2 は他の利用者の高 CPU プロセス（`quiet.log` の `other-uid`）でラウンド 2 のやり直しが静かさに当たり、セッションごと破棄した。試行 3・4 が有効で、試行 5 は静かさの待ちの上限（`GATE_ABORT`）で始められなかった。このためセッションは 2 つ（n=10）で、規則（§56.1）の n=10 で判定する。ドライバーは上限で集計前に終了したため、`START_ATTEMPT=6` で再開して集計だけを実行した（計測は追加していない）。
 - 試行 3 の終了は 00:05、試行 4 の開始は 00:51 で、間隔は 21 分以上（`GAP wait`）。各セッションの前後で wasm の sha256 が一致した（`SHA_OK`）。
 - 生データ: [`assets/create-clone-method-4557/`](assets/create-clone-method-4557/)（`raw/events.log`・`raw/quiet.log`・`raw/valid.list`・`build-sha.txt`・`agg/` の構成別 JSONL と `clone-method.md`・構成別の dom-shape）。ホスト名・利用者名・絶対パスは含まない。
 
@@ -58,12 +58,12 @@ create_op の 1 ラン平均（ms）の中央値 [範囲]。対は 10（2 セッ
 | fandhe-importnode | 1.462 [1.454, 1.469] | −0.134 [−0.146, −0.113] | 0/10 | 0.0020 | −0.079（p=0.1094） | −0.196（p=0.0020） | 遅い |
 
 - 全構成で 10 対すべてが負で、`create_op` は規則の「速い」を満たさない。
-- importNode は layout が小さくなる（−0.196 ms）が、create_op の悪化（+0.134 ms）とほぼ相殺し、create 全体は有意でない。create 全体で速くなる構成はなかった。ただし採否の規則は `create_op` の差（§55.1）で、importNode は満たさない。
+- importNode は layout が小さくなる（−0.196 ms）が、create_op の悪化（+0.134 ms）とほぼ相殺し、create 全体は有意でない。create 全体で速くなる構成はなかった。ただし採否の規則は `create_op` の差（§56.1）で、importNode は満たさない。
 - createElement 系が遅いのは、境界越えが 1 行あたり約 9 回（createElement 3・createTextNode 2・appendChild 4）に増え、1 回約 47 ns（§53 の `call-x8`）の固定費が、`cloneNode` 1 回の節約（§53 の `clone-x8` で 0.208 ms／1,000 行）を上回るためと読める。ただし固定費は 1,000 行で約 0.42 ms で、実測の悪化（約 +0.889 ms）の半分程度にとどまる（`cloneNode` の節約 0.208 ms を差し引けばさらに小さい）。残りは各 DOM 呼び出しの本体の費用（ノード生成・`appendChild`）によると読め、内訳が定量的に一致しているわけではない。direct が約 0.1 ms 縮むのは走査の省略分で、傾きと整合する。この説明は呼び出し回数と §53 の傾きからの推定で、直接は測っていない。
 
 ### 55.5 判定と採否
 
-- 規則（§55.1）を満たす構成はない。**`cloneNode` のまま替えない**。製品コード・`Cargo.toml` の版・templates・examples は変えない（security-auditor の承認を要する core の公開面の追加も不要）。
+- 規則（§56.1）を満たす構成はない。**`cloneNode` のまま替えない**。製品コード・`Cargo.toml` の版・templates・examples は変えない（security-auditor の承認を要する core の公開面の追加も不要）。
 - #4557 の候補（複製方法の置き換え）は「見込みなし」で閉じる。`importNode` は layout を減らすが、`create_op` の悪化で相殺される。再評価のトリガーは、`cloneNode` が支配的になる別の計測結果が出たときとする。
 
 ### 55.6 限界
@@ -78,7 +78,7 @@ create_op の 1 ラン平均（ms）の中央値 [範囲]。対は 10（2 セッ
 (cd bench/csr && npm ci --ignore-scripts)
 bash bench/create-stage-timing/spike.sh check
 SESSION_SET=clone-method bash bench/create-stage-timing/session.sh <出力ディレクトリ>   # 共有計測機。集計時に下の dom-shape の取得・比較も行う
-# dom-shape の取得と比較（§55.3）。BENCH_CHROMIUM が要る。--diff が same（終了コード 0）を返した構成だけを --shape-same に並べる
+# dom-shape の取得と比較（§56.3）。BENCH_CHROMIUM が要る。--diff が same（終了コード 0）を返した構成だけを --shape-same に並べる
 for v in fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode; do
   node bench/create-stage-timing/dom-shape.mjs bench/.tmp/create-stage-timing/${v} --out shape-${v}.json
 done

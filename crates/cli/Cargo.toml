@@ -99,7 +99,8 @@ name = "fandhe-frontend-cli"
 # イシュー #4544: 同梱 app テンプレートの wasm-client 要求を 0.14.0 へ追随したことに伴う patch バンプ（main の 0.5.64 から 0.5.65）。
 # イシュー #4533: 同梱 app テンプレートの wasm-client 要求を 0.14.1 へ追随したことに伴う patch バンプ（main の 0.5.65 から 0.5.66）。
 # イシュー #4558: 同梱 app テンプレートの wasm-client 要求を 0.14.2 へ追随したことに伴う patch バンプ（main の 0.5.67 から 0.5.68）。
-version = "0.5.68"
+# イシュー #4559: wasm-client 0.14.3 追随（内部実装のみ、0.5.68 から 0.5.69）。
+version = "0.5.69"
 edition = "2021"
 description = "fandhe-frontend-cli: AI 自己保守フック向け `fw` コマンド（TASK-13.1、structure.toml のスキーマ・パース・生成）。外部依存ゼロ。"
 license = "MIT OR Apache-2.0"
