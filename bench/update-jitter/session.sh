@@ -79,7 +79,7 @@ one_run() {
   ev "RUN s${a} r${k} ${fw}${sfx} rc=${rc}"
   local extra=()
   [ "${fw}" = "fandhe" ] && extra=(--meta "${DIST}/meta.json" --client "${client_ver}" --full "${full_ver}")
-  if [ "${rc}" -ne 0 ] || ! node "${script_dir}/validate-run.mjs" "${f}" "${fw}" "${extra[@]}" 2>> "${f%.jsonl}.stderr"; then
+  if [ "${rc}" -ne 0 ] || ! node "${script_dir}/validate-run.mjs" "${f}" "${fw}" ${extra[@]+"${extra[@]}"} 2>> "${f%.jsonl}.stderr"; then
     ev "INVALID s${a} r${k} ${fw}${sfx}"
     return 2
   fi
@@ -125,9 +125,8 @@ else
   wasm_sha > "${OUT}/build-sha.txt"
   cp "${DIST}/meta.json" "${OUT}/meta.json"
   ev "BUILD_DONE sha=$(cat "${OUT}/build-sha.txt")"
-  last_end="$(date +%s)"
-  need=${MIN_BUILD_GAP_S}
-  ev "BUILD_GAP wait ${need}s"; sleep "${need}"
+  # 最初の試行はビルドの終了から MIN_BUILD_GAP_S 秒空ける（ループ先頭の待ちで満たす）。
+  last_end=$(($(date +%s) - GAP_S + MIN_BUILD_GAP_S))
 fi
 
 good=(${GOOD:-})
