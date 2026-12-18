@@ -1,0 +1,108 @@
+2026-12-18 13:36:02 QUIET_OK pre-build waited=500s
+2026-12-18 13:36:02 BUILD_START
+2026-12-18 13:36:18 BUILD_DONE sha=bce767e5ab60b630ef53dd28373569535693818114bfcd37d66eb99a6563b677
+2026-12-18 13:36:18 GAP wait 420s
+2026-12-18 13:55:42 QUIET_OK attempt1-pre waited=1230s
+2026-12-18 13:55:42 SHA_OK attempt1-start
+2026-12-18 13:55:42 SESSION_START attempt=1
+2026-12-18 13:55:55 RUN s1 r1 fandhe rc=0
+2026-12-18 13:56:24 RUN s1 r1 preact rc=0
+2026-12-18 14:15:55 RUN s1 r1 lit rc=0
+2026-12-18 14:16:24 RUN s1 r1 react rc=0
+2026-12-18 14:16:54 RUN s1 r1 vanilla rc=0
+2026-12-18 14:17:22 RUN s1 r2 preact rc=0
+2026-12-18 14:38:23 RUN s1 r2 lit rc=0
+2026-12-18 14:38:37 RUN s1 r2 react rc=0
+2026-12-18 14:38:51 RUN s1 r2 vanilla rc=0
+2026-12-18 14:39:04 RUN s1 r2 fandhe rc=0
+2026-12-18 14:56:58 RUN s1 r3 lit rc=0
+2026-12-18 14:57:27 RUN s1 r3 react rc=0
+2026-12-18 14:58:57 RUN s1 r3 vanilla rc=0
+2026-12-18 14:59:41 RUN s1 r3 fandhe rc=0
+2026-12-18 15:00:09 RUN s1 r3 preact rc=0
+2026-12-18 15:00:38 RUN s1 r4 react rc=0
+2026-12-18 15:00:52 RUN s1 r4 vanilla rc=0
+2026-12-18 15:01:20 RUN s1 r4 fandhe rc=0
+2026-12-18 15:01:34 RUN s1 r4 preact rc=0
+2026-12-18 15:17:54 RUN s1 r4 lit rc=0
+2026-12-18 15:18:08 RUN s1 r5 vanilla rc=0
+2026-12-18 15:18:22 RUN s1 r5 fandhe rc=0
+2026-12-18 15:18:35 RUN s1 r5 preact rc=0
+2026-12-18 15:37:05 RUN s1 r5 lit rc=0
+2026-12-18 15:37:34 RUN s1 r5 react rc=0
+2026-12-18 15:37:34 SHA_OK attempt1-end
+2026-12-18 15:37:34 SESSION_OK attempt=1 session=1
+2026-12-18 15:37:34 GAP wait 1200s
+2026-12-18 16:28:32 QUIET_OK attempt2-pre waited=3070s
+2026-12-18 16:28:32 SHA_OK attempt2-start
+2026-12-18 16:28:32 SESSION_START attempt=2
+2026-12-18 16:28:46 RUN s2 r1 vanilla rc=0
+2026-12-18 16:29:15 RUN s2 r1 react rc=0
+2026-12-18 16:49:21 RUN s2 r1 lit rc=0
+2026-12-18 16:50:35 RUN s2 r1 preact rc=0
+2026-12-18 16:51:04 RUN s2 r1 fandhe rc=0
+2026-12-18 16:51:32 RUN s2 r2 fandhe rc=0
+2026-12-18 16:52:17 RUN s2 r2 vanilla rc=0
+2026-12-18 16:53:16 RUN s2 r2 react rc=0
+2026-12-18 17:12:14 RUN s2 r2 lit rc=0
+2026-12-18 17:12:28 RUN s2 r2 preact rc=0
+2026-12-18 17:12:56 RUN s2 r3 preact rc=0
+2026-12-18 17:14:25 RUN s2 r3 fandhe rc=0
+2026-12-18 17:14:39 RUN s2 r3 vanilla rc=0
+2026-12-18 17:15:08 RUN s2 r3 react rc=0
+2026-12-18 17:32:59 RUN s2 r3 lit rc=0
+2026-12-18 17:51:14 RUN s2 r4 lit rc=0
+2026-12-18 17:51:42 RUN s2 r4 preact rc=0
+2026-12-18 17:53:11 RUN s2 r4 fandhe rc=0
+2026-12-18 17:53:41 RUN s2 r4 vanilla rc=0
+2026-12-18 17:54:10 RUN s2 r4 react rc=0
+2026-12-18 17:54:38 RUN s2 r5 react rc=0
+2026-12-18 18:16:08 RUN s2 r5 lit rc=0
+2026-12-18 18:16:37 RUN s2 r5 preact rc=0
+2026-12-18 18:16:50 RUN s2 r5 fandhe rc=0
+2026-12-18 18:17:04 RUN s2 r5 vanilla rc=0
+2026-12-18 18:17:04 SHA_OK attempt2-end
+2026-12-18 18:17:04 SESSION_OK attempt=2 session=2
+2026-12-18 18:17:04 GAP wait 1200s
+2026-12-18 18:45:07 QUIET_OK attempt3-pre waited=3540s
+2026-12-18 18:45:07 SHA_OK attempt3-start
+2026-12-18 18:45:07 SESSION_START attempt=3
+2026-12-18 18:45:20 RUN s3 r1 fandhe rc=0
+2026-12-18 18:45:49 RUN s3 r1 preact rc=0
+2026-12-18 19:11:24 RUN s3 r1 lit rc=0
+2026-12-18 19:11:53 RUN s3 r1 react rc=0
+2026-12-18 19:12:38 RUN s3 r1 vanilla rc=0
+2026-12-18 19:14:50 ROUND_DISCARD s3 r2 (quiet)
+2026-12-18 19:39:24 RUN s3 r3 lit rc=0
+2026-12-18 19:39:53 RUN s3 r3 react rc=0
+2026-12-18 19:42:05 ROUND_DISCARD s3 r3 (quiet)
+2026-12-18 19:42:34 RUN s3 r4 react rc=0
+2026-12-18 19:44:46 ROUND_DISCARD s3 r4 (quiet)
+2026-12-18 19:46:32 RUN s3 r5 vanilla rc=0
+2026-12-18 19:47:01 RUN s3 r5 fandhe rc=0
+2026-12-18 19:47:29 RUN s3 r5 preact rc=0
+2026-12-18 20:08:08 RUN s3 r5 lit rc=0
+2026-12-18 20:08:37 RUN s3 r5 react rc=0
+2026-12-18 20:08:37 ROUND_RETRY s3 r2
+2026-12-18 20:08:50 RUN s3 r2 preact-retry rc=0
+2026-12-18 20:30:53 RUN s3 r2 lit-retry rc=0
+2026-12-18 20:31:22 RUN s3 r2 react-retry rc=0
+2026-12-18 20:31:51 RUN s3 r2 vanilla-retry rc=0
+2026-12-18 20:32:20 RUN s3 r2 fandhe-retry rc=0
+2026-12-18 20:32:20 ROUND_RETRY s3 r3
+2026-12-18 20:50:39 RUN s3 r3 lit-retry rc=0
+2026-12-18 20:51:08 RUN s3 r3 react-retry rc=0
+2026-12-18 20:51:37 RUN s3 r3 vanilla-retry rc=0
+2026-12-18 20:52:06 RUN s3 r3 fandhe-retry rc=0
+2026-12-18 20:52:19 RUN s3 r3 preact-retry rc=0
+2026-12-18 20:52:19 ROUND_RETRY s3 r4
+2026-12-18 20:52:48 RUN s3 r4 react-retry rc=0
+2026-12-18 20:53:17 RUN s3 r4 vanilla-retry rc=0
+2026-12-18 20:53:46 RUN s3 r4 fandhe-retry rc=0
+2026-12-18 20:53:59 RUN s3 r4 preact-retry rc=0
+2026-12-18 21:26:50 RUN s3 r4 lit-retry rc=0
+2026-12-18 21:26:50 SHA_OK attempt3-end
+2026-12-18 21:26:50 SESSION_OK attempt=3 session=3
+2026-12-18 21:26:50 DRIVE_DONE good=3 attempts=[1 2 3]
+2026-12-18 21:26:50 AGGREGATE rc=0
+2026-12-18 21:26:50 ALL_DONE
