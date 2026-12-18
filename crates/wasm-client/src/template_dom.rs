@@ -10,7 +10,7 @@
 use crate::template_list::{TemplateList, TemplateListError};
 use crate::template_slot::{
     drop_prev, find_slot, find_slot_at, is_rcdata_tag, needs_clear, needs_write, read_prev,
-    set_prev, walk_plan, walk_visit, Span, SpanSlot, WalkStep,
+    set_prev, set_prev_from, walk_plan, walk_visit, Span, SpanSlot, WalkStep,
 };
 use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
 use std::rc::Rc;
@@ -511,11 +511,13 @@ impl TemplateInstance {
             .get(idx)
             .ok_or_else(|| err("template: unknown binding"))?;
         let next = value.as_str();
-        let prev = read_prev(&self.prev_buf, slot.prev).map_err(|_| mismatch())?;
-        if !needs_write(binding.kind(), prev, next) {
+        let old = slot.prev;
+        let kind = binding.kind();
+        let prev = read_prev(&self.prev_buf, old).map_err(|_| mismatch())?;
+        if !needs_write(kind, prev, next) {
             return Ok(false);
         }
-        match (&slot.target, binding.kind()) {
+        match (&slot.target, kind) {
             (SlotTarget::Text(t), BindKind::Text) => t.set_node_value(Some(next)),
             (SlotTarget::Element(e), BindKind::Attr(name) | BindKind::UrlAttr(name)) => {
                 if is_attr_write_rejected(name, next) {
@@ -528,7 +530,8 @@ impl TemplateInstance {
             }
             _ => return Err(err("template: binding kind mismatch")),
         }
-        set_prev(&mut self.prev_buf, &mut self.slots, idx, next).map_err(|_| mismatch())?;
+        set_prev_from(&mut self.prev_buf, &mut self.slots, idx, old, next)
+            .map_err(|_| mismatch())?;
         Ok(true)
     }
 
