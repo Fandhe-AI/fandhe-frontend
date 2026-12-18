@@ -77,6 +77,13 @@ create_op の 1 ラン平均（ms）の中央値 [範囲]。対は 10（2 セッ
 ```bash
 (cd bench/csr && npm ci --ignore-scripts)
 bash bench/create-stage-timing/spike.sh check
-SESSION_SET=clone-method bash bench/create-stage-timing/session.sh <出力ディレクトリ>   # 共有計測機
+SESSION_SET=clone-method bash bench/create-stage-timing/session.sh <出力ディレクトリ>   # 共有計測機。集計時に下の dom-shape の取得・比較も行う
+# dom-shape の取得と比較（§55.3）。BENCH_CHROMIUM が要る。--diff が same（終了コード 0）を返した構成だけを --shape-same に並べる
+for v in fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode; do
+  node bench/create-stage-timing/dom-shape.mjs bench/.tmp/create-stage-timing/${v} --out shape-${v}.json
+done
+for v in fandhe-createel fandhe-createel-direct fandhe-importnode; do
+  node bench/create-stage-timing/dom-shape.mjs --diff shape-fandhe-base.json shape-${v}.json
+done
 node bench/create-stage-timing/clone-method.mjs --base agg/fandhe-base-plain.jsonl --createel agg/fandhe-createel-plain.jsonl --direct agg/fandhe-createel-direct-plain.jsonl --importnode agg/fandhe-importnode-plain.jsonl --shape-same createel,direct,importnode
 ```

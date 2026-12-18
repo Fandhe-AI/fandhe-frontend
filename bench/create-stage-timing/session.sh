@@ -3,7 +3,7 @@
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/create-stage-timing/session.sh <出力ディレクトリ>
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
-# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）
+# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）。SESSION_SET=clone-method では shape-*.json と raw/shape-diff.log も出す
 # - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書き、名前・利用者・ホスト・パスは書かない（規則は bench/quiet/README.md）
 set -uo pipefail
@@ -216,8 +216,26 @@ if [ "${#good[@]}" -ge 2 ]; then
   assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
   G="${OUT}/agg"
   if [ "${SESSION_SET:-}" = "clone-method" ]; then
+    # 決定的な前提（§55.1）: dom-shape が fandhe-base と same の構成だけを --shape-same で渡す。取得・比較に失敗した構成は除外する。
+    # 取得の stderr はパスを含みうるので残さない（失敗は events.log の SHAPE_FAIL・SHAPE_DIFF）。
+    same=()
+    if node "${script_dir}/dom-shape.mjs" "${D}/fandhe-base" --out "${OUT}/shape-fandhe-base.json" 2>/dev/null; then
+      for pair in fandhe-createel:createel fandhe-createel-direct:direct fandhe-importnode:importnode; do
+        IFS=: read -r v k <<<"${pair}"
+        if node "${script_dir}/dom-shape.mjs" "${D}/${v}" --out "${OUT}/shape-${v}.json" 2>/dev/null \
+          && node "${script_dir}/dom-shape.mjs" --diff "${OUT}/shape-fandhe-base.json" "${OUT}/shape-${v}.json" >> "${RAW}/shape-diff.log" 2>/dev/null; then
+          same+=("${k}"); ev "SHAPE_SAME ${v}"
+        else
+          ev "SHAPE_DIFF ${v}"
+        fi
+      done
+    else
+      ev "SHAPE_FAIL fandhe-base"
+    fi
+    same_csv="$(IFS=,; echo "${same[*]:-}")"
     node "${script_dir}/clone-method.mjs" --base "${G}/fandhe-base-plain.jsonl" --createel "${G}/fandhe-createel-plain.jsonl" \
-      --direct "${G}/fandhe-createel-direct-plain.jsonl" --importnode "${G}/fandhe-importnode-plain.jsonl" > "${G}/clone-method.md" 2> "${G}/aggregate.stderr"
+      --direct "${G}/fandhe-createel-direct-plain.jsonl" --importnode "${G}/fandhe-importnode-plain.jsonl" \
+      --shape-same "${same_csv}" > "${G}/clone-method.md" 2> "${G}/aggregate.stderr"
   else
   node "${script_dir}/aggregate.mjs" --fandhe-base "${G}/fandhe-base-plain.jsonl" --fandhe-marks "${G}/fandhe-timed-marks.jsonl" \
     --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \

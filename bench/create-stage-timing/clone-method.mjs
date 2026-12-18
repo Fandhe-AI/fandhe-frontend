@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // create の行の複製方法の比較（#4557）。判定規則は docs/reports/perf-baseline-2026-12-create-clone-method.md の「判定規則」が正。
 //
-//   node bench/create-stage-timing/clone-method.mjs --base f --createel f --direct f --importnode f [--shape-same createel,direct,importnode]
+//   node bench/create-stage-timing/clone-method.mjs --base f --createel f --direct f --importnode f --shape-same createel,direct,importnode
 //
+// --shape-same は dom-shape.mjs --diff が same を返した構成の列挙。無い・列挙に無い構成は除外する（fail-closed）。
 // 各ファイルは 1 行 = 1 ラン（セッション, ラウンド順）。ラウンド単位の差 d = base − X（正なら X が速い）に両側の符号検定をかける。
 import { fileURLToPath } from "node:url";
 import { median, range, readJsonl } from "../stage-timing/aggregate.mjs";
@@ -18,11 +19,11 @@ export const CANDIDATES = [
 ];
 const totalMean = (run) => opMean(run) + layoutMean(run);
 
-/** 1 構成の判定。shapeOk が false なら除外。 */
-export function judgeOne(base, x, shapeOk = true) {
+/** 1 構成の判定。shapeOk が true（dom-shape の同一を確認済み）でなければ除外。 */
+export function judgeOne(base, x, shapeOk = false) {
   const n = Math.min(base.length, x.length);
   if (n < MIN_N) return { verdict: "undecided", reason: `n=${n} < ${MIN_N}（未検証）` };
-  if (!shapeOk) return { verdict: "excluded", reason: "dom-shape が fandhe-base と同一でない" };
+  if (shapeOk !== true) return { verdict: "excluded", reason: "dom-shape が fandhe-base と同一と確認されていない" };
   const d = summarize(pairDiffs(base, x, opMean));
   const total = summarize(pairDiffs(x, base, totalMean));
   const layout = summarize(pairDiffs(x, base, layoutMean));
@@ -44,10 +45,11 @@ export function decide(results) {
 
 const cell = (x) => `${fmt(x.median)} [${fmt(x.range[0])}, ${fmt(x.range[1])}]`;
 
-export function render(runs, shapeSame) {
+/** shapeSame は dom-shape が同一の構成名の配列。null・未指定なら全構成を除外する。 */
+export function render(runs, shapeSame = null) {
   const L = [];
   const results = {};
-  for (const [k] of CANDIDATES) results[k] = judgeOne(runs.base, runs[k], shapeSame ? shapeSame.includes(k) : true);
+  for (const [k] of CANDIDATES) results[k] = judgeOne(runs.base, runs[k], Array.isArray(shapeSame) && shapeSame.includes(k));
   L.push(`n（対の数）= ${Math.min(...Object.values(runs).map((r) => r.length))}`, "");
   L.push("| 構成 | create_op の差 base−X ms 中央値 [範囲] | 正/負 | p | create 全体 X−base | layout X−base | 判定 |", "|---|---|---|---|---|---|---|");
   for (const [k, label] of CANDIDATES) {
@@ -70,7 +72,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const runs = {};
     let shape = null;
     for (let i = 0; i < a.length; i += 2) {
-      if (a[i] === "--shape-same") shape = a[i + 1].split(",");
+      if (a[i] === "--shape-same" && a[i + 1] !== undefined) shape = a[i + 1].split(",").filter((k) => k !== "");
       else if (m[a[i]] && a[i + 1]) runs[m[a[i]]] = readJsonl(a[i + 1]);
       else throw new Error(`unknown or incomplete option ${a[i]}`);
     }
