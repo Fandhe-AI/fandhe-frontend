@@ -157,3 +157,29 @@ wasm-client 0.14.1（内部実装のみ。公開 API は不変）で、束縛点
 - 実施: `cargo fmt`・ネイティブと wasm32 の clippy（`-D warnings`）・`cargo test -p fandhe-frontend-wasm-client`・テンプレートの同梱コピーの乖離テスト。
 - **未検証**: 削減前後のカウンタ、create・create_op の時間（手元機は静かさの規則を満たさない）、ブラウザテスト。Mac mini での判定は #4534。
 - 限界: `bench/create-stage-timing/*.patch` は固定 BASE にだけ当たり、新しい main では当たらない可能性がある。
+
+## 55. create で残る再確保を容量の見積もりで減らす実装（#4559）
+
+### 55.1 変更
+
+- 残る再確保（§53.4 で行あたり 1 回）は、新規行の `prev_buf` が最初の束縛（id、1〜3 バイト）の大きさだけ確保され、次の束縛（label、約 53 バイト）の `push_str` で伸びるものと読める。この見立ては実測で確かめていない（55.4）。
+- `TemplateList::update` の間だけ `DomHost` が `prev_hint` を持つ。`create` は行を作った後、値を書く前に `reserve_prev(prev_hint)` で先に確保し、書いた後に `prev_capacity_hint` で更新する。見積もりが 0 なら直前の行の実績を採り、見積もりの 2 倍を超える実績は外れ値として入れず、半分未満の実績では実績まで下げ、その間なら大きい方を採る（`PREV_RESERVE_CAP` = 4096 で頭打ち）。
+- `instantiate`・`apply_slot`・前回値の内容と範囲・`needs_write` は変えない。変わるのは `String` の容量だけである。
+
+### 55.2 安全性
+
+- 既定エスケープ・`BoundValue`・URL スキーム検証・属性 sink の再検証・型確認・前回値の保持・fail-closed は不変。
+- 見積もりは上限 4096 バイトで、外れ値（見積もりの 2 倍を超える実績）は見積もりに入れない。1 行の巨大な値が後続の行の確保を膨らませるのは、その行が先頭のときの直後 1 行（最大 4096 バイト）だけで、その次の行から実績相当へ戻る（`outlier_row_does_not_inflate_following_rows`・`row_after_outlier_keeps_capacity_near_actual`）。確保の失敗は無視して従来の伸長に戻る。
+
+### 55.3 判定規則（計測前に固定）
+
+- (D) create の `reallocs` が減り、`allocs`・DOM 呼び出しが同じで、update・clear に退行がない。
+- (T) 各ラウンドの `create_op_ms` の mean の差（before − after）を両側の正確な符号検定にかける。n ≥ 10 のときだけ判定し、p < 0.05 かつ中央値 0.005 ms 以上で有意とする。
+- 安全面が不変で、(T) が退行有意でなければ採る。n < 10 なら (T) は未検証とし、(D) と安全面だけで暫定的に決める。
+
+### 55.4 結果と限界
+
+- 決定的な確認（ネイティブ単体テスト）: bench と同じ形の 2 値（3 バイトと 53 バイト）を、見積もり 56 バイトで先に確保した `String` へ書いても `capacity()` が変わらない（`hinted_capacity_avoids_growth_for_bench_shaped_row`）。
+- **カウンタ（受け入れ条件 a）は未計測**: この環境には playwright-core・Chromium・wasm-bindgen-cli 0.2.127 が無い（手元は 0.2.128）ため、`run_counters.mjs` を走らせていない。予測は create の `reallocs` が 1,008 から約 11 へ減ること。計測は Mac mini で行う必要がある。
+- **Mac mini の対の差（受け入れ条件 b）は未検証**。採否は (D) の実測が揃うまで暫定である。
+- 手順 1 の使い捨て実験（`String::with_capacity(128)`）も未実施のため、見立ては未確認。
