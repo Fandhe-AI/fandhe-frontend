@@ -1,0 +1,15 @@
+diff --git a/bench/csr/common/index.template.html b/bench/csr/common/index.template.html
+index e577dd0..1148063 100644
+--- a/bench/csr/common/index.template.html
++++ b/bench/csr/common/index.template.html
+@@ -9,7 +9,9 @@
+ <button id="update">update</button>
+ <button id="clear">clear</button>
+ <div id="status"></div>
+-<table id="bench-table"><tbody></tbody></table>
++<table id="bench-table">
++      <tbody id="bench-body"></tbody>
++    </table>
+ <script src="bundle.js"></script>
+ </body>
+ </html>
