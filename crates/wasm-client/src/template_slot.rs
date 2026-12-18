@@ -17,9 +17,10 @@ pub(crate) fn find_slot(bindings: &[Binding], target: &Binding) -> Option<usize>
 /// `hint` の束縛が `target` と値で等しければ `hint`、違えば（範囲外を含む）[`find_slot`] の結果を返す。
 ///
 /// 戻り値は常に `find_slot(bindings, target)` と同じで、別テンプレートの束縛は拒否のまま。
+/// 同一参照なら値も等しいので、値の比較より先に参照で判定する。
 pub(crate) fn find_slot_at(bindings: &[Binding], hint: usize, target: &Binding) -> Option<usize> {
     match bindings.get(hint) {
-        Some(b) if b == target => Some(hint),
+        Some(b) if core::ptr::eq(b, target) || b == target => Some(hint),
         _ => find_slot(bindings, target),
     }
 }
@@ -118,8 +119,22 @@ pub(crate) fn set_prev<S: SpanSlot>(
     idx: usize,
     next: &str,
 ) -> Result<(), PrevMismatch> {
-    let new_len = u32::try_from(next.len()).map_err(|_| PrevMismatch)?;
     let old = *slots.get_mut(idx).ok_or(PrevMismatch)?.span_mut();
+    set_prev_from(buf, slots, idx, old, next)
+}
+
+/// [`set_prev`] の本体。呼び出し側が既に読んだ `idx` の前回の範囲 `old` を受け取る。
+///
+/// - 前提: `old` は `slots[idx]` の現在の範囲と同じで、読んでから `buf`・`slots` を変えていない
+/// - `old` の範囲は `bounds` で毎回検証し直す（不整合は `Err`）
+pub(crate) fn set_prev_from<S: SpanSlot>(
+    buf: &mut String,
+    slots: &mut [S],
+    idx: usize,
+    old: Option<Span>,
+    next: &str,
+) -> Result<(), PrevMismatch> {
+    let new_len = u32::try_from(next.len()).map_err(|_| PrevMismatch)?;
     match old {
         None => {
             if buf.is_empty() {
@@ -330,6 +345,19 @@ mod tests {
     }
 
     #[test]
+    fn find_slot_at_same_ref_and_copied_value_match_find_slot() {
+        let bs = A.bindings();
+        for (i, b) in bs.iter().enumerate() {
+            let copy = *b;
+            for h in 0..=bs.len() + 1 {
+                assert_eq!(find_slot_at(bs, h, b), find_slot(bs, b));
+                assert_eq!(find_slot_at(bs, h, &copy), find_slot(bs, &copy));
+            }
+            assert_eq!(find_slot_at(bs, i, &copy), Some(i));
+        }
+    }
+
+    #[test]
     fn find_slot_at_rejects_foreign_binding() {
         let bs = A.bindings();
         for b in B.bindings() {
@@ -387,6 +415,45 @@ mod tests {
 
     fn rd<'a>(buf: &'a str, s: &T) -> Option<&'a str> {
         read_prev(buf, s.0).unwrap()
+    }
+
+    #[test]
+    fn set_prev_from_matches_set_prev() {
+        let seed = ["a", "日本語", "x"];
+        for (idx, v) in [
+            (0, "ああ"),
+            (1, "z"),
+            (2, "😀😀"),
+            (0, "ああ"),
+            (1, "日本語"),
+        ] {
+            let (mut b1, mut s1) = (String::new(), vec![T(None), T(None), T(None)]);
+            for (i, sv) in seed.iter().enumerate() {
+                set_prev(&mut b1, &mut s1, i, sv).unwrap();
+            }
+            let (mut b2, mut s2) = (b1.clone(), vec![T(s1[0].0), T(s1[1].0), T(s1[2].0)]);
+            set_prev(&mut b1, &mut s1, idx, v).unwrap();
+            let old = s2[idx].0;
+            set_prev_from(&mut b2, &mut s2, idx, old, v).unwrap();
+            assert_eq!(b1, b2);
+            for i in 0..3 {
+                assert_eq!(s1[i].0, s2[i].0);
+            }
+        }
+        // None からの追加
+        let (mut b1, mut s1) = (String::new(), vec![T(None), T(None)]);
+        let (mut b2, mut s2) = (String::new(), vec![T(None), T(None)]);
+        set_prev(&mut b1, &mut s1, 1, "q").unwrap();
+        set_prev_from(&mut b2, &mut s2, 1, None, "q").unwrap();
+        assert_eq!((b1, s1[1].0), (b2, s2[1].0));
+    }
+
+    #[test]
+    fn set_prev_from_rejects_inconsistent_old() {
+        let (mut buf, mut sl) = (String::from("ab"), vec![T(None)]);
+        let bad = Some(Span { start: 5, len: 1 });
+        assert!(set_prev_from(&mut buf, &mut sl, 0, bad, "x").is_err());
+        assert_eq!(buf, "ab");
     }
 
     #[test]
