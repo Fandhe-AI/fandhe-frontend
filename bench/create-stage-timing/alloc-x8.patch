@@ -1,14 +1,14 @@
 diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
-index e0cf4a9..67bd490 100644
+index 5514f1f..60c171a 100644
 --- a/crates/wasm-client/src/template_dom.rs
 +++ b/crates/wasm-client/src/template_dom.rs
-@@ -86,6 +86,11 @@ impl ParsedTemplate {
-             .into_iter()
-             .map(|target| Slot { target, prev: None })
-             .collect();
+@@ -82,6 +82,11 @@ impl ParsedTemplate {
+             .dyn_into::<Element>()
+             .map_err(|_| err("template: clone is not an element"))?;
+         let slots = self.resolve_all(&root)?;
 +        for _ in 0..7 {
-+            // 計測専用: Slot の Vec と prev_buf 相当の確保・解放を余分に行う。
-+            std::hint::black_box(Vec::<Option<(u32, u32)>>::with_capacity(self.template.bindings().len()));
++            // 計測専用: Slot の Vec と前回値バッファ相当の確保・解放を余分に行う。
++            std::hint::black_box(Vec::<Slot>::with_capacity(self.template.bindings().len()));
 +            std::hint::black_box(String::with_capacity(32));
 +        }
          let slot = resolve_rows_slot(&self.template, &root)?;

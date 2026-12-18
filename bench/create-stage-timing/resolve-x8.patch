@@ -1,5 +1,5 @@
 diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
-index e0cf4a9..b2c7bbe 100644
+index 5514f1f..6ed16e3 100644
 --- a/crates/wasm-client/src/template_dom.rs
 +++ b/crates/wasm-client/src/template_dom.rs
 @@ -81,6 +81,9 @@ impl ParsedTemplate {
@@ -9,6 +9,6 @@ index e0cf4a9..b2c7bbe 100644
 +        for _ in 0..7 {
 +            std::hint::black_box(self.resolve_all(&root)?);
 +        }
-         let slots = self
-             .resolve_all(&root)?
-             .into_iter()
+         let slots = self.resolve_all(&root)?;
+         let slot = resolve_rows_slot(&self.template, &root)?;
+         Ok(TemplateInstance {

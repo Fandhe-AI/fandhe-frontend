@@ -10,7 +10,7 @@
 # 前提: bench/owned-stage-timing/spike.sh と同じ（pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts）。
 set -euo pipefail
 
-BASE="4cf722c34eec3b346b4f892b6a39b1c9de7da2b8"
+BASE="41fc0aff3a990787ceb4464443a880ad119c93f4"
 # 構成名:種別:パッチ。種別は fandhe（wasm）か vanilla（esbuild）。パッチ無しは -。
 VARIANTS=(
   "fandhe-base:fandhe:-"
@@ -23,6 +23,8 @@ VARIANTS=(
   "vanilla-base:vanilla:-"
   "vanilla-timed:vanilla:vanilla-marks"
   "vanilla-clone:vanilla:vanilla-clone"
+  "vanilla-shape:vanilla:vanilla-shape"
+  "vanilla-page:vanilla:vanilla-page"
 )
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -81,9 +83,11 @@ verify_applied() {
     fandhe-resolvex8) grep -q 'self.resolve_all(&root)?);' "${w}/${t}" ;;
     fandhe-writex8) grep -q 'scratch_writes' "${w}/${t}" ;;
     fandhe-callx8) grep -q '__fwNoop' "${w}/${t}" ;;
-    fandhe-allocx8) grep -q 'String::with_capacity(32)' "${w}/${t}" ;;
+    fandhe-allocx8) grep -q 'Vec::<Slot>::with_capacity' "${w}/${t}" && grep -q 'String::with_capacity(32)' "${w}/${t}" ;;
     vanilla-timed) grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" ;;
     vanilla-clone) grep -q 'tpl.cloneNode' "${w}/bench/csr/apps/vanilla/main.js" ;;
+    vanilla-shape) grep -q 'id="bench-body"' "${w}/bench/csr/common/index.template.html" ;;
+    vanilla-page) grep -q 'lang="ja"' "${w}/bench/csr/common/index.template.html" && grep -q 'id="bench-body"' "${w}/bench/csr/common/index.template.html" ;;
     *) true ;;
   esac || { echo "error: patch for ${name} did not take effect." >&2; exit 1; }
 }

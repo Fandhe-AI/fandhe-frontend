@@ -1,7 +1,7 @@
 // aggregate.mjs の純関数テスト（素の node 実行）。
 import assert from "node:assert/strict";
 import { SECTIONS, VANILLA_SECTIONS } from "./profile.mjs";
-import { STAGE_MAP, amplified, attribution, categoryTotals, gap, identityOk, opMean, pairDiffs, signTest } from "./aggregate.mjs";
+import { STAGE_MAP, amplified, layoutCause, sixStages, attribution, categoryTotals, gap, identityOk, opMean, pairDiffs, signTest } from "./aggregate.mjs";
 
 const mk = (sections, opMs, set, layout = 5) => {
   const t = new Array(sections.length).fill(0);
@@ -47,4 +47,26 @@ assert.equal(pairDiffs(fb, vb, opMean).length, 15);
 // 分類別: 区間 × 分類の合計を reps で割る。
 const full = { reps: 2, categories: ["a", "b"], sections: ["s0", "s1"], ops: { create: { ct_sum: [1, 2, 3, 4], cn_sum: [10, 20, 30, 40] } } };
 assert.deepEqual(categoryTotals(full), [{ category: "a", ms: 2, calls: 20 }, { category: "b", ms: 3, calls: 30 }]);
+
+// 6 段: rows_build 区間の分類別時間から Rust のみを引く。
+const six = {
+  reps: 2,
+  categories: ["clone", "resolve", "write", "insert", "unclassified"],
+  sections: ["rows_build", "insert"],
+  ops: { create: { t: [[10, 1], [10, 1]], ct_sum: [2, 4, 6, 2, 0, 0, 0, 0, 2, 0], cn_sum: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] } },
+};
+const s6 = sixStages(six);
+assert.deepEqual([s6.clone, s6.resolve, s6.write, s6.append, s6.insert, s6.other_import, s6.rust_only], [1, 2, 3, 1, 1, 0, 3]);
+
+// (L): 外枠 → ページ骨格 → 組み立て方 → 説明できない、の順。
+const lay = (v) => Array.from({ length: 15 }, () => mk(SECTIONS, 1, {}, v));
+assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.5) }).cause, "not-reproduced");
+assert.equal(layoutCause({ fb: lay(5.5).slice(0, 5), vb: lay(5.3).slice(0, 5) }).cause, "undecided");
+assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.5), vp: lay(5.5) }).cause, "table-frame");
+assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.5) }).cause, "table-frame");
+// 残りが負方向に有意なら「差なし」と扱わない。
+assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.7) }).cause, "unexplained");
+assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.3), vp: lay(5.5) }).cause, "page-skeleton");
+assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.3), vp: lay(5.3), vc: lay(5.5) }).cause, "assembly");
+assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.3), vp: lay(5.3), vc: lay(5.3) }).cause, "unexplained");
 console.log("aggregate.test ok");
