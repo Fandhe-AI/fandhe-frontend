@@ -1,4 +1,4 @@
-// セッション・ラウンドごとの FW の実行順（判定規則 §53.1 の表）。session.sh と aggregate.mjs が同じ表を使う。
+// セッション・ラウンドごとの FW の実行順（判定規則 §54.1 の表）。session.sh と aggregate.mjs が同じ表を使う。
 //
 //   node bench/update-jitter/order.mjs <セッション番号> <ラウンド番号>   → 空白区切りの FW 名
 import { fileURLToPath } from "node:url";

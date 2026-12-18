@@ -3,13 +3,13 @@
 //
 //   node bench/update-jitter/aggregate.mjs <ディレクトリ>
 //
-// 判定規則は報告の §53.1 が正。値は各ランの JSON の要約統計（p50_ms・p95_ms・mean_ms）から求め、個々の反復は使わない。
+// 判定規則は報告の §54.1 が正。値は各ランの JSON の要約統計（p50_ms・p95_ms・mean_ms）から求め、個々の反復は使わない。
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mean, median, range, readJsonl } from "../stage-timing/aggregate.mjs";
 import { signTest } from "../clear-stage-timing/aggregate.mjs";
-import { before, FRAMEWORKS } from "./order.mjs";
+import { before, FRAMEWORKS, ROUNDS } from "./order.mjs";
 
 export const ALPHA = 0.05;
 export const ADDITIVE_TOL_MS = 1e-6;
@@ -32,6 +32,22 @@ export function loadRuns(dir) {
     out.push({ session: Number(m[1]), round: Number(m[2]), fw: m[3], run: rows[0] });
   }
   return out;
+}
+
+/** 集計の前提: ちょうど SESSIONS_REQUIRED セッション × ROUNDS ラウンド × FRAMEWORKS が重複・過不足なく揃う。崩れていれば throw する。 */
+export function checkComplete(runs) {
+  const sessions = [...new Set(runs.map((r) => r.session))].sort((a, b) => a - b);
+  if (sessions.length !== SESSIONS_REQUIRED) throw new Error(`need ${SESSIONS_REQUIRED} sessions, got ${sessions.length}`);
+  const seen = new Set();
+  for (const r of runs) {
+    if (!FRAMEWORKS.includes(r.fw)) throw new Error(`unknown framework ${r.fw}`);
+    if (!Number.isInteger(r.round) || r.round < 1 || r.round > ROUNDS) throw new Error(`bad round ${r.round} in session ${r.session}`);
+    const key = `${r.session}/${r.round}/${r.fw}`;
+    if (seen.has(key)) throw new Error(`duplicate run ${key}`);
+    seen.add(key);
+  }
+  const want = SESSIONS_REQUIRED * ROUNDS * FRAMEWORKS.length;
+  if (runs.length !== want) throw new Error(`need ${want} runs (${SESSIONS_REQUIRED} sessions x ${ROUNDS} rounds x ${FRAMEWORKS.length} frameworks), got ${runs.length}`);
 }
 
 const pick = (runs, fw, key, stat) => runs.filter((r) => r.fw === fw).map((r) => r.run[key][stat]);
@@ -148,8 +164,8 @@ const pairLine = (name, t) => `| ${name} | ${fmt(t.mean)} | ${fmt(t.median)} | $
 const PAIR_HEAD = ["| 系列 | d の平均 ms | 中央値 | 範囲 | セッション別の中央値 | 正/負/n | p | 判定 |", "|---|---|---|---|---|---|---|---|"];
 
 export function render(runs) {
+  checkComplete(runs);
   const sessions = [...new Set(runs.map((r) => r.session))].sort((a, b) => a - b);
-  if (sessions.length < SESSIONS_REQUIRED) throw new Error(`need ${SESSIONS_REQUIRED} sessions, got ${sessions.length}`);
   const L = [];
   const fws = FRAMEWORKS.filter((fw) => runs.some((r) => r.fw === fw));
   L.push(`セッション ${sessions.join(", ")}（試行番号）、ラン ${runs.length}`, "");
@@ -162,6 +178,11 @@ export function render(runs) {
   L.push("", "### (B) 合算の代表値と順位", "", "| 順位 | FW | 代表値 ms | p50 の範囲 | p95 の中央値 | mean の中央値 | n |", "|---|---|---|---|---|---|---|");
   ranking.forEach((r, i) => L.push(`| ${i + 1} | ${r.fw} | ${fmt(r.rep, 1)} | ${fmtRange(r.p50Range)} | ${fmt(r.p95)} | ${fmt(r.meanMedian)} | ${r.n} |`));
   L.push("", `比較相手 X = ${x}。fandhe の位置づけ: ${{ sole: "単独 1 位", tie: "1 位と一致", worse: "1 位より大きい" }[stand]}。`);
+  const wantPairs = SESSIONS_REQUIRED * ROUNDS;
+  for (const other of [x, "lit"]) {
+    const n = pairs(runs, other, "total").length;
+    if (n !== wantPairs) throw new Error(`need ${wantPairs} pairs against ${other}, got ${n}`);
+  }
   const bad = additivityViolations(runs, x);
   if (bad.length) throw new Error(`total != op + layout in ${bad.length} pair(s): ${JSON.stringify(bad[0])}`);
   const total = testPairs(pairs(runs, x, "total"));

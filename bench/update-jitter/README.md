@@ -1,7 +1,7 @@
 # bench/update-jitter
 
 CSR の update の fandhe と lit の 0.1 ms の差が、揺れか実差かを複数セッションの対で検定する計測ドライバーと集計（#4553）。
-製品コード（`crates/*`）・`templates/`・`bench/csr` は変えない。結果と判定規則は `docs/reports/perf-baseline-2026-12-update-jitter.md`（§53）。
+製品コード（`crates/*`）・`templates/`・`bench/csr` は変えない。結果と判定規則は `docs/reports/perf-baseline-2026-12-update-jitter.md`（§54）。
 
 ## 構成
 

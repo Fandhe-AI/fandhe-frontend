@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { additivityViolations, adrTie, loadRuns, locate, passFail, pairs, pickX, rank, render, round1, standing, testPairs, perSession } from "./aggregate.mjs";
+import { additivityViolations, adrTie, checkComplete, loadRuns, locate, passFail, pairs, pickX, rank, render, round1, standing, testPairs, perSession } from "./aggregate.mjs";
 import { before, FRAMEWORKS, order, ROUNDS } from "./order.mjs";
 import { sanitizeNotes, sanitizeRun } from "./sanitize.mjs";
 import { invalidReason } from "./validate-run.mjs";
@@ -128,6 +128,15 @@ try {
   runs.find((r) => r.fw === "lit").run.update_layout_ms.mean_ms += 0.1;
   assert.throws(() => render(runs), /total != op \+ layout/);
   assert.throws(() => render(runs.filter((r) => r.session < 3)), /need 3 sessions/);
+  // 集計前の完全性: ラウンド・FW の欠け、重複、範囲外のラウンド・未知の FW は失敗する。
+  const ok = loadRuns(dir);
+  checkComplete(ok);
+  assert.throws(() => checkComplete(ok.filter((r) => r.round === 1)), /need 75 runs/);
+  assert.throws(() => checkComplete(ok.filter((r) => !(r.session === 2 && r.fw === "lit"))), /need 75 runs/);
+  assert.throws(() => checkComplete([...ok.slice(1), ok[2]]), /duplicate run/);
+  assert.throws(() => checkComplete([...ok.slice(1), { ...ok[0], round: 6 }]), /bad round 6/);
+  assert.throws(() => checkComplete([...ok.slice(1), { ...ok[0], fw: "vue" }]), /unknown framework vue/);
+  assert.throws(() => checkComplete([...ok, { ...ok[0], session: 4 }]), /need 3 sessions/);
 } finally {
   rmSync(dir, { recursive: true });
 }

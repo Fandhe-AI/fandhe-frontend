@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 1 ランの JSONL が §53.1 の無効ランの条件に当たらないかを確かめる（session.sh 専用、#4553）。
+// 1 ランの JSONL が §54.1 の無効ランの条件に当たらないかを確かめる（session.sh 専用、#4553）。
 //
 //   node bench/update-jitter/validate-run.mjs <file> <fw> [--meta <fandhe の meta.json> --client <wasm-client の版> --full <wasm-full の版>]
 //
