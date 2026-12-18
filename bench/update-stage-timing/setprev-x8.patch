@@ -1,0 +1,17 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 1aa6cab..3d35f56 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -544,6 +544,12 @@ impl TemplateInstance {
+         }
+         set_prev_from(&mut self.prev_buf, &mut self.slots, idx, old, next)
+             .map_err(|_| mismatch())?;
++        // 計測専用: 同じ値・同じ長さの範囲更新を 7 回余分に行う（shift は起きない。下限の目安）。
++        for _ in 0..7 {
++            let cur = self.slots[idx].prev;
++            set_prev_from(&mut self.prev_buf, &mut self.slots, idx, cur, core::hint::black_box(next))
++                .map_err(|_| mismatch())?;
++        }
+         Ok(true)
+     }
+ 

@@ -1,0 +1,21 @@
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index af7b72f..e990352 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -227,6 +227,16 @@ impl TemplateList {
+                         .get_mut(*j)
+                         .and_then(Option::take)
+                         .ok_or_else(|| err("template list: missing old row"))?;
++                    // 計測専用: 行の取り出しと書き戻しを 7 回余分に行う（骨格の下限の目安）。
++                    for _ in 0..7 {
++                        let slot = old_slots
++                            .get_mut(*j)
++                            .ok_or_else(|| err("template list: missing old row"))?;
++                        *slot = Some(core::hint::black_box(row));
++                        row = slot
++                            .take()
++                            .ok_or_else(|| err("template list: missing old row"))?;
++                    }
+                     fill(i, &mut row)?;
+                     row
+                 }
