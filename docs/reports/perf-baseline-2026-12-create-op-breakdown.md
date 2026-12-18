@@ -163,13 +163,13 @@ wasm-client 0.14.1（内部実装のみ。公開 API は不変）で、束縛点
 ### 55.1 変更
 
 - 残る再確保（§53.4 で行あたり 1 回）は、新規行の `prev_buf` が最初の束縛（id、1〜3 バイト）の大きさだけ確保され、次の束縛（label、約 53 バイト）の `push_str` で伸びるものと読める。この見立ては実測で確かめていない（55.4）。
-- `TemplateList::update` の間だけ `DomHost` が `prev_hint` を持つ。`create` は行を作った後、値を書く前に `reserve_prev(prev_hint)` で先に確保し、書いた後に `prev_capacity_hint`（実績の最大値、`PREV_RESERVE_CAP` = 4096 で頭打ち）で更新する。
+- `TemplateList::update` の間だけ `DomHost` が `prev_hint` を持つ。`create` は行を作った後、値を書く前に `reserve_prev(prev_hint)` で先に確保し、書いた後に `prev_capacity_hint` で更新する。見積もりが 0 なら直前の行の実績を採り、見積もりの 2 倍を超える実績は外れ値として入れず、半分未満の実績では実績まで下げ、その間なら大きい方を採る（`PREV_RESERVE_CAP` = 4096 で頭打ち）。
 - `instantiate`・`apply_slot`・前回値の内容と範囲・`needs_write` は変えない。変わるのは `String` の容量だけである。
 
 ### 55.2 安全性
 
 - 既定エスケープ・`BoundValue`・URL スキーム検証・属性 sink の再検証・型確認・前回値の保持・fail-closed は不変。
-- 見積もりは上限 4096 バイトで、1 行の巨大な値が後続の全行の確保を膨らませない。確保の失敗は無視して従来の伸長に戻る。
+- 見積もりは上限 4096 バイトで、外れ値（見積もりの 2 倍を超える実績）は見積もりに入れない。1 行の巨大な値が後続の行の確保を膨らませるのは、その行が先頭のときの直後 1 行（最大 4096 バイト）だけで、その次の行から実績相当へ戻る（`outlier_row_does_not_inflate_following_rows`・`row_after_outlier_keeps_capacity_near_actual`）。確保の失敗は無視して従来の伸長に戻る。
 
 ### 55.3 判定規則（計測前に固定）
 
