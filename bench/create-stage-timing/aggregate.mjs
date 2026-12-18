@@ -19,6 +19,8 @@ export const MIN_LAYOUT_GAP_MS = 0.05;
 export const MIN_EFFECT_MS = 0.014;
 export const RESIDUAL_MS = 0.04;
 const OP = "create";
+/** 符号検定が p < 0.05 に届き得る最小の対の数（n=5 の最小 p は 0.0625）。 */
+export const MIN_N = 10;
 
 export const fmt = (x, d = 3) => x.toFixed(d);
 export const opMean = (run) => mean(run.ops[OP].op_ms);
@@ -148,6 +150,7 @@ export const STAGES6 = [
  * 外枠（vs）→ ページ骨格（vp）→ 組み立て方（vc）の順に、残りが無視できる（無効または MIN_LAYOUT_GAP_MS 未満）かつその段の差が有意なら帰属する。
  */
 export function layoutCause({ fb, vb, vs, vp, vc }) {
+  if (Math.min(fb.length, vb.length) < MIN_N) return { cause: "undecided", detail: `n < ${MIN_N} のため符号検定は有意になり得ず、判定しない（未検証）` };
   const g = gap(fb, vb, layoutMean, MIN_LAYOUT_GAP_MS);
   if (!g.reproduced) return { cause: "not-reproduced", detail: "layout の差が再現しない" };
   const small = (s) => !s.sig || s.median < MIN_LAYOUT_GAP_MS;
@@ -172,6 +175,7 @@ export function render(r) {
   const L = [];
   const g = gap(r.fb, r.vb, opMean, MIN_OP_GAP_MS);
   const gl = gap(r.fb, r.vb, layoutMean, MIN_LAYOUT_GAP_MS);
+  if (Math.min(r.fb.length, r.vb.length) < MIN_N) L.push(`> 注意: 対の数が ${Math.min(r.fb.length, r.vb.length)} で、符号検定は p < 0.05 に届かない（規則の最小は n=10）。以下の「再現しない」「有意」の語は判定として使わず、中央値と範囲を参考値として読む。`, "");
   L.push("### 差の再現（G）", "");
   L.push(`- create_op: fandhe-base − vanilla-base = ${cell(g)} ms、正 ${g.pos} / 負 ${g.neg} / n ${g.n}、p = ${fmt(g.p, 4)}。` + (g.reproduced ? "再現した。" : "再現しない（帰属の結論は書かない）。"));
   L.push(`- create の layout_ms: ${cell(gl)} ms、正 ${gl.pos} / 負 ${gl.neg} / n ${gl.n}、p = ${fmt(gl.p, 4)}。` + (gl.reproduced ? "op の外の差が再現した。" : "op の外の差は再現しない。"), "");

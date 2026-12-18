@@ -61,6 +61,7 @@ assert.deepEqual([s6.clone, s6.resolve, s6.write, s6.append, s6.insert, s6.other
 // (L): 外枠 → ページ骨格 → 組み立て方 → 説明できない、の順。
 const lay = (v) => Array.from({ length: 15 }, () => mk(SECTIONS, 1, {}, v));
 assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.5) }).cause, "not-reproduced");
+assert.equal(layoutCause({ fb: lay(5.5).slice(0, 5), vb: lay(5.3).slice(0, 5) }).cause, "undecided");
 assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.5), vp: lay(5.5) }).cause, "table-frame");
 assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.3), vp: lay(5.5) }).cause, "page-skeleton");
 assert.equal(layoutCause({ fb: lay(5.5), vb: lay(5.3), vs: lay(5.3), vp: lay(5.3), vc: lay(5.5) }).cause, "assembly");
