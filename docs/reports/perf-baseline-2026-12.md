@@ -44,6 +44,7 @@
 | §54 | update の fandhe と lit の差を複数セッションの対で検定する（#4553） | [`perf-baseline-2026-12-update-jitter.md`](perf-baseline-2026-12-update-jitter.md) |
 | §55 | create で残る再確保を容量の見積もりで減らす実装（#4559） | [`perf-baseline-2026-12-create-op-breakdown.md`](perf-baseline-2026-12-create-op-breakdown.md) |
 | §56 | 行の複製方法（cloneNode と createElement ほか）の比較（#4557） | [`perf-baseline-2026-12-create-clone-method.md`](perf-baseline-2026-12-create-clone-method.md) |
+| §57 | update の Rust のみの部分の内訳（#4556。計測は未実施） | [`perf-baseline-2026-12-update-op-breakdown.md`](perf-baseline-2026-12-update-op-breakdown.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 

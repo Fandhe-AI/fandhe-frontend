@@ -1,0 +1,14 @@
+diff --git a/crates/wasm-full/src/owned_dom.rs b/crates/wasm-full/src/owned_dom.rs
+index fa1cd58..3e5ac53 100644
+--- a/crates/wasm-full/src/owned_dom.rs
++++ b/crates/wasm-full/src/owned_dom.rs
+@@ -509,6 +509,9 @@ mod runtime {
+                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
+                         let result = list.update(&self.document, &keys, |pos, row| {
+                             for (b, binding) in row.bindings().iter().enumerate() {
++                                for _ in 0..7 {
++                                    core::hint::black_box(comp.row_value(i, pos, b));
++                                }
+                                 let v = comp.row_value(i, pos, b);
+                                 write(row, b, binding, v.as_deref())?;
+                             }
