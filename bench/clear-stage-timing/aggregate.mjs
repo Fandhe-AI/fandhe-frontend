@@ -126,6 +126,12 @@ export function staircase(r) {
   return { steps, conclusion: hit ? hit.key : null };
 }
 
+/** (T) の結論の文。G が再現したときだけ帰属を書き、それ以外は原因未検証とする（§48.1 の帰属判定）。 */
+export function conclusionText(g, st) {
+  if (!g.reproduced) return "原因未検証（G で差が再現していないので帰属の結論は書かない）";
+  return st.conclusion ?? "どの段も差なし（または undecided）";
+}
+
 export function render(r) {
   const L = [];
   const g = gap(r.fb, r.vb);
@@ -151,7 +157,7 @@ export function render(r) {
     const verdict = !s.decided ? "undecided" : s.effect ? "差あり" : "差なし";
     L.push(`| ${expr} | ${label} | ${cell(s)} | ${s.pos}/${s.neg} | ${fmt(s.p, 4)} | ${verdict} |`);
   });
-  L.push("", `結論（境界を除く最初の「差あり」）: ${st.conclusion ?? "どの段も差なし（または undecided）"}`, "");
+  L.push("", `結論（境界を除く最初の「差あり」）: ${conclusionText(g, st)}`, "");
   if (r.vlp) {
     const a = summarize(pairDiffs(r.vlp, r.vb, opMean));
     const b = summarize(pairDiffs(r.fb, r.vlp, opMean));

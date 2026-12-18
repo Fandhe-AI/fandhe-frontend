@@ -1,7 +1,7 @@
 // aggregate.mjs の純関数テスト（素の node 実行）。
 import assert from "node:assert/strict";
 import { SECTIONS, VANILLA_SECTIONS } from "./profile.mjs";
-import { attribution, gap, identityOk, opMean, pairDiffs, signTest, staircase, summarize } from "./aggregate.mjs";
+import { attribution, conclusionText, gap, identityOk, opMean, pairDiffs, signTest, staircase, summarize } from "./aggregate.mjs";
 
 const run = (sections, opMs, t) => ({ sections, ops: { clear: { op_ms: [opMs, opMs], t: [t, t] } } });
 const fRun = (opMs, text) => {
@@ -68,4 +68,9 @@ assert.equal(staircase({ ...base, vs: vt(10, 0.39), vm: vt(9, 0.38) }).conclusio
 const part = staircase({ vm: base.vm, vs: base.vs, fm: base.fm });
 assert.deepEqual(part.steps.map((s) => Boolean(s.skipped)), [false, true, true, true]);
 assert.equal(part.conclusion, null);
+// G が再現しなければ (T) の段に差があっても帰属の結論は書かない。
+const hitSt = staircase({ ...base, vc: vt(10, 0.39), vl: vt(10, 0.39), fm: Array.from({ length: 10 }, () => fRun(0.55, 0.39)) });
+assert.equal(conclusionText(gap(fb, vb), hitSt), "clone");
+assert.match(conclusionText(gap(vb, vb), hitSt), /^原因未検証/);
+assert.match(conclusionText(gap(fb.slice(0, 9), vb.slice(0, 9)), hitSt), /^原因未検証/);
 console.log("aggregate.test ok");
