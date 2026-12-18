@@ -6,6 +6,9 @@ import { appendFileSync } from "node:fs";
 import os from "node:os";
 import { DEFAULTS, formatLine, judge, parsePs } from "./judge.mjs";
 
+// 標本数と連続数は正の整数だけを受け付ける。
+const INTEGER_FLAGS = new Set(["--samples", "--sustain"]);
+
 const FLAGS = {
   "--cpu-pct": "cpuPct",
   "--sustain": "sustain",
@@ -27,7 +30,8 @@ function parseArgs(argv) {
     else if (k === "--log") log = v;
     else if (FLAGS[k]) {
       const n = Number(v);
-      if (!/^\d+(\.\d+)?$/.test(v) || !Number.isFinite(n) || n <= 0) throw new Error(`invalid ${k}`);
+      const pattern = INTEGER_FLAGS.has(k) ? /^\d+$/ : /^\d+(\.\d+)?$/;
+      if (!pattern.test(v) || !Number.isFinite(n) || n <= 0) throw new Error(`invalid ${k}`);
       options[FLAGS[k]] = n;
     } else throw new Error(`unknown option ${k}`);
   }

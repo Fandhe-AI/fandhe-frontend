@@ -23,7 +23,7 @@ export function parsePs(text) {
   return procs;
 }
 
-/** 自分・子孫・祖先の pid 集合。pid 0 と 1 は祖先に含めない（付け替えられた子を数えるため）。 */
+/** 自分・子孫・直接の親（ドライバーのシェル）の pid 集合。それより上の祖先は数える。pid 0 と 1 は親でも含めない（付け替えられた子を数えるため）。 */
 export function excludedPids(procs, selfPid) {
   const byPid = new Map(procs.map((p) => [p.pid, p]));
   const children = new Map();
@@ -41,11 +41,8 @@ export function excludedPids(procs, selfPid) {
       }
     }
   }
-  let cur = byPid.get(selfPid);
-  while (cur && cur.ppid > 1 && !out.has(cur.ppid)) {
-    out.add(cur.ppid);
-    cur = byPid.get(cur.ppid);
-  }
+  const self = byPid.get(selfPid);
+  if (self && self.ppid > 1) out.add(self.ppid);
   return out;
 }
 
@@ -66,7 +63,7 @@ const round1 = (n) => (Math.round(n * 10) / 10).toFixed(1);
 export function judge(samples, options = {}) {
   const o = { ...DEFAULTS, ...options };
   const hits = [];
-  const runs = new Map(); // pid -> { len, start, max, who }
+  const runs = new Map(); // pid -> { len, start, max, who, hit }
   const flagged = new Set();
   let error = false;
   samples.forEach((s, i) => {
@@ -86,22 +83,18 @@ export function judge(samples, options = {}) {
       const r = runs.get(p.pid);
       const cur = r ? { ...r, len: r.len + 1, max: Math.max(r.max, p.pcpu) } : { len: 1, start: i + 1, max: p.pcpu, who };
       runs.set(p.pid, cur);
-      if (cur.len >= o.sustain && !flagged.has(p.pid)) {
+      // sustained の CPU% と標本番号は、連続した区間の最大値と範囲。pid は出力へ出さない。
+      if (cur.hit) {
+        cur.hit.cpu = cur.max;
+        cur.hit.at = `s${cur.start}-${i + 1}`;
+      } else if (cur.len >= o.sustain && !flagged.has(p.pid)) {
         flagged.add(p.pid);
-        hits.push({ rule: "sustained", who, pid: p.pid, at: `s${cur.start}-${i + 1}` });
+        cur.hit = { rule: "sustained", who, cpu: cur.max, at: `s${cur.start}-${i + 1}` };
+        hits.push(cur.hit);
       }
     }
     for (const pid of [...runs.keys()]) if (!seen.has(pid)) runs.delete(pid);
   });
-  // sustained の CPU% は区間の最大値。pid は集約のためだけに使い、出力へは出さない。
-  for (const h of hits) {
-    if (h.rule === "sustained") {
-      h.cpu = Math.max(
-        ...samples.flatMap((s) => s.procs.filter((p) => p.pid === h.pid && p.pcpu >= o.cpuPct).map((p) => p.pcpu)),
-      );
-      delete h.pid;
-    }
-  }
   const verdict = error ? "error" : hits.length > 0 ? "busy" : "quiet";
   return { verdict, hits };
 }

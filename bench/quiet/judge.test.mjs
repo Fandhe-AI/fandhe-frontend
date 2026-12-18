@@ -37,10 +37,33 @@ assert.equal(judge([sample([other(12, 901)]), sample([other(12, 902)]), sample([
 // 連続が途切れたら sustained でない
 assert.equal(judge([sample([other(12)]), sample([]), sample([other(12)])]).verdict, "quiet");
 
-// 自分・子孫・祖先は数えない。pid 1 は祖先でも除外しない
+// 自分・子孫・直接の親は数えない。pid 1 は親でも除外しない
 assert.equal(judge([sample([]), sample([]), sample([])]).verdict, "quiet");
 assert.ok(!excludedPids(base([]), SELF).has(1));
 assert.ok(excludedPids(base([]), SELF).has(400));
+// 直接の親より上の祖先（端末・エージェント CLI 等）が高負荷なら当たり
+{
+  const procs = [
+    { pid: 1, ppid: 0, uid: 0, pcpu: 0, comm: "/sbin/launchd" },
+    { pid: 300, ppid: 1, uid: 501, pcpu: 85, comm: "node" }, // 祖父母
+    { pid: 400, ppid: 300, uid: 501, pcpu: 0, comm: "/bin/bash" }, // 直接の親
+    { pid: SELF, ppid: 400, uid: 501, pcpu: 1, comm: "node" },
+  ];
+  assert.ok(!excludedPids(procs, SELF).has(300));
+  const s = { procs, load1: 1, selfPid: SELF, selfUid: 501 };
+  const r = judge([s, s, s]);
+  assert.equal(r.verdict, "busy");
+  assert.ok(r.hits.some((h) => h.rule === "sustained" && h.who === "same-uid" && h.at === "s1-3"));
+}
+// sustained の CPU% は連続した区間内の最大値（区間の外の標本は含めない）
+{
+  const r = judge([sample([other(30)]), sample([other(40)]), sample([]), sample([other(95)])], { spikePct: 100 });
+  const sus = r.hits.filter((h) => h.rule === "sustained");
+  assert.equal(sus.length, 1);
+  assert.equal(sus[0].cpu, 40);
+  assert.equal(sus[0].at, "s1-2");
+  assert.ok(!("pid" in sus[0]));
+}
 {
   const orphan = { pid: 777, ppid: 1, uid: 501, pcpu: 50, comm: "chrome" };
   assert.equal(judge([sample([orphan]), sample([orphan]), sample([])]).verdict, "busy");

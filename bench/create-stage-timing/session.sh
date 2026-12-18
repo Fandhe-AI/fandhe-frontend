@@ -65,7 +65,8 @@ gate() {
     n=0
     if [ "${waited}" -ge "${WAIT_BUDGET_S}" ]; then ev "UNVERIFIED gate=$1 waited=${waited}s (quiet budget exhausted)"; ev "GATE_ABORT $1 waited=${waited}s"; exit 3; fi
     sleep 60
-    waited=$((waited + 60))
+    # 当たった確認自体の約 10 秒（3 標本 × 5 秒）も待ちに数える。
+    waited=$((waited + 70))
   done
   ev "QUIET_OK $1 waited=${waited}s"
 }

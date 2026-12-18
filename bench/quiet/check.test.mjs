@@ -20,7 +20,7 @@ try {
   assert.ok(m && Number(m[1]) >= 10, line);
   for (const bad of ["node", "/", os.userInfo().username, os.hostname()]) assert.ok(!line.includes(bad), `leak: ${bad}`);
   // 不正な引数は exit 2
-  for (const args of [["--samples", "0"], ["--cpu-pct", "abc"]]) {
+  for (const args of [["--samples", "0"], ["--cpu-pct", "abc"], ["--samples", "2.5"], ["--sustain", "1.5"]]) {
     const e = spawnSync(process.execPath, [check, "--label", "x", "--log", log, ...args], { encoding: "utf8" });
     assert.equal(e.status, 2);
   }
