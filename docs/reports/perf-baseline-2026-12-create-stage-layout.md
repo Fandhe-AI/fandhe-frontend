@@ -106,7 +106,7 @@
 | `fandhe-base − vanilla-shape` | 0.186 [0.164, 0.228] | 正 5 |
 | `vanilla-page − vanilla-shape`（ページ骨格） | −0.035 [−0.043, 0.081] | 正 2・負 3 |
 | `fandhe-base − vanilla-page` | 0.200 [0.131, 0.236] | 正 5 |
-| `vanilla-clone − vanilla-base`（組み立て方） | 0.076 [−0.087, 0.119] | – |
+| `vanilla-clone − vanilla-base`（組み立て方） | 0.076 [−0.087, 0.119] | 正 4・負 1 |
 | `fandhe-base − vanilla-clone` | 0.142 [0.123, 0.257] | 正 5 |
 
 - 外枠をそろえた `vanilla-shape` は fandhe との差を縮めず（0.186）、ページ骨格まで寄せた `vanilla-page` も同様（0.200）。ともに向きが揃っているのは fandhe 側の 5 ラウンドだけで、外枠・ページ骨格の差は符号が割れ、大きさも 0.05 ms 前後に収まる。**表の外枠・ページ骨格の差では、0.2 ms 前後の差を説明できない**（n=5 の参考であり、規則上の判定ではない）。DOM の形（§53.4）は、vanilla-shape と fandhe-base で同じなので、形そのものでも説明できない
