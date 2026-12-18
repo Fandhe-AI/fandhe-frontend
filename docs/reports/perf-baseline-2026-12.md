@@ -40,6 +40,7 @@
 | §51 | create の確保・再確保を減らす実装（#4533） | [`perf-baseline-2026-12-create-op-breakdown.md`](perf-baseline-2026-12-create-op-breakdown.md) |
 | §52 導入〜§52.6 | 削減後の main での create・clear の再判定と #4181 全体の判定（#4534） | [`perf-baseline-2026-12-create-clear-rejudge.md`](perf-baseline-2026-12-create-clear-rejudge.md) |
 | §52.7〜§52.9 | 同・残る差・限界・再現手順 | [`perf-baseline-2026-12-create-clear-rejudge-limits.md`](perf-baseline-2026-12-create-clear-rejudge-limits.md) |
+| §53 | update の fandhe と lit の差を複数セッションの対で検定する（#4553） | [`perf-baseline-2026-12-update-jitter.md`](perf-baseline-2026-12-update-jitter.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 
