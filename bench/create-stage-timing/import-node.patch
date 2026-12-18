@@ -1,0 +1,32 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 5514f1f2a..48eca7475 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -39,6 +39,8 @@ pub struct ParsedTemplate {
+     template: Template,
+     root: Element,
+     plan: Rc<[WalkStep]>,
++    // 計測専用: 生きた文書へ直接複製する（`<template>` の inert な文書からの adopt を避ける）。
++    document: Document,
+ }
+ 
+ impl ParsedTemplate {
+@@ -66,6 +68,7 @@ impl ParsedTemplate {
+             template,
+             root,
+             plan,
++            document: document.clone(),
+         })
+     }
+ 
+@@ -77,8 +80,8 @@ impl ParsedTemplate {
+     /// 雛形を複製し、全束縛点を解決する。解決できなければ `Err`（fail-closed）。
+     pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {
+         let root = self
+-            .root
+-            .clone_node_with_deep(true)?
++            .document
++            .import_node_with_deep(&self.root, true)?
+             .dyn_into::<Element>()
+             .map_err(|_| err("template: clone is not an element"))?;
+         let slots = self.resolve_all(&root)?;

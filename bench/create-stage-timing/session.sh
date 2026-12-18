@@ -20,7 +20,7 @@ GAP_S=1260
 waited="${WAITED_S:-0}"
 mkdir -p "${RAW}" "${OUT}/agg"
 
-# 1 ラウンドのラン（構成:profile:mode）。plain 10・marks 2・full 1 の計 13 ラン。ラウンド k では k−1 回転させる。
+# 1 ラウンドのラン（構成:profile:mode）。SESSION_SET で縮小できる（下）。plain 10・marks 2・full 1 の計 13 ラン。ラウンド k では k−1 回転させる。
 RUNS=(
   "fandhe-base:create:plain"
   "fandhe-timed:create:marks"
@@ -36,6 +36,16 @@ RUNS=(
   "vanilla-shape:vanilla-create:plain"
   "vanilla-page:vanilla-create:plain"
 )
+
+# SESSION_SET=clone-method（#4557）: 複製方法の 4 構成だけを plain で回す（1 ラウンド 4 ラン）。判定は clone-method.mjs。
+if [ "${SESSION_SET:-}" = "clone-method" ]; then
+  RUNS=(
+    "fandhe-base:create:plain"
+    "fandhe-createel:create:plain"
+    "fandhe-createel-direct:create:plain"
+    "fandhe-importnode:create:plain"
+  )
+fi
 
 ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
 
@@ -78,7 +88,14 @@ sha_of() {
   [ -f "${f}" ] || f="${D}/$1/bundle.js"
   shasum -a 256 "${f}" | awk '{print $1}'
 }
-sha_all() { local v; for v in fandhe-base fandhe-timed fandhe-clonex8 fandhe-resolvex8 fandhe-writex8 fandhe-callx8 fandhe-allocx8 vanilla-base vanilla-timed vanilla-clone vanilla-shape vanilla-page; do echo "${v} $(sha_of "${v}")"; done; }
+sha_all() {
+  local v
+  if [ "${SESSION_SET:-}" = "clone-method" ]; then
+    for v in fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode; do echo "${v} $(sha_of "${v}")"; done
+    return 0
+  fi
+  for v in fandhe-base fandhe-timed fandhe-clonex8 fandhe-resolvex8 fandhe-writex8 fandhe-callx8 fandhe-allocx8 vanilla-base vanilla-timed vanilla-clone vanilla-shape vanilla-page; do echo "${v} $(sha_of "${v}")"; done
+}
 sha_ok() {
   if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
@@ -143,7 +160,7 @@ if [ -s "${OUT}/build-sha.txt" ]; then
 else
 gate pre-build
 ev "BUILD_START"
-if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
+if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && SPIKE_ONLY="${SPIKE_ONLY:-$([ "${SESSION_SET:-}" = clone-method ] && echo "fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode")}" bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
   ev "BUILD_FAIL"; exit 4
 fi
 sha_all > "${OUT}/build-sha.txt"
@@ -198,11 +215,16 @@ ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 if [ "${#good[@]}" -ge 2 ]; then
   assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
   G="${OUT}/agg"
+  if [ "${SESSION_SET:-}" = "clone-method" ]; then
+    node "${script_dir}/clone-method.mjs" --base "${G}/fandhe-base-plain.jsonl" --createel "${G}/fandhe-createel-plain.jsonl" \
+      --direct "${G}/fandhe-createel-direct-plain.jsonl" --importnode "${G}/fandhe-importnode-plain.jsonl" > "${G}/clone-method.md" 2> "${G}/aggregate.stderr"
+  else
   node "${script_dir}/aggregate.mjs" --fandhe-base "${G}/fandhe-base-plain.jsonl" --fandhe-marks "${G}/fandhe-timed-marks.jsonl" \
     --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
     --fandhe-full "${G}/fandhe-timed-full.jsonl" --vanilla-clone "${G}/vanilla-clone-plain.jsonl" --vanilla-shape "${G}/vanilla-shape-plain.jsonl" --vanilla-page "${G}/vanilla-page-plain.jsonl" \
     --clonex8 "${G}/fandhe-clonex8-plain.jsonl" --resolvex8 "${G}/fandhe-resolvex8-plain.jsonl" --writex8 "${G}/fandhe-writex8-plain.jsonl" \
     --callx8 "${G}/fandhe-callx8-plain.jsonl" --allocx8 "${G}/fandhe-allocx8-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
+  fi
   agg_rc=$?
   ev "AGGREGATE rc=${agg_rc}"
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi

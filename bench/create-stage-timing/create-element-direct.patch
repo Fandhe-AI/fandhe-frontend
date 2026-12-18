@@ -1,0 +1,172 @@
+diff --git a/crates/wasm-client/Cargo.toml b/crates/wasm-client/Cargo.toml
+index 6bb7b22e1..eedfd38c3 100644
+--- a/crates/wasm-client/Cargo.toml
++++ b/crates/wasm-client/Cargo.toml
+@@ -34,7 +34,9 @@ wasm-bindgen = "0.2"
+ [target.'cfg(target_arch = "wasm32")'.dependencies.web-sys]
+ version = "0.3"
+ features = [
++  "Attr",
+   "CharacterData",
++  "Comment",
+   "Document",
+   "DocumentFragment",
+   "Element",
+@@ -42,6 +44,7 @@ features = [
+   "EventTarget",
+   "HtmlInputElement",
+   "HtmlTemplateElement",
++  "NamedNodeMap",
+   "Node",
+   "NodeList",
+   "Text",
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 5514f1f2a..5c94c1328 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -39,6 +39,44 @@ pub struct ParsedTemplate {
+     template: Template,
+     root: Element,
+     plan: Rc<[WalkStep]>,
++    // 計測専用: 雛形の DOM から 1 回だけ読んだ組み立て手順と、生きた文書（ここでノードを作る）。
++    document: Document,
++    recipe: Rc<[BuildOp]>,
++}
++
++/// 計測専用: 雛形の組み立て手順（深さ優先）。
++enum BuildOp {
++    Open(String, Vec<(String, String)>),
++    Text(String),
++    Comment(String),
++    Close,
++}
++
++fn record(node: &Node, out: &mut Vec<BuildOp>) -> Result<(), JsValue> {
++    match node.node_type() {
++        Node::ELEMENT_NODE => {
++            let el = node
++                .dyn_ref::<Element>()
++                .ok_or_else(|| err("template: not an element"))?;
++            let attrs = el.attributes();
++            let mut list = Vec::new();
++            for i in 0..attrs.length() {
++                let a = attrs.item(i).ok_or_else(|| err("template: attr"))?;
++                list.push((a.name(), a.value()));
++            }
++            out.push(BuildOp::Open(el.local_name(), list));
++            let mut c = node.first_child();
++            while let Some(n) = c {
++                record(&n, out)?;
++                c = n.next_sibling();
++            }
++            out.push(BuildOp::Close);
++        }
++        Node::TEXT_NODE => out.push(BuildOp::Text(node.node_value().unwrap_or_default())),
++        Node::COMMENT_NODE => out.push(BuildOp::Comment(node.node_value().unwrap_or_default())),
++        _ => return Err(err("template: unsupported node")),
++    }
++    Ok(())
+ }
+ 
+ impl ParsedTemplate {
+@@ -62,10 +100,14 @@ impl ParsedTemplate {
+             .dyn_into::<Element>()
+             .map_err(|_| err("template: root is not an element"))?;
+         let plan = walk_plan(template.bindings()).into();
++        let mut ops = Vec::new();
++        record(root.as_ref(), &mut ops)?;
+         Ok(Self {
+             template,
+             root,
+             plan,
++            document: document.clone(),
++            recipe: ops.into(),
+         })
+     }
+ 
+@@ -76,12 +118,7 @@ impl ParsedTemplate {
+ 
+     /// 雛形を複製し、全束縛点を解決する。解決できなければ `Err`（fail-closed）。
+     pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {
+-        let root = self
+-            .root
+-            .clone_node_with_deep(true)?
+-            .dyn_into::<Element>()
+-            .map_err(|_| err("template: clone is not an element"))?;
+-        let slots = self.resolve_all(&root)?;
++        let (root, slots) = self.build_direct()?;
+         let slot = resolve_rows_slot(&self.template, &root)?;
+         Ok(TemplateInstance {
+             template: self.template,
+@@ -93,6 +130,71 @@ impl ParsedTemplate {
+         })
+     }
+ 
++    /// 計測専用: 手順を `createElement` 等で再生しつつ、束縛点のノードを控えて走査を省く。
++    /// 各ノードは `typed()` で型確認する（fail-closed は保つ）。
++    fn build_direct(&self) -> Result<(Element, Vec<Slot>), JsValue> {
++        let bindings = self.template.bindings();
++        let mut found: Vec<Option<Node>> = vec![None; bindings.len()];
++        // cur: 開いている要素の経路、counters: その子の次の添字。
++        let mut cur: Vec<u16> = Vec::with_capacity(8);
++        let mut counters: Vec<usize> = Vec::with_capacity(8);
++        let mut stack: Vec<Node> = Vec::with_capacity(8);
++        let mut root: Option<Element> = None;
++        for op in self.recipe.iter() {
++            let node: Node = match op {
++                BuildOp::Open(tag, attrs) => {
++                    let el = self.document.create_element(tag)?;
++                    for (k, v) in attrs {
++                        el.set_attribute(k, v)?;
++                    }
++                    if root.is_none() {
++                        root = Some(el.clone());
++                    }
++                    el.into()
++                }
++                BuildOp::Text(t) => self.document.create_text_node(t).into(),
++                BuildOp::Comment(t) => self.document.create_comment(t).into(),
++                BuildOp::Close => {
++                    stack.pop();
++                    cur.pop();
++                    counters.pop();
++                    continue;
++                }
++            };
++            let idx = if let Some(parent) = stack.last() {
++                parent.append_child(&node)?;
++                let c = counters.last_mut().ok_or_else(|| err("template: recipe"))?;
++                let i = *c;
++                *c += 1;
++                cur.push(u16::try_from(i).map_err(|_| err("template: path"))?);
++                Some(i)
++            } else {
++                None
++            };
++            for (bi, b) in bindings.iter().enumerate() {
++                if b.path() == cur.as_slice() {
++                    found[bi] = Some(node.clone());
++                }
++            }
++            if matches!(op, BuildOp::Open(..)) {
++                counters.push(0);
++                stack.push(node);
++            } else if idx.is_some() {
++                cur.pop();
++            }
++        }
++        let root = root.ok_or_else(|| err("template: empty recipe"))?;
++        let mut slots = Vec::with_capacity(bindings.len());
++        for (b, n) in bindings.iter().zip(found) {
++            let n = n.ok_or_else(|| err("template: binding path out of range"))?;
++            slots.push(Slot {
++                target: typed(n, b)?,
++                prev: None,
++            });
++        }
++        Ok((root, slots))
++    }
++
+     /// 全束縛点を走査手順で解決し、`Slot` を直接組み立てる。束縛ごとに型を確かめ、位置か型が合わなければ `Err`。
+     /// 型確認は走査と交互に行うが、どちらの失敗でも DOM には触れず `Err` になる。
+     fn resolve_all(&self, root: &Element) -> Result<Vec<Slot>, JsValue> {

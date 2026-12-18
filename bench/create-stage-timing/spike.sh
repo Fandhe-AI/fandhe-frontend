@@ -6,7 +6,7 @@
 #
 # 使い方:
 #   bash bench/create-stage-timing/spike.sh check   # ビルドせず、全パッチが BASE に当たり、印が付くかだけ確かめる
-#   bash bench/create-stage-timing/spike.sh build   # 全構成をビルドし sha256 を表示（SPIKE_ONLY=<構成> で 1 構成だけ）
+#   bash bench/create-stage-timing/spike.sh build   # 全構成をビルドし sha256 を表示（SPIKE_ONLY="<構成> ..." で空白区切りの構成だけ）
 # 前提: bench/owned-stage-timing/spike.sh と同じ（pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts）。
 set -euo pipefail
 
@@ -20,6 +20,9 @@ VARIANTS=(
   "fandhe-writex8:fandhe:write-x8"
   "fandhe-callx8:fandhe:call-x8"
   "fandhe-allocx8:fandhe:alloc-x8"
+  "fandhe-createel:fandhe:create-element"
+  "fandhe-createel-direct:fandhe:create-element-direct"
+  "fandhe-importnode:fandhe:import-node"
   "vanilla-base:vanilla:-"
   "vanilla-timed:vanilla:vanilla-marks"
   "vanilla-clone:vanilla:vanilla-clone"
@@ -84,6 +87,9 @@ verify_applied() {
     fandhe-writex8) grep -q 'scratch_writes' "${w}/${t}" ;;
     fandhe-callx8) grep -q '__fwNoop' "${w}/${t}" ;;
     fandhe-allocx8) grep -q 'Vec::<Slot>::with_capacity' "${w}/${t}" && grep -q 'String::with_capacity(32)' "${w}/${t}" ;;
+    fandhe-createel) grep -q 'build_by_create' "${w}/${t}" && ! grep -q 'build_direct' "${w}/${t}" ;;
+    fandhe-createel-direct) grep -q 'build_direct' "${w}/${t}" && ! grep -q 'build_by_create' "${w}/${t}" ;;
+    fandhe-importnode) grep -q 'import_node_with_deep' "${w}/${t}" && ! grep -q 'clone_node_with_deep' "${w}/${t}" ;;
     vanilla-timed) grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" ;;
     vanilla-clone) grep -q 'tpl.cloneNode' "${w}/bench/csr/apps/vanilla/main.js" ;;
     vanilla-shape) grep -q 'id="bench-body"' "${w}/bench/csr/common/index.template.html" ;;
@@ -145,7 +151,7 @@ case "${1:-}" in
     mkdir -p "${stash_dir}"
     for v in "${VARIANTS[@]}"; do
       IFS=: read -r name kind patch <<<"${v}"
-      [ -z "${SPIKE_ONLY:-}" ] || [ "${name}" = "${SPIKE_ONLY}" ] || continue
+      [ -z "${SPIKE_ONLY:-}" ] || case " ${SPIKE_ONLY} " in *" ${name} "*) true ;; *) false ;; esac || continue
       build_one "${name}" "${kind}" "${patch}" "${tmp}"
     done
     # __fwStage を参照するのは timed だけ。
