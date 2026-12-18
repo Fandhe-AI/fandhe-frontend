@@ -42,6 +42,7 @@
 | §52.7〜§52.9 | 同・残る差・限界・再現手順 | [`perf-baseline-2026-12-create-clear-rejudge-limits.md`](perf-baseline-2026-12-create-clear-rejudge-limits.md) |
 | §53 | create_op の段ごとの時間と layout の差の原因（#4554） | [`perf-baseline-2026-12-create-stage-layout.md`](perf-baseline-2026-12-create-stage-layout.md) |
 | §54 | update の fandhe と lit の差を複数セッションの対で検定する（#4553） | [`perf-baseline-2026-12-update-jitter.md`](perf-baseline-2026-12-update-jitter.md) |
+| §55 | create で残る再確保を容量の見積もりで減らす実装（#4559） | [`perf-baseline-2026-12-create-op-breakdown.md`](perf-baseline-2026-12-create-op-breakdown.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 

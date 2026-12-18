@@ -414,3 +414,21 @@ fn empty_key_update_succeeds_and_empty_string_key_is_rejected() {
     assert!(list.keys().is_empty());
     assert!(list.rows().is_empty());
 }
+
+#[wasm_bindgen_test]
+fn create_with_varying_value_lengths_keeps_content_and_prev_values() {
+    let mut list = new_list();
+    let keys: Vec<String> = [3usize, 60, 5, 5000, 2, 80, 9000, 1]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| format!("{i}{}", "x".repeat(*n)))
+        .collect();
+    update(&mut list, &keys).unwrap();
+    let el = container(&list);
+    assert_eq!(dom_keys(&el), keys);
+
+    // 前回値が保持されていれば、同じ値での更新は DOM を書き換えない。
+    let n = records(&el, true, || update(&mut list, &keys).unwrap());
+    assert_eq!(n, 0);
+    assert_eq!(dom_keys(&el), keys);
+}

@@ -109,6 +109,14 @@ fn shift_after<S: SpanSlot>(
 /// 空バッファへの初回書き込みで先行確保する容量の上限（バイト）。
 const PREV_RESERVE_CAP: usize = 4096;
 
+/// 同じ一覧の新規行で `prev_buf` へ先に確保する容量の見積もりを更新する。
+///
+/// 戻り値は `current` と `observed`（直前に作った行の最終長）の大きい方で、
+/// `PREV_RESERVE_CAP` で頭打ちにする。1 行だけ巨大な値があっても後続の全行へ波及させないため。
+pub(crate) fn prev_capacity_hint(current: usize, observed: usize) -> usize {
+    current.max(observed).min(PREV_RESERVE_CAP)
+}
+
 /// `idx` の前回値を `next` にする（`None` なら末尾へ追加、`Some` なら範囲を置き換える）。
 ///
 /// - 前提: 呼び出し側は DOM へ書いた後に呼ぶ（書かずに失敗した値を前回値に残さないため）
@@ -404,6 +412,27 @@ mod tests {
         assert!(needs_clear(BindKind::Attr("class"), Some("a")));
         assert!(needs_clear(BindKind::UrlAttr("href"), None));
         assert!(needs_clear(BindKind::UrlAttr("href"), Some("/x")));
+    }
+
+    #[test]
+    fn prev_capacity_hint_is_monotonic_and_capped() {
+        assert_eq!(prev_capacity_hint(0, 0), 0);
+        assert_eq!(prev_capacity_hint(0, 56), 56);
+        assert_eq!(prev_capacity_hint(56, 10), 56);
+        assert_eq!(prev_capacity_hint(56, 80), 80);
+        assert_eq!(prev_capacity_hint(0, usize::MAX), PREV_RESERVE_CAP);
+        assert_eq!(prev_capacity_hint(PREV_RESERVE_CAP, 1), PREV_RESERVE_CAP);
+    }
+
+    #[test]
+    fn hinted_capacity_avoids_growth_for_bench_shaped_row() {
+        let mut buf = String::new();
+        buf.try_reserve_exact(prev_capacity_hint(0, 56)).unwrap();
+        let cap = buf.capacity();
+        let mut slots = [T(None), T(None)];
+        set_prev(&mut buf, &mut slots, 0, "123").unwrap();
+        set_prev(&mut buf, &mut slots, 1, &"x".repeat(53)).unwrap();
+        assert_eq!(buf.capacity(), cap);
     }
 
     struct T(Option<Span>);
