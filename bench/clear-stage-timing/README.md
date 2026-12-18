@@ -24,6 +24,12 @@ BASE は `spike.sh` の `BASE`（固定の完全な sha）。1 ラウンドは�
 | ファイル | 役割 |
 |---|---|
 | `spike.sh` | 固定 BASE を一時ディレクトリへ展開し、構成ごとにパッチ（`,` 区切りで順に）を当てて同じパスでビルドし `bench/.tmp/clear-stage-timing/<構成>/` へ置く。`check` はビルドせず全パッチが当たり、効きの印が付くかを確かめる。dist へ置く経路は作らない。`BENCH_ALLOC_COUNTER` は拒否する |
+| `clear-marks.patch` | `crates/wasm-client` の clear の経路へ 15 個の区間マーク（`stage_mark.rs` を足す）と、解放の位置を示す明示的な `drop` を入れる |
+| `vanilla-marks.patch` | `bench/csr/apps/vanilla/main.js` の `render`・`clear` に区間マークを入れる（組み立て方は無改変） |
+| `vanilla-shape.patch` | `bench/csr/common/index.template.html` の外枠（`<table>` 内の空白・`tbody` の `id`）を fandhe にそろえる。`main.js` は変えない |
+| `vanilla-clone-marks.patch` | `main.js` に区間マークと、雛形の `cloneNode` による組み立てを入れる。雛形はモジュールスコープで初回の組み立て時に 1 回だけ作り、clear では作らない |
+| `vanilla-like-marks.patch` | `vanilla-clone-marks` に加え、行ごとに `tr` とテキストノード 2 個の参照を保持し、次の `render` で捨てる |
+| `vanilla-like.patch` | `vanilla-like-marks` からマークを除いたもの |
 | `vanilla-build.mjs` | spike.sh 専用。パッチ済みの vanilla を `bench/csr/build.mjs` と同じ esbuild 設定でバンドルする |
 | `profile.mjs` | 区間表（fandhe 16・vanilla 7）。`bench/stage-timing/run.mjs` の `--profile clear` / `--profile vanilla-clear` が読む |
 | `session.sh` | 共有計測機で規則どおりに静かさの確認・全構成のビルド・セッション（9 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README） |

@@ -52,6 +52,8 @@ assert.deepEqual(pairDiffs([fRun(1, 0.5)], [fRun(0.4, 0.2)], opMean).map((x) => 
 assert.equal(summarize(mk(9, 0)).sig, false);
 assert.equal(summarize(mk(9, 0)).decided, false);
 assert.equal(summarize(mk(10, 0)).sig, true);
+// 0 の対は n に数えない（10 対のうち 1 対が 0 なら n = 9 で undecided）。
+assert.equal(summarize([...mk(9, 0), 0]).decided, false);
 
 // (T) の階段: text_content の差が 0.005 ms 以上で有意な最初の段が結論。
 const vt = (n, text) => Array.from({ length: n }, () => vRun(0.48, text));

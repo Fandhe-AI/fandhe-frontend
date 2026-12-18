@@ -1,17 +1,30 @@
 diff --git a/bench/csr/apps/vanilla/main.js b/bench/csr/apps/vanilla/main.js
-index 963f460b6..9e4f07e8f 100644
+index 963f460..3cd985c 100644
 --- a/bench/csr/apps/vanilla/main.js
 +++ b/bench/csr/apps/vanilla/main.js
-@@ -5,6 +5,8 @@
+@@ -5,6 +5,21 @@
  import { generateRows, updateRows } from "../../common/rowData.mjs";
  
  let rows = [];
 +// 計測専用: fandhe の行が持つ参照（行の tr と書き込み先のテキストノード 2 個）に合わせて保持する。
 +let held = [];
++
++// 計測専用: 行の雛形。fandhe と同じく初回の組み立てで 1 回だけ作って使い回し、clear では作らない。
++// innerHTML は使わない（雛形も createElement で作る）。
++let tpl = null;
++function rowTemplate() {
++  const tr = document.createElement("tr");
++  for (let i = 0; i < 2; i += 1) {
++    const td = document.createElement("td");
++    td.appendChild(document.createTextNode(""));
++    tr.appendChild(td);
++  }
++  return tr;
++}
  
  function tbodyEl() {
    return document.querySelector("#bench-table tbody");
-@@ -13,19 +15,36 @@ function tbodyEl() {
+@@ -13,19 +28,30 @@ function tbodyEl() {
  // rows の内容を tbody へ全再構築する。create は DocumentFragment へ一括構築してから
  // 1 回の appendChild でコミットし、レイアウトスラッシングを避ける。
  function render() {
@@ -22,13 +35,7 @@ index 963f460b6..9e4f07e8f 100644
 +  window.__fwStage.mark(3);
    const frag = document.createDocumentFragment();
 +  // 組み立て方の対照: fandhe と同じく雛形の cloneNode + firstChild/nextSibling の走査 + nodeType 確認 + nodeValue 書き込み。
-+  // innerHTML は使わない（雛形も createElement で作る）。
-+  const tpl = document.createElement("tr");
-+  for (let i = 0; i < 2; i += 1) {
-+    const td = document.createElement("td");
-+    td.appendChild(document.createTextNode(""));
-+    tpl.appendChild(td);
-+  }
++  if (tpl === null && rows.length > 0) tpl = rowTemplate();
    for (const row of rows) {
 -    const tr = document.createElement("tr");
 -    const tdId = document.createElement("td");
@@ -55,7 +62,7 @@ index 963f460b6..9e4f07e8f 100644
    tbody.appendChild(frag);
  }
  
-@@ -40,8 +59,10 @@ function update() {
+@@ -40,8 +66,10 @@ function update() {
  }
  
  function clear() {

@@ -9,7 +9,7 @@
 
 - BASE: `5b417a4b5003a7ab256120d3e10412417b9487e5`（`bench/clear-stage-timing/spike.sh` の `BASE`）。
 - 構成（1 ラウンド 9 ラン、各 `--reps 100`、1 ラン 1 プロセス、ラウンド k で k−1 回転）: `fandhe-base`（plain）・`fandhe-timed`（marks・full）・`vanilla-base`（plain）・`vanilla-timed`・`vanilla-shape-timed`・`vanilla-clone-timed`・`vanilla-like-timed`（以上 marks）・`vanilla-like`（plain）。内容は `bench/clear-stage-timing/README.md`。
-- セッション: 5 ラウンドで 1 セッション、3 セッションを目標、試行は最大 5 回。2 セッション（n=10）で符号検定の正 9 以上を有意とする。n が 10 に満たない対は判定しない（undecided）。2 セッションに届かなければ時間の結論は書かず「未完・未検証」とし、手元機へは切り替えない。静かさは `bench/quiet/` の規則（CPU しきい値込み）、待ちの上限は 4 時間。
+- セッション: 5 ラウンドで 1 セッション、3 セッションを目標、試行は最大 5 回。2 セッション（n=10）で符号検定の正 9 以上を有意とする。0 の対を除いた n が 10 に満たない比較は判定しない（undecided）。2 セッションに届かなければ時間の結論は書かず「未完・未検証」とし、手元機へは切り替えない。静かさは `bench/quiet/` の規則（CPU しきい値込み）、待ちの上限は 4 時間。
 - 無効ラン: §48.1 の条件（`rows_ok`・`escape_ok`、反復 100、版数の印、恒等式 1%、full の `unclassified` 0、sha の不一致）を継承する。
 - (G) 差の再現・(S) 段の帰属: §48.1 と同じ。
 - (T) `textContent` の差の原因: マーク構成の `text_content` 区間の対の差に符号検定を当て、有意かつ中央値 0.005 ms 以上を「差あり」とする。次の順で見て、最初に当たったものを結論にする。(1) 境界: full で `set_textContent` の import の中の時間が差の 8 割以上を説明しなければ、wasm→JS の境界・glue の費用（上限）。(2) 外枠 `vanilla-shape-timed − vanilla-timed`。(3) 組み立て方 `vanilla-clone-timed − vanilla-shape-timed`。(4) 保持ハンドル `vanilla-like-timed − vanilla-clone-timed`。(5) 残差 `fandhe-timed − vanilla-like-timed`（なお差ありなら「原因は未検証」とし仮説を書く）。説明できた量と残差を併記する。

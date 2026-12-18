@@ -13,7 +13,7 @@ import { SECTIONS, VANILLA_SECTIONS } from "./profile.mjs";
 export const MIN_EFFECT_MS = 0.005;
 export const MIN_GAP_MS = 0.03;
 export const ALPHA = 0.05;
-/** 判定に使う最小の対の数（2 セッション × 5 ラウンド）。これ未満は undecided。 */
+/** 判定に使う最小の対の数（2 セッション × 5 ラウンド）。符号検定の n（0 の対を除く）がこれ未満なら undecided。 */
 export const MIN_N = 10;
 export const IDENTITY_TOL = 0.01;
 const OP = "clear";
@@ -64,7 +64,7 @@ export function pairDiffs(a, b, pick) {
 
 export function summarize(d) {
   const st = signTest(d);
-  const decided = d.length >= MIN_N;
+  const decided = st.n >= MIN_N;
   return { median: median(d), range: range(d), ...st, decided, sig: decided && st.p < ALPHA };
 }
 
