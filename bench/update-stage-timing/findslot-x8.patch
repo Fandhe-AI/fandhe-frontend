@@ -1,0 +1,18 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 1aa6cab..fa82179 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -511,6 +511,13 @@ impl TemplateInstance {
+     /// その位置の束縛が `value.binding()` と値で等しければ探索を省き、違えば `set` と同じく探し直す。
+     /// 結果・エラー・DOM への作用は `set` と同じ。
+     pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {
++        for _ in 0..7 {
++            core::hint::black_box(find_slot_at(
++                core::hint::black_box(self.template.bindings()),
++                core::hint::black_box(index),
++                core::hint::black_box(value.binding()),
++            ));
++        }
+         let idx = find_slot_at(self.template.bindings(), index, value.binding())
+             .ok_or_else(|| err("template: unknown binding"))?;
+         self.apply_slot(idx, value)

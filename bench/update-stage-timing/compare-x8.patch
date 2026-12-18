@@ -1,0 +1,15 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 1aa6cab..3ea11f8 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -525,6 +525,10 @@ impl TemplateInstance {
+         let next = value.as_str();
+         let old = slot.prev;
+         let kind = binding.kind();
++        for _ in 0..7 {
++            let p = read_prev(&self.prev_buf, core::hint::black_box(old)).ok().flatten();
++            core::hint::black_box(needs_write(kind, p, core::hint::black_box(next)));
++        }
+         let prev = read_prev(&self.prev_buf, old).map_err(|_| mismatch())?;
+         if !needs_write(kind, prev, next) {
+             return Ok(false);

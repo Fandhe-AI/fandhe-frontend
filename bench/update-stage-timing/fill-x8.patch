@@ -1,0 +1,15 @@
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index af7b72f..c8ab7a1 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -228,6 +228,10 @@ impl TemplateList {
+                         .and_then(Option::take)
+                         .ok_or_else(|| err("template list: missing old row"))?;
+                     fill(i, &mut row)?;
++                    // 計測専用: 余分な fill は全束縛が同値でスキップされ、DOM には触れない。
++                    for _ in 0..7 {
++                        fill(i, &mut row)?;
++                    }
+                     row
+                 }
+                 None => fresh
