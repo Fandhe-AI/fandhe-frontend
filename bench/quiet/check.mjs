@@ -36,6 +36,8 @@ function parseArgs(argv) {
     } else throw new Error(`unknown option ${k}`);
   }
   if (!label || !log) throw new Error("--label and --log are required");
+  // 連続数が標本数を超えると sustained 規則が決して当たらない。
+  if (options.sustain > options.samples) throw new Error("--sustain must not exceed --samples");
   return { options, label, log };
 }
 

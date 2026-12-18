@@ -30,7 +30,7 @@ try {
   });
   assert.equal(de.status, 1, `exit=${de.status} out=${de.stdout} err=${de.stderr}`);
   // 不正な引数は exit 2
-  for (const args of [["--samples", "0"], ["--cpu-pct", "abc"], ["--samples", "2.5"], ["--sustain", "1.5"]]) {
+  for (const args of [["--samples", "0"], ["--cpu-pct", "abc"], ["--samples", "2.5"], ["--sustain", "1.5"], ["--sustain", "4"], ["--samples", "1"]]) {
     const e = spawnSync(process.execPath, [check, "--label", "x", "--log", log, ...args], { encoding: "utf8" });
     assert.equal(e.status, 2);
   }
