@@ -78,6 +78,9 @@ sha_ok() {
 client_ver="$(grep -m1 '^version' "${repo_root}/crates/wasm-client/Cargo.toml" | sed 's/.*"\(.*\)".*/\1/')"
 full_ver="$(grep -m1 '^version' "${repo_root}/crates/wasm-full/Cargo.toml" | sed 's/.*"\(.*\)".*/\1/')"
 
+# valid.list の第 1 列の正規キー。sfx（-retry・-redo）を含めない。書く側（one_run）と引く側（assemble）はこれだけを使う。
+run_key() { echo "s$1-r$2-$3"; }
+
 # one_run <attempt> <round> <fw> <sfx>: 0 = 有効、1 = 静かさに当たった、2 = 無効
 one_run() {
   local a="$1" k="$2" fw="$3" sfx="$4" f rc
@@ -93,8 +96,8 @@ one_run() {
     ev "INVALID s${a} r${k} ${fw}${sfx}"
     return 2
   fi
-  # 2 列目は RAW からの相対名（空白を含まない）。出力ディレクトリのパスは記録しない。
-  echo "s${a}-r${k}-${fw} ${f##*/}" >> "${RAW}/valid.list"
+  # 第 1 列は sfx を除いた正規キー、第 2 列は sfx 付きの RAW からの相対名（空白を含まない）。同じキーが複数行あれば assemble は最後の行を採る。
+  echo "$(run_key "${a}" "${k}" "${fw}") ${f##*/}" >> "${RAW}/valid.list"
   return 0
 }
 
@@ -114,18 +117,22 @@ round() {
 
 # 採った試行の有効なラン（valid.list の最後の行）を agg/ へ集める。欠け・コピー失敗は 5 で終える。
 assemble() {
-  local a k fw f
+  local a k fw f key
   for a in "$@"; do
     for k in 1 2 3 4 5; do
       for fw in fandhe preact lit react vanilla; do
-        f="$(awk -v key="s${a}-r${k}-${fw}" '$1==key {f=$2} END{print f}' "${RAW}/valid.list")"
-        if [ -z "${f}" ] || ! cp "${RAW}/${f}" "${OUT}/agg/s${a}-r${k}-${fw}.jsonl"; then
-          ev "ASSEMBLE_FAIL s${a}-r${k}-${fw}"; exit 5
+        key="$(run_key "${a}" "${k}" "${fw}")"
+        f="$(awk -v key="${key}" '$1==key {f=$2} END{print f}' "${RAW}/valid.list" 2>/dev/null)"
+        if [ -z "${f}" ] || ! cp "${RAW}/${f}" "${OUT}/agg/${key}.jsonl"; then
+          ev "ASSEMBLE_FAIL ${key} file=${f:-none} keys=[$(awk '{print $1}' "${RAW}/valid.list" 2>/dev/null | sort -u | tr '\n' ' ')]"; exit 5
         fi
       done
     done
   done
 }
+
+# source されたとき（aggregate.test.mjs の assemble 検査）は関数の定義だけで戻る。
+[ "${BASH_SOURCE[0]}" != "$0" ] && return 0
 
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"

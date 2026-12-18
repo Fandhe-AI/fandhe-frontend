@@ -1,8 +1,10 @@
 // aggregate.mjs・order.mjs・validate-run.mjs の純関数テスト（素の node 実行）。
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { additivityViolations, adrTie, checkComplete, loadRuns, locate, passFail, pairs, pickX, rank, render, round1, standing, testPairs, perSession } from "./aggregate.mjs";
 import { before, FRAMEWORKS, order, ROUNDS } from "./order.mjs";
 import { sanitizeNotes, sanitizeRun } from "./sanitize.mjs";
@@ -146,5 +148,46 @@ assert.throws(() => sanitizeNotes("something else"));
 const sr = sanitizeRun({ framework: "lit", notes: "chromium /a/b version v1", update_ms: stats(1) });
 assert.equal(sr.notes.includes("/a/b"), false);
 assert.deepEqual(sr.update_ms, stats(1));
+
+// session.sh の assemble: retry・redo を経たランも正規キー s<a>-r<k>-<fw> で一意に引け、同じキーは最後の行を採る。
+{
+  const out = mkdtempSync(join(tmpdir(), "update-jitter-assemble-"));
+  try {
+    const raw = join(out, "raw");
+    mkdirSync(raw, { recursive: true });
+    const lines = [];
+    for (let k = 1; k <= ROUNDS; k += 1) {
+      for (const fw of FRAMEWORKS) {
+        let sfx = "";
+        if (k === 2) sfx = "-retry";
+        if (k === 3 && fw === "lit") {
+          writeFileSync(join(raw, "s1-r3-lit.jsonl"), "first\n");
+          lines.push("s1-r3-lit s1-r3-lit.jsonl");
+          sfx = "-redo";
+        }
+        if (k === 4 && fw === "react") sfx = "-retry-redo";
+        const name = `s1-r${k}-${fw}${sfx}.jsonl`;
+        writeFileSync(join(raw, name), `${name}\n`);
+        lines.push(`s1-r${k}-${fw} ${name}`);
+      }
+    }
+    writeFileSync(join(raw, "valid.list"), `${lines.join("\n")}\n`);
+    const script = join(dirname(fileURLToPath(import.meta.url)), "session.sh");
+    const run = (args) => spawnSync("bash", ["-c", 'source "$1" "$2" && assemble 1', "_", script, out, ...args], { encoding: "utf8" });
+    const res = run([]);
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(readFileSync(join(out, "agg", "s1-r2-fandhe.jsonl"), "utf8"), "s1-r2-fandhe-retry.jsonl\n");
+    assert.equal(readFileSync(join(out, "agg", "s1-r3-lit.jsonl"), "utf8"), "s1-r3-lit-redo.jsonl\n");
+    assert.equal(readFileSync(join(out, "agg", "s1-r4-react.jsonl"), "utf8"), "s1-r4-react-retry-redo.jsonl\n");
+    assert.equal(existsSync(join(out, "agg", "s1-r5-vanilla.jsonl")), true);
+    // 欠けたキーは 5 で終わり、欠けたキーと記録済みのキーを run-events.log へ残す。
+    writeFileSync(join(raw, "valid.list"), `${lines.filter((l) => !l.startsWith("s1-r5-vanilla ")).join("\n")}\n`);
+    const miss = run([]);
+    assert.equal(miss.status, 5);
+    assert.match(readFileSync(join(raw, "run-events.log"), "utf8"), /ASSEMBLE_FAIL s1-r5-vanilla file=none keys=\[.*s1-r5-react /);
+  } finally {
+    rmSync(out, { recursive: true });
+  }
+}
 
 console.log("update-jitter tests ok");
