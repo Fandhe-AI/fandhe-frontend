@@ -138,6 +138,7 @@ fandhe の p95 と `mean`（中央値）は次のとおりである。ラン別�
 - 判定は 1 組・1 セッションの値である。揺れは §44.8 に書く
 - clear の再判定（3 セッション・反復 100）は [§45](perf-baseline-2026-12-clear-jitter.md) にある。§44 の数値と判定は書き換えない
 - payload の再判定は [§47](perf-baseline-2026-12-payload-rejudge.md) にある。§44 の数値と判定は書き換えない
+- create・update の再判定と #4181 全体の判定は [§52](perf-baseline-2026-12-create-clear-rejudge.md) にある。§44 の数値と判定は書き換えない
 
 ### 44.7 不合格の項目の差と原因の見立て
 
