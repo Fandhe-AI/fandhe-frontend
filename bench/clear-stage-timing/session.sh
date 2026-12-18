@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bench/clear-stage-timing/session.sh: 報告 §48.1 の規則どおりに静かさの確認・ビルド・セッションを回す計測ドライバー（#4531）。
+# bench/clear-stage-timing/session.sh: 報告の判定規則どおりに静かさの確認・ビルド・セッションを回す計測ドライバー。
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/clear-stage-timing/session.sh <出力ディレクトリ>
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
@@ -27,11 +27,10 @@ RUNS=(
   "fandhe-timed:clear:full"
   "vanilla-base:vanilla-clear:plain"
   "vanilla-timed:vanilla-clear:marks"
-  "vanilla-retain:vanilla-clear:plain"
-  "fandhe-deferdrop:clear:plain"
-  "fandhe-dropfirst:clear:plain"
-  "fandhe-fastpath:clear:plain"
-  "fandhe-statedefer:clear:plain"
+  "vanilla-shape-timed:vanilla-clear:marks"
+  "vanilla-clone-timed:vanilla-clear:marks"
+  "vanilla-like-timed:vanilla-clear:marks"
+  "vanilla-like:vanilla-clear:plain"
 )
 
 ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
@@ -72,10 +71,10 @@ gate() {
 
 sha_of() {
   local f="${D}/$1/fandhe_bench_bg.wasm"
-  [ -f "${f}" ] || f="${D}/$1/bundle.js"
-  shasum -a 256 "${f}" | awk '{print $1}'
+  # vanilla は外枠だけが違う構成があるので、bundle.js と index.html をまとめて照合する。
+  if [ -f "${f}" ]; then shasum -a 256 "${f}" | awk '{print $1}'; else cat "${D}/$1/bundle.js" "${D}/$1/index.html" | shasum -a 256 | awk '{print $1}'; fi
 }
-sha_all() { local v; for v in fandhe-base fandhe-timed fandhe-deferdrop fandhe-dropfirst fandhe-fastpath fandhe-statedefer vanilla-base vanilla-timed vanilla-retain; do echo "${v} $(sha_of "${v}")"; done; }
+sha_all() { local v; for v in fandhe-base fandhe-timed vanilla-base vanilla-timed vanilla-shape-timed vanilla-clone-timed vanilla-like-timed vanilla-like; do echo "${v} $(sha_of "${v}")"; done; }
 sha_ok() {
   if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
@@ -189,8 +188,8 @@ if [ "${#good[@]}" -ge 2 ]; then
   G="${OUT}/agg"
   node "${script_dir}/aggregate.mjs" --fandhe-base "${G}/fandhe-base-plain.jsonl" --fandhe-marks "${G}/fandhe-timed-marks.jsonl" \
     --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
-    --vanilla-retain "${G}/vanilla-retain-plain.jsonl" --deferdrop "${G}/fandhe-deferdrop-plain.jsonl" --dropfirst "${G}/fandhe-dropfirst-plain.jsonl" \
-    --fastpath "${G}/fandhe-fastpath-plain.jsonl" --statedefer "${G}/fandhe-statedefer-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
+    --vanilla-shape "${G}/vanilla-shape-timed-marks.jsonl" --vanilla-clone "${G}/vanilla-clone-timed-marks.jsonl" \
+    --vanilla-like "${G}/vanilla-like-timed-marks.jsonl" --vanilla-like-plain "${G}/vanilla-like-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
   agg_rc=$?
   ev "AGGREGATE rc=${agg_rc}"
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi

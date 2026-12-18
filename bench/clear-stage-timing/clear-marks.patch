@@ -1,5 +1,5 @@
 diff --git a/bench/csr/fandhe/src/owned.rs b/bench/csr/fandhe/src/owned.rs
-index be73e9d..5c88184 100644
+index be73e9df7..5c8818471 100644
 --- a/bench/csr/fandhe/src/owned.rs
 +++ b/bench/csr/fandhe/src/owned.rs
 @@ -98,7 +98,8 @@ thread_local! {
@@ -24,7 +24,7 @@ index be73e9d..5c88184 100644
  
  /// create: 1,000 行を描画する。
 diff --git a/crates/wasm-client/src/lib.rs b/crates/wasm-client/src/lib.rs
-index e1f758b..92efb6f 100644
+index 6936e32f6..635c4475c 100644
 --- a/crates/wasm-client/src/lib.rs
 +++ b/crates/wasm-client/src/lib.rs
 @@ -167,6 +167,9 @@ use fandhe_frontend_core::Node;
@@ -34,12 +34,12 @@ index e1f758b..92efb6f 100644
 +#[cfg(target_arch = "wasm32")]
 +#[doc(hidden)]
 +pub mod stage_mark;
- #[cfg(target_arch = "wasm32")]
- mod template_dom;
  #[cfg(any(test, target_arch = "wasm32"))]
+ mod key_list;
+ #[cfg(target_arch = "wasm32")]
 diff --git a/crates/wasm-client/src/stage_mark.rs b/crates/wasm-client/src/stage_mark.rs
 new file mode 100644
-index 0000000..e19b065
+index 000000000..e19b06503
 --- /dev/null
 +++ b/crates/wasm-client/src/stage_mark.rs
 @@ -0,0 +1,15 @@
@@ -59,17 +59,15 @@ index 0000000..e19b065
 +    mark_raw(id);
 +}
 diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
-index 5a980fd..cd65db2 100644
+index af7b72f74..a24eeff87 100644
 --- a/crates/wasm-client/src/template_list.rs
 +++ b/crates/wasm-client/src/template_list.rs
-@@ -167,12 +167,14 @@ impl TemplateList {
+@@ -169,10 +169,12 @@ impl TemplateList {
      {
          // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
          // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
 +        crate::stage_mark::mark(5);
-         let same = !keys.is_empty()
-             && self.keys.len() == keys.len()
-             && self.keys.iter().zip(keys).all(|(a, b)| a == b.as_ref());
+         let same = !keys.is_empty() && self.keys.eq_keys(keys);
          if !same {
              validate_keys(keys)?;
          }
@@ -81,8 +79,8 @@ index 5a980fd..cd65db2 100644
                  self.keys = if same {
                      old_keys
                  } else {
--                    keys.iter().map(|k| k.as_ref().to_owned()).collect()
-+                    let new_keys: Vec<String> = keys.iter().map(|k| k.as_ref().to_owned()).collect();
+-                    KeyList::from_keys(keys)
++                    let new_keys = KeyList::from_keys(keys);
 +                    crate::stage_mark::mark(13);
 +                    drop(old_keys);
 +                    new_keys
@@ -92,9 +90,9 @@ index 5a980fd..cd65db2 100644
                  Ok(())
              }
              Err(e) => {
-@@ -215,7 +221,9 @@ impl TemplateList {
-             fresh: (0..keys.len()).map(|_| None).collect(),
+@@ -216,7 +222,9 @@ impl TemplateList {
              fill,
+             prev_hint: 0,
          };
 +        crate::stage_mark::mark(7);
          let mapping = reconcile(&mut host, old_keys, keys)?;
@@ -102,7 +100,7 @@ index 5a980fd..cd65db2 100644
          let mut fresh = host.fresh;
          let mut old_slots: Vec<Option<TemplateInstance>> = old_rows.into_iter().map(Some).collect();
          let mut rows = Vec::with_capacity(keys.len());
-@@ -236,6 +244,10 @@ impl TemplateList {
+@@ -237,6 +245,10 @@ impl TemplateList {
              };
              rows.push(row);
          }
@@ -113,7 +111,7 @@ index 5a980fd..cd65db2 100644
          Ok(rows)
      }
  }
-@@ -284,7 +296,9 @@ where
+@@ -289,7 +301,9 @@ where
      type Error = JsValue;
  
      fn remove_all(&mut self) -> Result<(), JsValue> {
@@ -124,7 +122,7 @@ index 5a980fd..cd65db2 100644
      }
  
 diff --git a/crates/wasm-full/src/lib.rs b/crates/wasm-full/src/lib.rs
-index dc81645..edab919 100644
+index dc81645f2..edab919b6 100644
 --- a/crates/wasm-full/src/lib.rs
 +++ b/crates/wasm-full/src/lib.rs
 @@ -489,6 +489,9 @@ pub mod number_input;
@@ -138,7 +136,7 @@ index dc81645..edab919 100644
      feature = "layout-animation",
      feature = "presence",
 diff --git a/crates/wasm-full/src/owned_dom.rs b/crates/wasm-full/src/owned_dom.rs
-index fa1cd58..37cc71f 100644
+index fa1cd5821..37cc71f4f 100644
 --- a/crates/wasm-full/src/owned_dom.rs
 +++ b/crates/wasm-full/src/owned_dom.rs
 @@ -364,10 +364,12 @@ mod runtime {

@@ -1,7 +1,7 @@
 // aggregate.mjs の純関数テスト（素の node 実行）。
 import assert from "node:assert/strict";
 import { SECTIONS, VANILLA_SECTIONS } from "./profile.mjs";
-import { attribution, candidate, gap, identityOk, opMean, pairDiffs, signTest } from "./aggregate.mjs";
+import { attribution, conclusionText, gap, identityOk, opMean, pairDiffs, signTest, staircase, summarize } from "./aggregate.mjs";
 
 const run = (sections, opMs, t) => ({ sections, ops: { clear: { op_ms: [opMs, opMs], t: [t, t] } } });
 const fRun = (opMs, text) => {
@@ -46,8 +46,31 @@ const at = attribution([fRun(0.55, 0.40)], [vRun(0.48, 0.38)]);
 assert.ok(Math.abs(at[0].text - 0.02) < 1e-9);
 assert.ok(Math.abs(at[0].other - 0.05) < 1e-9);
 
-// 候補: 5 µs 未満の短縮は見込みなし
-assert.equal(candidate(fb, fb.map((r) => fRun(opMean(r) - 0.06, 0.4))).promising, true);
-assert.equal(candidate(fb, fb.map((r) => fRun(opMean(r) - 0.004, 0.4))).promising, false);
 assert.deepEqual(pairDiffs([fRun(1, 0.5)], [fRun(0.4, 0.2)], opMean).map((x) => Math.round(x * 10)), [6]);
+
+// 対が MIN_N 未満なら有意でも判定しない（undecided）。
+assert.equal(summarize(mk(9, 0)).sig, false);
+assert.equal(summarize(mk(9, 0)).decided, false);
+assert.equal(summarize(mk(10, 0)).sig, true);
+// 0 の対は n に数えない（10 対のうち 1 対が 0 なら n = 9 で undecided）。
+assert.equal(summarize([...mk(9, 0), 0]).decided, false);
+
+// (T) の階段: text_content の差が 0.005 ms 以上で有意な最初の段が結論。
+const vt = (n, text) => Array.from({ length: n }, () => vRun(0.48, text));
+const base = { vm: vt(10, 0.38), vs: vt(10, 0.38), vc: vt(10, 0.38), vl: vt(10, 0.38), fm: Array.from({ length: 10 }, () => fRun(0.55, 0.38)) };
+assert.equal(staircase(base).conclusion, null);
+assert.equal(staircase({ ...base, vc: vt(10, 0.39), vl: vt(10, 0.39), fm: Array.from({ length: 10 }, () => fRun(0.55, 0.39)) }).conclusion, "clone");
+// 差が 0.005 ms 未満なら有意でも差なし。
+assert.equal(staircase({ ...base, vs: vt(10, 0.383) }).conclusion, null);
+// 対が 9 では undecided なので結論を出さない。
+assert.equal(staircase({ ...base, vs: vt(10, 0.39), vm: vt(9, 0.38) }).conclusion, null);
+// 構成が足りない段は未実施（結論は出さない）。
+const part = staircase({ vm: base.vm, vs: base.vs, fm: base.fm });
+assert.deepEqual(part.steps.map((s) => Boolean(s.skipped)), [false, true, true, true]);
+assert.equal(part.conclusion, null);
+// G が再現しなければ (T) の段に差があっても帰属の結論は書かない。
+const hitSt = staircase({ ...base, vc: vt(10, 0.39), vl: vt(10, 0.39), fm: Array.from({ length: 10 }, () => fRun(0.55, 0.39)) });
+assert.equal(conclusionText(gap(fb, vb), hitSt), "clone");
+assert.match(conclusionText(gap(vb, vb), hitSt), /^原因未検証/);
+assert.match(conclusionText(gap(fb.slice(0, 9), vb.slice(0, 9)), hitSt), /^原因未検証/);
 console.log("aggregate.test ok");

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 1 ランの JSONL が §48.1 の無効ランの条件に当たらないかを確かめる（session.sh 専用、#4531）。
+// 1 ランの JSONL が 報告の判定規則の無効ランの条件に当たらないかを確かめる（session.sh 専用）。
 //
 //   node bench/clear-stage-timing/validate-run.mjs <file> <構成名> <plain|marks|full>
 //
@@ -14,6 +14,7 @@ export const REPS = 100;
 export function suffixOf(name) {
   if (name === "fandhe-timed") return "+spike-clear-timed";
   if (name === "vanilla-timed") return "+spike-vclear-timed";
+  if (/^vanilla-.+-timed$/.test(name)) return `+spike-${name}+spike-vclear-timed`;
   return `+spike-${name}`;
 }
 

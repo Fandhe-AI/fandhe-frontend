@@ -2,10 +2,10 @@
 // clear の内訳（run.mjs --profile clear / vanilla-clear の JSONL）を markdown へ集計する（#4531）。
 //
 //   node bench/clear-stage-timing/aggregate.mjs --fandhe-base f --fandhe-marks f --vanilla-base f --vanilla-marks f \
-//     [--vanilla-retain f] [--deferdrop f] [--dropfirst f] [--fastpath f] [--statedefer f]
+//     [--vanilla-shape f] [--vanilla-clone f] [--vanilla-like f] [--vanilla-like-plain f]
 //
 // 各ファイルは 1 行 = 1 ラン（ラウンド順）。値は反復の平均をランごとに出し、ラウンド間の下側中央値と範囲で示す。
-// 対はラウンド単位（同じ行番号どうし）で組み、正確な両側の符号検定（p < 0.05）で判定する。判定規則は報告の §N.1 が正。
+// 対はラウンド単位（同じ行番号どうし）で組み、正確な両側の符号検定（p < 0.05）で判定する。判定規則は報告（docs/reports/perf-baseline-2026-12-clear-stage-remeasure.md）の判定規則が正。
 import { fileURLToPath } from "node:url";
 import { mean, median, range, readJsonl } from "../stage-timing/aggregate.mjs";
 import { SECTIONS, VANILLA_SECTIONS } from "./profile.mjs";
@@ -13,6 +13,8 @@ import { SECTIONS, VANILLA_SECTIONS } from "./profile.mjs";
 export const MIN_EFFECT_MS = 0.005;
 export const MIN_GAP_MS = 0.03;
 export const ALPHA = 0.05;
+/** 判定に使う最小の対の数（2 セッション × 5 ラウンド）。符号検定の n（0 の対を除く）がこれ未満なら undecided。 */
+export const MIN_N = 10;
 export const IDENTITY_TOL = 0.01;
 const OP = "clear";
 
@@ -62,7 +64,8 @@ export function pairDiffs(a, b, pick) {
 
 export function summarize(d) {
   const st = signTest(d);
-  return { median: median(d), range: range(d), ...st, sig: st.p < ALPHA };
+  const decided = st.n >= MIN_N;
+  return { median: median(d), range: range(d), ...st, decided, sig: decided && st.p < ALPHA };
 }
 
 /** (G): fandhe-base − vanilla-base。有意かつ中央値が MIN_GAP_MS 以上なら再現。 */
@@ -89,17 +92,51 @@ export function attribution(fm, vm) {
 const mr = (v) => ({ median: median(v), range: range(v) });
 const cell = (x) => `${fmt(x.median)} [${fmt(x.range[0])}, ${fmt(x.range[1])}]`;
 
-/** (C): 構成 other の見込み。d = fandhe-base − other（正なら other が速い）。 */
-export function candidate(fb, other) {
-  const s = summarize(pairDiffs(fb, other, opMean));
-  return { ...s, promising: s.sig && s.median > 0 && s.median >= MIN_EFFECT_MS };
+/** text_content 区間の反復平均（ms）。 */
+export const textMean = (run) => sectionMeans(run)[VANILLA_TEXT];
+
+/** (T) の段の順序。各段は「前の構成 − この構成」ではなく「この構成 − 前の構成」の text_content の差。 */
+export const STEPS = [
+  ["shape", "外枠を fandhe にそろえる", "vanilla-shape − vanilla-timed"],
+  ["clone", "雛形の複製・走査・nodeValue で組み立てる", "vanilla-clone − vanilla-shape"],
+  ["like", "tr とテキスト 2 個の参照を保持する", "vanilla-like − vanilla-clone"],
+  ["resid", "残差（fandhe − vanilla-like）", "fandhe-timed − vanilla-like"],
+];
+
+/**
+ * (T): text_content 区間の階段。段の差が有意かつ中央値 MIN_EFFECT_MS 以上なら「差あり」。
+ * 結論は最初に「差あり」となった段（境界の判定は full の import 分類を使うので、ここでは扱わない）。
+ * 構成が足りない段は未実施（null）。
+ */
+export function staircase(r) {
+  const chain = [["vanilla", r.vm], ["shape", r.vs], ["clone", r.vc], ["like", r.vl], ["fandhe", r.fm]];
+  const steps = [];
+  for (let i = 1; i < chain.length; i += 1) {
+    const [, cur] = chain[i];
+    const [, prev] = chain[i - 1];
+    const key = STEPS[i - 1][0];
+    if (!cur || !prev) {
+      steps.push({ key, skipped: true });
+      continue;
+    }
+    const s = summarize(pairDiffs(cur, prev, textMean));
+    steps.push({ key, ...s, effect: s.sig && s.median >= MIN_EFFECT_MS });
+  }
+  const hit = steps.find((s) => s.effect);
+  return { steps, conclusion: hit ? hit.key : null };
+}
+
+/** (T) の結論の文。G が再現したときだけ帰属を書き、それ以外は原因未検証とする（§48.1 の帰属判定）。 */
+export function conclusionText(g, st) {
+  if (!g.reproduced) return "原因未検証（G で差が再現していないので帰属の結論は書かない）";
+  return st.conclusion ?? "どの段も差なし（または undecided）";
 }
 
 export function render(r) {
   const L = [];
   const g = gap(r.fb, r.vb);
   L.push("### 差の再現（G）", "");
-  L.push(`fandhe-base − vanilla-base: ${cell(g)} ms、正 ${g.pos} / 負 ${g.neg} / n ${g.n}、p = ${fmt(g.p, 4)}。` + (g.reproduced ? "再現した。" : "同じランナーでは差が再現しない（帰属の結論は書かない）。"), "");
+  L.push(`fandhe-base − vanilla-base: ${cell(g)} ms、正 ${g.pos} / 負 ${g.neg} / n ${g.n}、p = ${fmt(g.p, 4)}。` + (!g.decided ? "対が少ないので判定しない（undecided）。" : g.reproduced ? "再現した。" : "同じランナーでは差が再現しない（帰属の結論は書かない）。"), "");
   const at = attribution(r.fm, r.vm);
   L.push("### 段の帰属（S）", "");
   const fAvg = Object.fromEntries(SECTIONS.map((s) => [s, mr(at.map((a) => a.f[s]))]));
@@ -112,27 +149,27 @@ export function render(r) {
   L.push(`- text_content の差（fandhe − vanilla）: ${cell(text)} ms`);
   L.push(`- fandhe だけの段 − vanilla の text 以外の段: ${cell(other)} ms`);
   L.push(`- マーク構成どうしの op 差との残差: ${cell(resid)} ms（|残差| ≤ 0.010 なら説明済み）`, "");
-  if (r.vr) {
-    const s = summarize(pairDiffs(r.vr, r.vb, opMean));
-    L.push("### ハンドル保持の影響（R）", "");
-    L.push(`vanilla-retain − vanilla-base（clear の op）: ${cell(s)} ms、正 ${s.pos} / 負 ${s.neg}、p = ${fmt(s.p, 4)}。` + (s.sig && s.median > 0 ? "保持された参照が clear を遅くする。" : "有意な遅延は見えない。"), "");
-  }
-  const cands = [["deferdrop", "行・キーの解放を次の op へ回す（窓の外へ移すだけ）"], ["dropfirst", "状態を解放してから textContent（apply を通らない近道。fastpath とは順序と Vec の容量の解放の両方が違う）"], ["fastpath", "N→0 の近道（apply を通らず clear と同じ）"], ["statedefer", "アプリ側の状態の解放を次の op へ回す（アプリ側。対象外）"]];
-  L.push("### 候補の見込み（C）", "", "| 構成 | 内容 | fandhe-base − 構成 ms 中央値 [範囲] | 正/負 | p | 判定 |", "|---|---|---|---|---|---|");
-  for (const [key, label] of cands) {
-    if (!r[key]) continue;
-    const c = candidate(r.fb, r[key]);
-    L.push(`| ${key} | ${label} | ${cell(c)} | ${c.pos}/${c.neg} | ${fmt(c.p, 4)} | ${c.promising ? "見込みあり" : "見込みなし"} |`);
-  }
-  if (r.dropfirst && r.fastpath) {
-    const c = summarize(pairDiffs(r.fastpath, r.dropfirst, opMean));
-    L.push("", `順序と Vec の容量の解放を合わせた差（fastpath − dropfirst。順序だけの差ではない）: ${cell(c)} ms、p = ${fmt(c.p, 4)}。`);
+  const st = staircase(r);
+  L.push("### text_content の差の階段（T）", "", "| 段 | 内容 | text_content の差 ms 中央値 [範囲] | 正/負 | p | 判定 |", "|---|---|---|---|---|---|");
+  STEPS.forEach(([key, label, expr], i) => {
+    const s = st.steps[i];
+    if (s.skipped) return L.push(`| ${expr} | ${label} | 未実施 | - | - | - |`);
+    const verdict = !s.decided ? "undecided" : s.effect ? "差あり" : "差なし";
+    L.push(`| ${expr} | ${label} | ${cell(s)} | ${s.pos}/${s.neg} | ${fmt(s.p, 4)} | ${verdict} |`);
+  });
+  L.push("", `結論（境界を除く最初の「差あり」）: ${conclusionText(g, st)}`, "");
+  if (r.vlp) {
+    const a = summarize(pairDiffs(r.vlp, r.vb, opMean));
+    const b = summarize(pairDiffs(r.fb, r.vlp, opMean));
+    L.push("### clear 全体の対の差（op）", "");
+    L.push(`vanilla-like − vanilla-base: ${cell(a)} ms、p = ${fmt(a.p, 4)}${a.decided ? "" : "（undecided）"}。`);
+    L.push(`fandhe-base − vanilla-like: ${cell(b)} ms、p = ${fmt(b.p, 4)}${b.decided ? "" : "（undecided）"}。`, "");
   }
   return L.join("\n");
 }
 
 function parse(argv) {
-  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-retain": "vr", "--deferdrop": "deferdrop", "--dropfirst": "dropfirst", "--fastpath": "fastpath", "--statedefer": "statedefer" };
+  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-shape": "vs", "--vanilla-clone": "vc", "--vanilla-like": "vl", "--vanilla-like-plain": "vlp" };
   const out = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = m[argv[i]];
@@ -146,7 +183,7 @@ function parse(argv) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const r = parse(process.argv.slice(2));
-    for (const k of ["fm", "vm"]) r[k].forEach((run, i) => { if (!identityOk(run)) throw new Error(`${k} run ${i + 1}: section sum differs from op mean by more than 1%`); });
+    for (const k of ["fm", "vm", "vs", "vc", "vl"]) (r[k] ?? []).forEach((run, i) => { if (!identityOk(run)) throw new Error(`${k} run ${i + 1}: section sum differs from op mean by more than 1%`); });
     console.log(render(r));
   } catch (e) {
     console.error(`[clear-aggregate] ${e.message}`);

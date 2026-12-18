@@ -10,18 +10,17 @@
 # 前提: bench/owned-stage-timing/spike.sh と同じ（pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts）。
 set -euo pipefail
 
-BASE="9b12ae44c34de065da0b8706a65a4134db4cb845"
-# 構成名:種別:パッチ。種別は fandhe（wasm）か vanilla（esbuild）。パッチ無しは -。
+BASE="5b417a4b5003a7ab256120d3e10412417b9487e5"
+# 構成名:種別:パッチ。種別は fandhe（wasm）か vanilla（esbuild）。パッチ無しは -、複数は , 区切りで順に当てる。
 VARIANTS=(
   "fandhe-base:fandhe:-"
   "fandhe-timed:fandhe:clear-marks"
-  "fandhe-deferdrop:fandhe:defer-row-drop"
-  "fandhe-dropfirst:fandhe:drop-before-clear"
-  "fandhe-fastpath:fandhe:clear-fast-path"
-  "fandhe-statedefer:fandhe:defer-state-drop"
   "vanilla-base:vanilla:-"
   "vanilla-timed:vanilla:vanilla-marks"
-  "vanilla-retain:vanilla:vanilla-retain"
+  "vanilla-shape-timed:vanilla:vanilla-marks,vanilla-shape"
+  "vanilla-clone-timed:vanilla:vanilla-clone-marks,vanilla-shape"
+  "vanilla-like-timed:vanilla:vanilla-like-marks,vanilla-shape"
+  "vanilla-like:vanilla:vanilla-like,vanilla-shape"
 )
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -45,17 +44,19 @@ suffix_of() {
   case "$1" in
     fandhe-timed) echo "+spike-clear-timed" ;;
     vanilla-timed) echo "+spike-vclear-timed" ;;
+    # マーク入りの vanilla 変種は構成名の後ろに profile の印を付ける（run.mjs は末尾で profile を判定する）。
+    vanilla-*-timed) echo "+spike-$1+spike-vclear-timed" ;;
     *) echo "+spike-$1" ;;
   esac
 }
 
-# BASE を ${tmp}/work へ展開し、構成のパッチを当てる。mode=check なら当たるかの確認だけ（--check）。
+# BASE を ${tmp}/work へ展開し、構成のパッチを当てる。
 prepare_work() {
-  local kind="$1" patch="$2" tmp="$3" mode="${4:-apply}"
+  local kind="$1" patch="$2" tmp="$3"
   rm -rf "${tmp:?}/work"
   mkdir -p "${tmp}/work"
   if [ "${kind}" = fandhe ]; then
-    git -C "${repo_root}" archive "${BASE}" crates bench/csr/fandhe bench/wasm-opt-pin.sh bench/wasm-sections.mjs \
+    git -C "${repo_root}" archive "${BASE}" crates bench/csr/fandhe bench/wasm-opt-pin.sh bench/wasm-path-remap.sh bench/wasm-sections.mjs \
       Cargo.toml Cargo.lock rust-toolchain.toml .cargo | tar -x -C "${tmp}/work"
   else
     git -C "${repo_root}" archive "${BASE}" bench/csr/apps/vanilla bench/csr/common | tar -x -C "${tmp}/work"
@@ -63,11 +64,10 @@ prepare_work() {
   # 展開先を独立した repo にする（親の作業ツリー配下だと git apply が対象外パスを黙って飛ばす）。
   git -C "${tmp}/work" init -q
   [ "${patch}" = "-" ] && return 0
-  if [ "${mode}" = check ]; then
-    git -C "${tmp}/work" apply --check "${script_dir}/${patch}.patch"
-  else
-    git -C "${tmp}/work" apply "${script_dir}/${patch}.patch"
-  fi
+  local p
+  for p in ${patch//,/ }; do
+    git -C "${tmp}/work" apply "${script_dir}/${p}.patch"
+  done
 }
 
 # パッチが実際に効いた印。当たっていなければ失敗する（無改変の構成を別物として測らない）。
@@ -76,12 +76,11 @@ verify_applied() {
   local f=crates/wasm-client/src/template_list.rs
   case "${name}" in
     fandhe-timed) [ -f "${w}/crates/wasm-client/src/stage_mark.rs" ] ;;
-    fandhe-deferdrop) grep -q 'DEFER_ROWS' "${w}/${f}" ;;
-    fandhe-dropfirst) grep -q 'fastpath とは順序と Vec の容量の解放が違う' "${w}/${f}" ;;
-    fandhe-fastpath) grep -q 'self.clear();' "${w}/${f}" ;;
-    fandhe-statedefer) grep -q 'DEFERRED' "${w}/bench/csr/fandhe/src/owned.rs" ;;
     vanilla-timed) grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" ;;
-    vanilla-retain) grep -q 'held' "${w}/bench/csr/apps/vanilla/main.js" ;;
+    vanilla-shape-timed) grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'bench-body' "${w}/bench/csr/common/index.template.html" ;;
+    vanilla-clone-timed) grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'cloneNode' "${w}/bench/csr/apps/vanilla/main.js" && ! grep -q 'held' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'bench-body' "${w}/bench/csr/common/index.template.html" ;;
+    vanilla-like-timed) grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'held.push' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'bench-body' "${w}/bench/csr/common/index.template.html" ;;
+    vanilla-like) ! grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'held.push' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'bench-body' "${w}/bench/csr/common/index.template.html" ;;
     *) true ;;
   esac || { echo "error: patch for ${name} did not take effect." >&2; exit 1; }
 }
@@ -115,8 +114,6 @@ case "${1:-}" in
     trap 'rm -rf "${tmp:?}"' EXIT
     for v in "${VARIANTS[@]}"; do
       IFS=: read -r name kind patch <<<"${v}"
-      prepare_work "${kind}" "${patch}" "${tmp}" check
-      # --check では効きの印を見られないので、当てて確かめる。
       prepare_work "${kind}" "${patch}" "${tmp}"
       verify_applied "${name}" "${tmp}"
       echo "ok: ${name} (${patch}) applies to ${BASE:0:9}"

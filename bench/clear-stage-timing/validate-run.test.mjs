@@ -20,6 +20,8 @@ const ok = (over = {}) => ({
 
 assert.equal(suffixOf("fandhe-timed"), "+spike-clear-timed");
 assert.equal(suffixOf("vanilla-timed"), "+spike-vclear-timed");
+assert.equal(suffixOf("vanilla-like-timed"), "+spike-vanilla-like-timed+spike-vclear-timed");
+assert.equal(suffixOf("vanilla-like"), "+spike-vanilla-like");
 assert.equal(suffixOf("fandhe-base"), "+spike-fandhe-base");
 
 assert.equal(invalidReason([ok()], "fandhe-timed", "marks"), null);
@@ -27,6 +29,8 @@ assert.notEqual(invalidReason([], "fandhe-timed", "marks"), null);
 assert.notEqual(invalidReason([ok({ escape_ok: false })], "fandhe-timed", "marks"), null);
 assert.notEqual(invalidReason([ok({ reps: 50 })], "fandhe-timed", "marks"), null);
 assert.notEqual(invalidReason([ok()], "fandhe-base", "marks"), null, "版数の印が構成と合わない");
+assert.equal(invalidReason([ok({ version: "n/a+spike-vanilla-shape-timed+spike-vclear-timed" })], "vanilla-shape-timed", "marks"), null);
+assert.notEqual(invalidReason([ok({ version: "n/a+spike-vclear-timed" })], "vanilla-shape-timed", "marks"), null, "変種の印が無い");
 assert.notEqual(invalidReason([ok()], "fandhe-timed", "plain"), null, "mode が合わない");
 
 // 恒等式: 区間合計が op 平均から 1% を超えてずれる
