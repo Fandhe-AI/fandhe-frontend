@@ -6,11 +6,10 @@
 // --shape-same は dom-shape.mjs --diff が same を返した構成の列挙。無い・列挙に無い構成は除外する（fail-closed）。
 // 各ファイルは 1 行 = 1 ラン（セッション, ラウンド順）。ラウンド単位の差 d = base − X（正なら X が速い）に両側の符号検定をかける。
 import { fileURLToPath } from "node:url";
-import { median, range, readJsonl } from "../stage-timing/aggregate.mjs";
-import { ALPHA, fmt, layoutMean, opMean, pairDiffs, summarize, MIN_N } from "./aggregate.mjs";
+import { readJsonl } from "../stage-timing/aggregate.mjs";
+import { fmt, layoutMean, opMean, pairDiffs, summarize, MIN_EFFECT_MS, MIN_N } from "./aggregate.mjs";
 
-/** 「速い」と見なす中央値の下限（create_op の 1%）と、create 全体・layout の悪化の許容上限（ms）。 */
-export const MIN_GAIN_MS = 0.014;
+/** create 全体・layout の悪化の許容上限（ms）。「速い」と見なす中央値の下限は aggregate.mjs の MIN_EFFECT_MS（create_op の 1%）。 */
 export const MAX_REGRESS_MS = 0.05;
 export const CANDIDATES = [
   ["createel", "createElement 組み立て + 走査"],
@@ -28,7 +27,7 @@ export function judgeOne(base, x, shapeOk = false) {
   const total = summarize(pairDiffs(x, base, totalMean));
   const layout = summarize(pairDiffs(x, base, layoutMean));
   const worse = (s) => s.sig && s.median >= MAX_REGRESS_MS;
-  const faster = d.sig && d.median >= MIN_GAIN_MS;
+  const faster = d.sig && d.median >= MIN_EFFECT_MS;
   const guard = !worse(total) && !worse(layout);
   return { verdict: faster && guard ? "faster" : "no", d, total, layout, faster, guard };
 }

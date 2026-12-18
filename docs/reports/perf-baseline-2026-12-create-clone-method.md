@@ -59,7 +59,7 @@ create_op の 1 ラン平均（ms）の中央値 [範囲]。対は 10（2 セッ
 
 - 全構成で 10 対すべてが負で、`create_op` は規則の「速い」を満たさない。
 - importNode は layout が小さくなる（−0.196 ms）が、create_op の悪化（+0.134 ms）とほぼ相殺し、create 全体は有意でない。create 全体で速くなる構成はなかった。ただし採否の規則は `create_op` の差（§55.1）で、importNode は満たさない。
-- createElement 系が遅いのは、境界越えが 1 行あたり約 9 回（createElement 3・createTextNode 2・appendChild 4）に増え、1 回約 47 ns（§53 の `call-x8`）の固定費が、`cloneNode` 1 回の節約（§53 の `clone-x8` で 0.208 ms／1,000 行）を上回るためと読める。direct が約 0.1 ms 縮むのは走査の省略分で、傾きと整合する。この説明は呼び出し回数と §53 の傾きからの推定で、直接は測っていない。
+- createElement 系が遅いのは、境界越えが 1 行あたり約 9 回（createElement 3・createTextNode 2・appendChild 4）に増え、1 回約 47 ns（§53 の `call-x8`）の固定費が、`cloneNode` 1 回の節約（§53 の `clone-x8` で 0.208 ms／1,000 行）を上回るためと読める。ただし固定費は 1,000 行で約 0.42 ms で、実測の悪化（約 +0.889 ms）の半分程度にとどまる（`cloneNode` の節約 0.208 ms を差し引けばさらに小さい）。残りは各 DOM 呼び出しの本体の費用（ノード生成・`appendChild`）によると読め、内訳が定量的に一致しているわけではない。direct が約 0.1 ms 縮むのは走査の省略分で、傾きと整合する。この説明は呼び出し回数と §53 の傾きからの推定で、直接は測っていない。
 
 ### 55.5 判定と採否
 
