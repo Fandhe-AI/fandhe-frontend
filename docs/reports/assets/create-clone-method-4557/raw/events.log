@@ -1,0 +1,112 @@
+2026-12-18 22:03:12 QUIET_OK pre-build waited=7780s
+2026-12-18 22:03:12 BUILD_START
+2026-12-18 22:04:17 BUILD_DONE
+2026-12-18 22:11:40 QUIET_OK attempt1-pre waited=8210s
+2026-12-18 22:11:40 SHA_OK attempt1-start
+2026-12-18 22:11:40 SESSION_START attempt=1
+2026-12-18 22:12:09 RUN t1 r1 fandhe-base-plain rc=0
+2026-12-18 22:12:37 RUN t1 r1 fandhe-createel-plain rc=0
+2026-12-18 22:13:06 RUN t1 r1 fandhe-createel-direct-plain rc=0
+2026-12-18 22:13:19 RUN t1 r1 fandhe-importnode-plain rc=0
+2026-12-18 22:13:48 RUN t1 r2 fandhe-createel-plain rc=0
+2026-12-18 22:14:16 RUN t1 r2 fandhe-createel-direct-plain rc=0
+2026-12-18 22:14:45 RUN t1 r2 fandhe-importnode-plain rc=0
+2026-12-18 22:16:57 ROUND_DISCARD t1 r2 (quiet)
+2026-12-18 22:19:09 ROUND_DISCARD t1 r3 (quiet)
+2026-12-18 22:19:22 RUN t1 r4 fandhe-importnode-plain rc=0
+2026-12-18 22:19:36 RUN t1 r4 fandhe-base-plain rc=0
+2026-12-18 22:20:36 RUN t1 r4 fandhe-createel-plain rc=0
+2026-12-18 22:21:05 RUN t1 r4 fandhe-createel-direct-plain rc=0
+2026-12-18 22:21:33 RUN t1 r5 fandhe-base-plain rc=0
+2026-12-18 22:21:47 RUN t1 r5 fandhe-createel-plain rc=0
+2026-12-18 22:22:02 RUN t1 r5 fandhe-createel-direct-plain rc=0
+2026-12-18 22:22:30 RUN t1 r5 fandhe-importnode-plain rc=0
+2026-12-18 22:22:30 ROUND_RETRY t1 r2
+2026-12-18 22:23:00 RUN t1 r2 fandhe-createel-plain-retry rc=0
+2026-12-18 22:24:00 RUN t1 r2 fandhe-createel-direct-plain-retry rc=0
+2026-12-18 22:25:45 RUN t1 r2 fandhe-importnode-plain-retry rc=0
+2026-12-18 22:27:56 SESSION_ABORT t1 r2 (retry failed)
+2026-12-18 22:27:56 SESSION_DISCARD attempt=1
+2026-12-18 22:27:56 GAP wait 1260s
+2026-12-18 23:16:34 QUIET_OK attempt2-pre waited=9850s
+2026-12-18 23:16:34 SHA_OK attempt2-start
+2026-12-18 23:16:34 SESSION_START attempt=2
+2026-12-18 23:16:48 RUN t2 r1 fandhe-base-plain rc=0
+2026-12-18 23:17:01 RUN t2 r1 fandhe-createel-plain rc=0
+2026-12-18 23:18:16 RUN t2 r1 fandhe-createel-direct-plain rc=0
+2026-12-18 23:18:44 RUN t2 r1 fandhe-importnode-plain rc=0
+2026-12-18 23:19:13 RUN t2 r2 fandhe-createel-plain rc=0
+2026-12-18 23:21:25 ROUND_DISCARD t2 r2 (quiet)
+2026-12-18 23:23:36 ROUND_DISCARD t2 r3 (quiet)
+2026-12-18 23:24:05 RUN t2 r4 fandhe-importnode-plain rc=0
+2026-12-18 23:24:19 RUN t2 r4 fandhe-base-plain rc=0
+2026-12-18 23:24:48 RUN t2 r4 fandhe-createel-plain rc=0
+2026-12-18 23:25:32 RUN t2 r4 fandhe-createel-direct-plain rc=0
+2026-12-18 23:25:46 RUN t2 r5 fandhe-base-plain rc=0
+2026-12-18 23:26:30 RUN t2 r5 fandhe-createel-plain rc=0
+2026-12-18 23:26:44 RUN t2 r5 fandhe-createel-direct-plain rc=0
+2026-12-18 23:27:12 RUN t2 r5 fandhe-importnode-plain rc=0
+2026-12-18 23:27:13 ROUND_RETRY t2 r2
+2026-12-18 23:27:27 RUN t2 r2 fandhe-createel-plain-retry rc=0
+2026-12-18 23:29:40 SESSION_ABORT t2 r2 (retry failed)
+2026-12-18 23:29:40 SESSION_DISCARD attempt=2
+2026-12-18 23:29:40 GAP wait 1260s
+2026-12-18 23:56:52 QUIET_OK attempt3-pre waited=10210s
+2026-12-18 23:56:52 SHA_OK attempt3-start
+2026-12-18 23:56:52 SESSION_START attempt=3
+2026-12-18 23:57:06 RUN t3 r1 fandhe-base-plain rc=0
+2026-12-18 23:57:19 RUN t3 r1 fandhe-createel-plain rc=0
+2026-12-18 23:57:48 RUN t3 r1 fandhe-createel-direct-plain rc=0
+2026-12-18 23:58:17 RUN t3 r1 fandhe-importnode-plain rc=0
+2026-12-18 23:58:45 RUN t3 r2 fandhe-createel-plain rc=0
+2026-12-18 23:58:59 RUN t3 r2 fandhe-createel-direct-plain rc=0
+2026-12-18 23:59:27 RUN t3 r2 fandhe-importnode-plain rc=0
+2026-12-18 23:59:40 RUN t3 r2 fandhe-base-plain rc=0
+2026-12-19 00:00:09 RUN t3 r3 fandhe-createel-direct-plain rc=0
+2026-12-19 00:00:38 RUN t3 r3 fandhe-importnode-plain rc=0
+2026-12-19 00:01:06 RUN t3 r3 fandhe-base-plain rc=0
+2026-12-19 00:01:35 RUN t3 r3 fandhe-createel-plain rc=0
+2026-12-19 00:02:03 RUN t3 r4 fandhe-importnode-plain rc=0
+2026-12-19 00:02:16 RUN t3 r4 fandhe-base-plain rc=0
+2026-12-19 00:02:45 RUN t3 r4 fandhe-createel-plain rc=0
+2026-12-19 00:03:14 RUN t3 r4 fandhe-createel-direct-plain rc=0
+2026-12-19 00:03:42 RUN t3 r5 fandhe-base-plain rc=0
+2026-12-19 00:04:11 RUN t3 r5 fandhe-createel-plain rc=0
+2026-12-19 00:04:40 RUN t3 r5 fandhe-createel-direct-plain rc=0
+2026-12-19 00:05:08 RUN t3 r5 fandhe-importnode-plain rc=0
+2026-12-19 00:05:08 SHA_OK attempt3-end
+2026-12-19 00:05:08 SESSION_OK attempt=3 session=1
+2026-12-19 00:05:08 GAP wait 1260s
+2026-12-19 00:51:26 QUIET_OK attempt4-pre waited=11710s
+2026-12-19 00:51:26 SHA_OK attempt4-start
+2026-12-19 00:51:26 SESSION_START attempt=4
+2026-12-19 00:51:39 RUN t4 r1 fandhe-base-plain rc=0
+2026-12-19 00:52:08 RUN t4 r1 fandhe-createel-plain rc=0
+2026-12-19 00:52:37 RUN t4 r1 fandhe-createel-direct-plain rc=0
+2026-12-19 00:53:05 RUN t4 r1 fandhe-importnode-plain rc=0
+2026-12-19 00:53:34 RUN t4 r2 fandhe-createel-plain rc=0
+2026-12-19 00:54:03 RUN t4 r2 fandhe-createel-direct-plain rc=0
+2026-12-19 00:54:16 RUN t4 r2 fandhe-importnode-plain rc=0
+2026-12-19 00:54:44 RUN t4 r2 fandhe-base-plain rc=0
+2026-12-19 00:55:13 RUN t4 r3 fandhe-createel-direct-plain rc=0
+2026-12-19 00:55:41 RUN t4 r3 fandhe-importnode-plain rc=0
+2026-12-19 00:55:55 RUN t4 r3 fandhe-base-plain rc=0
+2026-12-19 00:56:23 RUN t4 r3 fandhe-createel-plain rc=0
+2026-12-19 00:56:37 RUN t4 r4 fandhe-importnode-plain rc=0
+2026-12-19 00:56:50 RUN t4 r4 fandhe-base-plain rc=0
+2026-12-19 00:57:18 RUN t4 r4 fandhe-createel-plain rc=0
+2026-12-19 00:57:47 RUN t4 r4 fandhe-createel-direct-plain rc=0
+2026-12-19 00:58:16 RUN t4 r5 fandhe-base-plain rc=0
+2026-12-19 00:58:44 RUN t4 r5 fandhe-createel-plain rc=0
+2026-12-19 00:59:13 RUN t4 r5 fandhe-createel-direct-plain rc=0
+2026-12-19 00:59:42 RUN t4 r5 fandhe-importnode-plain rc=0
+2026-12-19 00:59:42 SHA_OK attempt4-end
+2026-12-19 00:59:42 SESSION_OK attempt=4 session=2
+2026-12-19 00:59:42 GAP wait 1260s
+2026-12-19 02:07:24 UNVERIFIED gate=attempt5-pre waited=14490s (quiet budget exhausted)
+2026-12-19 02:07:24 GATE_ABORT attempt5-pre waited=14490s
+2026-12-19 02:11:23 BUILD_REUSE
+2026-12-19 02:11:23 RESUME start=6 good=[3 4]
+2026-12-19 02:11:23 DRIVE_DONE good=2 attempts=[3 4]
+2026-12-19 02:11:24 AGGREGATE rc=0
+2026-12-19 02:11:24 ALL_DONE
