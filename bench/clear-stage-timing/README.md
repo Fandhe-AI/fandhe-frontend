@@ -17,7 +17,7 @@ CSR の clear の fandhe と vanilla の差（§45 で +0.07 ms と確定。差�
 | `clear-fast-path.patch` | `fandhe-fastpath`。空列は既存の `TemplateList::clear` と同じ処理（`textContent` 1 回の後に状態を解放）で戻る |
 | `defer-state-drop.patch` | `fandhe-statedefer`。bench アプリの `Act::Clear` の状態 Vec の解放を次の create へ回す（アプリ側。フレームワークの候補ではない） |
 | `profile.mjs` | 区間表（fandhe 16・vanilla 7）。`bench/stage-timing/run.mjs` の `--profile clear` / `--profile vanilla-clear` が読む |
-| `session.sh` | 共有計測機で §48.1 の規則どおりに静かさの確認・全構成のビルド・セッション（10 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README）で、§48・§50 の確定値は旧規則（単発 20%、ログに自プロセス名）で採ったため、旧規則の再現は本変更より前のコミットで行う |
+| `session.sh` | 共有計測機で §48.1 の規則どおりに静かさの確認・全構成のビルド・セッション（10 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README）。§48・§50 の値は旧規則（単発 20%）で採取 |
 | `validate-run.mjs` | 1 ランの JSONL が §48.1 の無効ランの条件（`rows_ok`・`escape_ok`・反復数・版数の印・恒等式・`unclassified`）に当たらないかを確かめる |
 | `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・ハンドル保持（R）・候補の見込み（C）の markdown。符号検定・恒等式の確認を含む |
 

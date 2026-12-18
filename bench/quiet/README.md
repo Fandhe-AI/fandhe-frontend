@@ -29,7 +29,7 @@ node bench/quiet/check.mjs --label "t2 r3 fandhe-base-plain" --log <quiet.log �
 
 ## ログ書式
 
-1 回の確認につき 1 行。
+1 回の確認につき 1 行。時刻はローカル時刻（`events.log` の `date '+%F %T'` と同じ書式）。
 
 ```
 2026-01-01 00:00:00 t2 r3 fandhe-base-plain verdict=busy rule=cpu>=10%x2,spike>=20%,load1<3 samples=3 load1=[1.2,1.2,1.3] hits=[sustained other-uid 87.6@s1-2]
@@ -43,4 +43,4 @@ hit は「規則・同じ uid か他か・CPU%・標本番号」だけで、プ�
 node bench/quiet/judge.test.mjs && node bench/quiet/check.test.mjs
 ```
 
-`check.test.mjs` は busy ループの兄弟プロセスを起こして検出（exit 1・`sustained`・CPU 10% 以上・名前などが記録にない）を確かめる（約 10 秒、CI 非常設）。手動の再現は、別端末で `yes > /dev/null` を起こし、`node bench/quiet/check.mjs --label smoke --log "$(mktemp)"` が exit 1 と `sustained` になることを見てから、自分で起こした `yes` を止める。
+`check.test.mjs` は busy ループの兄弟プロセスを起こして検出（exit 1・`sustained`・CPU 10% 以上・名前などが記録にない）を確かめる（カンマ小数のロケール `de_DE.UTF-8` での実行も含む。約 20 秒、CI 非常設）。`ps` はロケールを `LC_ALL=C` に固定して呼ぶ。手動の再現は、別端末で `yes > /dev/null` を起こし、`node bench/quiet/check.mjs --label smoke --log "$(mktemp)"` が exit 1 と `sustained` になることを見てから、自分で起こした `yes` を止める。

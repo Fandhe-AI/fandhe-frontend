@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import os from "node:os";
-import { DEFAULTS, formatLine, judge, parsePs } from "./judge.mjs";
+import { DEFAULTS, formatLine, judge, parsePs, sanitizeLabel } from "./judge.mjs";
 
 // 標本数と連続数は正の整数だけを受け付ける。
 const INTEGER_FLAGS = new Set(["--samples", "--sustain"]);
@@ -42,7 +42,11 @@ function parseArgs(argv) {
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 
 function takeSample() {
-  const text = execFileSync("ps", ["-Ao", "pid=,ppid=,uid=,pcpu=,comm="], { encoding: "utf8" });
+  // 小数点をピリオドに固定する（カンマ小数のロケールでは parsePs が解析できない）。
+  const text = execFileSync("ps", ["-Ao", "pid=,ppid=,uid=,pcpu=,comm="], {
+    encoding: "utf8",
+    env: { ...process.env, LC_ALL: "C" },
+  });
   return { procs: parsePs(text), load1: os.loadavg()[0], selfPid: process.pid, selfUid: process.getuid() };
 }
 
@@ -54,7 +58,12 @@ try {
   process.exit(2);
 }
 const { options, label, log } = parsed;
-const time = () => new Date().toISOString().slice(0, 19).replace("T", " ");
+// events.log（`date '+%F %T'`）と揃えてローカル時刻で書く。
+const pad = (n) => String(n).padStart(2, "0");
+const time = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
 
 try {
   const samples = [];
@@ -69,7 +78,7 @@ try {
 } catch {
   // 詳細（コマンド名など）は出さない。
   try {
-    appendFileSync(log, `${time()} ${label.replace(/[^A-Za-z0-9._:#@+= -]/g, "_")} verdict=error hits=[]\n`);
+    appendFileSync(log, `${time()} ${sanitizeLabel(label)} verdict=error hits=[]\n`);
   } catch {}
   console.log("error");
   process.exit(2);
