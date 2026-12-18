@@ -108,8 +108,7 @@ export function categoryTotals(full) {
   });
 }
 
-
-/** full の create の 6 段（1 op あたり ms。ラッパー込みの上限）。Rust のみは rows_build 区間から同区間の全 import 時間を引いた推定。 */
+/** full の create の 6 段と補助の other_import（1 op あたり ms。ラッパー込みの上限）。Rust のみは rows_build 区間から同区間の全 import 時間を引いた推定。 */
 export function sixStages(full) {
   const nc = full.categories.length;
   const reps = full.reps;
@@ -141,7 +140,7 @@ export const STAGES6 = [
   ["write", "値の書き込み（set_nodeValue 等）"],
   ["append", "fragment への追加（appendChild）"],
   ["insert", "コンテナへの挿入（insert 区間の全体）"],
-  ["other_import", "その他の import（rows_build 区間）"],
+  ["other_import", "補助: その他の import（rows_build 区間。6 段の外）"],
   ["rust_only", "Rust のみ（推定: rows_build − 同区間の import 合計）"],
 ];
 
