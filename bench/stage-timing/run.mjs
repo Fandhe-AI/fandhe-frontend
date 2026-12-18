@@ -56,9 +56,9 @@ const PROFILES = {
   "vanilla-clear": { sections: clear.VANILLA_SECTIONS, categories: clear.CATEGORIES, rules: clear.RULES, ignored: clear.IGNORED, timedMark: clear.VANILLA_TIMED_MARK },
   // create の内訳（bench/create-stage-timing）。
   create: { sections: create.SECTIONS, categories: create.CATEGORIES, rules: create.RULES, ignored: create.IGNORED, timedMark: create.TIMED_MARK },
+  "vanilla-create": { sections: create.VANILLA_SECTIONS, categories: create.CATEGORIES, rules: create.RULES, ignored: create.IGNORED, timedMark: create.VANILLA_TIMED_MARK },
   // update の Rust のみの部分の内訳（bench/update-stage-timing）。
   update: { sections: update.SECTIONS, categories: update.CATEGORIES, rules: update.RULES, ignored: update.IGNORED, timedMark: update.TIMED_MARK },
-  "vanilla-create": { sections: create.VANILLA_SECTIONS, categories: create.CATEGORIES, rules: create.RULES, ignored: create.IGNORED, timedMark: create.VANILLA_TIMED_MARK },
 };
 
 function parseArgs(argv) {

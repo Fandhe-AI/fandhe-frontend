@@ -9,10 +9,10 @@
 // 正確な両側の符号検定の p は参考表示で判定に使わない。判定規則は報告の §57.1 が正。
 import { fileURLToPath } from "node:url";
 import { mean, median, range, readJsonl } from "../stage-timing/aggregate.mjs";
-import { signTest } from "../clear-stage-timing/aggregate.mjs";
+import { pairDiffs, signTest } from "../clear-stage-timing/aggregate.mjs";
 import { SECTIONS } from "./profile.mjs";
 
-export { signTest };
+export { pairDiffs, signTest };
 export const ALPHA = 0.05;
 export const IDENTITY_TOL = 0.01;
 /** 判定に使う最小の対の数（2 セッション × 5 ラウンド）。 */
@@ -37,14 +37,6 @@ export function identityOk(run, tol = IDENTITY_TOL) {
   const sum = Object.values(sectionMeans(run)).reduce((a, b) => a + b, 0);
   const op = opMean(run);
   return Math.abs(sum - op) <= tol * op;
-}
-
-/** ラウンド単位の差 a − b。長さは短い方に合わせる。 */
-export function pairDiffs(a, b, pick) {
-  const n = Math.min(a.length, b.length);
-  const d = [];
-  for (let k = 0; k < n; k += 1) d.push(pick(a[k]) - pick(b[k]));
-  return d;
 }
 
 /** 増幅 x8 の 1 op あたりの当該段の費用: (x8 − base) / 7 のラウンド別の値と要約。 */
