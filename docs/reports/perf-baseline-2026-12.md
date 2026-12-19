@@ -49,6 +49,7 @@
 | §59 導入〜§59.6 | Phase 18 の削減後の main での create・update・clear・payload の再判定と #4181 全体の判定（#4560） | [`perf-baseline-2026-12-phase18-rejudge.md`](perf-baseline-2026-12-phase18-rejudge.md) |
 | §59.7〜§59.9 | 同・残る差・環境と再現手順・限界 | [`perf-baseline-2026-12-phase18-rejudge-limits.md`](perf-baseline-2026-12-phase18-rejudge-limits.md) |
 | §60 | create_op の段分解（§53）を今の main で 3 セッション測って確定させる（#4572） | [`perf-baseline-2026-12-create-stage-confirm.md`](perf-baseline-2026-12-create-stage-confirm.md) |
+| §61 | create の後の layout の差を style・layout・GC・その他に分ける（#4573。規則と道具のみ、計測は未実施） | [`perf-baseline-2026-12-create-layout-cause.md`](perf-baseline-2026-12-create-layout-cause.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 

@@ -1,7 +1,7 @@
 # bench/create-stage-timing
 
 CSR の create の fandhe と vanilla の差を、create_op の段と op の外（layout）に分けて測る計測専用スパイク（#4530）。
-製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。パッチは BASE を一時ディレクトリへ展開したコピーにだけ当てる。結果と判定規則は `docs/reports/perf-baseline-2026-12-create-op-breakdown.md`（§50）と `docs/reports/perf-baseline-2026-12-create-stage-layout.md`（§53。BASE を `41fc0aff3` へ上げ、vanilla-shape・vanilla-page を足した）と `docs/reports/perf-baseline-2026-12-create-stage-confirm.md`（§60。BASE を `a0e174ce7` へ上げ、`fandhe-callnoargx8` と段ごとの検定・境界の費用の割合 (B) を足した）。§53・§56 の再現には当時のコミットの `spike.sh`（BASE が違う）を使う。
+製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。パッチは BASE を一時ディレクトリへ展開したコピーにだけ当てる。結果と判定規則は `docs/reports/perf-baseline-2026-12-create-op-breakdown.md`（§50）と `docs/reports/perf-baseline-2026-12-create-stage-layout.md`（§53。BASE を `41fc0aff3` へ上げ、vanilla-shape・vanilla-page を足した）と `docs/reports/perf-baseline-2026-12-create-stage-confirm.md`（§60。BASE を `a0e174ce7` へ上げ、`fandhe-callnoargx8` と段ごとの検定・境界の費用の割合 (B) を足した）。§61（`docs/reports/perf-baseline-2026-12-create-layout-cause.md`。layout の差を style・layout・GC・その他に分ける。規則と道具のみで計測は未実施）。§53・§56 の再現には当時のコミットの `spike.sh`（BASE が違う）を使う。
 
 ## 構成
 
@@ -19,7 +19,8 @@ CSR の create の fandhe と vanilla の差を、create_op の段と op の外�
 | `validate-run.mjs` | 1 ランの JSONL が無効ランの条件に当たらないかを確かめる |
 | `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S。段ごとの検定、full からの 6 段の表、残りの参考値を含む）・境界の呼び出しの費用の割合（B）・組み立て方と境界の分離（V）・layout の差の原因（L）・増幅の傾き（C）の markdown |
 | `dom-shape.mjs` | create 後の `#bench-table` の形（ノード数・コメント・属性・テキストの分け方）を JSON で出し、`--diff` で比較する |
-| `layout-probe.mjs` | create の前後の CDP `Performance.getMetrics` の差分（style 再計算・layout の回数と時間）。時間の判定には使わない補助 |
+| `layout-probe.mjs` | 既定（`--mode metrics`）は create の前後の CDP `Performance.getMetrics` の差分で、時間の判定には使わない補助。`--mode trace` は mark で窓を切った trace を style・layout・GC・その他へ縮約し（`trace-attr.mjs`）、fandhe では wasm メモリの伸長も数える。`--mode relayout` は同じ DOM の 2 回目の flush を測る。`--names` は trace のイベント名だけを出す（#4573、§61） |
+| `trace-attr.mjs`・`layout-cause.mjs` | trace の縮約（純関数）と、(G1)(G2)(A)(N)(M)(R) の判定・無効ランの検証（§61.1）。自己テストは `*.test.mjs` |
 | `create-element.patch`・`create-element-direct.patch`・`import-node.patch` | 複製方法の比較（#4557）。`fandhe-createel` は雛形の DOM から組み立て手順を 1 回読み、`createElement`・`setAttribute`・`createTextNode`・`appendChild` で再生して走査・型確認は現行どおり。`fandhe-createel-direct` はさらに束縛点を組み立て中に控えて走査を省く（`typed()` は通す）。`fandhe-importnode` は生きた文書へ `importNode(deep)` で複製する。計測専用で、製品には入れない |
 | `clone-method.mjs` | 上の 3 構成と `fandhe-base` の plain ランを判定規則（§56.1）で判定する。`--shape-same`（dom-shape が same の構成）に無い構成は除外する。自己テストは `clone-method.test.mjs` |
 | `session.sh` | 共有計測機で静かさの確認・ビルド・セッション（14 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README）。§48・§50 の値は旧規則（単発 20%）で採取 |
@@ -37,7 +38,9 @@ node bench/create-stage-timing/dom-shape.mjs bench/.tmp/create-stage-timing/fand
 bash bench/create-stage-timing/session.sh <出力ディレクトリ>   # 共有計測機。環境: BENCH_CHROMIUM、pin の wasm-bindgen / wasm-opt
 ```
 
-複製方法の比較（#4557）は `SESSION_SET=clone-method bash bench/create-stage-timing/session.sh <出力ディレクトリ>`（4 構成の plain 4 ラン × 5 ラウンド。ビルドも 4 構成だけ）。DOM 呼び出しの回数は、`BENCH_ALLOC_COUNTER` を `spike.sh` が拒むため採らず、コードの数え上げ（レポート §56）で示す。
+複製方法の比較（#4557）は `SESSION_SET=clone-method bash bench/create-stage-timing/session.sh <出力ディレクトリ>`（4 構成の plain 4 ラン × 5 ラウンド。ビルドも 4 構成だけ）。layout の差の帰属（#4573）は `SESSION_SET=layout-cause`（plain 4・trace 4・relayout 3 の計 11 ラン × 5 ラウンド。ビルドは 4 構成）。
+
+DOM 呼び出しの回数は、`BENCH_ALLOC_COUNTER` を `spike.sh` が拒むため採らず、コードの数え上げ（レポート §56）で示す。
 
 自己テスト: `for t in bench/create-stage-timing/*.test.mjs; do node "$t"; done`。
 決定的なカウンタは `BENCH_ALLOC_COUNTER=1 bash bench/csr/fandhe/build.sh` の後に `node bench/csr/run_counters.mjs --framework fandhe`（`BENCH_ALLOC_COUNTER` を立てたままの `spike.sh build` は拒否する）。

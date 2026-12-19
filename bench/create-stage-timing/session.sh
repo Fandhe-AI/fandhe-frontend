@@ -3,6 +3,7 @@
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/create-stage-timing/session.sh <出力ディレクトリ>
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
+# - SESSION_SET: clone-method（#4557、複製方法の 4 構成）・layout-cause（#4573、layout の差の帰属。trace・relayout は layout-probe.mjs）。未指定は §50 の 14 ラン
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）。SESSION_SET=clone-method では shape-*.json と raw/shape-diff.log も出す
 # - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書き、名前・利用者・ホスト・パスは書かない（規則は bench/quiet/README.md）
@@ -45,6 +46,23 @@ if [ "${SESSION_SET:-}" = "clone-method" ]; then
     "fandhe-createel:create:plain"
     "fandhe-createel-direct:create:plain"
     "fandhe-importnode:create:plain"
+  )
+fi
+
+# SESSION_SET=layout-cause（#4573）: 4 構成の plain・trace と 3 構成の relayout（1 ラウンド 11 ラン）。判定は layout-cause.mjs（§61.1）。
+if [ "${SESSION_SET:-}" = "layout-cause" ]; then
+  RUNS=(
+    "fandhe-base:create:plain"
+    "vanilla-base:vanilla-create:plain"
+    "vanilla-shape:vanilla-create:plain"
+    "vanilla-clone:vanilla-create:plain"
+    "fandhe-base:-:trace"
+    "vanilla-base:-:trace"
+    "vanilla-shape:-:trace"
+    "vanilla-clone:-:trace"
+    "fandhe-base:-:relayout"
+    "vanilla-shape:-:relayout"
+    "vanilla-clone:-:relayout"
   )
 fi
 
@@ -91,6 +109,10 @@ sha_of() {
 }
 sha_all() {
   local v
+  if [ "${SESSION_SET:-}" = "layout-cause" ]; then
+    for v in fandhe-base vanilla-base vanilla-shape vanilla-clone; do echo "${v} $(sha_of "${v}")"; done
+    return 0
+  fi
   if [ "${SESSION_SET:-}" = "clone-method" ]; then
     for v in fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode; do echo "${v} $(sha_of "${v}")"; done
     return 0
@@ -102,6 +124,14 @@ sha_ok() {
   ev "SHA_MISMATCH $1"; return 1
 }
 
+# 無効ランの判定。trace・relayout は layout-cause.mjs、それ以外は validate-run.mjs。
+validate_run() {
+  case "$3" in
+    trace | relayout) node "${script_dir}/layout-cause.mjs" --validate "$1" "$2" "$3" ;;
+    *) node "${script_dir}/validate-run.mjs" "$1" "$2" "$3" ;;
+  esac
+}
+
 # one_run <attempt> <round> <spec> <sfx>: 0 = 有効、1 = 静かさに当たった、2 = 無効
 one_run() {
   local a="$1" k="$2" sfx="$4" name profile mode f rc
@@ -109,11 +139,18 @@ one_run() {
   f="${RAW}/t${a}-r${k}-${name}-${mode}${sfx}.jsonl"
   settle "t${a} r${k} ${name}-${mode}${sfx}" || return 1
   rm -f "${f}"
-  node "${repo_root}/bench/stage-timing/run.mjs" --profile "${profile}" --mode "${mode}" --reps 100 \
-    --dist "${D}/${name}" --out "${f}" 2> "${f%.jsonl}.stderr"
+  case "${mode}" in
+    trace | relayout)
+      node "${script_dir}/layout-probe.mjs" "${D}/${name}" --mode "${mode}" --reps 100 --out "${f}" 2> "${f%.jsonl}.stderr"
+      ;;
+    *)
+      node "${repo_root}/bench/stage-timing/run.mjs" --profile "${profile}" --mode "${mode}" --reps 100 \
+        --dist "${D}/${name}" --out "${f}" 2> "${f%.jsonl}.stderr"
+      ;;
+  esac
   rc=$?
   ev "RUN t${a} r${k} ${name}-${mode}${sfx} rc=${rc}"
-  if [ "${rc}" -ne 0 ] || ! node "${script_dir}/validate-run.mjs" "${f}" "${name}" "${mode}" 2>> "${f%.jsonl}.stderr"; then
+  if [ "${rc}" -ne 0 ] || ! validate_run "${f}" "${name}" "${mode}" 2>> "${f%.jsonl}.stderr"; then
     ev "INVALID t${a} r${k} ${name}-${mode}${sfx}"
     return 2
   fi
@@ -161,7 +198,7 @@ if [ -s "${OUT}/build-sha.txt" ]; then
 else
 gate pre-build
 ev "BUILD_START"
-if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && SPIKE_ONLY="${SPIKE_ONLY:-$([ "${SESSION_SET:-}" = clone-method ] && echo "fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode")}" bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
+if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && SPIKE_ONLY="${SPIKE_ONLY:-$(case "${SESSION_SET:-}" in clone-method) echo "fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode" ;; layout-cause) echo "fandhe-base vanilla-base vanilla-shape vanilla-clone" ;; esac)}" bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
   ev "BUILD_FAIL"; exit 4
 fi
 sha_all > "${OUT}/build-sha.txt"
@@ -216,7 +253,9 @@ ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 if [ "${#good[@]}" -ge 2 ]; then
   assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
   G="${OUT}/agg"
-  if [ "${SESSION_SET:-}" = "clone-method" ]; then
+  if [ "${SESSION_SET:-}" = "layout-cause" ]; then
+    node "${script_dir}/layout-cause.mjs" --dir "${G}" > "${G}/layout-cause.md" 2> "${G}/aggregate.stderr"
+  elif [ "${SESSION_SET:-}" = "clone-method" ]; then
     # 決定的な前提（§56.1）: dom-shape が fandhe-base と same の構成だけを --shape-same で渡す。取得・比較に失敗した構成は除外する。
     # 取得の stderr はパスを含みうるので残さない（失敗は events.log の SHAPE_FAIL・SHAPE_DIFF）。
     same=()
