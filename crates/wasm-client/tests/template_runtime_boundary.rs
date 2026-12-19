@@ -86,8 +86,6 @@ fn public_surface_is_exactly_the_reviewed_set() {
             "pub fn child_list(&self) -> Option<&TemplateList> {",
             "pub fn update_children<K, F>( &mut self, document: &Document, child: &ParsedTemplate, keys: &[K], fill: F, ) -> Result<(), TemplateListError> where K: AsRef<str>, F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>, {",
             "pub fn bindings(&self) -> &'static [Binding] {",
-            "pub(crate) fn reserve_prev(&mut self, additional: usize) {",
-            "pub(crate) fn prev_len(&self) -> usize {",
             "pub(crate) fn is_from(&self, parsed: &ParsedTemplate) -> bool {",
             "pub fn set(&mut self, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
             "pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
