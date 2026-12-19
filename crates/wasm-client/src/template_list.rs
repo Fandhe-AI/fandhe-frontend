@@ -9,7 +9,6 @@
 use crate::key_list::KeyList;
 use crate::template_dom::{ParsedTemplate, TemplateInstance};
 use crate::template_keyed::{reconcile, validate_keys, Host, Ref};
-use crate::template_slot::prev_capacity_hint;
 use fandhe_frontend_core::keyed::KeyedListError;
 use std::ops::Range;
 use wasm_bindgen::JsValue;
@@ -214,7 +213,6 @@ impl TemplateList {
             old: &old_rows,
             fresh: (0..keys.len()).map(|_| None).collect(),
             fill,
-            prev_hint: 0,
         };
         let mapping = reconcile(&mut host, old_keys, keys)?;
         let mut fresh = host.fresh;
@@ -248,8 +246,6 @@ struct DomHost<'a, F> {
     old: &'a [TemplateInstance],
     fresh: Vec<Option<TemplateInstance>>,
     fill: &'a mut F,
-    /// この `update` の間だけ持つ、新規行の `prev_buf` の容量の見積もり。
-    prev_hint: usize,
 }
 
 impl<F> DomHost<'_, F>
@@ -267,9 +263,7 @@ where
 
     fn create(&mut self, i: usize) -> Result<TemplateInstance, JsValue> {
         let mut row = self.template.instantiate()?;
-        row.reserve_prev(self.prev_hint);
         (self.fill)(i, &mut row)?;
-        self.prev_hint = prev_capacity_hint(self.prev_hint, row.prev_len());
         Ok(row)
     }
 
