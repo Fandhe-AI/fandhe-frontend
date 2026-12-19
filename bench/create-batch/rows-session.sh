@@ -5,8 +5,8 @@
 # - 使い方: bash bench/create-batch/rows-session.sh <出力ディレクトリ>
 #   ROWS_PRINT_ORDER=1 なら計測せず、3 セッション × 5 ラウンドの構成の順だけを出す
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt（ビルド直後の確認に合格したときだけ書く）のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
-# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と judge.md）
-# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に失敗
+# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と judge.md）、raw-wasm/（計測したビルドの関数名つきの wasm。rows-wasm-diff.mjs の入力）
+# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に失敗、7 = ビルドの sha が build-sha.txt と合わない（間隔を待たずに止める）
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -103,6 +103,8 @@ sha_ok() {
   if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
 }
+# 合わなければ、以後の試行も同じビルドを測れないので止める。
+require_sha() { sha_ok "$1" || { ev "SHA_ABORT $1"; exit 7; }; }
 
 # one_run <attempt> <round> <構成> <sfx>: 0 = 有効、1 = 静かさに当たった、2 = 無効
 one_run() {
@@ -154,6 +156,7 @@ assemble() {
 
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"
+  require_sha reuse
 else
 gate pre-build
 ev "BUILD_START"
@@ -161,6 +164,8 @@ if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${scrip
   ev "BUILD_FAIL"; exit 4
 fi
 ev "BUILD_DONE"
+mkdir -p "${OUT}/raw-wasm"
+if ! cp "${D}-raw/"*.wasm "${OUT}/raw-wasm/"; then ev "BUILD_FAIL (raw wasm)"; exit 4; fi
 if ! bash "${script_dir}/rows-precheck.sh" "${D}" "${OUT}/precheck" > "${RAW}/precheck.log" 2>&1; then
   ev "PRECHECK_FAIL"; exit 6
 fi
@@ -184,7 +189,7 @@ for ((a = start_attempt; a <= 5; a++)); do
     [ "${need}" -gt 0 ] && { ev "GAP wait ${need}s"; sleep "${need}"; }
   fi
   gate "attempt${a}-pre"
-  sha_ok "attempt${a}-start" || { last_end=$(date +%s); ev "SESSION_DISCARD attempt=${a} (sha)"; continue; }
+  require_sha "attempt${a}-start"
   ev "SESSION_START attempt=${a}"
   rot_base=$((${#good[@]} * 5))
   fail=0
@@ -206,7 +211,8 @@ for ((a = start_attempt; a <= 5; a++)); do
     done
   fi
   last_end=$(date +%s)
-  if [ "${fail}" -eq 0 ] && sha_ok "attempt${a}-end"; then
+  require_sha "attempt${a}-end"
+  if [ "${fail}" -eq 0 ]; then
     good+=("${a}")
     ev "SESSION_OK attempt=${a} session=${#good[@]}"
   else
@@ -230,5 +236,8 @@ if [ "${#good[@]}" -ge 2 ]; then
   agg_rc=$?
   ev "AGGREGATE rc=${agg_rc}"
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
+else
+  echo "- 判定: undecided（有効なセッションが ${#good[@]} で 2 未満。未検証）" > "${OUT}/agg/judge.md"
+  ev "NO_JUDGE good=${#good[@]}"
 fi
 ev "ALL_DONE"

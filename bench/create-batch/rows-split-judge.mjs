@@ -5,7 +5,7 @@
 //
 // 採否は rows-judge.mjs の decide をそのまま使い、対象を split に読み替える。inert は原因の切り分けの参考表だけに使い、採否には渡さない。
 import { fileURLToPath } from "node:url";
-import { readJsonl } from "../stage-timing/aggregate.mjs";
+import { mean, readJsonl } from "../stage-timing/aggregate.mjs";
 import { THRESH, decide as decideBatch, fmt, opMean, pairDiffs, render as renderBatch, summarize, totalMean } from "./rows-judge.mjs";
 
 export const CONFIGS = ["main", "main-aa", "split", "inert"];
@@ -16,9 +16,16 @@ export const decide = (runs, ext = {}) => decideBatch(asBatch(runs), ext);
 /** 差 a − b が規則 3 と同じ基準（有意かつ閾値以上）で遅ければ真。 */
 const slower = (o, t) => (o.sig && o.median >= THRESH.nonregOp) || (t.sig && t.median >= THRESH.nonregTotal);
 
-/** op ごとの参考値。正なら左の構成が遅い。 */
+/** 1 ランの create の layout の反復平均（ms）。 */
+const layoutMean = (run) => mean(run.ops.create.layout_ms);
+
+/** create の layout だけの差 a − b の参考値。正なら b が速い。採否に使わない。 */
+export const layoutReference = (runs) =>
+  [["main", "split"], ["main", "inert"], ["inert", "split"]].map(([a, b]) => ({ pair: `${a} − ${b}`, s: summarize(pairDiffs(runs[a], runs[b], layoutMean)) }));
+
+/** op ごとの参考値。正なら左の構成が遅い。最後の main-aa − main は A/A で、update の読み方には使わない。 */
 export function reference(runs) {
-  const pairs = [["split", "main"], ["inert", "main"], ["split", "inert"]];
+  const pairs = [["split", "main"], ["inert", "main"], ["split", "inert"], ["main-aa", "main"]];
   return ["create", "update", "clear"].map((op) => ({
     op,
     cells: pairs.map(([a, b]) => {
@@ -47,6 +54,8 @@ export function render(runs, ext = {}) {
     for (const c of r.cells) L.push(`| ${r.op} | ${c.pair} | ${cell(c.o)} | ${fmt(c.o.p, 4)} | ${cell(c.t)} | ${fmt(c.t.p, 4)} | ${c.slower ? "はい" : "-"} |`);
   }
   L.push("", `- update の差の読み方: ${readUpdate(ref)}`);
+  L.push("", "参考: create の layout（`layout_ms`）だけの差（採否に使わない。正なら右の構成が速い）", "", "| 比較 | 中央値 [範囲] ms | 正/負 | p |", "|---|---|---|---|");
+  for (const { pair, s } of layoutReference(runs)) L.push(`| ${pair} | ${cell(s)} | ${s.pos}/${s.neg} | ${fmt(s.p, 4)} |`);
   return L.join("\n");
 }
 
