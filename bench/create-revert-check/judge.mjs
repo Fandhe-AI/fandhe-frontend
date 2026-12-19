@@ -5,10 +5,8 @@
 //
 // 各ファイルは 1 行 = 1 ラン（セッション, ラウンド順）。差 d = 戻した構成 − 残した構成（正なら変更が効いている）に、両側の符号検定をかける。
 import { fileURLToPath } from "node:url";
-import { mean } from "../stage-timing/aggregate.mjs";
-import { readJsonl } from "../stage-timing/aggregate.mjs";
+import { mean, median, range, readJsonl } from "../stage-timing/aggregate.mjs";
 import { signTest } from "../clear-stage-timing/aggregate.mjs";
-import { median, range } from "../stage-timing/aggregate.mjs";
 
 export { signTest };
 export const ALPHA = 0.05;

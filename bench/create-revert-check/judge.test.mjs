@@ -44,12 +44,8 @@ assert.equal(decide(make({ eff: fx(0, 0.05) })).decision, "revert-4564");
   // 単独は両方改善、both も改善。中央値が等しいので #4564 を優先して残す。
   assert.equal(decide(make({ eff })).decision, "revert-4565");
 }
-// 5. 合わせた効果で分けられない
-{
-  const eff = { main: 0, "main-aa": 0, no4564: 0, no4565: 0, none: 0.05 };
-  const r = decide(make({ eff: { ...eff, none: 0.004 } }));
-  assert.equal(r.decision, "revert-both", "合わせでも閾値未満なら両方戻す");
-}
+// 5. 合わせても閾値未満なら両方戻す
+assert.equal(decide(make({ eff: { main: 0, "main-aa": 0, no4564: 0, no4565: 0, none: 0.004 } })).decision, "revert-both");
 // 5. 個別も単独も閾値未満だが合わせると届く: 分けられない
 {
   const r = decide(make({ eff: { main: 0, "main-aa": 0, no4564: 0.003, no4565: 0.003, none: 0.006 } }));

@@ -78,10 +78,21 @@ gzip と確保の件数は記録項目で、合否には使わない。残す場
 | none | 71,785 | 32,297 | 27,278 | 35,923 | 5,008 / 1,008 | 10,002 |
 
 - `main` の合計 gzip 36,240 B は §59.5 と一致する。#4564 は gzip +67 B、#4565 は +257 B、合わせて +317 B（§59 の +315 B は版の差による数 B の違いを含む）
-- #4565 は create の再確保を 1,008 から 11 へ減らす（件数は決定的）が、時間は A/A と区別できない。#4564 は件数を変えない。update・clear の件数は全構成で同じ
+- #4565 は create の再確保を 1,008 から 11 へ減らす（件数は決定的）が、時間は A/A と区別できない。#4564 は件数を変えない。update・clear の件数は、中央値が全構成で同じ（clear は決定的。update は反復で揺れ、再確保の最大値は main・no4564 が 98、no4565・none が 100）
 - 件数の減少は時間の改善に届かず、gzip は増えるので、両方戻す
 
-**戻した後の製品**: `crates/wasm-client/src` を `none` と同じソースへ戻し（`find_slot_at` と `find_slot_at_same_ref_and_copied_value_match_find_slot`、`create_with_varying_value_lengths_keeps_content_and_prev_values` の挙動テストは残す）、wasm-client 0.14.4・wasm-full 0.61.4・cli 0.5.71 とした。戻した製品の gzip は、公開ビルドの `none` と同じ条件で CI の payload 計測に委ねる（本計測では未測定。版の文字列の違いによる数 B の差が出る）。
+**戻した後の製品**: `crates/wasm-client/src` を `none` と同じソースへ戻し（`find_slot_at` と `find_slot_at_same_ref_and_copied_value_match_find_slot`、`create_with_varying_value_lengths_keeps_content_and_prev_values` の挙動テストは残す）、wasm-client 0.14.4・wasm-full 0.61.4・cli 0.5.71 とした。
+
+戻した製品（コミット `adb2f1834`）の gzip は、計測機とは別の開発機（Apple M4 Max、rustc 1.100.1）で、同じ pin（wasm-bindgen 0.2.127、wasm-opt 116）の `bench/csr/fandhe/build.sh` でビルドして測った。比較のため `main` と `none` も同じ開発機でビルドし直した。
+
+| 構成（開発機でのビルド） | wasm raw | wasm gzip | wasm Brotli | 合計 gzip |
+|---|---|---|---|---|
+| main | 72,664 | 32,617 | 27,521 | 36,241 |
+| none | 71,784 | 32,298 | 27,298 | 35,922 |
+| 戻した製品 | 71,784 | 32,298 | 27,298 | 35,922 |
+
+- 戻した製品の wasm は `none` とバイト単位で一致し（sha256 `1da6c64a…`）、合計 gzip は `main` から 319 B 減った
+- 計測機の表とは合計 gzip が 1 B ずれ、wasm の sha256 も一致しない（原因は切り分けていない）。差は同じ環境どうしで取る
 
 ### 61.5 限界
 
