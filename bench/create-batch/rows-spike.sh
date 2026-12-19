@@ -5,14 +5,14 @@
 # - batch だけ snippets/（inline_js の別ファイル）が出る。他の JS と同じ esbuild で minify する。
 #
 # 使い方:
-#   bash bench/create-rows/rows-spike.sh check      # ビルドせず、全パッチが BASE に当たり印が付くかだけ確かめる
-#   bash bench/create-rows/rows-spike.sh build      # 全構成をビルドし sha256 を表示（SPIKE_ONLY="<構成> ..." で絞る）
-#   bash bench/create-rows/rows-spike.sh counters   # 構成ごとに BENCH_ALLOC_COUNTER=1 の別ビルドを作り、確保・DOM 呼び出しの件数を採る
+#   bash bench/create-batch/rows-spike.sh check      # ビルドせず、全パッチが BASE に当たり印が付くかだけ確かめる
+#   bash bench/create-batch/rows-spike.sh build      # 全構成をビルドし sha256 を表示（SPIKE_ONLY="<構成> ..." で絞る）
+#   bash bench/create-batch/rows-spike.sh counters   # 構成ごとに BENCH_ALLOC_COUNTER=1 の別ビルドを作り、確保・DOM 呼び出しの件数を採る
 # 前提: bench/create-revert-check/spike.sh と同じ（pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts）。
 set -euo pipefail
 
 BASE="96bb3cf1104f6f6ce4bf09667b17363d0b184130"
-# 構成名:当てる逆差分（空白区切り、左から順）。main-aa は main の成果物の複製（版の印だけ違う A/A 対照）。
+# 構成名:当てるパッチ（空白区切り、左から順）。main-aa は main の成果物の複製（版の印だけ違う A/A 対照）。
 VARIANTS=(
   "main:-"
   "main-aa:-"
@@ -25,7 +25,7 @@ stash_dir="${repo_root}/bench/.tmp/create-rows"
 
 sha() { shasum -a 256 "$1" | awk '{print $1}'; }
 
-# 構成を識別する版数の印（validate-run.mjs の suffixOf と同じ）。
+# 構成を識別する版数の印（rows-validate-run.mjs の suffixOf と同じ）。
 suffix_of() { echo "+spike-$1"; }
 
 # BASE を ${tmp}/work へ展開し、パッチを順に当てる。tree は fandhe（ビルド用）か full（counters 用）。

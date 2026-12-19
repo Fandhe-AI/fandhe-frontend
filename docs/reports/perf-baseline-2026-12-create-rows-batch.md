@@ -55,7 +55,7 @@
 
 ### 63.4 結果（計測コミット `8eb44e5e5`、3 セッション・n=15）
 
-計測は 2026-12-20、`rows-session.sh` の 1 回の起動で、試行 3 回・すべて有効（無効ラン 0、ビルドの sha256 はセッションの前後で一致）。生データは [`assets/create-rows-batch-4575/`](assets/create-rows-batch-4575/)。ビルド直後の決定的な確認（`rows-precheck.sh`）では、main と batch の create 後の DOM の形が同じで、batch の短いランの `rows_ok`・`escape_ok` は真だった。
+計測は 2026-12-20、`rows-session.sh` の 1 回の起動で、試行 3 回・すべて有効（無効ラン 0、ビルドの sha256 はセッションの前後で一致）。生データは [`assets/create-rows-batch-4575/`](assets/create-rows-batch-4575/)（`judge.md` は、計測後に payload と安全面の入力を付けて判定し直した出力。`rows-session.sh` の自動出力は、この 2 つが未入力なので undecided になる）。ビルド直後の決定的な確認（`rows-precheck.sh`）では、main と batch の create 後の DOM の形が同じで、batch の短いランの `rows_ok`・`escape_ok` は真だった。
 
 | 比較（差 d = main − batch、正なら batch が速い） | 中央値 [範囲] ms | 正/負 | p | 規則 |
 |---|---|---|---|---|
@@ -71,9 +71,9 @@
 
 ランの中央値（ms）: create_op は main 1.326・batch 0.912、create（op + layout）は main 6.833・batch 6.388、update_op は main 0.112・batch 0.122。
 
-- payload（規則 4）: 合計 gzip は main 35,860 B、batch 39,315 B（+3,455 B。wasm +2,686、glue +242、`snippets/…/inline0.js` +527）。leptos の 41,572 B（§59.5。`bench/csr/leptos` は `a0e174ce7` から差分なし）未満で合格。Brotli は main 30,454 B、batch 33,334 B
+- payload（規則 4）: 合計 gzip は main 35,860 B、batch 39,315 B（+3,455 B。wasm +2,686、glue +242、`snippets/…/inline0.js` +527）。leptos の 41,572 B（§59.5。`bench/csr/leptos` は `a0e174ce7` から差分なし）未満で合格。Brotli は main 30,454 B、batch 33,334 B。ファイル別の値は `sizes.md`（`build-sha.txt` と sha256 が一致する成果物に `rows-sizes.mjs` をかけた出力）
 - 安全面（規則 5）: JS は固定機能の関数 1 つで、命令列を解釈せず、モジュール状態を持たない。書き込みは `nodeValue` だけ。ただし `wasm-pack test`（ブラウザのテスト）は計測機・手元のどちらでも実行していない（chromedriver 無し）ため、一括経路の実行時の検証（非 ASCII・型違い・XSS ペイロードの専用テスト）は**未検証**。ネイティブの `cargo test`（wasm-client 38 件）・`cargo clippy -D warnings`（wasm32）は通った
-- 件数（`rows-spike.sh counters`、1,000 行、記録項目）: 確保は main 5,008 回・0.70 MB、batch 4,014 回・1.41 MB。DOM 呼び出しは JS 内の呼び出しも数えるため両構成とも 10,002 回で、境界呼び出しの減少の証拠にはならない。境界呼び出しの回数は、コードから数えると main は 1 行あたり約 9 回（`cloneNode`・`firstChild`×3・`nextSibling`・`nodeType`×2・`nodeValue`×2・`appendChild`）、batch は 1 チャンクあたり 1 回
+- 件数（`rows-spike.sh counters`、1,000 行、記録項目）: 確保は main 5,008 回・0.70 MB、batch 4,014 回・1.41 MB。DOM 呼び出しは JS 内の呼び出しも数えるため両構成とも 10,002 回で、境界呼び出しの減少の証拠にはならない。境界呼び出しの回数は、コードから数えると main は 1 行あたり約 10 回（`cloneNode`・`firstChild`×3・`nextSibling`・`nodeType`×2・`nodeValue`×2・`appendChild`）、batch は 1 チャンクあたり 1 回
 - main の create の約 0.45 ms の短縮は、§59 の vanilla との差（約 0.97 ms）の約半分に相当する（vanilla は今回測っていない）
 
 ### 63.5 採否

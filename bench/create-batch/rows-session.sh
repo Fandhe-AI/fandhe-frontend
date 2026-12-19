@@ -2,14 +2,14 @@
 # bench/create-batch/rows-session.sh: create の行の一括生成（rows.patch）を測る 3 構成のセッションを、静かさの確認つきで回す計測ドライバー（#4575）。
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/create-batch/rows-session.sh <出力ディレクトリ>
-#   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
+#   再開時は同じ出力ディレクトリを渡すと build-sha.txt（ビルド直後の確認に合格したときだけ書く）のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と judge.md）
 # - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に失敗
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
-OUT="${1:?usage: session.sh <out-dir>}"
+OUT="${1:?usage: rows-session.sh <out-dir>}"
 RAW="${OUT}/raw"
 EV="${RAW}/events.log"
 QL="${RAW}/quiet.log"
@@ -128,12 +128,13 @@ ev "BUILD_START"
 if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${script_dir}/rows-spike.sh" build; } > "${RAW}/build.log" 2>&1; then
   ev "BUILD_FAIL"; exit 4
 fi
-sha_all > "${OUT}/build-sha.txt"
 ev "BUILD_DONE"
 if ! bash "${script_dir}/rows-precheck.sh" "${D}" "${OUT}/precheck" > "${RAW}/precheck.log" 2>&1; then
   ev "PRECHECK_FAIL"; exit 6
 fi
 ev "PRECHECK_OK"
+# 使い回しの印になる build-sha.txt は、確認に合格したビルドにだけ書く（不合格の後の再実行はビルドからやり直す）。
+sha_all > "${OUT}/build-sha.txt"
 fi
 
 good=()
