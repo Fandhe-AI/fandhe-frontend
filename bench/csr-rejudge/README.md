@@ -25,7 +25,7 @@ node bench/update-jitter/sanitize.mjs <出力ディレクトリ>/agg <assets の
 ```
 
 - ビルドは `bench/csr` で `npm ci --ignore-scripts`（REQ-12）→ `fandhe/build.sh` → `node bench/csr/build.mjs` → `leptos/build.sh` → `fandhe-thin/build.sh`
-- 終了コード: 0 = 完了、3 = 静かさの待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗。再開は同じ出力ディレクトリを渡す（ビルドを使い回す）。状態の引き継ぎ用の環境変数は `session.sh` の冒頭を参照
+- 終了コード: 0 = 完了、3 = 静かさの待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗、6 = 有効なセッションが必要数に届かない（判定なし）。再開は同じ出力ディレクトリを渡す（ビルドを使い回す）。状態の引き継ぎ用の環境変数は `session.sh` の冒頭を参照
 - 試験用の短縮（`F_RUNS`・`ROUNDS_N`・`SESSIONS_WANTED`・`GAP_S`・`GATE_PASSES`・`GATE_SLEEP_S`・`SETTLE_S`・`QUIET_ARGS`）の既定値が規則の値である。短縮した出力は報告に使わない
 - 匿名化の照合: 写した後は、出力ディレクトリに絶対パス（`/Users/`・`/home/`・`/private/`）が残っていないことを `grep -rn` で確かめる
 

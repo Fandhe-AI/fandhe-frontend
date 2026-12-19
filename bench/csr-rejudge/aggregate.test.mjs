@@ -125,6 +125,13 @@ try {
   assert.ok(all.includes("### 組 F") && all.includes("### 組 S"));
   assert.ok(all.includes("不合格（1 位 6.0"));
   assert.ok(all.includes("非退行"));
+  assert.ok(!all.includes("条件付き"));
+  writeFileSync(join(dir, "F-hits.txt"), "1\n");
+  const hit = render(dir);
+  assert.ok(hit.includes("7 種。条件付き（静かさの当たり 1 回の組を採った）"));
+  assert.ok(hit.includes("（条件付き: 組 F が静かさに 1 回当たった）"));
+  writeFileSync(join(dir, "F-hits.txt"), "x\n");
+  assert.throws(() => render(dir), /invalid F-hits\.txt/);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

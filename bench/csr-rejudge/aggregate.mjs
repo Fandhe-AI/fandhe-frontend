@@ -4,7 +4,7 @@
 //   node bench/csr-rejudge/aggregate.mjs <ディレクトリ>
 //
 // ディレクトリ内: 組 S = s<試行>-r<ラウンド>-<fw>.jsonl（1 ファイル 1 ラン）、組 F = csr-F<組>-run<k>.jsonl（1 ファイル 7 種）と
-// payload-F<組>.jsonl、任意で leptos-sha.txt。値は各ランの要約統計（p50_ms・p95_ms・mean_ms）から求め、個々の反復は使わない。
+// payload-F<組>.jsonl、任意で leptos-sha.txt・F-hits.txt（採った組 F の当たり数）。値は各ランの要約統計（p50_ms・p95_ms・mean_ms）から求め、個々の反復は使わない。
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -283,8 +283,10 @@ export function payloadVerdict(rows, leptosSha) {
   return { fandhe: f, leptos: l, pass, limit, conditions, regression, diffS52: f - PAYLOAD.baseGzip, diffS47: f - PAYLOAD.s47Gzip };
 }
 
-export function renderF(f, payloadRows, leptosSha) {
-  const L = [`組 F（csr-F${f.set}）: 有効なラン ${f.runs.length}、7 種`, ""];
+/** hits は採った組 F の静かさの当たり数。1 以上なら組 F を「条件付き」と書く（§59.1 の 2）。 */
+export function renderF(f, payloadRows, leptosSha, hits = 0) {
+  const cond = hits > 0 ? `。条件付き（静かさの当たり ${hits} 回の組を採った）` : "";
+  const L = [`組 F（csr-F${f.set}）: 有効なラン ${f.runs.length}、7 種${cond}`, ""];
   L.push("| 系列 | " + FRAMEWORKS.join(" | ") + " | fandhe の合否（参考） |", `|---|${FRAMEWORKS.map(() => "---").join("|")}|---|`);
   for (const s of SERIES) {
     const fs = fStats(f.runs, key(s));
@@ -299,7 +301,8 @@ export function renderF(f, payloadRows, leptosSha) {
   if (payloadRows) {
     const p = payloadVerdict(payloadRows, leptosSha);
     L.push("", "payload（total_gzip）", "", "| FW | gzip B |", "|---|---|", ...payloadRows.map((r) => `| ${r.framework} | ${r.total_gzip} |`));
-    L.push("", `fandhe ${p.fandhe} B、leptos ${p.leptos} B。判定: ${p.pass ? "合格" : "不合格"}${p.conditions.length ? `（条件付き: ${p.conditions.join("、")}）` : ""}。§52 からの差 ${p.diffS52 >= 0 ? "+" : ""}${p.diffS52} B（上限 ${p.limit} B）で「${p.regression}」。§47 の 34,353 B との差 ${p.diffS47 >= 0 ? "+" : ""}${p.diffS47} B（参考）。`);
+    const pc = hits > 0 ? [`組 F が静かさに ${hits} 回当たった`, ...p.conditions] : p.conditions;
+    L.push("", `fandhe ${p.fandhe} B、leptos ${p.leptos} B。判定: ${p.pass ? "合格" : "不合格"}${pc.length ? `（条件付き: ${pc.join("、")}）` : ""}。§52 からの差 ${p.diffS52 >= 0 ? "+" : ""}${p.diffS52} B（上限 ${p.limit} B）で「${p.regression}」。§47 の 34,353 B との差 ${p.diffS47 >= 0 ? "+" : ""}${p.diffS47} B（参考）。`);
   }
   return L.join("\n");
 }
@@ -310,7 +313,10 @@ export function render(dir) {
   if (f) {
     const pf = readdirSync(dir).find((n) => /^payload-F\d+\.jsonl$/.test(n));
     const sha = existsSync(join(dir, "leptos-sha.txt")) ? readFileSync(join(dir, "leptos-sha.txt"), "utf8").trim() : undefined;
-    parts.push("### 組 F", "", renderF(f, pf ? readJsonl(join(dir, pf)) : null, sha));
+    const hp = join(dir, "F-hits.txt");
+    const hits = existsSync(hp) ? Number(readFileSync(hp, "utf8").trim()) : 0;
+    if (!Number.isInteger(hits) || hits < 0) throw new Error(`invalid F-hits.txt: ${readFileSync(hp, "utf8").trim()}`);
+    parts.push("### 組 F", "", renderF(f, pf ? readJsonl(join(dir, pf)) : null, sha, hits));
   }
   const runs = loadRuns(dir);
   if (runs.length) parts.push("", "### 組 S", "", renderS(runs));

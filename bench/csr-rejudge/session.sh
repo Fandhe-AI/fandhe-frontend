@@ -4,8 +4,8 @@
 # - 使い方: bash bench/csr-rejudge/session.sh <出力ディレクトリ>
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha は組・セッションの前後で照合する）。
 #   WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の終了 epoch）・GOOD（採れた試行番号の空白区切り）・SKIP_F=1（組 F を飛ばし、採る組は raw/F*.status から決める）で状態を引き継ぐ
-# - 出力: raw/（ランごとの JSONL・run-events.log・run-status.log・quiet.log）、agg/（採った組 F・組 S のファイルと aggregate.md）
-# - 終了コード: 0 = 完了、3 = 待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗
+# - 出力: raw/（ランごとの JSONL・run-events.log・run-status.log・quiet.log）、agg/（採った組 F・組 S のファイル、F-hits.txt と aggregate.md）
+# - 終了コード: 0 = 完了、3 = 待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗、6 = 有効なセッションが必要数に届かない（判定なし）
 # - 他の利用者のプロセスは止めない（kill・pkill・killall を使わない）。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
 # - 試験用の短縮: SETTLE_S・F_RUNS・ROUNDS_N・SESSIONS_WANTED・GAP_S・GATE_PASSES・GATE_SLEEP_S・QUIET_ARGS（既定が §59.1 の値）
 set -uo pipefail
@@ -250,6 +250,8 @@ assemble() {
   done
   cp "${RAW}/payload-F${pf}.jsonl" "${OUT}/agg/" || { ev "ASSEMBLE_FAIL payload"; exit 5; }
   cp "${OUT}/leptos-sha.txt" "${OUT}/agg/" || { ev "ASSEMBLE_FAIL leptos-sha"; exit 5; }
+  # 採った組の当たり数。aggregate.mjs が 1 以上なら組 F を「条件付き」と書く（§59.1 の 2）。
+  cut -d' ' -f1 "${RAW}/F${pf}.status" > "${OUT}/agg/F-hits.txt" || { ev "ASSEMBLE_FAIL F-hits"; exit 5; }
   for a in "$@"; do
     for ((k = 1; k <= ROUNDS_N; k++)); do
       for fw in fandhe vanilla preact react vue svelte lit; do
@@ -345,5 +347,6 @@ if [ "${#good[@]}" -ge "${SESSIONS_WANTED}" ]; then
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
 else
   ev "INCOMPLETE good=${#good[@]} (need ${SESSIONS_WANTED}; no verdict)"
+  exit 6
 fi
 ev "ALL_DONE"
