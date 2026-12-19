@@ -1,12 +1,12 @@
 # bench/clear-stage-timing
 
 CSR の clear の fandhe と vanilla の差を、clear_op の段ごとに測り、`textContent` の差の原因を構成の差で絞る計測専用スパイク（#4531 で作り、#4555 で今の main へ作り直し）。
-製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。結果と判定規則は `docs/reports/perf-baseline-2026-12-clear-stage-remeasure.md`。
+製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。結果と判定規則は `docs/reports/perf-baseline-2026-12-clear-stage-remeasure.md`（§58）と、#4576 の原因調査 `docs/reports/perf-baseline-2026-12-clear-text-content-cause.md`（§61）。
 §48 の値と旧構成（近道・解放を窓の外へ移す案）は BASE `9b12ae44c` と、#4555 の直前のコミットの `bench/clear-stage-timing/` で再現する。
 
 ## 構成
 
-BASE は `spike.sh` の `BASE`（固定の完全な sha）。1 ラウンドは次の 9 ラン（各 `--reps 100`、1 ラン 1 プロセス）。
+§58 の構成と BASE は `70a6533d6` の同ディレクトリで再現する。BASE は `spike.sh` の `BASE`（固定の完全な sha）。1 ラウンドは次の 15 ラン（各 `--reps 100`、1 ラン 1 プロセス）。
 
 | 構成 | モード | パッチ | 内容 |
 |---|---|---|---|
@@ -18,6 +18,13 @@ BASE は `spike.sh` の `BASE`（固定の完全な sha）。1 ラウンドは�
 | `vanilla-clone-timed` | marks | `vanilla-clone-marks` + `vanilla-shape` | さらに雛形の `cloneNode`・`firstChild`/`nextSibling` の走査・`nodeValue` で行を組み立てる |
 | `vanilla-like-timed` | marks | `vanilla-like-marks` + `vanilla-shape` | さらに行ごとに `tr` とテキストノード 2 個の参照を保持し、clear で捨てる |
 | `vanilla-like` | plain | `vanilla-like` + `vanilla-shape` | 上のマークなし（clear 全体の対の差に使う） |
+| `fandhe-norefs-timed` | marks | `clear-marks` + `fandhe-norefs` | 診断専用。行の生成後に `root`・スロットの参照を `undefined` へ替える。更新は clear してから作り直す |
+| `fandhe-sharedref-timed` | marks | `clear-marks` + `fandhe-sharedref` | 診断専用。同じ参照をコンテナのハンドルの複製へ替える |
+| `fandhe-jsset-timed` | marks | `clear-marks` + `fandhe-jsset` | 診断専用。clear で JS から先に `tbody` の `textContent` を空にしてから `bench_clear()` を呼ぶ |
+| `vanilla-map-timed` / `vanilla-weakref-timed` / `vanilla-extable-timed` | marks | `vanilla-like-marks` + `vanilla-hold-*` + `vanilla-shape` | 保持の持ち方を Map・WeakRef・externref テーブルへ替える |
+| `vanilla-page-timed` | marks | `vanilla-like-marks` + `vanilla-hold-extable` + `../create-stage-timing/vanilla-page` | extable + ページ骨格を fandhe にそろえる |
+
+診断専用の fandhe 構成は削減候補ではない（dist へ置く経路を作らない）。
 
 マーク入りの vanilla 変種の版数は `+spike-<構成>+spike-vclear-timed`（run.mjs は末尾で profile を判定する）。
 

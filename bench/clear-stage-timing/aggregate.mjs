@@ -3,6 +3,7 @@
 //
 //   node bench/clear-stage-timing/aggregate.mjs --fandhe-base f --fandhe-marks f --vanilla-base f --vanilla-marks f \
 //     [--vanilla-shape f] [--vanilla-clone f] [--vanilla-like f] [--vanilla-like-plain f]
+//     [--fandhe-norefs f] [--fandhe-sharedref f] [--fandhe-jsset f] [--vanilla-map f] [--vanilla-weakref f] [--vanilla-extable f] [--vanilla-page f] [--fandhe-full f]
 //
 // 各ファイルは 1 行 = 1 ラン（ラウンド順）。値は反復の平均をランごとに出し、ラウンド間の下側中央値と範囲で示す。
 // 対はラウンド単位（同じ行番号どうし）で組み、正確な両側の符号検定（p < 0.05）で判定する。判定規則は報告（docs/reports/perf-baseline-2026-12-clear-stage-remeasure.md）の判定規則が正。
@@ -132,6 +133,94 @@ export function conclusionText(g, st) {
   return st.conclusion ?? "どの段も差なし（または undecided）";
 }
 
+
+/** text_content 区間の対の差の判定。"差あり" | "差なし" | "undecided"。adj は Holm 補正後の p（省略時は素の p）。 */
+export function textVerdict(a, b, adj) {
+  if (!a || !b) return { label: "未実施", skipped: true };
+  const s = summarize(pairDiffs(a, b, textMean));
+  const p = adj === undefined ? s.p : adj(s.p);
+  const label = !s.decided ? "undecided" : p < ALPHA && Math.abs(s.median) >= MIN_EFFECT_MS ? "差あり" : "差なし";
+  return { ...s, p, label };
+}
+
+/** Holm 補正（2 検定）。小さい方の p を 2 倍、大きい方は max(補正後の小さい方, 自分)。 */
+export function holm2(p1, p2) {
+  const lo = Math.min(p1, p2);
+  const adjLo = Math.min(1, 2 * lo);
+  const adjHi = Math.max(adjLo, Math.max(p1, p2));
+  return p1 <= p2 ? [adjLo, adjHi] : [adjHi, adjLo];
+}
+
+/** 結論の表（報告の判定規則）。P1/P2 のラベルから文を返す。 */
+export function causeConclusion(p1, p2, restLabel) {
+  if (p1 === "undecided" || p2 === "undecided") return "未検証";
+  if (p1 === "差あり" && p2 === "差あり") return `参照の保持が原因の一部か全部（fandhe-norefs − vanilla-clone が${restLabel === "差なし" ? "差なしなので全部" : "差ありなので一部。残差を併記"}）`;
+  if (p1 === "差あり") return "fandhe 側の参照が効くが、vanilla の模擬では再現しない。機構は未検証";
+  if (p2 === "差あり") return "保持は vanilla では効くが、fandhe の差の原因とは言えない";
+  return "仮説は支持されない";
+}
+
+/** 説明できた量 ÷ (fandhe-timed − vanilla-timed) をラウンドごとに出す。分母が 0 以下のラウンドは除く。 */
+export function explainedFractions(num, fm, vm) {
+  const n = Math.min(num.length, fm.length, vm.length);
+  const out = [];
+  for (let k = 0; k < n; k += 1) {
+    const den = textMean(fm[k]) - textMean(vm[k]);
+    if (den > 0) out.push(num[k] / den);
+  }
+  return out;
+}
+
+/** 原因の判定（P1・P2・内訳・補助）。必要な構成が足りなければ null を返す。 */
+export function cause(r) {
+  const g = gap(r.fb, r.vb);
+  const prem = textVerdict(r.fm, r.vm);
+  const base = { premise: g.reproduced && prem.label === "差あり", g, prem };
+  if (!r.fn || !r.vc || !r.vx) return { ...base, conclusion: "未検証（構成が揃っていない）" };
+  const raw1 = textVerdict(r.fm, r.fn);
+  const raw2 = textVerdict(r.vx, r.vc);
+  const [a1, a2] = holm2(raw1.p ?? 1, raw2.p ?? 1);
+  const p1 = textVerdict(r.fm, r.fn, () => a1);
+  const p2 = textVerdict(r.vx, r.vc, () => a2);
+  const rest = textVerdict(r.fn, r.vc);
+  const conclusion = base.premise ? causeConclusion(p1.label, p2.label, rest.label) : "原因未検証（G の再現と fandhe − vanilla の text_content の差が前提）";
+  const aux = {
+    sharedref: p1.label === "差あり" ? textVerdict(r.fm, r.fs) : null,
+    map: textVerdict(r.vmap, r.vc),
+    weakref: textVerdict(r.vw, r.vc),
+    extable: textVerdict(r.vx, r.vc),
+    page: textVerdict(r.vpg, r.vx),
+    jsset: textVerdict(r.fm, r.fj),
+  };
+  const frac = {
+    refs: explainedFractions(pairDiffs(r.fm, r.fn, textMean), r.fm, r.vm),
+    holdVanilla: explainedFractions(pairDiffs(r.vx, r.vc, textMean), r.fm, r.vm),
+  };
+  return { ...base, p1, p2, rest, aux, frac, conclusion };
+}
+
+
+const frow = (name, v) => `| ${name} | ${v.skipped ? "未実施" : `${fmt(v.median)} [${fmt(v.range[0])}, ${fmt(v.range[1])}]`} | ${v.skipped ? "-" : `${v.pos}/${v.neg}`} | ${v.skipped ? "-" : fmt(v.p, 4)} | ${v.label} |`;
+const fracCell = (f) => (f.length === 0 ? "算出不可" : `${fmt(median(f), 2)} [${fmt(Math.min(...f), 2)}, ${fmt(Math.max(...f), 2)}]`);
+
+function renderCause(r) {
+  const c = cause(r);
+  const L = ["### text_content の差の原因", ""];
+  L.push(`前提（G が再現し、fandhe-timed − vanilla-timed が差あり）: ${c.premise ? "成立" : "不成立"}`, "");
+  if (c.p1) {
+    L.push("| 検定 | text_content の差 ms 中央値 [範囲] | 正/負 | p（Holm 補正後） | 判定 |", "|---|---|---|---|---|");
+    L.push(frow("P1: fandhe-timed − fandhe-norefs", c.p1), frow("P2: vanilla-extable − vanilla-clone", c.p2), "");
+    L.push("| 補助（補正なし。単独では原因と断定しない） | text_content の差 ms 中央値 [範囲] | 正/負 | p | 判定 |", "|---|---|---|---|---|");
+    L.push(frow("残り: fandhe-norefs − vanilla-clone", c.rest));
+    if (c.aux.sharedref) L.push(frow("内訳: fandhe-timed − fandhe-sharedref", c.aux.sharedref));
+    L.push(frow("持ち方: vanilla-map − vanilla-clone", c.aux.map), frow("持ち方: vanilla-weakref − vanilla-clone", c.aux.weakref), frow("持ち方: vanilla-extable − vanilla-clone", c.aux.extable));
+    L.push(frow("ページ骨格: vanilla-page − vanilla-extable", c.aux.page), frow("呼ぶ側: fandhe-timed − fandhe-jsset", c.aux.jsset), "");
+    L.push(`説明できた割合（÷ fandhe-timed − vanilla-timed、ラウンドごとの中央値 [範囲]。要因どうしは重なりうるので足し合わせない）: 参照を外す ${fracCell(c.frac.refs)}、vanilla に同じ持ち方 ${fracCell(c.frac.holdVanilla)}。`, "");
+  }
+  L.push(`結論: ${c.conclusion}`, "");
+  return L;
+}
+
 export function render(r) {
   const L = [];
   const g = gap(r.fb, r.vb);
@@ -158,6 +247,7 @@ export function render(r) {
     L.push(`| ${expr} | ${label} | ${cell(s)} | ${s.pos}/${s.neg} | ${fmt(s.p, 4)} | ${verdict} |`);
   });
   L.push("", `結論（境界を除く最初の「差あり」）: ${conclusionText(g, st)}`, "");
+  L.push(...renderCause(r));
   if (r.vlp) {
     const a = summarize(pairDiffs(r.vlp, r.vb, opMean));
     const b = summarize(pairDiffs(r.fb, r.vlp, opMean));
@@ -169,7 +259,7 @@ export function render(r) {
 }
 
 function parse(argv) {
-  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-shape": "vs", "--vanilla-clone": "vc", "--vanilla-like": "vl", "--vanilla-like-plain": "vlp" };
+  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-shape": "vs", "--vanilla-clone": "vc", "--vanilla-like": "vl", "--vanilla-like-plain": "vlp", "--fandhe-norefs": "fn", "--fandhe-sharedref": "fs", "--fandhe-jsset": "fj", "--vanilla-map": "vmap", "--vanilla-weakref": "vw", "--vanilla-extable": "vx", "--vanilla-page": "vpg", "--fandhe-full": "ff" };
   const out = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = m[argv[i]];
@@ -183,7 +273,7 @@ function parse(argv) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const r = parse(process.argv.slice(2));
-    for (const k of ["fm", "vm", "vs", "vc", "vl"]) (r[k] ?? []).forEach((run, i) => { if (!identityOk(run)) throw new Error(`${k} run ${i + 1}: section sum differs from op mean by more than 1%`); });
+    for (const k of ["fm", "vm", "vs", "vc", "vl", "fn", "fs", "fj", "vmap", "vw", "vx", "vpg"]) (r[k] ?? []).forEach((run, i) => { if (!identityOk(run)) throw new Error(`${k} run ${i + 1}: section sum differs from op mean by more than 1%`); });
     console.log(render(r));
   } catch (e) {
     console.error(`[clear-aggregate] ${e.message}`);

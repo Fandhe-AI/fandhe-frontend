@@ -1,0 +1,13 @@
+diff --git a/bench/csr/apps/vanilla/main.js b/bench/csr/apps/vanilla/main.js
+index 3cd985c..994d996 100644
+--- a/bench/csr/apps/vanilla/main.js
++++ b/bench/csr/apps/vanilla/main.js
+@@ -45,7 +45,7 @@ function render() {
+     if (t0.nodeType !== 3 || t1.nodeType !== 3) throw new Error("template shape mismatch");
+     t0.nodeValue = String(row.id);
+     t1.nodeValue = row.label;
+-    held.push(tr, t0, t1);
++    held.push(new WeakRef(tr), new WeakRef(t0), new WeakRef(t1));
+     frag.appendChild(tr);
+   }
+   window.__fwStage.mark(4);

@@ -1,0 +1,20 @@
+diff --git a/bench/csr/fandhe/bootstrap.js b/bench/csr/fandhe/bootstrap.js
+index b1beadc..eb98307 100644
+--- a/bench/csr/fandhe/bootstrap.js
++++ b/bench/csr/fandhe/bootstrap.js
+@@ -23,7 +23,14 @@ await init();
+ window.__bench = {
+   create: () => bench_create(),
+   update: () => bench_update(),
+-  clear: () => bench_clear(),
++  // 計測専用: JS から先に tbody を空にしてから bench_clear を呼ぶ（呼ぶ側と直前の仕事の差を見る）。
++  clear: () => {
++    const body = document.getElementById("bench-body");
++    window.__fwStage.mark(8);
++    body.textContent = "";
++    window.__fwStage.mark(0);
++    bench_clear();
++  },
+ };
+ 
+ document.getElementById("create").addEventListener("click", () => window.__bench.create());
