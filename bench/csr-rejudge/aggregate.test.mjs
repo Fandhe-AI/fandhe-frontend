@@ -1,0 +1,159 @@
+// aggregate.mjs・order.mjs の純関数テスト（素の node 実行、合成データ）。
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { additivityViolations, checkComplete, fStats, fVerdict, loadRuns, locate, midMedian, outliers, passFail, pairs, payloadVerdict, pickX, rank, render, renderS, round1, standing, testPairs, PAYLOAD } from "./aggregate.mjs";
+import { before, FRAMEWORKS, order, ROUNDS } from "./order.mjs";
+
+const st = (mean_ms, p50_ms = mean_ms) => ({ iters: 100, mean_ms, p50_ms, p95_ms: mean_ms + 0.2, min_ms: 0 });
+const mkRun = (total, op, p50 = total) => {
+  const r = {};
+  for (const s of ["create", "update", "clear"]) {
+    r[`${s}_ms`] = st(total, p50);
+    r[`${s}_op_ms`] = st(op);
+    r[`${s}_layout_ms`] = st(total - op);
+  }
+  return r;
+};
+const mk = (session, round, fw, total, op, p50) => ({ session, round, fw, run: mkRun(total, op, p50) });
+
+// 順序表: 各ラウンドが 7 種を 1 回ずつ含み、各位置に各 FW が 1 回ずつ現れる。
+for (const s of [1, 2, 3]) {
+  const perPos = FRAMEWORKS.map(() => new Set());
+  for (let k = 1; k <= ROUNDS; k += 1) {
+    const o = order(s, k);
+    assert.deepEqual([...o].sort(), [...FRAMEWORKS].sort());
+    o.forEach((fw, i) => perPos[i].add(fw));
+  }
+  perPos.forEach((set) => assert.ok(set.size >= ROUNDS));
+}
+assert.deepEqual(order(1, 2), ["vanilla", "preact", "react", "vue", "svelte", "lit", "fandhe"]);
+assert.deepEqual(order(2, 1), ["lit", "svelte", "vue", "react", "preact", "vanilla", "fandhe"]);
+assert.equal(before(1, 1, "fandhe", "lit"), true);
+assert.equal(before(2, 1, "fandhe", "lit"), false);
+assert.throws(() => order(1, 6));
+assert.throws(() => order(0, 1));
+
+// 丸めと中央値
+assert.equal(round1(1.64), 1.6);
+assert.equal(midMedian([1, 2, 3, 4]), 2.5);
+assert.equal(midMedian([5, 1, 3]), 3);
+
+// 異常値: 他 6 種の中央値の 10 倍を超えるものだけ外す
+const base = [["fandhe", 0.5], ["vanilla", 0.5], ["preact", 0.6], ["react", 0.9], ["vue", 0.7], ["svelte", 0.8]];
+const mkSt = (lit) => [...base, ["lit", lit]].map(([fw, rep]) => ({ fw, rep }));
+assert.deepEqual(outliers(mkSt(816.6)), ["lit"]);
+assert.deepEqual(outliers(mkSt(6.4)), []); // 他 6 種の中央 2 値の平均 0.65 の 10 倍（6.5）以下は外さない
+assert.deepEqual(outliers(mkSt(6.6)), ["lit"]);
+
+// 合成の完全データ（3 セッション × 5 ラウンド × 7 種）。value(fw, session, round) → {total, op, p50}
+const full = (value) => {
+  const out = [];
+  for (const s of [1, 2, 3]) for (let k = 1; k <= ROUNDS; k += 1) for (const fw of FRAMEWORKS) {
+    const v = value(fw, s, k);
+    out.push(mk(s, k, fw, v.total, v.op ?? v.total / 2, v.p50));
+  }
+  return out;
+};
+const flat = (over = {}) => (fw, s, k) => ({ total: (over[fw] ?? 1) + 0.001 * k, p50: over[fw] ?? 1 });
+checkComplete(full(flat()));
+assert.throws(() => checkComplete(full(flat()).slice(1)));
+assert.throws(() => checkComplete([...full(flat()), mk(1, 1, "fandhe", 1, 0.5, 1)]));
+
+// 順位・位置づけ・X
+const sole = full(flat({ fandhe: 0.5, vanilla: 0.6, lit: 0.7 }));
+assert.equal(standing(rank(sole, "update").ranking), "sole");
+assert.equal(pickX(rank(sole, "update").ranking), "vanilla");
+const tie = full(flat({ fandhe: 0.6, vanilla: 0.6, lit: 0.7 }));
+assert.equal(standing(rank(tie, "update").ranking), "tie");
+const worse = full(flat({ fandhe: 0.8, vanilla: 0.6 }));
+assert.equal(standing(rank(worse, "update").ranking), "worse");
+// lit の clear が異常値なら順位から外れ、X に選ばれない
+const litOut = full((fw, s, k) => ({ total: fw === "lit" ? 800 : 0.5 + 0.001 * k, p50: fw === "lit" ? 800 : 0.5 }));
+const rk = rank(litOut, "clear");
+assert.deepEqual(rk.outliers.map((o) => o.fw), ["lit"]);
+assert.ok(!rk.ranking.some((r) => r.fw === "lit"));
+
+// 符号検定のしきい値: n=15 は 12 件が同符号で p<0.05、11 件では揺れ
+const diffs = (positive) => full((fw, s, k) => {
+  const pos = positive.some(([ps, pk]) => ps === s && pk === k);
+  return { total: fw === "fandhe" ? 1 + (pos ? 0.01 : -0.01) : 1, p50: 1 };
+});
+const spread3 = [[1, 1], [2, 1], [3, 1]];
+const every = [1, 2, 3].flatMap((s) => [1, 2, 3, 4, 5].map((k) => [s, k]));
+assert.equal(testPairs(pairs(diffs(spread3), "vanilla", "create")).verdict, "faster"); // 12 負・3 正（p=0.035）
+assert.equal(testPairs(pairs(diffs([...spread3, [1, 2]]), "vanilla", "create")).verdict, "jitter"); // 11 負・4 正（p=0.118）
+assert.equal(testPairs(pairs(diffs(every.filter(([, k]) => k !== 1)), "vanilla", "create")).verdict, "slower"); // 12 正
+// 同符号でもセッション別の中央値の符号が揃わなければ揺れ（1 セッションだけ逆）
+const mixed = full((fw, s) => ({ total: fw === "fandhe" ? 1 + (s === 1 ? 0.01 : -0.01) : 1, p50: 1 }));
+assert.equal(testPairs(pairs(mixed, "vanilla", "create")).verdict, "jitter");
+// 合否規則
+assert.equal(passFail("sole", "slower").pass, true);
+assert.equal(passFail("tie", "jitter").pass, true);
+assert.equal(passFail("tie", "faster").pass, true);
+assert.equal(passFail("tie", "slower").pass, false);
+assert.equal(passFail("worse", "faster").pass, false);
+
+// 加法性: op + layout ≠ total なら失敗する
+assert.deepEqual(additivityViolations(sole, "vanilla", "update"), []);
+const broken = sole.map((r) => (r.fw === "fandhe" && r.session === 1 && r.round === 1 ? { ...r, run: { ...r.run, update_op_ms: st(0.9) } } : r));
+assert.equal(additivityViolations(broken, "vanilla", "update").length, 1);
+assert.throws(() => renderS(broken), /total != op \+ layout/);
+
+// 所在
+const t = (mean, sig) => ({ mean, sig });
+assert.equal(locate(t(-0.02, true), t(-0.01, true), t(-0.01, true), "update").where, "both");
+assert.equal(locate(t(-0.02, true), t(-0.01, false), t(-0.01, true), "update").where, "layout");
+assert.equal(locate(t(-0.02, true), t(0.01, true), t(-0.01, false), "update").where, "none");
+
+// render は最後まで通り、3 系列の見出しを含む
+const md = renderS(sole);
+for (const s of ["create", "update", "clear"]) assert.ok(md.includes(`#### ${s}`));
+assert.ok(md.includes("単独 1 位"));
+
+// loadRuns / render（ディレクトリ）: ファイル名の解釈と組 F・payload
+const dir = mkdtempSync(join(tmpdir(), "csr-rejudge-test-"));
+try {
+  for (const r of sole) writeFileSync(join(dir, `s${r.session}-r${r.round}-${r.fw}.jsonl`), `${JSON.stringify(r.run)}\n`);
+  assert.equal(loadRuns(dir).length, 105);
+  const frun = (k) => FRAMEWORKS.map((fw) => ({ framework: fw === "fandhe" ? "fandhe-frontend" : fw, ...mkRun(fw === "fandhe" ? 6.8 + 0.01 * k : 6.0, 1, fw === "fandhe" ? 6.8 : 6.0) }));
+  for (let k = 1; k <= 5; k += 1) writeFileSync(join(dir, `csr-F1-run${k}.jsonl`), frun(k).map((x) => `${JSON.stringify(x)}\n`).join(""));
+  writeFileSync(join(dir, "payload-F1.jsonl"), [{ framework: "fandhe", total_gzip: 35925 }, { framework: "leptos", total_gzip: 41572 }].map((x) => `${JSON.stringify(x)}\n`).join(""));
+  writeFileSync(join(dir, "leptos-sha.txt"), `${PAYLOAD.leptosSha}\n`);
+  const all = render(dir);
+  assert.ok(all.includes("### 組 F") && all.includes("### 組 S"));
+  assert.ok(all.includes("不合格（1 位 6.0"));
+  assert.ok(all.includes("非退行"));
+  assert.ok(!all.includes("条件付き"));
+  writeFileSync(join(dir, "F-hits.txt"), "1\n");
+  const hit = render(dir);
+  assert.ok(hit.includes("7 種。条件付き（静かさの当たり 1 回の組を採った）"));
+  assert.ok(hit.includes("（条件付き: 組 F が静かさに 1 回当たった）"));
+  writeFileSync(join(dir, "F-hits.txt"), "x\n");
+  assert.throws(() => render(dir), /invalid F-hits\.txt/);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// 組 F の統計
+const fr = [1, 2, 3, 4, 5].map((k) => ({ k, byFw: new Map(FRAMEWORKS.map((fw) => [fw, mkRun(fw === "fandhe" ? 6.0 : 6.0 + (fw === "lit" ? 900 : 0), 1, fw === "fandhe" ? [6.1, 6.0, 8.1, 6.2, 6.1][k - 1] : fw === "lit" ? 906 : 6.0)])) }));
+const fs = fStats(fr, "create_ms");
+assert.equal(fs.st.find((r) => r.fw === "fandhe").rep, 6.1); // 下側中央値（8.1 の外れ値に引かれない）
+assert.equal(fVerdict(fs).pass, false);
+assert.deepEqual(fStats(fr, "create_ms").out, ["lit"]);
+
+// payload: 境界値
+const pl = (f, l) => [{ framework: "fandhe", total_gzip: f }, { framework: "leptos", total_gzip: l }];
+assert.equal(PAYLOAD.baseGzip + Math.floor(0.02 * PAYLOAD.baseGzip), 36643);
+assert.equal(payloadVerdict(pl(36643, 41572), PAYLOAD.leptosSha).regression, "非退行");
+assert.equal(payloadVerdict(pl(36644, 41572), PAYLOAD.leptosSha).regression, "合格だが増加あり");
+assert.equal(payloadVerdict(pl(41572, 41572), PAYLOAD.leptosSha).pass, true);
+assert.equal(payloadVerdict(pl(41573, 41572), PAYLOAD.leptosSha).regression, "退行");
+assert.deepEqual(payloadVerdict(pl(35925, 41572), PAYLOAD.leptosSha).conditions, []);
+assert.equal(payloadVerdict(pl(35925, 41600), PAYLOAD.leptosSha).conditions.length, 1);
+assert.equal(payloadVerdict(pl(35925, 41572), "0".repeat(64)).conditions.length, 1);
+assert.equal(payloadVerdict(pl(35925, 41572), undefined).conditions.length, 1);
+assert.equal(payloadVerdict(pl(35925, 41572), "").conditions.length, 1);
+
+console.log("aggregate.test.mjs: ok");

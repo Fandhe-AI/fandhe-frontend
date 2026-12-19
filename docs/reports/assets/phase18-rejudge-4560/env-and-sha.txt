@@ -1,0 +1,17 @@
+date: 2026-12-19 09:14:22 +0900
+model: Mac16,10  cpu: Apple M4  ncpu: 10  mem_bytes: 17179869184
+os: Darwin 27.0.0  macOS 27.0.1 (26A434)
+commit: 2af6fbc41
+rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+cargo: cargo 1.100.0 (3acc79c0c 2026-11-05)
+node: v24.21.0  npm: 11.11.1
+wasm-bindgen-cli: wasm-bindgen 0.2.127
+wasm-opt (PATH first, used): wasm-opt version 116 (version_116)
+chrome: Google Chrome 155.0.8059.80 
+power: Now drawing from 'AC Power'
+ lowpowermode         0
+wasm sha256 (fandhe / leptos / fandhe-thin):
+6daf2724577d9537e5590d1606a27fa81334f3502e5b8b7ccf2865f1f05f6168  fandhe/fandhe_bench_bg.wasm
+37f1dd8fdd2420123b2be36be06681a8d74878c2637c1c39b82ea083d406401b  leptos/leptos_bench_bg.wasm
+0f7efd1b9882aa2207aa1ace3b3c92f83d7360f477de82e7a81c7201dc1721c6  fandhe-thin/fandhe_thin_bench_bg.wasm
+versions: wasm-client 0.14.3  wasm-full 0.61.3  wasm-thin 0.4.7
