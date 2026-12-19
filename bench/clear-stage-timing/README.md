@@ -41,6 +41,7 @@ CSR の clear の fandhe と vanilla の差を、clear_op の段ごとに測り�
 | `profile.mjs` | 区間表（fandhe 16・vanilla 7）。`bench/stage-timing/run.mjs` の `--profile clear` / `--profile vanilla-clear` が読む |
 | `session.sh` | 共有計測機で規則どおりに静かさの確認・全構成のビルド・セッション（16 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README） |
 | `validate-run.mjs` | 1 ランの JSONL が無効ランの条件（`rows_ok`・`escape_ok`・反復数・版数の印・恒等式・`unclassified`）に当たらないかを確かめる |
+| `table-refs.mjs` | create の後に externref テーブルが持つノードの数を数える（参照を外す構成が意図どおりかの確認。時間は測らない） |
 | `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・text_content の階段（T）・`textContent` の差の原因の判定（前提、主判定 P1/P2 と Holm 補正、残り・内訳・補助、説明できた割合、full の import 分類による境界の判定。規則は §61.1）・clear 全体の対の差の markdown。符号検定（n < 10 は undecided）・恒等式の確認を含む |
 
 ## 手順
