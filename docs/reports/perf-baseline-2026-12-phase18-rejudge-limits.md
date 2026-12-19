@@ -14,7 +14,7 @@
 
 - 環境は §59.2 と `env-and-sha.txt`。計測機で使う領域は `~/work/` の下だけで、他の利用者のプロセスは止めていない
 - 再現: `bench/csr-rejudge/README.md` の手順。`node bench/csr-rejudge/aggregate.test.mjs && node bench/csr-rejudge/validate-run.test.mjs` が通ること、`node bench/csr-rejudge/aggregate.mjs docs/reports/assets/phase18-rejudge-4560` が `aggregate.md` と一致することで、集計を再現できる
-- 生データ（`docs/reports/assets/phase18-rejudge-4560/`）: 組 F の `csr-F1-run1〜5.jsonl`・`csr-thin-F1-run1〜5.jsonl`・`payload-F1.jsonl`、組 S の `s<試行>-r<ラウンド>-<fw>.jsonl`（105 ラン）、`env-and-sha.txt`・`meta.txt`・`build-sha.txt`・`quiet.log`・`run-events.log`・`run-status.log`・`poll.log`・`aggregate.md`・`README.txt`。`notes` の chromium の絶対パスは `bench/update-jitter/sanitize.mjs` で除いた。ホスト名・利用者名・絶対パス・プロセス名を含む値が無いことを `grep` で確かめた
+- 生データ（`docs/reports/assets/phase18-rejudge-4560/`）: 組 F の `csr-F1-run1〜5.jsonl`・`csr-thin-F1-run1〜5.jsonl`・`payload-F1.jsonl`・`leptos-sha.txt`、組 S の `s<試行>-r<ラウンド>-<fw>.jsonl`（105 ラン）、`env-and-sha.txt`・`meta.txt`・`build-sha.txt`・`quiet.log`・`run-events.log`・`run-status.log`・`poll.log`・`aggregate.md`・`README.txt`。`notes` の chromium の絶対パスは `bench/update-jitter/sanitize.mjs` で除いた。ホスト名・利用者名・絶対パス・プロセス名を含む値が無いことを `grep` で確かめた
 
 ### 59.9 限界
 

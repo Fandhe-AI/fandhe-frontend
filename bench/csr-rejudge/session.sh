@@ -139,6 +139,8 @@ one_f() {
 # fset <組>: F_RUNS ラン + 末尾の再試行 + payload。結果は raw/F<組>.status（当たり数・有効数・sha 照合 1/0）。
 fset() {
   local n="$1" k r hits=0 deferred="" valid shaok=1
+  # 再開時に前回の同じ組の行を数えないよう、開始時に除く。
+  grep -v "^F${n}-run" "${RAW}/valid.list" > "${RAW}/valid.list.tmp" 2>/dev/null; mv "${RAW}/valid.list.tmp" "${RAW}/valid.list" 2>/dev/null
   gate "F${n}-pre"
   if ! sha_ok "F${n}-start"; then echo "0 0 0" > "${RAW}/F${n}.status"; return; fi
   status "F${n} start"
