@@ -20,7 +20,7 @@ GAP_S=1260
 waited="${WAITED_S:-0}"
 mkdir -p "${RAW}" "${OUT}/agg"
 
-# 1 ラウンドのラン（構成:profile:mode）。ラウンド k では k−1 回転させる。1 ラウンド 15 ラン。
+# 1 ラウンドのラン（構成:profile:mode）。ラウンド k では k−1 回転させる。1 ラウンド 16 ラン。
 RUNS=(
   "fandhe-base:clear:plain"
   "fandhe-timed:clear:marks"

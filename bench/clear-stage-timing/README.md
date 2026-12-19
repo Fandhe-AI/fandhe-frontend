@@ -6,7 +6,7 @@ CSR の clear の fandhe と vanilla の差を、clear_op の段ごとに測り�
 
 ## 構成
 
-§58 の構成と BASE は `70a6533d6` の同ディレクトリで再現する。BASE は `spike.sh` の `BASE`（固定の完全な sha）。1 ラウンドは次の 15 ラン（各 `--reps 100`、1 ラン 1 プロセス）。
+§58 の構成と BASE は `70a6533d6` の同ディレクトリで再現する。BASE は `spike.sh` の `BASE`（固定の完全な sha）。1 ラウンドは次の 16 ラン（各 `--reps 100`、1 ラン 1 プロセス）。
 
 | 構成 | モード | パッチ | 内容 |
 |---|---|---|---|
@@ -39,9 +39,9 @@ CSR の clear の fandhe と vanilla の差を、clear_op の段ごとに測り�
 | `vanilla-like.patch` | `vanilla-like-marks` からマークを除いたもの |
 | `vanilla-build.mjs` | spike.sh 専用。パッチ済みの vanilla を `bench/csr/build.mjs` と同じ esbuild 設定でバンドルする |
 | `profile.mjs` | 区間表（fandhe 16・vanilla 7）。`bench/stage-timing/run.mjs` の `--profile clear` / `--profile vanilla-clear` が読む |
-| `session.sh` | 共有計測機で規則どおりに静かさの確認・全構成のビルド・セッション（9 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README） |
+| `session.sh` | 共有計測機で規則どおりに静かさの確認・全構成のビルド・セッション（16 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README） |
 | `validate-run.mjs` | 1 ランの JSONL が無効ランの条件（`rows_ok`・`escape_ok`・反復数・版数の印・恒等式・`unclassified`）に当たらないかを確かめる |
-| `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・text_content の階段（T）・clear 全体の対の差の markdown。符号検定（n < 10 は undecided）・恒等式の確認を含む |
+| `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・text_content の階段（T）・`textContent` の差の原因の判定（前提、主判定 P1/P2 と Holm 補正、残り・内訳・補助、説明できた割合、full の import 分類による境界の判定。規則は §61.1）・clear 全体の対の差の markdown。符号検定（n < 10 は undecided）・恒等式の確認を含む |
 
 ## 手順
 
@@ -65,4 +65,4 @@ clear は確保が 0 件でも成功する。取り違えの確認は、必ず�
 - 時計は約 5 µs 刻み。差は反復平均 × 複数ラウンドの対の差で見る
 - vanilla の `prev.length = 0`（保持した参照の解放）は `append` 区間に入る（fandhe では `row_drop`）。区間の名前は同じでも位置が違う
 - paint と P/E コアの配置は測っていない（PROTOCOL §2.2）
-- `full` の import 分類は、`text_content` 区間のうち `set_textContent` の import の中の時間を取り出すのに使う
+- `full` の import 分類は、`text_content` 区間のうち `set_textContent` の import の中の時間を取り出し、境界・glue を原因から外せるかの判定に使う（式は §61.1）

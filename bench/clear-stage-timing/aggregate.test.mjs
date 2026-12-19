@@ -1,7 +1,7 @@
 // aggregate.mjs の純関数テスト（素の node 実行）。
 import assert from "node:assert/strict";
-import { SECTIONS, VANILLA_SECTIONS } from "./profile.mjs";
-import { cause, causeConclusion, explainedFractions, holm2, textVerdict, attribution, conclusionText, gap, identityOk, opMean, pairDiffs, signTest, staircase, summarize } from "./aggregate.mjs";
+import { CATEGORIES, SECTIONS, VANILLA_SECTIONS } from "./profile.mjs";
+import { boundary, innerSetMean, render, cause, causeConclusion, explainedFractions, holm2, textVerdict, attribution, conclusionText, gap, identityOk, opMean, pairDiffs, signTest, staircase, summarize } from "./aggregate.mjs";
 
 const run = (sections, opMs, t) => ({ sections, ops: { clear: { op_ms: [opMs, opMs], t: [t, t] } } });
 const fRun = (opMs, text) => {
@@ -111,4 +111,47 @@ assert.equal(textVerdict(fT(10, 0.4), fT(10, 0.38), () => 0.06).label, "差な�
 const ef = explainedFractions([0.01, 0.01], [fRun(0.5, 0.38), fRun(0.5, 0.4)], [vRun(0.5, 0.38), vRun(0.5, 0.38)]);
 assert.equal(ef.length, 1);
 assert.ok(Math.abs(ef[0] - 0.5) < 1e-9);
+// 負の有意な差は「逆向き」で、原因の結論にも前提にも入れない。
+assert.equal(textVerdict(fT(10, 0.38), fT(10, 0.4)).label, "逆向き");
+assert.equal(textVerdict(fT(10, 0.38), fT(10, 0.383)).label, "差なし");
+c = mkCause(fT(10, 0.4), fT(10, 0.42), vt(10, 0.38), vt(10, 0.4));
+assert.deepEqual([c.p1.label, c.p2.label], ["逆向き", "逆向き"]);
+assert.match(c.conclusion, /^仮説と逆向きの差がある（P1・P2）/);
+assert.match(mkCause(fT(10, 0.4), fT(10, 0.38), vt(10, 0.38), vt(10, 0.4)).conclusion, /逆向きの差がある（P2）/);
+assert.match(mkCause(fT(10, 0.4), fT(10, 0.42), vt(10, 0.4), vt(10, 0.38)).conclusion, /逆向きの差がある（P1）/);
+c = mkCause(fT(10, 0.36), fT(10, 0.34), vt(10, 0.4), vt(10, 0.38));
+assert.equal(c.prem.label, "逆向き");
+assert.equal(c.premise, false);
+assert.match(c.conclusion, /^原因未検証/);
+// 残りが負・undecided なら全部とも一部とも書かない。
+c = mkCause(fT(10, 0.4), fT(10, 0.36), vt(10, 0.4), vt(10, 0.38));
+assert.equal(c.rest.label, "逆向き");
+assert.match(c.conclusion, /全部か一部かは未検証/);
+assert.match(causeConclusion("差あり", "差あり", "undecided"), /全部か一部かは未検証/);
+assert.equal(causeConclusion("undecided", "逆向き", "差なし"), "未検証");
+
+// 境界: set の内側の時間で区間の差の 8 割以上を説明できれば外す。
+const full = (inner, calls = 2) => {
+  const r = { ...fRun(0.55, 0.41), categories: CATEGORIES };
+  const i = SECTIONS.indexOf("text_content") * CATEGORIES.length + CATEGORIES.indexOf("clear");
+  const z = new Array(SECTIONS.length * CATEGORIES.length).fill(0);
+  r.ops.clear.ct_sum = z.with(i, inner * 2);
+  r.ops.clear.cn_sum = z.with(i, calls);
+  return r;
+};
+const ffs = (n, inner) => Array.from({ length: n }, () => full(inner));
+assert.ok(Math.abs(innerSetMean(full(0.4)) - 0.4) < 1e-9);
+assert.throws(() => innerSetMean(full(0.4, 1)), /exactly one set_textContent/);
+assert.throws(() => innerSetMean(fRun(0.55, 0.4)));
+const bd = (ff, n = 10, prem = true) => boundary(ff, fT(n, 0.4), vt(n, 0.38), prem);
+assert.equal(bd(ffs(10, 0.398)).label, "境界・glue は原因から外す");
+assert.ok(Math.abs(bd(ffs(10, 0.398)).fractions[0] - 0.9) < 1e-9);
+assert.match(bd(ffs(10, 0.39)).label, /外せない/);
+assert.equal(bd(ffs(9, 0.398)).label, "undecided");
+assert.match(bd(ffs(10, 0.398), 10, false).label, /^判定しない/);
+assert.equal(bd(undefined).label, "未実施");
+// 分母が 0 以下のラウンドは n に数えない。
+assert.equal(boundary(ffs(10, 0.398), [...fT(9, 0.4), fRun(0.55, 0.38)], vt(10, 0.38), true).label, "undecided");
+// render が境界の行を出す。
+assert.match(render({ fb: fB, vb: vB, fm: fT(10, 0.4), vm: vt(10, 0.38), ff: ffs(10, 0.398) }), /0\.90 \[0\.90, 0\.90\]、n 10。境界・glue は原因から外す/);
 console.log("aggregate.test ok");

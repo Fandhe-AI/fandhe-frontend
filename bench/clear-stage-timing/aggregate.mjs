@@ -134,13 +134,21 @@ export function conclusionText(g, st) {
 }
 
 
-/** text_content 区間の対の差の判定。"差あり" | "差なし" | "undecided"。adj は Holm 補正後の p（省略時は素の p）。 */
+/**
+ * text_content 区間の対の差の判定。adj は Holm 補正後の p（省略時は素の p）。
+ * - 戻り値の label: "差あり"（正の向き） | "逆向き"（負の向き） | "差なし" | "undecided" | "未実施"
+ */
 export function textVerdict(a, b, adj) {
   if (!a || !b) return { label: "未実施", skipped: true };
   const s = summarize(pairDiffs(a, b, textMean));
   const p = adj === undefined ? s.p : adj(s.p);
-  const label = !s.decided ? "undecided" : p < ALPHA && Math.abs(s.median) >= MIN_EFFECT_MS ? "差あり" : "差なし";
-  return { ...s, p, label };
+  return { ...s, p, label: verdictLabel(s, p) };
+}
+
+function verdictLabel(s, p) {
+  if (!s.decided) return "undecided";
+  if (p >= ALPHA || Math.abs(s.median) < MIN_EFFECT_MS) return "差なし";
+  return s.median > 0 ? "差あり" : "逆向き";
 }
 
 /** Holm 補正（2 検定）。小さい方の p を 2 倍、大きい方は max(補正後の小さい方, 自分)。 */
@@ -151,10 +159,19 @@ export function holm2(p1, p2) {
   return p1 <= p2 ? [adjLo, adjHi] : [adjHi, adjLo];
 }
 
-/** 結論の表（報告の判定規則）。P1/P2 のラベルから文を返す。 */
+/** P1・P2 がどちらも「差あり」のとき、残り（fandhe-norefs − vanilla-clone）のラベルで全部か一部かを分ける。 */
+const REST_TEXT = {
+  差なし: "参照の保持が原因の全部（fandhe-norefs − vanilla-clone が差なし）",
+  差あり: "参照の保持が原因の一部（fandhe-norefs − vanilla-clone が差あり。残差を併記）",
+  逆向き: "参照の保持が原因に含まれる（fandhe-norefs − vanilla-clone が逆向きなので、全部か一部かは未検証）",
+};
+
+/** 結論の表（報告の判定規則）。P1/P2 のラベルから文を返す。「逆向き」は原因の結論へ入れない。 */
 export function causeConclusion(p1, p2, restLabel) {
   if (p1 === "undecided" || p2 === "undecided") return "未検証";
-  if (p1 === "差あり" && p2 === "差あり") return `参照の保持が原因の一部か全部（fandhe-norefs − vanilla-clone が${restLabel === "差なし" ? "差なしなので全部" : "差ありなので一部。残差を併記"}）`;
+  const reversed = [p1 === "逆向き" && "P1", p2 === "逆向き" && "P2"].filter(Boolean);
+  if (reversed.length > 0) return `仮説と逆向きの差がある（${reversed.join("・")}）。原因の結論は書かない。機構は未検証`;
+  if (p1 === "差あり" && p2 === "差あり") return REST_TEXT[restLabel] ?? "参照の保持が原因に含まれる（残りが判定できないので、全部か一部かは未検証）";
   if (p1 === "差あり") return "fandhe 側の参照が効くが、vanilla の模擬では再現しない。機構は未検証";
   if (p2 === "差あり") return "保持は vanilla では効くが、fandhe の差の原因とは言えない";
   return "仮説は支持されない";
@@ -171,11 +188,40 @@ export function explainedFractions(num, fm, vm) {
   return out;
 }
 
-/** 原因の判定（P1・P2・内訳・補助）。必要な構成が足りなければ null を返す。 */
+/** 境界の判定のしきい値（set の内側の時間が区間の差に占める割合）。 */
+export const BOUNDARY_MIN = 0.8;
+
+/** full のランで、text_content 区間の set_textContent（分類 `clear`）の内側の時間の反復平均（ms）。呼び出しが 1 反復 1 回でなければ例外。 */
+export function innerSetMean(run) {
+  const o = run.ops[OP];
+  const c = run.categories.indexOf("clear");
+  const s = run.sections.indexOf(VANILLA_TEXT);
+  const i = s * run.categories.length + c;
+  const reps = o.op_ms.length;
+  if (c < 0 || s < 0 || o.cn_sum?.[i] !== reps || !Number.isFinite(o.ct_sum?.[i])) throw new Error("full run does not have exactly one set_textContent per clear in text_content");
+  return o.ct_sum[i] / reps;
+}
+
+/**
+ * 境界・glue を原因から外せるか。ラウンドごとの
+ * (full の set の内側 − vanilla-timed の区間) ÷ (fandhe-timed marks の区間 − vanilla-timed の区間) の中央値で判定する。
+ */
+export function boundary(ff, fm, vm, premise) {
+  if (!ff) return { fractions: [], label: "未実施" };
+  const n = Math.min(ff.length, fm.length, vm.length);
+  const num = Array.from({ length: n }, (_, k) => innerSetMean(ff[k]) - textMean(vm[k]));
+  const fractions = explainedFractions(num, fm, vm);
+  if (!premise) return { fractions, label: "判定しない（前提が不成立）" };
+  if (fractions.length < MIN_N) return { fractions, label: "undecided" };
+  return { fractions, label: median(fractions) >= BOUNDARY_MIN ? "境界・glue は原因から外す" : "境界・glue は原因から外せない（寄与は未検証）" };
+}
+
+/** 原因の判定（P1・P2・内訳・補助・境界）。必要な構成が足りなければ null を返す。 */
 export function cause(r) {
   const g = gap(r.fb, r.vb);
   const prem = textVerdict(r.fm, r.vm);
   const base = { premise: g.reproduced && prem.label === "差あり", g, prem };
+  base.boundary = boundary(r.ff, r.fm, r.vm, base.premise);
   if (!r.fn || !r.vc || !r.vx) return { ...base, conclusion: "未検証（構成が揃っていない）" };
   const raw1 = textVerdict(r.fm, r.fn);
   const raw2 = textVerdict(r.vx, r.vc);
@@ -217,6 +263,7 @@ function renderCause(r) {
     L.push(frow("ページ骨格: vanilla-page − vanilla-extable", c.aux.page), frow("呼ぶ側: fandhe-timed − fandhe-jsset", c.aux.jsset), "");
     L.push(`説明できた割合（÷ fandhe-timed − vanilla-timed、ラウンドごとの中央値 [範囲]。要因どうしは重なりうるので足し合わせない）: 参照を外す ${fracCell(c.frac.refs)}、vanilla に同じ持ち方 ${fracCell(c.frac.holdVanilla)}。`, "");
   }
+  L.push(`境界（set_textContent の内側の時間で説明できる割合。ラウンドごとの中央値 [範囲]、${fmt(BOUNDARY_MIN, 1)} 以上で外す）: ${fracCell(c.boundary.fractions)}、n ${c.boundary.fractions.length}。${c.boundary.label}`, "");
   L.push(`結論: ${c.conclusion}`, "");
   return L;
 }
