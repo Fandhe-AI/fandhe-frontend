@@ -1,7 +1,7 @@
 # bench/create-stage-timing
 
 CSR の create の fandhe と vanilla の差を、create_op の段と op の外（layout）に分けて測る計測専用スパイク（#4530）。
-製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。パッチは BASE を一時ディレクトリへ展開したコピーにだけ当てる。結果と判定規則は `docs/reports/perf-baseline-2026-12-create-op-breakdown.md`（§50）と `docs/reports/perf-baseline-2026-12-create-stage-layout.md`（§53。BASE を `41fc0aff3` へ上げ、vanilla-shape・vanilla-page を足した）と `docs/reports/perf-baseline-2026-12-create-stage-confirm.md`（§60。BASE を `a0e174ce7` へ上げ、`fandhe-callnoargx8` と段ごとの検定・境界の費用の割合 (B) を足した）。§61（`docs/reports/perf-baseline-2026-12-create-layout-cause.md`。layout の差を style・layout・GC・その他に分ける。規則と道具のみで計測は未実施）。§53・§56 の再現には当時のコミットの `spike.sh`（BASE が違う）を使う。
+製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。パッチは BASE を一時ディレクトリへ展開したコピーにだけ当てる。結果と判定規則は、`docs/reports/perf-baseline-2026-12-create-op-breakdown.md`（§50）、`docs/reports/perf-baseline-2026-12-create-stage-layout.md`（§53。BASE を `41fc0aff3` へ上げ、vanilla-shape・vanilla-page を足した）、`docs/reports/perf-baseline-2026-12-create-stage-confirm.md`（§60。BASE を `a0e174ce7` へ上げ、`fandhe-callnoargx8` と段ごとの検定・境界の費用の割合 (B) を足した）、`docs/reports/perf-baseline-2026-12-create-layout-cause.md`（§61。layout の差を style・layout・GC・その他に分ける。規則と道具のみで、計測は未実施）に置く。§53・§56 の再現には当時のコミットの `spike.sh`（BASE が違う）を使う。
 
 ## 構成
 

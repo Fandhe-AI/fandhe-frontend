@@ -14,7 +14,6 @@ const mkTrace = (d) => ({
   fb: rep(() => trace({ len: 1000 + d.style + d.layout + d.gc + d.other, style: 100 + d.style, layout: 400 + d.layout, gc: d.gc, other: 500 + d.other })),
   vb: rep(() => trace({ len: 1000, style: 100, layout: 400, gc: 0, other: 500 })),
   vs: rep(() => trace({ len: 1000, style: 100, layout: 400, gc: 0, other: 500 })),
-  vc: rep(() => trace({ len: 1000, style: 100, layout: 400, gc: 0, other: 500 })),
 });
 // ばらつきを足して符号検定を有意にする（全対で同方向なら p=0.002）。
 const mk = (d, plainGap = 0.2, relGap = [0.2, 0.2]) => ({
@@ -22,7 +21,7 @@ const mk = (d, plainGap = 0.2, relGap = [0.2, 0.2]) => ({
   trace: mkTrace(d),
   relayout: { fb: rep(() => rl(5 + relGap[0], 3 + relGap[1])), vs: rep(() => rl(5, 3)), vc: rep(() => rl(5, 3)) },
 });
-const fix = (r) => { for (const k of ["fb", "vb", "vs", "vc"]) r.trace[k] = r.trace[k].map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, other_us: y.lay.len_us - y.lay.style_us - y.lay.layout_us - y.lay.gc_us } })) })); return r; };
+const fix = (r) => { for (const k of ["fb", "vb", "vs"]) r.trace[k] = r.trace[k].map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, other_us: y.lay.len_us - y.lay.style_us - y.lay.layout_us - y.lay.gc_us } })) })); return r; };
 
 // (A) 1 分類だけ
 let j = judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 })));
@@ -44,18 +43,41 @@ assert.ok(!render(j).includes("帰属:"));
 // (G2) 不成立（plain は差あり、trace の窓は差なし）
 j = judge(fix(mk({ style: 0, layout: 0, gc: 0, other: 0 })));
 assert.equal(j.status, "unverified");
+// 分類の時間に差があっても、表と帰属を出さず回数だけを出す
+j = judge(fix(mk({ style: 100, layout: 0, gc: -100, other: 0 })));
+assert.equal(j.status, "unverified");
+assert.equal(j.cats.style.verdict, "pos");
+let md = render(j);
+assert.ok(md.includes("(G2) 不成立"));
+assert.ok(md.includes("| Layout 回数 |"));
+for (const s of ["| 分類 |", "| GC |", "帰属候補", "帰属:", "対で割れ"]) assert.ok(!md.includes(s), s);
 // 倍率が 0.5〜2 を外れたら割合は未検証
 j = judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }, 0.6)));
 assert.equal(j.ratioOk, false);
 assert.ok(render(j).includes("割合は未検証"));
 // 対で割れる: vanilla-shape だけ差が無い分類は未検証
-const sp = mk({ style: 0, layout: 200, gc: 0, other: 0 });
-sp.trace.vs = sp.trace.vs.map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, layout_us: 600, other_us: y.lay.other_us - 200 } })) }));
-j = judge(fix(sp));
+const splitLayout = (d) => {
+  const r = mk(d);
+  r.trace.vs = r.trace.vs.map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, len_us: 1200, layout_us: 600 } })) }));
+  return judge(fix(r));
+};
+j = splitLayout({ style: 0, layout: 200, gc: 0, other: 0 });
 assert.equal(j.cats.layout.verdict, "split");
-assert.notEqual(j.status, "single");
+assert.equal(j.status, "split");
+md = render(j);
+assert.ok(md.includes("- 帰属: 未検証"));
+assert.ok(md.includes("- 対で割れた分類（未検証）: layout。"));
+assert.ok(!md.includes("分散"));
+// 帰属できる分類があっても、割れた分類を添える
+j = splitLayout({ style: 100, layout: 200, gc: 0, other: 0 });
+assert.equal(j.status, "single");
+assert.deepEqual(j.pos, ["style"]);
+assert.ok(render(j).includes("- 対で割れた分類（未検証）: layout。"));
+j = splitLayout({ style: 100, layout: 200, gc: 100, other: 0 });
+assert.equal(j.status, "multi");
+assert.ok(render(j).includes("- 対で割れた分類（未検証）: layout。"));
 // 負の差あり（fandhe が速い）も書く
-const ng = mk({ style: 0, layout: 0, gc: -100, other: 0 });
+const ng = mk({ style: 0, layout: 200, gc: -100, other: 0 });
 j = judge(fix(ng));
 assert.equal(j.cats.gc.verdict, "neg");
 assert.ok(render(j).includes("fandhe が速い"));
@@ -69,6 +91,11 @@ assert.ok(render(judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 })))).inc
 const grown = fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }));
 grown.trace.fb = grown.trace.fb.map((x) => ({ ...x, mem: [3] }));
 assert.ok(render(judge(grown)).includes("間接の影響は未検証"));
+// 全反復が伸びたら、伸びなかった反復は「該当なし」
+assert.equal(judge(grown).mem.layRest, null);
+assert.ok(render(judge(grown)).includes("伸びなかった反復 該当なし"));
+grown.trace.fb[0].mem = [0];
+assert.ok(render(judge(grown)).includes("伸びなかった反復 1.200 ms"));
 // (R)
 assert.equal(judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }, 0.2, [0.2, 0.2]))).rState, "persistent");
 assert.equal(judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }, 0.2, [0.2, 0]))).rState, "transient");

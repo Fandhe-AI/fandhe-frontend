@@ -48,7 +48,7 @@ export function invalidReason(runs, name, mode) {
   return null;
 }
 
-/** 窓の差・4 分類・回数・メモリ・状態の判定。runs = { plain, trace, relayout }（構成名 fb・vb・vs・vc ごと）。 */
+/** 窓の差・4 分類・回数・メモリ・状態の判定。runs = { plain, trace, relayout }（構成名 fb・vb・vs・vc ごと。trace は vc を使わない）。 */
 export function judge(r) {
   const n = Math.min(...[r.plain.fb, r.plain.vb, r.trace.fb, r.trace.vb, r.trace.vs].map((x) => x.length));
   const out = { n };
@@ -80,11 +80,14 @@ export function judge(r) {
   else {
     const pos = CATS.filter((c) => out.cats[c].verdict === "pos");
     out.pos = pos;
-    out.status = pos.length === 1 ? "single" : pos.length >= 2 ? "multi" : "diffuse";
+    out.split = CATS.filter((c) => out.cats[c].verdict === "split");
+    out.status = pos.length === 1 ? "single" : pos.length >= 2 ? "multi" : out.split.length > 0 ? "split" : "diffuse";
   }
   const mem = r.trace.fb.flatMap((x) => x.mem.map((m, i) => ({ pages: m, lay: x.rows[i].lay.len_us / 1000 })));
   const grown = mem.filter((m) => m.pages > 0);
-  out.mem = { total: mem.reduce((s, m) => s + m.pages, 0), grown: grown.length, layGrown: grown.length ? mean(grown.map((m) => m.lay)) : null, layRest: mean(mem.filter((m) => m.pages === 0).map((m) => m.lay)) };
+  const rest = mem.filter((m) => m.pages === 0);
+  const layOf = (a) => (a.length > 0 ? mean(a.map((m) => m.lay)) : null);
+  out.mem = { total: mem.reduce((s, m) => s + m.pages, 0), grown: grown.length, layGrown: layOf(grown), layRest: layOf(rest) };
   if (out.g1ok && r.relayout) {
     const rl = r.relayout;
     const first = [diffOf(rl.fb, rl.vs, firstLayout), diffOf(rl.fb, rl.vc, firstLayout)];
@@ -99,28 +102,35 @@ const cell = (s) => `${fmt(s.median)} [${fmt(s.range[0])}, ${fmt(s.range[1])}]�
 const KIND = { pos: "差あり（fandhe が遅い）", neg: "差あり（fandhe が速い）", sub: "有意だがしきい値未満", none: "差なし" };
 
 export function render(j) {
+  const layText = (v) => (v === null ? "該当なし" : `${fmt(v)} ms`);
   const L = [`n（対の数）= ${j.n}`, ""];
   if (j.status === "undecided") return [...L, `- 判定: ${j.note}`].join("\n");
   L.push("| 窓 | 差 fandhe-base − vanilla-base ms 中央値 [範囲]（正/負、p） | 判定 |", "|---|---|---|");
   L.push(`| plain の layout_ms (G1) | ${cell(j.g1)} | ${KIND[j.g1.kind]} |`);
   L.push(`| trace の layout の窓 (G2) | ${cell(j.g2)} | ${KIND[j.g2.kind]}。trace/plain = ${fmt(j.ratio, 2)}（${j.ratioOk ? "0.5〜2 倍の内" : "0.5〜2 倍の外: 割合は未検証"}） |`, "");
   if (j.status === "no-gap") return [...L, "- (G1) 不成立: plain の差が再現しないので帰属は書かない。"].join("\n");
-  L.push("| 分類 | vanilla-base との差 | vanilla-shape との差 | 帰属 |", "|---|---|---|---|");
-  for (const c of CATS) {
-    const x = j.cats[c];
-    const v = { pos: "帰属候補", neg: "fandhe が速い", sub: "しきい値未満", none: "差なし", split: "対で割れる: 未検証" }[x.verdict];
-    L.push(`| ${LABEL[c]} | ${cell(x.vb)} | ${cell(x.vs)} | ${v} |`);
+  // (G2) が不成立なら分類の時間は書かず、回数だけを出す。
+  if (j.g2ok) {
+    L.push("| 分類 | vanilla-base との差 | vanilla-shape との差 | 帰属 |", "|---|---|---|---|");
+    for (const c of CATS) {
+      const x = j.cats[c];
+      const v = { pos: "帰属候補", neg: "fandhe が速い", sub: "しきい値未満", none: "差なし", split: "対で割れる: 未検証" }[x.verdict];
+      L.push(`| ${LABEL[c]} | ${cell(x.vb)} | ${cell(x.vs)} | ${v} |`);
+    }
+    L.push("");
   }
-  L.push("");
+  const names = (cs) => cs.map((c) => LABEL[c]).join("・");
   if (j.status === "unverified") L.push("- (G2) 不成立: trace の窓で差が再現しないので、帰属は未検証（回数だけを読む）。");
   else if (j.status === "single") L.push(`- 帰属: ${LABEL[j.pos[0]]}。${j.ratioOk ? `窓の差に対する割合 ${fmt((j.cats[j.pos[0]].vb.median / j.g2.median) * 100, 0)}%（vanilla-base 比）。` : "割合は未検証。"}`);
   else if (j.status === "multi") L.push(`- 帰属: ${j.pos.map((c) => `${LABEL[c]}${j.ratioOk ? ` ${fmt((j.cats[c].vb.median / j.g2.median) * 100, 0)}%` : ""}`).join("・")}。主因は 1 つに決めない。`);
-  else L.push(`- 帰属: 単一の処理に帰属できない（分散）。しきい値未満で有意な分類: ${CATS.filter((c) => j.cats[c].verdict === "sub").map((c) => LABEL[c]).join("・") || "なし"}。`);
+  else if (j.status === "split") L.push("- 帰属: 未検証（両方の対で差あり（正）になる分類がなく、対で割れた分類がある）。");
+  else L.push(`- 帰属: 単一の処理に帰属できない（分散）。しきい値未満で有意な分類: ${names(CATS.filter((c) => j.cats[c].verdict === "sub")) || "なし"}。`);
+  if (j.split?.length > 0) L.push(`- 対で割れた分類（未検証）: ${names(j.split)}。`);
   L.push("", "| 回数・量（fandhe − 相手の対の差の範囲） | vanilla-base | vanilla-shape |", "|---|---|---|");
   for (const [k, label] of COUNTS) L.push(`| ${label} | ${j.counts[k].map((c) => (c.same ? "同じ" : `[${c.min}, ${c.max}]`)).join(" | ")} |`);
   const same = COUNTS.every(([k]) => j.counts[k].every((c) => c.same));
   L.push("", same ? "- (N) 回数・量はそろっている。処理の量は同じで、1 回の時間が違う。" : "- (N) 回数・量が構成間で違う。");
-  L.push(j.mem.total === 0 ? "- (M) 計測した反復の wasm メモリの伸長は 0 ページ。原因から外す。" : `- (M) 伸長 ${j.mem.total} ページ（${j.mem.grown} 反復）。伸びた反復の layout の窓 ${fmt(j.mem.layGrown)} ms、伸びなかった反復 ${fmt(j.mem.layRest)} ms（参考値）。間接の影響は未検証。`);
+  L.push(j.mem.total === 0 ? "- (M) 計測した反復の wasm メモリの伸長は 0 ページ。原因から外す。" : `- (M) 伸長 ${j.mem.total} ページ（${j.mem.grown} 反復）。伸びた反復の layout の窓 ${layText(j.mem.layGrown)}、伸びなかった反復 ${layText(j.mem.layRest)}（参考値）。間接の影響は未検証。`);
   if (j.relayout) {
     L.push("", "| relayout ランの差 fandhe − 相手 | vanilla-shape | vanilla-clone |", "|---|---|---|");
     L.push(`| 最初の layout_ms | ${j.relayout.first.map((d) => `${cell(d)} ${KIND[d.kind]}`).join(" | ")} |`);
@@ -144,7 +154,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const t = {};
       for (const [k, name] of [["fb", "fandhe-base"], ["vb", "vanilla-base"], ["vs", "vanilla-shape"], ["vc", "vanilla-clone"]]) t[k] = name;
       const pick = (keys, mode) => Object.fromEntries(keys.map((k) => [k, f(t[k], mode)]));
-      console.log(render(judge({ plain: pick(["fb", "vb"], "plain"), trace: pick(["fb", "vb", "vs", "vc"], "trace"), relayout: pick(["fb", "vs", "vc"], "relayout") })));
+      console.log(render(judge({ plain: pick(["fb", "vb"], "plain"), trace: pick(["fb", "vb", "vs"], "trace"), relayout: pick(["fb", "vs", "vc"], "relayout") })));
     } else throw new Error("usage: --dir <agg> | --validate <file> <name> <mode>");
   } catch (e) {
     console.error(`[layout-cause] ${e.message}`);
