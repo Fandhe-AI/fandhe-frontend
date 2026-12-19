@@ -1,0 +1,48 @@
+diff --git a/bench/csr/apps/vanilla/main.js b/bench/csr/apps/vanilla/main.js
+index 3cd985c..02e880c 100644
+--- a/bench/csr/apps/vanilla/main.js
++++ b/bench/csr/apps/vanilla/main.js
+@@ -6,7 +6,10 @@ import { generateRows, updateRows } from "../../common/rowData.mjs";
+ 
+ let rows = [];
+ // 計測専用: fandhe の行が持つ参照（行の tr と書き込み先のテキストノード 2 個）に合わせて保持する。
+-let held = [];
++// 計測専用: externref テーブルで保持する。2 つの半面を交互に使い、直前の行は set の後に空にする。
++const heldTable = new WebAssembly.Table({ element: "externref", initial: 6000 });
++let heldBase = 0;
++let heldLen = 0;
+ 
+ // 計測専用: 行の雛形。fandhe と同じく初回の組み立てで 1 回だけ作って使い回し、clear では作らない。
+ // innerHTML は使わない（雛形も createElement で作る）。
+@@ -29,8 +32,10 @@ function tbodyEl() {
+ // 1 回の appendChild でコミットし、レイアウトスラッシングを避ける。
+ function render() {
+   window.__fwStage.mark(2);
+-  const prev = held;
+-  held = [];
++  const prevBase = heldBase;
++  const prevLen = heldLen;
++  heldBase = prevBase === 0 ? 3000 : 0;
++  heldLen = 0;
+   const tbody = tbodyEl();
+   window.__fwStage.mark(3);
+   const frag = document.createDocumentFragment();
+@@ -45,13 +50,16 @@ function render() {
+     if (t0.nodeType !== 3 || t1.nodeType !== 3) throw new Error("template shape mismatch");
+     t0.nodeValue = String(row.id);
+     t1.nodeValue = row.label;
+-    held.push(tr, t0, t1);
++    heldTable.set(heldBase + heldLen, tr);
++    heldTable.set(heldBase + heldLen + 1, t0);
++    heldTable.set(heldBase + heldLen + 2, t1);
++    heldLen += 3;
+     frag.appendChild(tr);
+   }
+   window.__fwStage.mark(4);
+   tbody.textContent = "";
+   window.__fwStage.mark(5);
+-  prev.length = 0;
++  for (let i = 0; i < prevLen; i += 1) heldTable.set(prevBase + i, null);
+   tbody.appendChild(frag);
+ }
+ 

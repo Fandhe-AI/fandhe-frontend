@@ -13,6 +13,7 @@ export const REPS = 100;
 /** spike.sh の suffix_of と同じ印。 */
 export function suffixOf(name) {
   if (name === "fandhe-timed") return "+spike-clear-timed";
+  if (/^fandhe-.+-timed$/.test(name)) return `+spike-${name}+spike-clear-timed`;
   if (name === "vanilla-timed") return "+spike-vclear-timed";
   if (/^vanilla-.+-timed$/.test(name)) return `+spike-${name}+spike-vclear-timed`;
   return `+spike-${name}`;
