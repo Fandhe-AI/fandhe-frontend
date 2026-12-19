@@ -177,6 +177,8 @@ wasm-client 0.14.1（内部実装のみ。公開 API は不変）で、束縛点
 - (T) 各ラウンドの `create_op_ms` の mean の差（before − after）を両側の正確な符号検定にかける。n ≥ 10 のときだけ判定し、p < 0.05 かつ中央値 0.005 ms 以上で有意とする。
 - 安全面が不変で、(T) が退行有意でなければ採る。n < 10 なら (T) は未検証とし、(D) と安全面だけで暫定的に決める。
 
+> #4565 の効果の判定と撤去は §61（`perf-baseline-2026-12-create-revert-check.md`）。
+
 ### 55.4 結果と限界
 
 - 決定的な確認（ネイティブ単体テスト）: bench と同じ形の 2 値（3 バイトと 53 バイト）を、見積もり 56 バイトで先に確保した `String` へ書いても `capacity()` が変わらない（`hinted_capacity_avoids_growth_for_bench_shaped_row`）。
