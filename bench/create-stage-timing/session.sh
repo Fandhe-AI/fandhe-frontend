@@ -49,7 +49,7 @@ if [ "${SESSION_SET:-}" = "clone-method" ]; then
   )
 fi
 
-# SESSION_SET=layout-cause（#4573）: 4 構成の plain・trace と 3 構成の relayout（1 ラウンド 11 ラン）。判定は layout-cause.mjs（§61.1）。
+# SESSION_SET=layout-cause（#4573）: 4 構成の plain・trace と 3 構成の relayout（1 ラウンド 11 ラン）。判定は layout-cause.mjs（§64.1）。
 if [ "${SESSION_SET:-}" = "layout-cause" ]; then
   RUNS=(
     "fandhe-base:create:plain"

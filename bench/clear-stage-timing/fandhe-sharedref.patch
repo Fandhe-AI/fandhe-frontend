@@ -1,0 +1,47 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 1aa6cab..d3fb359 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -420,6 +420,18 @@ pub struct TemplateInstance {
+ }
+ 
+ impl TemplateInstance {
++    /// 計測専用（診断）: 行ノードの参照を、行ノードでない参照（なし・または共有 1 つの複製）へ差し替える。
++    pub(crate) fn spike_swap_refs(&mut self, shared: Option<&Element>) {
++        let u = || shared.cloned().unwrap_or_else(|| JsValue::UNDEFINED.unchecked_into::<Element>());
++        self.root = u();
++        for s in &mut self.slots {
++            s.target = match &s.target {
++                SlotTarget::Text(_) => SlotTarget::Text(Node::from(u())),
++                SlotTarget::Element(_) => SlotTarget::Element(u()),
++            };
++        }
++    }
++
+     /// 複製したルート要素。
+     pub fn root(&self) -> &Element {
+         &self.root
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index a24eeff..7725787 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -167,6 +167,9 @@ impl TemplateList {
+         K: AsRef<str>,
+         F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+     {
++        if !self.rows.is_empty() && !keys.is_empty() {
++            self.clear();
++        }
+         // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
+         // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
+         crate::stage_mark::mark(5);
+@@ -188,6 +191,9 @@ impl TemplateList {
+                     new_keys
+                 };
+                 self.rows = rows;
++                for r in &mut self.rows {
++                    r.spike_swap_refs(Some(&self.container));
++                }
+                 crate::stage_mark::mark(14);
+                 Ok(())
+             }

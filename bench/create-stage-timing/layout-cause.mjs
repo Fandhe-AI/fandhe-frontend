@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// create の後の layout の差の帰属（#4573）。判定規則は docs/reports/perf-baseline-2026-12-create-layout-cause.md の §61.1 が正。
+// create の後の layout の差の帰属（#4573）。判定規則は docs/reports/perf-baseline-2026-12-create-layout-cause.md の §64.1 が正。
 //
 //   node bench/create-stage-timing/layout-cause.mjs --dir <agg>           判定の markdown を出す
 //   node bench/create-stage-timing/layout-cause.mjs --validate <file> <構成名> <plain|trace|relayout>   無効ランなら終了コード 1

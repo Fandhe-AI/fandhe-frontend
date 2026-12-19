@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // create の前後で CDP の Performance.getMetrics を取り、style 再計算・layout の回数と時間の差分を JSONL で出す（#4530）。
 // --mode metrics（既定）の CDP 値は時間の判定に使わない補助（計測自体が負荷を足す）。時間の判定に使うランとは別のプロセスで回す。
-// --mode trace・relayout（#4573）は §61.1 の規則（plain の差の再現と trace の窓の差の再現を条件にする）で判定に使う。
+// --mode trace・relayout（#4573）は §64.1 の規則（plain の差の再現と trace の窓の差の再現を条件にする）で判定に使う。
 //
 //   node bench/create-stage-timing/layout-probe.mjs <dist> [--mode metrics|trace|relayout] [--reps 30] [--out file] [--names]   （BENCH_CHROMIUM が要る）
 // --names は trace のイベント名・カテゴリ・件数と無効ランの理由だけを出す（時間は出さない）。trace 本体はファイルに残さない。

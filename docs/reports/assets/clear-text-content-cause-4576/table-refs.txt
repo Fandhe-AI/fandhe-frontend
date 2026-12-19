@@ -1,0 +1,11 @@
+fandhe-timed {"tables":1,"row_nodes":3000,"other_nodes":10}
+fandhe-norefs-timed {"tables":1,"row_nodes":0,"other_nodes":10}
+fandhe-sharedref-timed {"tables":1,"row_nodes":0,"other_nodes":3010}
+fandhe-jsset-timed {"tables":1,"row_nodes":3000,"other_nodes":10}
+vanilla-timed {"tables":0,"row_nodes":0,"other_nodes":0}
+vanilla-clone-timed {"tables":0,"row_nodes":0,"other_nodes":0}
+vanilla-like-timed {"tables":0,"row_nodes":0,"other_nodes":0}
+vanilla-map-timed {"tables":0,"row_nodes":0,"other_nodes":0}
+vanilla-weakref-timed {"tables":0,"row_nodes":0,"other_nodes":0}
+vanilla-extable-timed {"tables":1,"row_nodes":3000,"other_nodes":0}
+vanilla-page-timed {"tables":1,"row_nodes":3000,"other_nodes":0}

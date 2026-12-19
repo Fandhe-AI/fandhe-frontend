@@ -1,12 +1,12 @@
 # bench/clear-stage-timing
 
 CSR の clear の fandhe と vanilla の差を、clear_op の段ごとに測り、`textContent` の差の原因を構成の差で絞る計測専用スパイク（#4531 で作り、#4555 で今の main へ作り直し）。
-製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。結果と判定規則は `docs/reports/perf-baseline-2026-12-clear-stage-remeasure.md`。
+製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。結果と判定規則は `docs/reports/perf-baseline-2026-12-clear-stage-remeasure.md`（§58）と、#4576 の原因調査 `docs/reports/perf-baseline-2026-12-clear-text-content-cause.md`（§62）。
 §48 の値と旧構成（近道・解放を窓の外へ移す案）は BASE `9b12ae44c` と、#4555 の直前のコミットの `bench/clear-stage-timing/` で再現する。
 
 ## 構成
 
-BASE は `spike.sh` の `BASE`（固定の完全な sha）。1 ラウンドは次の 9 ラン（各 `--reps 100`、1 ラン 1 プロセス）。
+§58 の構成と BASE は `70a6533d6` の同ディレクトリで再現する。BASE は `spike.sh` の `BASE`（固定の完全な sha）。1 ラウンドは次の 16 ラン（各 `--reps 100`、1 ラン 1 プロセス）。
 
 | 構成 | モード | パッチ | 内容 |
 |---|---|---|---|
@@ -18,6 +18,13 @@ BASE は `spike.sh` の `BASE`（固定の完全な sha）。1 ラウンドは�
 | `vanilla-clone-timed` | marks | `vanilla-clone-marks` + `vanilla-shape` | さらに雛形の `cloneNode`・`firstChild`/`nextSibling` の走査・`nodeValue` で行を組み立てる |
 | `vanilla-like-timed` | marks | `vanilla-like-marks` + `vanilla-shape` | さらに行ごとに `tr` とテキストノード 2 個の参照を保持し、clear で捨てる |
 | `vanilla-like` | plain | `vanilla-like` + `vanilla-shape` | 上のマークなし（clear 全体の対の差に使う） |
+| `fandhe-norefs-timed` | marks | `clear-marks` + `fandhe-norefs` | 診断専用。行の生成後に `root`・スロットの参照を `undefined` へ替える。更新は clear してから作り直す |
+| `fandhe-sharedref-timed` | marks | `clear-marks` + `fandhe-sharedref` | 診断専用。同じ参照をコンテナのハンドルの複製へ替える |
+| `fandhe-jsset-timed` | marks | `clear-marks` + `fandhe-jsset` | 診断専用。clear で JS から先に `tbody` の `textContent` を空にしてから `bench_clear()` を呼ぶ |
+| `vanilla-map-timed` / `vanilla-weakref-timed` / `vanilla-extable-timed` | marks | `vanilla-like-marks` + `vanilla-hold-*` + `vanilla-shape` | 保持の持ち方を Map・WeakRef・externref テーブルへ替える |
+| `vanilla-page-timed` | marks | `vanilla-like-marks` + `vanilla-hold-extable` + `../create-stage-timing/vanilla-page` | extable + ページ骨格を fandhe にそろえる |
+
+診断専用の fandhe 構成は削減候補ではない（dist へ置く経路を作らない）。
 
 マーク入りの vanilla 変種の版数は `+spike-<構成>+spike-vclear-timed`（run.mjs は末尾で profile を判定する）。
 
@@ -32,9 +39,10 @@ BASE は `spike.sh` の `BASE`（固定の完全な sha）。1 ラウンドは�
 | `vanilla-like.patch` | `vanilla-like-marks` からマークを除いたもの |
 | `vanilla-build.mjs` | spike.sh 専用。パッチ済みの vanilla を `bench/csr/build.mjs` と同じ esbuild 設定でバンドルする |
 | `profile.mjs` | 区間表（fandhe 16・vanilla 7）。`bench/stage-timing/run.mjs` の `--profile clear` / `--profile vanilla-clear` が読む |
-| `session.sh` | 共有計測機で規則どおりに静かさの確認・全構成のビルド・セッション（9 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README） |
+| `session.sh` | 共有計測機で規則どおりに静かさの確認・全構成のビルド・セッション（16 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README） |
 | `validate-run.mjs` | 1 ランの JSONL が無効ランの条件（`rows_ok`・`escape_ok`・反復数・版数の印・恒等式・`unclassified`）に当たらないかを確かめる |
-| `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・text_content の階段（T）・clear 全体の対の差の markdown。符号検定（n < 10 は undecided）・恒等式の確認を含む |
+| `table-refs.mjs` | create の後に externref テーブルが持つノードの数を数える（参照を外す構成が意図どおりかの確認。時間は測らない） |
+| `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・text_content の階段（T）・`textContent` の差の原因の判定（前提、主判定 P1/P2 と Holm 補正、残り・内訳・補助、説明できた割合、full の import 分類による境界の判定。規則は §62.1）・clear 全体の対の差の markdown。符号検定（n < 10 は undecided）・恒等式の確認を含む |
 
 ## 手順
 
@@ -58,4 +66,4 @@ clear は確保が 0 件でも成功する。取り違えの確認は、必ず�
 - 時計は約 5 µs 刻み。差は反復平均 × 複数ラウンドの対の差で見る
 - vanilla の `prev.length = 0`（保持した参照の解放）は `append` 区間に入る（fandhe では `row_drop`）。区間の名前は同じでも位置が違う
 - paint と P/E コアの配置は測っていない（PROTOCOL §2.2）
-- `full` の import 分類は、`text_content` 区間のうち `set_textContent` の import の中の時間を取り出すのに使う
+- `full` の import 分類は、`text_content` 区間のうち `set_textContent` の import の中の時間を取り出し、境界・glue を原因から外せるかの判定に使う（式は §62.1）
