@@ -46,6 +46,7 @@
 | §56 | 行の複製方法（cloneNode と createElement ほか）の比較（#4557） | [`perf-baseline-2026-12-create-clone-method.md`](perf-baseline-2026-12-create-clone-method.md) |
 | §57 | update の Rust のみの部分の内訳（#4556。計測は未実施） | [`perf-baseline-2026-12-update-op-breakdown.md`](perf-baseline-2026-12-update-op-breakdown.md) |
 | §58 | #4544 の後の clear の段ごとの再測定と textContent の差の原因（#4555。時間は未測定、解放件数のみ） | [`perf-baseline-2026-12-clear-stage-remeasure.md`](perf-baseline-2026-12-clear-stage-remeasure.md) |
+| §59 | Phase 18 の削減後の main での create・update・clear・payload の再判定と #4181 全体の判定（#4560） | [`perf-baseline-2026-12-phase18-rejudge.md`](perf-baseline-2026-12-phase18-rejudge.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 
