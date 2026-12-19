@@ -44,10 +44,10 @@ index 6936e32..341f918 100644
  pub use template_list::{TemplateList, TemplateListError};
 diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
 new file mode 100644
-index 0000000..e4c6144
+index 0000000..0b1e472
 --- /dev/null
 +++ b/crates/wasm-client/src/row_batch.rs
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,138 @@
 +//! 連続する新規行を 1 回の JS 呼び出しで作る（wasm32 配線層）。
 +//!
 +//! JS は複製・走査・Text の `nodeValue` への書き込みだけを行う固定機能の関数 1 つで、
@@ -67,6 +67,7 @@ index 0000000..e4c6144
 +    JsValue::from_str(e.message())
 +}
 +
++// `ends` は Rust が文字列全体の長さを足して作るので、文字の途中を指さない（JS では値ごとの費用になるため確かめない）。
 +#[wasm_bindgen(inline_js = r#"
 +export function fw_build_rows(proto, plan, text, ends, fragment) {
 +  const nb = plan[0];
@@ -119,6 +120,7 @@ index 0000000..e4c6144
 +      }
 +      out[o++] = t;
 +    }
++    if (p !== plan.length) throw new Error("rows: bad plan");
 +    fragment.appendChild(root);
 +  }
 +  if (s !== text.length) throw new Error("rows: bad length");
@@ -137,6 +139,7 @@ index 0000000..e4c6144
 +}
 +
 +/// 一括作成する新規行の値を受け取る記録。DOM には触れない。
++#[doc(hidden)]
 +pub struct RowRecord<'a>(&'a mut RowRec);
 +
 +impl RowRecord<'_> {
@@ -185,10 +188,10 @@ index 0000000..e4c6144
 +}
 diff --git a/crates/wasm-client/src/row_record.rs b/crates/wasm-client/src/row_record.rs
 new file mode 100644
-index 0000000..6662455
+index 0000000..0f9484e
 --- /dev/null
 +++ b/crates/wasm-client/src/row_record.rs
-@@ -0,0 +1,256 @@
+@@ -0,0 +1,267 @@
 +//! 一括作成する新規行の値の記録と、1 回の JS 呼び出しへ渡す形への変換（DOM 非依存）。
 +//!
 +//! 値は検証済みの [`BoundValue`] からだけ受け取り、Text 以外の束縛は拒否する。
@@ -222,11 +225,11 @@ index 0000000..6662455
 +    }
 +}
 +
-+/// 1 行ぶんの値の記録。`buf` と `spans` はそのまま行の前回値になる。
++/// 1 行ぶんの値の記録。書き込めるのは [`Self::set_at`]（検証済みの値）と [`Self::clear`] だけ。
 +pub(crate) struct RowRec {
 +    bindings: &'static [Binding],
-+    pub(crate) buf: String,
-+    pub(crate) spans: Vec<Option<Span>>,
++    buf: String,
++    spans: Vec<Option<Span>>,
 +}
 +
 +impl RowRec {
@@ -241,6 +244,17 @@ index 0000000..6662455
 +    #[cfg(target_arch = "wasm32")]
 +    pub(crate) fn bindings(&self) -> &'static [Binding] {
 +        self.bindings
++    }
++
++    /// 記録したバイト数。
++    fn byte_len(&self) -> usize {
++        self.buf.len()
++    }
++
++    /// 行の前回値（バッファと束縛ごとの範囲）として取り出す。
++    #[cfg(target_arch = "wasm32")]
++    pub(crate) fn into_prev(self) -> (String, Vec<Option<Span>>) {
++        (self.buf, self.spans)
 +    }
 +
 +    /// `idx` の値。書いていなければ `None`。
@@ -294,7 +308,7 @@ index 0000000..6662455
 +    let fit = recs
 +        .iter()
 +        .take_while(|r| {
-+            bytes = bytes.saturating_add(r.buf.len());
++            bytes = bytes.saturating_add(r.byte_len());
 +            bytes <= limit
 +        })
 +        .count();
@@ -303,7 +317,7 @@ index 0000000..6662455
 +
 +/// 行の値を文書順に連結した文字列と、各値の終端（UTF-16 単位。書かない束縛は [`UNSET`]）。
 +pub(crate) fn encode(recs: &[RowRec]) -> Result<(String, Vec<u32>), RecordError> {
-+    let mut text = String::with_capacity(recs.iter().map(|r| r.buf.len()).sum());
++    let mut text = String::with_capacity(recs.iter().map(RowRec::byte_len).sum());
 +    let mut ends = Vec::with_capacity(recs.iter().map(|r| r.spans.len()).sum());
 +    let mut units = 0u32;
 +    for rec in recs {
@@ -446,7 +460,7 @@ index 0000000..6662455
 +    }
 +}
 diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
-index 5514f1f..ea9abd5 100644
+index 5514f1f..17edd46 100644
 --- a/crates/wasm-client/src/template_dom.rs
 +++ b/crates/wasm-client/src/template_dom.rs
 @@ -7,10 +7,11 @@
@@ -463,7 +477,7 @@ index 5514f1f..ea9abd5 100644
  };
  use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
  use std::rc::Rc;
-@@ -69,6 +70,60 @@ impl ParsedTemplate {
+@@ -69,6 +70,61 @@ impl ParsedTemplate {
          })
      }
  
@@ -502,8 +516,9 @@ index 5514f1f..ea9abd5 100644
 +        let mut nodes = nodes.into_iter();
 +        for rec in recs {
 +            let root = nodes.next().ok_or_else(count)?.unchecked_into::<Element>();
-+            let mut slots = Vec::with_capacity(rec.spans.len());
-+            for prev in rec.spans {
++            let (prev_buf, spans) = rec.into_prev();
++            let mut slots = Vec::with_capacity(spans.len());
++            for prev in spans {
 +                slots.push(Slot {
 +                    target: SlotTarget::Text(nodes.next().ok_or_else(count)?),
 +                    prev,
@@ -513,7 +528,7 @@ index 5514f1f..ea9abd5 100644
 +                template: self.template,
 +                root,
 +                slots,
-+                prev_buf: rec.buf,
++                prev_buf,
 +                slot: None,
 +                child: None,
 +            });
@@ -525,7 +540,7 @@ index 5514f1f..ea9abd5 100644
      pub fn template(&self) -> Template {
          self.template
 diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
-index 3f04c6d..11e5c56 100644
+index 3f04c6d..713a192 100644
 --- a/crates/wasm-client/src/template_list.rs
 +++ b/crates/wasm-client/src/template_list.rs
 @@ -7,12 +7,13 @@
@@ -543,7 +558,7 @@ index 3f04c6d..11e5c56 100644
  
  /// [`TemplateList::update`] のエラー。メッセージにキー値を含めない。
  #[derive(Debug)]
-@@ -157,14 +158,49 @@ impl TemplateList {
+@@ -157,14 +158,50 @@ impl TemplateList {
      /// 新規行の挿入は連続区間ごとに 1 回で、2 件以上は fragment 1 つにまとめる
      /// （1 件は fragment を作らず直接挿入する）。
      pub fn update<K, F>(
@@ -562,8 +577,9 @@ index 3f04c6d..11e5c56 100644
 +    /// [`update`](Self::update) と同じ契約で、連続する新規行（2 件以上）だけをまとめて作る。
 +    ///
 +    /// - 各行は `fill`（残る行・1 件だけの新規行）か `record`（まとめて作る行）のどちらかで 1 回だけ値を受ける
-+    /// - 前提: `fill` と `record` は同じ位置に同じ値を書く
++    /// - 前提: `fill` と `record` は同じ位置に同じ値を書く。違えば、行の表示がどちらで作られたかに左右される
 +    /// - 雛形に Text 以外の束縛か置き場があれば `update` と同じ動作になる
++    #[doc(hidden)]
 +    pub fn update_batched<K, F, R>(
 +        &mut self,
 +        document: &Document,
@@ -593,7 +609,7 @@ index 3f04c6d..11e5c56 100644
      {
          // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
          // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
-@@ -174,7 +210,7 @@ impl TemplateList {
+@@ -174,7 +211,7 @@ impl TemplateList {
          }
          let old_keys = std::mem::take(&mut self.keys);
          let old_rows = std::mem::take(&mut self.rows);
@@ -602,7 +618,7 @@ index 3f04c6d..11e5c56 100644
              Ok(rows) => {
                  self.keys = if same {
                      old_keys
-@@ -191,17 +227,19 @@ impl TemplateList {
+@@ -191,17 +228,19 @@ impl TemplateList {
          }
      }
  
@@ -623,7 +639,7 @@ index 3f04c6d..11e5c56 100644
      {
          if old_keys.len() != old_rows.len() {
              return Err(err("template list: state mismatch"));
-@@ -213,6 +251,7 @@ impl TemplateList {
+@@ -213,6 +252,7 @@ impl TemplateList {
              old: &old_rows,
              fresh: (0..keys.len()).map(|_| None).collect(),
              fill,
@@ -631,7 +647,7 @@ index 3f04c6d..11e5c56 100644
          };
          let mapping = reconcile(&mut host, old_keys, keys)?;
          let mut fresh = host.fresh;
-@@ -239,16 +278,60 @@ impl TemplateList {
+@@ -239,16 +279,60 @@ impl TemplateList {
      }
  }
  
@@ -694,7 +710,7 @@ index 3f04c6d..11e5c56 100644
  where
      F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
  {
-@@ -276,9 +359,10 @@ where
+@@ -276,9 +360,10 @@ where
      }
  }
  
@@ -706,7 +722,7 @@ index 3f04c6d..11e5c56 100644
  {
      type Error = JsValue;
  
-@@ -308,10 +392,16 @@ where
+@@ -308,10 +393,16 @@ where
              return self.store(run.start, row);
          }
          let fragment = self.document.create_document_fragment();
@@ -799,7 +815,7 @@ index 4eb21d4..0eef1da 100644
      fn walk_handles_unordered_and_repeated_paths() {
          // 文書順でない・重複する経路でも根から辿った結果と一致する（plan は経路だけを見る）。
 diff --git a/crates/wasm-client/tests/template_runtime_boundary.rs b/crates/wasm-client/tests/template_runtime_boundary.rs
-index f463d09..53ab198 100644
+index f463d09..ba6760c 100644
 --- a/crates/wasm-client/tests/template_runtime_boundary.rs
 +++ b/crates/wasm-client/tests/template_runtime_boundary.rs
 @@ -72,6 +72,10 @@ fn public_surface_is_exactly_the_reviewed_set() {
@@ -813,65 +829,222 @@ index f463d09..53ab198 100644
              "pub fn template(&self) -> Template {",
              "pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {",
              "pub fn adopt( &self, root: &Element, values: &[Option<BoundValue<'_, '_>>], ) -> Result<Option<TemplateInstance>, JsValue> {",
-@@ -149,3 +153,58 @@ fn crate_reexports_only_the_two_template_types() {
-         vec!["pub use template_dom::{ParsedTemplate, TemplateInstance};"]
-     );
+@@ -142,10 +146,211 @@ fn write_sinks_are_exactly_the_reviewed_set() {
  }
+ 
+ #[test]
+-fn crate_reexports_only_the_two_template_types() {
+-    let got = lines_where("lib.rs", |l| l.starts_with("pub use template_dom::"));
++fn crate_reexports_are_exactly_the_reviewed_set() {
+     assert_eq!(
+-        got,
+-        vec!["pub use template_dom::{ParsedTemplate, TemplateInstance};"]
++        decls_where("lib.rs", |l| l.starts_with("pub use")
++            || l.starts_with("pub mod")
++            || l.starts_with("pub extern")),
++        vec![
++            "pub use bound_value::BoundValue;",
++            "pub use key_list::{Iter as KeyListIter, KeyList};",
++            // `wasm-full` だけが使う。値は `BoundValue` でしか渡せない。
++            "pub use row_batch::RowRecord;",
++            "pub use template_dom::{ParsedTemplate, TemplateInstance};",
++            "pub use template_list::{TemplateList, TemplateListError};",
++            "pub use dom_build::build_dom_node;",
++            "pub use subtree::replace_subtree;",
++            "pub use timer::{clear_timeout_once, set_timeout_once};",
++            "pub use hydrate_dom::wire_hydrate_targets;",
++            "pub use wiring::{hydrate, mount_csr};",
++        ]
++    );
++}
++
++/// `l` が公開面（`pub`・`pub(..)`・`impl`）の行なら `true`。
++fn is_surface(l: &str) -> bool {
++    l.starts_with("pub ")
++        || l.starts_with("pub(")
++        || l.starts_with("impl ")
++        || l.starts_with("impl<")
++        || l.starts_with("unsafe impl")
++}
 +
 +#[test]
-+fn row_batch_public_surface_takes_only_bound_values() {
-+    let got = decls_where("row_batch.rs", |l| {
-+        l.starts_with("pub ") || l.starts_with("impl")
-+    });
++fn row_batch_surface_is_exactly_the_reviewed_set() {
 +    assert_eq!(
-+        got,
++        decls_where("row_batch.rs", is_surface),
 +        vec![
 +            "pub struct RowRecord<'a>(&'a mut RowRec);",
 +            "impl RowRecord<'_> {",
 +            "pub fn bindings(&self) -> &'static [Binding] {",
 +            "pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
 +            "pub fn clear(&mut self, binding: &Binding) -> Result<(), JsValue> {",
++            "pub(crate) fn build_run( template: &ParsedTemplate, plan: &[u32], run: Range<usize>, fragment: &DocumentFragment, record: &mut dyn FnMut(usize, &mut RowRecord<'_>) -> Result<(), JsValue>, ) -> Result<Vec<TemplateInstance>, JsValue> {",
 +        ],
-+        "row batch surface changed: no public item may accept a runtime string"
++        "row batch surface changed: no item may accept a runtime string"
+     );
++    assert_eq!(
++        decls_where("row_record.rs", is_surface),
++        vec![
++            "pub(crate) const UNSET: u32 = u32::MAX;",
++            "pub(crate) enum RecordError {",
++            "impl RecordError {",
++            "pub(crate) fn message(&self) -> &'static str {",
++            "pub(crate) struct RowRec {",
++            "impl RowRec {",
++            "pub(crate) fn new(bindings: &'static [Binding]) -> Self {",
++            "pub(crate) fn bindings(&self) -> &'static [Binding] {",
++            "pub(crate) fn into_prev(self) -> (String, Vec<Option<Span>>) {",
++            "pub(crate) fn set_at( &mut self, index: usize, value: BoundValue<'_, '_>, ) -> Result<bool, RecordError> {",
++            "pub(crate) fn clear(&mut self, binding: &Binding) -> Result<(), RecordError> {",
++            "pub(crate) fn chunk_len(recs: &[RowRec], limit: usize) -> usize {",
++            "pub(crate) fn encode(recs: &[RowRec]) -> Result<(String, Vec<u32>), RecordError> {",
++        ],
++        "row record surface changed: values must come from BoundValue only"
 +    );
 +}
 +
 +#[test]
-+fn row_batch_js_writes_only_node_value() {
-+    let js: Vec<String> = prod("row_batch.rs")
-+        .into_iter()
-+        .skip_while(|l| !l.starts_with("#[wasm_bindgen(inline_js"))
-+        .take_while(|l| l != "\"#)]")
-+        .collect();
-+    assert_eq!(js.iter().filter(|l| l.contains("function")).count(), 1);
-+    // プロパティへの代入（`a.b = ` の形）と、HTML・属性・コードの入口。
-+    let sinks: Vec<&String> = js
-+        .iter()
-+        .filter(|l| {
-+            let lower = l.to_ascii_lowercase();
-+            l.split_once(" = ")
-+                .is_some_and(|(lhs, _)| lhs.trim_end_matches(']').contains('.'))
-+                || [
-+                    "html",
-+                    "attribute",
-+                    "eval",
-+                    "document",
-+                    "window",
-+                    "globalthis",
-+                ]
-+                .iter()
-+                .any(|w| lower.contains(w))
-+        })
-+        .collect();
++fn row_batch_write_sinks_are_exactly_the_reviewed_set() {
++    let sink = |l: &str| {
++        let lower = l.to_ascii_lowercase();
++        l.contains(".set_")
++            || l.contains("Reflect::")
++            || l.contains("_ns(")
++            || l.contains("js_sys")
++            || lower.contains("html")
++            || lower.contains("attribute")
++            || lower.contains("contextual_fragment")
++            || l.contains("fw_build_rows(")
++            || l.contains(".push_str(")
++            || l.contains("append_prev(")
++    };
 +    assert_eq!(
-+        sinks,
++        lines_where("row_batch.rs", sink),
 +        vec![
-+            "stack.length = 0;",
-+            "if (stack.length > keep) stack.length = keep;",
-+            "t.nodeValue = text.substring(s, e);",
-+        ]
++            "export function fw_build_rows(proto, plan, text, ends, fragment) {",
++            "fn fw_build_rows(",
++            "self.0.set_at(index, value).map_err(err)",
++            "let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;",
++        ],
++        "row batch write sink set changed"
++    );
++    assert_eq!(
++        lines_where("row_record.rs", sink),
++        vec![
++            "*slot = Some(append_prev(&mut self.buf, next).map_err(|_| RecordError::TooLarge)?);",
++            "text.push_str(v);",
++        ],
++        "row record write sink set changed"
 +    );
 +}
++
++/// 一括作成の JS の全行（前後の空白と空行を除く）。変えるときは、複製・走査・`nodeValue` への
++/// 書き込み以外をしないことを確かめてから更新する。
++const ROW_BATCH_JS: &str = r#"export function fw_build_rows(proto, plan, text, ends, fragment) {
++const nb = plan[0];
++if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
++const rows = ends.length / nb;
++const out = new Array(rows * (nb + 1));
++const stack = [];
++let o = 0;
++let s = 0;
++for (let r = 0; r < rows; r++) {
++const root = proto.cloneNode(true);
++if (!(root instanceof Element)) throw new Error("rows: bad clone");
++out[o++] = root;
++stack.length = 0;
++stack.push(root);
++let p = 1;
++for (let b = 0; b < nb; b++) {
++const keep = plan[p++];
++const adv = plan[p++];
++const nd = plan[p++];
++if (stack.length > keep) stack.length = keep;
++if (adv > 0) {
++let n = stack.pop();
++for (let i = 0; i < adv; i++) {
++if (!n) throw new Error("rows: path out of range");
++n = n.nextSibling;
++}
++if (!n) throw new Error("rows: path out of range");
++stack.push(n);
++}
++for (let d = 0; d < nd; d++) {
++const idx = plan[p++];
++let n = stack[stack.length - 1];
++if (!n) throw new Error("rows: path out of range");
++n = n.firstChild;
++for (let i = 0; i < idx; i++) {
++if (!n) throw new Error("rows: path out of range");
++n = n.nextSibling;
++}
++if (!n) throw new Error("rows: path out of range");
++stack.push(n);
++}
++const t = stack[stack.length - 1];
++if (!t || t.nodeType !== 3) throw new Error("rows: not a text node");
++const e = ends[r * nb + b];
++if (e !== 4294967295) {
++if (e < s || e > text.length) throw new Error("rows: bad length");
++t.nodeValue = text.substring(s, e);
++s = e;
++}
++out[o++] = t;
++}
++if (p !== plan.length) throw new Error("rows: bad plan");
++fragment.appendChild(root);
++}
++if (s !== text.length) throw new Error("rows: bad length");
++return out;
++}"#;
++
++#[test]
++fn row_batch_js_is_exactly_the_reviewed_body() {
++    let src =
++        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/row_batch.rs"))
++            .unwrap();
++    let body = src
++        .split_once("inline_js = r#\"")
++        .and_then(|(_, rest)| rest.split_once("\"#)]"))
++        .map(|(body, _)| body)
++        .unwrap();
++    let got: Vec<&str> = body
++        .lines()
++        .map(str::trim)
++        .filter(|l| !l.is_empty())
++        .collect();
++    assert_eq!(got, ROW_BATCH_JS.lines().collect::<Vec<_>>());
++}
++
++#[test]
++fn row_batch_is_the_only_js_entry_of_the_crate() {
++    fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
++        for e in std::fs::read_dir(dir).unwrap() {
++            let p = e.unwrap().path();
++            if p.is_dir() {
++                walk(&p, out);
++            } else if p.extension().is_some_and(|x| x == "rs") {
++                let name = p.file_name().unwrap().to_string_lossy().into_owned();
++                out.push((name, std::fs::read_to_string(&p).unwrap()));
++            }
++        }
++    }
++    let mut files = Vec::new();
++    walk(
++        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src"),
++        &mut files,
++    );
++    // `inline_js`・外部モジュールの取り込み・JS 関数の宣言は、どれも JS を呼ぶ入口になる。
++    for word in ["inline_js", "extern \"C\""] {
++        let hits: Vec<&str> = files
++            .iter()
++            .flat_map(|(name, src)| src.matches(word).map(move |_| name.as_str()))
++            .collect();
++        assert_eq!(hits, ["row_batch.rs"], "{word}");
++    }
++    for word in ["module = ", "raw_module", "js_namespace", "js_sys"] {
++        assert!(!files.iter().any(|(_, src)| src.contains(word)), "{word}");
++    }
+ }
 diff --git a/crates/wasm-full/src/owned_dom.rs b/crates/wasm-full/src/owned_dom.rs
 index fa1cd58..5848332 100644
 --- a/crates/wasm-full/src/owned_dom.rs
@@ -930,3 +1103,202 @@ index fa1cd58..5848332 100644
                          region_ok = result.is_ok();
                          pass.record(Some(region_ok));
                          let updated = result.map_err(|_| err("owned-dom: list update failed"));
+diff --git a/crates/wasm-full/tests/owned_dom_row_batch_browser.rs b/crates/wasm-full/tests/owned_dom_row_batch_browser.rs
+new file mode 100644
+index 0000000..ffe44d2
+--- /dev/null
++++ b/crates/wasm-full/tests/owned_dom_row_batch_browser.rs
+@@ -0,0 +1,193 @@
++//! 連続する新規行をまとめて作る経路の実ブラウザテスト（REQ-1）。
++//!
++//! 束縛がテキストだけの一覧へ 2 行以上のペイロードを流し、文字として入ることと、
++//! 束縛点の型違いで一覧が空へ戻ることを確かめる。
++
++#![cfg(target_arch = "wasm32")]
++
++use fandhe_frontend_core::{template, Template};
++use fandhe_frontend_interactive::Component;
++use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
++use fandhe_frontend_wasm_full::DispatchOutcome;
++use std::borrow::Cow;
++use wasm_bindgen::prelude::wasm_bindgen;
++use wasm_bindgen_test::*;
++use web_sys::{Document, Element};
++
++wasm_bindgen_test_configure!(run_in_browser);
++
++#[wasm_bindgen(inline_js = r#"
++const original = Node.prototype.cloneNode;
++let batched = 0;
++// `li` の複製のうち一括の経路から呼ばれた回数を数え、`broken` 番目はテキストをコメントへ替える。
++export function watch_clones(broken) {
++  batched = 0;
++  let n = 0;
++  Node.prototype.cloneNode = function (deep) {
++    const row = original.call(this, deep);
++    if (this.localName !== "li") return row;
++    if (new Error().stack.includes("fw_build_rows")) batched += 1;
++    if (n++ === broken) row.lastChild.firstChild.replaceWith(document.createComment("x"));
++    return row;
++  };
++}
++export function stop_watching() {
++  Node.prototype.cloneNode = original;
++  return batched;
++}
++export function pwned() {
++  return window.__pwned !== undefined;
++}
++"#)]
++extern "C" {
++    fn watch_clones(broken: i32);
++    fn stop_watching() -> u32;
++    fn pwned() -> bool;
++}
++
++const ROW: Template = template!("li"[("b"[text])("i"[text])]);
++
++const PAYLOADS: [&str; 8] = [
++    "<script>window.__pwned=1</script>",
++    "<img src=\"data:,\" onerror=\"window.__pwned=1\">",
++    "\"><svg onload=\"window.__pwned=1\">",
++    "</i></li></ul><script>window.__pwned=1</script>",
++    "&lt;b&gt;&amp;",
++    "日本語\u{1F600}\u{20BB7}",
++    "",
++    "\u{FEFF}\0\r\n",
++];
++
++struct App {
++    rows: usize,
++    shift: usize,
++}
++
++impl App {
++    fn cell(&self, row: usize, binding: usize) -> &'static str {
++        PAYLOADS[(row + binding * 3 + self.shift) % PAYLOADS.len()]
++    }
++}
++
++enum Act {
++    Add,
++    Shift,
++}
++
++impl Component for App {
++    type Action = Act;
++
++    fn update(&mut self, action: Act) {
++        match action {
++            Act::Add => self.rows += 3,
++            Act::Shift => self.shift += 1,
++        }
++    }
++
++    fn view(&self) -> fandhe_frontend_core::Node {
++        fandhe_frontend_core::text("")
++    }
++
++    fn decode_action(name: &str, _: &str) -> Option<Act> {
++        match name {
++            "add" => Some(Act::Add),
++            "shift" => Some(Act::Shift),
++            _ => None,
++        }
++    }
++}
++
++impl OwnedView for App {
++    const REGIONS: &'static [Region] = &[Region::List {
++        container: "batch-list",
++        row: ROW,
++    }];
++
++    fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
++        None
++    }
++
++    fn row_count(&self, _: usize) -> usize {
++        self.rows
++    }
++
++    fn row_key(&self, _: usize, row: usize) -> Cow<'_, str> {
++        Cow::Owned(row.to_string())
++    }
++
++    fn row_value(&self, _: usize, row: usize, binding: usize) -> Option<Cow<'_, str>> {
++        Some(Cow::Borrowed(self.cell(row, binding)))
++    }
++}
++
++/// 空の一覧を持つページを作り、その一覧の要素を返す。
++fn page() -> Element {
++    let doc: Document = web_sys::window().unwrap().document().unwrap();
++    if let Some(old) = doc.get_element_by_id("batch-root") {
++        old.remove();
++    }
++    let root = doc.create_element("div").unwrap();
++    root.set_id("batch-root");
++    let list = doc.create_element("ul").unwrap();
++    list.set_id("batch-list");
++    root.append_child(&list).unwrap();
++    doc.body().unwrap().append_child(&root).unwrap();
++    list
++}
++
++/// 各行が `li > b, i` だけで、値が文字として入っていることを確かめる。
++fn assert_rows(list: &Element, app: &App) {
++    assert_eq!(list.child_nodes().length() as usize, app.rows);
++    assert_eq!(
++        list.query_selector_all("*").unwrap().length() as usize,
++        app.rows * 3
++    );
++    for r in 0..app.rows {
++        let row = list.children().item(r as u32).unwrap();
++        for (b, tag) in ["B", "I"].iter().enumerate() {
++            let cell = row.children().item(b as u32).unwrap();
++            assert_eq!(cell.tag_name(), *tag);
++            assert_eq!(cell.attributes().length(), 0);
++            assert_eq!(cell.child_nodes().length(), 1);
++            assert_eq!(cell.text_content().unwrap(), app.cell(r, b));
++        }
++    }
++    assert!(!pwned());
++}
++
++#[wasm_bindgen_test]
++fn payloads_stay_text_on_mount_append_and_update() {
++    let list = page();
++    watch_clones(-1);
++    let rt = OwnedRuntime::mount("batch-root", App { rows: 8, shift: 0 }).unwrap();
++    assert_eq!(stop_watching(), 8);
++    assert_rows(&list, &rt.component());
++
++    watch_clones(-1);
++    assert_eq!(
++        rt.dispatch_action("add", ""),
++        Ok(DispatchOutcome::Dispatched)
++    );
++    assert_eq!(stop_watching(), 3);
++    assert_rows(&list, &rt.component());
++
++    rt.dispatch_action("shift", "").unwrap();
++    assert_rows(&list, &rt.component());
++}
++
++#[wasm_bindgen_test]
++fn wrong_node_type_empties_the_list_and_recovers() {
++    let list = page();
++    let rt = OwnedRuntime::mount("batch-root", App { rows: 2, shift: 0 }).unwrap();
++    assert_rows(&list, &rt.component());
++
++    watch_clones(1);
++    let failed = rt.dispatch_action("add", "");
++    assert_eq!(stop_watching(), 2);
++    assert!(failed.is_err());
++    assert_eq!(list.child_nodes().length(), 0);
++
++    assert_eq!(rt.refresher().refresh(), Ok(true));
++    assert_eq!(rt.component().rows, 5);
++    assert_rows(&list, &rt.component());
++}

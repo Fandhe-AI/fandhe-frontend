@@ -43,12 +43,16 @@ async function checkSnippet(page, path) {
     const good = { proto, plan, text: "a𠮷b", ends: [1, 4] };
     const cases = {
       good: {},
+      // Rust は文字の途中を指す終端を作らない。JS は確かめず、分かれた文字がそのまま入るだけ。
+      mid_surrogate: { ends: [2, 4] },
       unset: { text: "a𠮷", ends: [4294967295, 3] },
       no_bindings: { plan: [0] },
       ends_not_multiple: { ends: [1, 4, 4] },
       proto_is_text: { proto: document.createTextNode("x") },
       path_out_of_range: { plan: [2, 1, 0, 2, 5, 0, 2, 1, 1, 0] },
       sibling_out_of_range: { plan: [2, 1, 0, 2, 0, 0, 2, 7, 1, 0] },
+      plan_too_short: { plan: [2, 1, 0, 2, 0, 0] },
+      plan_too_long: { plan: [2, 1, 0, 2, 0, 0, 2, 1, 1, 0, 0] },
       binding_is_element: { plan: [2, 1, 0, 1, 0, 2, 1, 1, 0] },
       end_goes_back: { ends: [4, 1] },
       end_past_text: { ends: [1, 9] },
@@ -67,9 +71,10 @@ async function checkSnippet(page, path) {
     }
     return out;
   }, `/${path}`);
-  const { good, unset, ...bad } = results;
+  const { good, unset, mid_surrogate, ...bad } = results;
   assert.equal(good, "ok:3:a|𠮷b");
   assert.equal(unset, "ok:3: |a𠮷", "値を書かない束縛は雛形の文字のまま");
+  assert.equal(mid_surrogate, "ok:3:a\ud842|\udfb7b");
   for (const [name, message] of Object.entries(bad)) assert.match(message, /^rows: [a-z ]+$/, `snippet ${name}`);
   return Object.keys(bad).length;
 }

@@ -231,7 +231,7 @@ case "${1:-}" in
         cargo fmt -p fandhe-frontend-wasm-client -p fandhe-frontend-wasm-full --check
         cargo test "${pkgs[@]}"
         cargo clippy "${pkgs[@]}" --all-targets -- -D warnings
-        cargo clippy "${pkgs[@]}" --target wasm32-unknown-unknown -- -D warnings
+        cargo clippy "${pkgs[@]}" --all-targets --target wasm32-unknown-unknown -- -D warnings
       )
     done
     ;;
