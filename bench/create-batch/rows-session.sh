@@ -4,7 +4,7 @@
 # - 使い方: bash bench/create-batch/rows-session.sh <出力ディレクトリ>
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と judge.md）
-# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗
+# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に失敗
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -130,6 +130,10 @@ if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${scrip
 fi
 sha_all > "${OUT}/build-sha.txt"
 ev "BUILD_DONE"
+if ! bash "${script_dir}/rows-precheck.sh" "${D}" "${OUT}/precheck" > "${RAW}/precheck.log" 2>&1; then
+  ev "PRECHECK_FAIL"; exit 6
+fi
+ev "PRECHECK_OK"
 fi
 
 good=()

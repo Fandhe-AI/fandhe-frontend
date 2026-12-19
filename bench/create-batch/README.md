@@ -10,6 +10,7 @@ create の行の生成を 1 回の境界呼び出しにまとめる案を、2 �
 | `rows.patch` | `crates/wasm-client/src`・`crates/wasm-full/src` だけの差分（版・lock は含めない）。固定 BASE に当たる |
 | `rows-spike.sh` | `check`（当たりと印の確認）、`build`（3 構成をビルド。batch だけ `snippets/` が出て、glue と同じ esbuild で minify）、`counters` |
 | `rows-session.sh` | 静かさの確認・ビルド・セッション（3 構成 × 5 ラウンド、回転）・無効判定・判定まで |
+| `rows-precheck.sh` | ビルド直後の決定的な確認（DOM の形の一致・短いランの `rows_ok`・`escape_ok`） |
 | `rows-validate-run.mjs` | 無効ランの判定 |
 | `rows-judge.mjs` | 判定規則の純関数実装 |
 | `rows-sizes.mjs` | `.js`・`.wasm` を再帰で数える（`snippets/` を含む） |
