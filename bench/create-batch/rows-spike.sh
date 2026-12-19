@@ -104,7 +104,9 @@ build_one() {
   printf '%s  %s wasm\n' "$(sha "${out}/fandhe_bench_bg.wasm")" "${name}"
   printf '%s  %s glue\n' "$(sha "${out}/fandhe_bench.js")" "${name}"
   printf '%s  %s bootstrap\n' "$(sha "${out}/bootstrap.js")" "${name}"
-  find "${out}/snippets" -type f -name '*.js' 2>/dev/null | sort | while IFS= read -r f; do printf '%s  %s snippet\n' "$(sha "${f}")" "${name}"; done
+  if [ -d "${out}/snippets" ]; then
+    find "${out}/snippets" -type f -name '*.js' | sort | while IFS= read -r f; do printf '%s  %s snippet\n' "$(sha "${f}")" "${name}"; done
+  fi
 }
 
 resolve_node_modules() {
