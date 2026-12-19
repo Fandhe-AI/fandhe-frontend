@@ -4,7 +4,7 @@
 // --mode trace・relayout（#4573）は §61.1 の規則（plain の差の再現と trace の窓の差の再現を条件にする）で判定に使う。
 //
 //   node bench/create-stage-timing/layout-probe.mjs <dist> [--mode metrics|trace|relayout] [--reps 30] [--out file] [--names]   （BENCH_CHROMIUM が要る）
-// --names は trace のイベント名・カテゴリ・件数だけを出す（時間は出さない）。trace 本体はファイルに残さない。
+// --names は trace のイベント名・カテゴリ・件数と無効ランの理由だけを出す（時間は出さない）。trace 本体はファイルに残さない。
 import { createRequire } from "node:module";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -102,6 +102,8 @@ async function probeTraceOrRelayout({ browser, page, mode, reps, names, version 
   }
   if (names) {
     console.log(eventNames(events).join("\n"));
+    const found = reduceTrace(events, reps).problems;
+    console.log(`problems\t${found.length}\t${found[0] ?? ""}`);
     return null;
   }
   const { rows, problems } = reduceTrace(events, reps);

@@ -15,7 +15,7 @@ export const MIN_GAP_MS = 0.05;
 export const CATS = ["style", "layout", "gc", "other"];
 const LABEL = { style: "style 再計算", layout: "layout", gc: "GC", other: "その他" };
 const COUNTS = [["style_n", "UpdateLayoutTree 回数"], ["layout_n", "Layout 回数"], ["elements", "elementCount"], ["dirty", "dirtyObjects"], ["objects", "totalObjects"]];
-const GC_COUNTS = [["gc_n", "GC 回数（最も外側の区間）"], ["gc_major", "major GC のイベント数"], ["gc_minor", "minor GC のイベント数"], ["gc_inc", "incremental・marking のイベント数"], ["gc_sweep", "sweep のイベント数"]];
+const GC_COUNTS = [["gc_n", "GC の区間の数（最も外側。sweep の断片も 1 つ）"], ["gc_major", "major GC のイベント数"], ["gc_minor", "minor GC のイベント数"], ["gc_inc", "incremental・marking のイベント数"], ["gc_sweep", "sweep のイベント数"]];
 const WINDOWS = [["lay", "layout の窓"], ["op", "op の窓"]];
 
 /** 差の判定。pos・neg: 差あり、sub: 有意だがしきい値未満、none: 有意でない。 */
@@ -137,7 +137,7 @@ export function render(j) {
   L.push("", "| 回数・量（fandhe − 相手の対の差の範囲） | vanilla-base | vanilla-shape |", "|---|---|---|");
   for (const [k, label] of COUNTS) L.push(`| ${label} | ${j.counts[k].map((c) => (c.same ? "同じ" : `[${c.min}, ${c.max}]`)).join(" | ")} |`);
   const same = COUNTS.every(([k]) => j.counts[k].every((c) => c.same));
-  const gcText = j.gcDiffers ? "layout の窓の GC 回数に有意な差がある" : "layout の窓の GC 回数に有意な差はない";
+  const gcText = j.gcDiffers ? "layout の窓の GC の区間の数に有意な差がある" : "layout の窓の GC の区間の数に有意な差はない";
   if (!same) L.push("", `- (N) style・layout の回数・量が構成間で違う。${gcText}。`);
   else L.push("", `- (N) style・layout の回数・量はそろっている。${gcText}。${j.gcDiffers ? "" : "処理の量は同じで、1 回の時間が違う。"}`);
   L.push("", "| GC（1 反復あたりの平均、fandhe − 相手） | vanilla-base | vanilla-shape |", "|---|---|---|");

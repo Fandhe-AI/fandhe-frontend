@@ -42,6 +42,21 @@ assert.equal(ok.rows[0].op.len_us, 400);
 const g = reduceTrace([...base, X("V8.GCScavenger", 420, 40, { tid: 2 })], reps);
 assert.equal(g.rows[0].other_thread_gc_us, 40);
 assert.equal(g.rows[0].lay.gc_us, 0);
+// 同じスレッドの入れ子は 1 回だけ、別のスレッドどうしは足す。
+const nest = [X("V8.GC_BACKGROUND", 430, 40, { tid: 2 }), X("V8.GC_SCAVENGER_BACKGROUND", 435, 30, { tid: 2 })];
+assert.equal(reduceTrace([...base, ...nest], reps).rows[0].other_thread_gc_us, 40);
+assert.equal(reduceTrace([...base, ...nest, X("V8.GC_BACKGROUND", 440, 10, { tid: 3 })], reps).rows[0].other_thread_gc_us, 50);
+// GC の種別は排他的に数える。
+const kinds = (name) => { const a = attribute([X(name, 110, 5)], 100, 200); return [a.gc_sweep, a.gc_major, a.gc_minor, a.gc_inc]; };
+assert.deepEqual(kinds("CppGC.IncrementalSweep"), [1, 0, 0, 0]);
+assert.deepEqual(kinds("MajorGC"), [0, 1, 0, 0]);
+assert.deepEqual(kinds("V8.GCScavenger"), [0, 0, 1, 0]);
+assert.deepEqual(kinds("V8.GCIncrementalMarking"), [0, 0, 0, 1]);
+// 量の引数の欠落は、layout の窓なら問題にし、op の窓なら問題にしない。
+for (const [name, args, q] of [["UpdateLayoutTree", {}, "elementCount"], ["Layout", { beginData: { totalObjects: 2 } }, "dirtyObjects"], ["Layout", { beginData: { dirtyObjects: 1 } }, "totalObjects"]]) {
+  assert.ok(reduceTrace([...base, X(name, 450, 1, { args })], reps).problems.some((p) => p.includes("quantity args missing") && p.includes(q)), q);
+  assert.deepEqual(reduceTrace([...base, X(name, 100, 1, { args })], reps).problems, []);
+}
 // mark の欠落・窓内の Layout 欠落・スレッド違いは問題にする。
 assert.ok(reduceTrace(base.filter((e) => e.name !== "lc:c:1"), reps).problems.length > 0);
 assert.ok(reduceTrace(base.filter((e) => e.name !== "Layout"), reps).problems.some((p) => p.includes("no UpdateLayoutTree/Layout")));

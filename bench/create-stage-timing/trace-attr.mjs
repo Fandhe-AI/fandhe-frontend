@@ -5,11 +5,19 @@ const REPS_MARK = /^lc:([abc]):(\d+)$/;
 const GC_NAME = /^(V8\.GC|MajorGC|MinorGC|CppGC\.|BlinkGC\.)/;
 const STYLE_NAME = "UpdateLayoutTree";
 const LAYOUT_NAME = "Layout";
+// 上から順に最初に一致した 1 種別にだけ数える（`CppGC.IncrementalSweep` は sweep）。
 const GC_KINDS = [
+  ["sweep", /Sweep/i],
   ["major", /MajorGC|MarkCompact|GCFinalizeMC/],
   ["minor", /MinorGC|Scavenge/i],
   ["inc", /Incremental|Marking/i],
-  ["sweep", /Sweep/i],
+];
+const gcKind = (name) => GC_KINDS.find(([, re]) => re.test(name))?.[0];
+/** 量の引数（名前・イベント名・取り出し方）。 */
+const QUANTITIES = [
+  ["elementCount", STYLE_NAME, (e) => e.args?.elementCount],
+  ["dirtyObjects", LAYOUT_NAME, (e) => e.args?.beginData?.dirtyObjects],
+  ["totalObjects", LAYOUT_NAME, (e) => e.args?.beginData?.totalObjects],
 ];
 
 /** 区間 [s, e] の配列を和集合（昇順・非重複）へ。 */
@@ -58,7 +66,10 @@ export function attribute(events, ws, we) {
   const styleEv = events.filter((e) => e.name === STYLE_NAME && inWin(e));
   const layoutEv = events.filter((e) => e.name === LAYOUT_NAME && inWin(e));
   const kinds = Object.fromEntries(GC_KINDS.map(([k]) => [`gc_${k}`, 0]));
-  for (const e of gcEv.filter(inWin)) for (const [k, re] of GC_KINDS) if (re.test(e.name)) kinds[`gc_${k}`] += 1;
+  for (const e of gcEv.filter(inWin)) {
+    const k = gcKind(e.name);
+    if (k) kinds[`gc_${k}`] += 1;
+  }
   // 最も外側の GC 区間の数（包含される区間は数えない）。
   let outer = 0;
   let end = -Infinity;
@@ -66,15 +77,33 @@ export function attribute(events, ws, we) {
     if (e.ts >= end) outer += 1;
     end = Math.max(end, e.ts + (e.dur ?? 0));
   }
-  const sum = (arr, f) => arr.reduce((n, e) => n + (f(e) ?? 0), 0);
+  // 引数の欠落は 0 に数える。layout の窓での欠落は reduceTrace が無効ランにする。
+  const sum = (arr, [, , f]) => arr.reduce((n, e) => n + (Number.isFinite(f(e)) ? f(e) : 0), 0);
   const r = Math.round;
   return {
     len_us: r(len), gc_us: r(gcT), style_us: r(styleT), layout_us: r(layoutT), other_us: r(len) - r(gcT) - r(styleT) - r(layoutT),
     gc_n: outer, ...kinds, style_n: styleEv.length, layout_n: layoutEv.length,
-    elements: sum(styleEv, (e) => e.args?.elementCount),
-    dirty: sum(layoutEv, (e) => e.args?.beginData?.dirtyObjects),
-    objects: sum(layoutEv, (e) => e.args?.beginData?.totalObjects),
+    elements: sum(styleEv, QUANTITIES[0]),
+    dirty: sum(layoutEv, QUANTITIES[1]),
+    objects: sum(layoutEv, QUANTITIES[2]),
   };
+}
+
+/** 窓の中で始まった UpdateLayoutTree・Layout のうち、量の引数が有限数でないものの名前。 */
+function missingQuantities(events, ws, we) {
+  const inWin = events.filter((e) => e.ts >= ws && e.ts < we);
+  return QUANTITIES.filter(([, name, f]) => inWin.some((e) => e.name === name && !Number.isFinite(f(e)))).map(([q]) => q);
+}
+
+/** 別スレッドの GC 時間。スレッドごとに和集合を取ってから足す（入れ子を二重に数えない）。 */
+function otherThreadGc(events, ws, we) {
+  const byThread = new Map();
+  for (const e of events) {
+    const k = `${e.pid}:${e.tid}`;
+    if (!byThread.has(k)) byThread.set(k, []);
+    byThread.get(k).push(clip(e, ws, we));
+  }
+  return [...byThread.values()].reduce((n, iv) => n + total(union(iv)), 0);
 }
 
 /**
@@ -112,8 +141,9 @@ export function reduceTrace(events, reps) {
     const lay = attribute(near(b, c), b, c);
     if (lay.style_n < 1 || lay.layout_n < 1) problems.push(`no UpdateLayoutTree/Layout in layout window at ${i}`);
     if (op.other_us < -1 || lay.other_us < -1) problems.push(`class sum exceeds window at ${i}`);
-    const otherGc = other.filter((e) => e.ts < c && e.ts + e.dur > b).reduce((n, e) => n + (Math.min(e.ts + e.dur, c) - Math.max(e.ts, b)), 0);
-    rows.push({ op, lay, other_thread_gc_us: Math.round(otherGc) });
+    const missing = missingQuantities(main, b, c);
+    if (missing.length > 0) problems.push(`quantity args missing (${missing.join(", ")}) in layout window at ${i}`);
+    rows.push({ op, lay, other_thread_gc_us: Math.round(otherThreadGc(other, b, c)) });
   }
   return { rows, problems };
 }

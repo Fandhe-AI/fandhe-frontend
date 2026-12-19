@@ -103,7 +103,7 @@ assert.equal(judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }, 0.2, [0, 0
 assert.equal(judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }, 0.2, [0.2, 0.06]))).rState, "persistent"); // 両方 0.05 以上
 // (N) 同じ回数
 assert.ok(render(judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 })))).includes("1 回の時間が違う"));
-// GC の回数と op の窓の GC を窓を取り違えずに出し、帰属は変えない。layout の窓の GC 回数の差は (N) の結論に入る
+// GC の回数と op の窓の GC を窓を取り違えずに出し、帰属は変えない。layout の窓の GC の区間の数の差は (N) の結論に入る
 const gcRun = () => {
   const r = fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }));
   r.trace.fb = r.trace.fb.map((x) => ({ ...x, rows: x.rows.map((y) => ({ op: { ...y.op, gc_n: 3, gc_minor: 2, gc_us: 700 }, lay: { ...y.lay, gc_n: 1, gc_major: 4 }, other_thread_gc_us: 250 })) }));
@@ -121,13 +121,13 @@ for (const i of [0, 1]) {
   assert.equal(j.gcTimes.otherThread[i].median, 0.25);
 }
 md = render(j);
-for (const s of ["| layout の窓: GC 回数（最も外側の区間） | 1.000", "| op の窓: GC 回数（最も外側の区間） | 3.000", "| op の窓: GC 時間 ms | 0.700", "| layout の窓: 他スレッドの GC 時間 ms | 0.250", "GC 回数に有意な差がある"]) assert.ok(md.includes(s), s);
+for (const s of ["| layout の窓: GC の区間の数（最も外側。sweep の断片も 1 つ） | 1.000", "| op の窓: GC の区間の数（最も外側。sweep の断片も 1 つ） | 3.000", "| op の窓: GC 時間 ms | 0.700", "| layout の窓: 他スレッドの GC 時間 ms | 0.250", "GC の区間の数に有意な差がある"]) assert.ok(md.includes(s), s);
 assert.ok(!md.includes("1 回の時間が違う"));
 // op の窓の GC だけが違うなら (N) の結論は変わらない
 const gcOpOnly = gcRun();
 gcOpOnly.trace.fb = gcOpOnly.trace.fb.map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, gc_n: 0 } })) }));
 md = render(judge(gcOpOnly));
-assert.ok(md.includes("GC 回数に有意な差はない。処理の量は同じで、1 回の時間が違う"));
+assert.ok(md.includes("GC の区間の数に有意な差はない。処理の量は同じで、1 回の時間が違う"));
 // 一部のラウンドだけの差（有意でない）は差としない
 const gcNoise = fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }));
 gcNoise.trace.fb[0].rows[0].lay.gc_n = 1;
@@ -136,7 +136,7 @@ assert.equal(judge(gcNoise).gcDiffers, false);
 const gcNoG2 = gcRun();
 gcNoG2.trace.fb = gcNoG2.trace.fb.map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, len_us: 1000 } })) }));
 md = render(judge(gcNoG2));
-assert.ok(md.includes("(G2) 不成立") && md.includes("| op の窓: GC 回数（最も外側の区間） | 3.000"));
+assert.ok(md.includes("(G2) 不成立") && md.includes("| op の窓: GC の区間の数（最も外側。sweep の断片も 1 つ） | 3.000"));
 assert.ok(!md.includes("GC 時間 ms"));
 
 // 無効ラン
