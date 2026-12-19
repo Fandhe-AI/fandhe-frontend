@@ -43,6 +43,7 @@ async function checkSnippet(page, path) {
     const good = { proto, plan, text: "a𠮷b", ends: [1, 4] };
     const cases = {
       good: {},
+      unset: { text: "a𠮷", ends: [4294967295, 3] },
       no_bindings: { plan: [0] },
       ends_not_multiple: { ends: [1, 4, 4] },
       proto_is_text: { proto: document.createTextNode("x") },
@@ -66,8 +67,9 @@ async function checkSnippet(page, path) {
     }
     return out;
   }, `/${path}`);
-  const { good, ...bad } = results;
+  const { good, unset, ...bad } = results;
   assert.equal(good, "ok:3:a|𠮷b");
+  assert.equal(unset, "ok:3: |a𠮷", "値を書かない束縛は雛形の文字のまま");
   for (const [name, message] of Object.entries(bad)) assert.match(message, /^rows: [a-z ]+$/, `snippet ${name}`);
   return Object.keys(bad).length;
 }
@@ -146,7 +148,7 @@ async function main() {
     const results = settled.map((r) => r.value);
     for (const [i, c] of CONFIGS.entries()) {
       if (i > 0) assert.deepEqual(results[i].steps, results[0].steps, `${c} differs from main`);
-      console.log(`ok: ${c} (${SCENARIO.length} steps, ${FAULTS.length} faults, ${results[i].snippetCases} snippet cases)`);
+      console.log(`ok: ${c} (${SCENARIO.length} steps, ${FAULTS.length} faults, ${results[i].snippetCases} bad snippet inputs)`);
     }
     console.log(`chromium ${browser.version()}`);
   } finally {
