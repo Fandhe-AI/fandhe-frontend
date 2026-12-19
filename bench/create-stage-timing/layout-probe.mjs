@@ -76,7 +76,7 @@ async function probeTraceOrRelayout({ browser, page, mode, reps, names, version 
         }),
       );
     }
-    return { version, mode, reps, rows_ok: rowsOk, escape_ok: escapeOk, rows };
+    return { version, chrome: browser.version(), mode, reps, rows_ok: rowsOk, escape_ok: escapeOk, rows };
   }
   const mem = [];
   await browser.startTracing(page, { categories: TRACE_CATEGORIES });
@@ -108,7 +108,7 @@ async function probeTraceOrRelayout({ browser, page, mode, reps, names, version 
   }
   const { rows, problems } = reduceTrace(events, reps);
   const wasm = mem.every((m) => m !== null);
-  return { version, mode, reps, rows_ok: rowsOk, escape_ok: escapeOk, problems, mem: wasm ? mem : null, rows };
+  return { version, chrome: browser.version(), mode, reps, rows_ok: rowsOk, escape_ok: escapeOk, problems, mem: wasm ? mem : null, rows };
 }
 
 async function main() {

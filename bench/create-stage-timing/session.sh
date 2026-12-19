@@ -54,14 +54,14 @@ if [ "${SESSION_SET:-}" = "layout-cause" ]; then
   RUNS=(
     "fandhe-base:create:plain"
     "vanilla-base:vanilla-create:plain"
-    "vanilla-shape:vanilla-create:plain"
+    "vanilla-page:vanilla-create:plain"
     "vanilla-clone:vanilla-create:plain"
     "fandhe-base:-:trace"
     "vanilla-base:-:trace"
-    "vanilla-shape:-:trace"
+    "vanilla-page:-:trace"
     "vanilla-clone:-:trace"
     "fandhe-base:-:relayout"
-    "vanilla-shape:-:relayout"
+    "vanilla-page:-:relayout"
     "vanilla-clone:-:relayout"
   )
 fi
@@ -110,7 +110,7 @@ sha_of() {
 sha_all() {
   local v
   if [ "${SESSION_SET:-}" = "layout-cause" ]; then
-    for v in fandhe-base vanilla-base vanilla-shape vanilla-clone; do echo "${v} $(sha_of "${v}")"; done
+    for v in fandhe-base vanilla-base vanilla-page vanilla-clone; do echo "${v} $(sha_of "${v}")"; done
     return 0
   fi
   if [ "${SESSION_SET:-}" = "clone-method" ]; then
@@ -203,7 +203,7 @@ spike_only=""
 if [ "${SESSION_SET:-}" = "clone-method" ]; then
   spike_only="fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode"
 elif [ "${SESSION_SET:-}" = "layout-cause" ]; then
-  spike_only="fandhe-base vanilla-base vanilla-shape vanilla-clone"
+  spike_only="fandhe-base vanilla-base vanilla-page vanilla-clone"
 fi
 if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && SPIKE_ONLY="${SPIKE_ONLY:-${spike_only}}" bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
   ev "BUILD_FAIL"; exit 4

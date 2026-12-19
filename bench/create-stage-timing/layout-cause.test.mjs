@@ -13,15 +13,15 @@ const rep = (f) => Array.from({ length: N }, (_, i) => f(i));
 const mkTrace = (d) => ({
   fb: rep(() => trace({ len: 1000 + d.style + d.layout + d.gc + d.other, style: 100 + d.style, layout: 400 + d.layout, gc: d.gc, other: 500 + d.other })),
   vb: rep(() => trace({ len: 1000, style: 100, layout: 400, gc: 0, other: 500 })),
-  vs: rep(() => trace({ len: 1000, style: 100, layout: 400, gc: 0, other: 500 })),
+  vp: rep(() => trace({ len: 1000, style: 100, layout: 400, gc: 0, other: 500 })),
 });
 // ばらつきを足して符号検定を有意にする（全対で同方向なら p=0.002）。
 const mk = (d, plainGap = 0.2, relGap = [0.2, 0.2]) => ({
   plain: { fb: rep(() => plain(5 + plainGap)), vb: rep(() => plain(5)) },
   trace: mkTrace(d),
-  relayout: { fb: rep(() => rl(5 + relGap[0], 3 + relGap[1])), vs: rep(() => rl(5, 3)), vc: rep(() => rl(5, 3)) },
+  relayout: { fb: rep(() => rl(5 + relGap[0], 3 + relGap[1])), vp: rep(() => rl(5, 3)), vc: rep(() => rl(5, 3)) },
 });
-const fix = (r) => { for (const k of ["fb", "vb", "vs"]) r.trace[k] = r.trace[k].map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, other_us: y.lay.len_us - y.lay.style_us - y.lay.layout_us - y.lay.gc_us } })) })); return r; };
+const fix = (r) => { for (const k of ["fb", "vb", "vp"]) r.trace[k] = r.trace[k].map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, other_us: y.lay.len_us - y.lay.style_us - y.lay.layout_us - y.lay.gc_us } })) })); return r; };
 
 // (A) 1 分類だけ
 let j = judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 })));
@@ -55,10 +55,10 @@ for (const s of ["| 分類 |", "| GC |", "帰属候補", "帰属:", "対で割�
 j = judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }, 0.6)));
 assert.equal(j.ratioOk, false);
 assert.ok(render(j).includes("割合は未検証"));
-// 対で割れる: vanilla-shape だけ差が無い分類は未検証
+// 対で割れる: vanilla-page だけ差が無い分類は未検証
 const splitLayout = (d) => {
   const r = mk(d);
-  r.trace.vs = r.trace.vs.map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, len_us: 1200, layout_us: 600 } })) }));
+  r.trace.vp = r.trace.vp.map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, len_us: 1200, layout_us: 600 } })) }));
   return judge(fix(r));
 };
 j = splitLayout({ style: 0, layout: 200, gc: 0, other: 0 });
@@ -141,7 +141,7 @@ assert.ok(!md.includes("GC 時間 ms"));
 
 // 無効ラン
 const reps100 = (f) => Array.from({ length: 100 }, f);
-const good = { version: "x+spike-fandhe-base", mode: "trace", reps: 100, rows_ok: true, escape_ok: true, problems: [], mem: reps100(() => 0), rows: reps100(() => ({})) };
+const good = { version: "x+spike-fandhe-base", mode: "trace", chrome: "155.0.1.2", reps: 100, rows_ok: true, escape_ok: true, problems: [], mem: reps100(() => 0), rows: reps100(() => ({})) };
 assert.equal(invalidReason([good], "fandhe-base", "trace"), null);
 assert.ok(invalidReason([{ ...good, mem: null }], "fandhe-base", "trace"));
 assert.ok(invalidReason([{ ...good, problems: ["marks 5 != 300"] }], "fandhe-base", "trace"));
@@ -150,4 +150,13 @@ assert.ok(invalidReason([{ ...good, escape_ok: false }], "fandhe-base", "trace")
 assert.ok(invalidReason([{ ...good, version: "x+spike-vanilla-base" }], "fandhe-base", "trace"));
 assert.equal(invalidReason([{ ...good, version: "x+spike-vanilla-base", mem: null }], "vanilla-base", "trace"), null);
 assert.ok(invalidReason([{ ...good, version: "x+spike-vanilla-base" }], "vanilla-base", "trace")); // vanilla にメモリ列
+for (const chrome of ["156.0.0.0", undefined]) assert.ok(invalidReason([{ ...good, chrome }], "fandhe-base", "trace"));
+// totalObjects だけの差は (N) の結論に入れず、dirtyObjects の差は入れる
+for (const [key, same] of [["objects", true], ["dirty", false]]) {
+  const r = fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }));
+  r.trace.fb = r.trace.fb.map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, [key]: y.lay[key] - 1 } })) }));
+  md = render(judge(r));
+  assert.ok(md.includes("[-1, -1]"));
+  assert.equal(md.includes("処理の量は同じで、1 回の時間が違う"), same, key);
+}
 console.log("layout-cause.test: ok");
