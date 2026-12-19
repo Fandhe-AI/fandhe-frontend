@@ -1,0 +1,3 @@
+fandhe: {"framework":"fandhe-frontend","version":"0.14.3","wasm_opt":"116","api":"owned","wasm_full_version":"0.61.3"}
+leptos: {"framework":"leptos","version":"0.8.23","wasm_opt":"116","profile":"opt-level=s,lto=true,codegen-units=1,panic=abort,strip=debuginfo"}
+fandhe-thin: {"framework":"fandhe-frontend","version":"0.4.7","wasm_opt":"116"}

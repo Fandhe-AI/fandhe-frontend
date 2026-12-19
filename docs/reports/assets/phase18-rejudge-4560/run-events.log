@@ -1,0 +1,145 @@
+2026-12-19 09:13:34 QUIET_OK pre-build waited=542s
+2026-12-19 09:13:34 BUILD_START
+2026-12-19 09:14:25 BUILD_DONE sha=6daf2724577d9537e5590d1606a27fa81334f3502e5b8b7ccf2865f1f05f6168
+2026-12-19 09:37:12 QUIET_OK F1-pre waited=1899s
+2026-12-19 09:37:12 SHA_OK F1-start
+2026-12-19 09:37:58 RUN F1 run1 rc=0
+2026-12-19 09:38:00 RUN_THIN F1 run1 rc=0
+2026-12-19 09:38:46 RUN F1 run2 rc=0
+2026-12-19 09:38:48 RUN_THIN F1 run2 rc=0
+2026-12-19 09:39:49 RUN F1 run3 rc=0
+2026-12-19 09:39:50 RUN_THIN F1 run3 rc=0
+2026-12-19 09:40:36 RUN F1 run4 rc=0
+2026-12-19 09:40:38 RUN_THIN F1 run4 rc=0
+2026-12-19 09:41:23 RUN F1 run5 rc=0
+2026-12-19 09:41:25 RUN_THIN F1 run5 rc=0
+2026-12-19 09:41:26 PAYLOAD F1 rc=0
+2026-12-19 09:41:26 SHA_OK F1-end
+2026-12-19 09:41:26 F_DONE F1 hits=0 valid=5 sha=1
+2026-12-19 09:41:26 F_PICK set=1
+2026-12-19 09:41:26 GAP wait 1200s
+2026-12-19 10:07:38 QUIET_OK attempt1-pre waited=2286s
+2026-12-19 10:07:38 SHA_OK attempt1-start
+2026-12-19 10:07:38 SESSION_START attempt=1
+2026-12-19 10:07:51 RUN s1 r1 fandhe rc=0
+2026-12-19 10:08:05 RUN s1 r1 vanilla rc=0
+2026-12-19 10:08:18 RUN s1 r1 preact rc=0
+2026-12-19 10:08:32 RUN s1 r1 react rc=0
+2026-12-19 10:09:00 RUN s1 r1 vue rc=0
+2026-12-19 10:09:14 RUN s1 r1 svelte rc=0
+2026-12-19 10:28:47 RUN s1 r1 lit rc=0
+2026-12-19 10:29:16 RUN s1 r2 vanilla rc=0
+2026-12-19 10:29:45 RUN s1 r2 preact rc=0
+2026-12-19 10:30:14 RUN s1 r2 react rc=0
+2026-12-19 10:30:42 RUN s1 r2 vue rc=0
+2026-12-19 10:31:11 RUN s1 r2 svelte rc=0
+2026-12-19 10:52:40 RUN s1 r2 lit rc=0
+2026-12-19 10:53:08 RUN s1 r2 fandhe rc=0
+2026-12-19 10:53:37 RUN s1 r3 preact rc=0
+2026-12-19 10:54:05 RUN s1 r3 react rc=0
+2026-12-19 10:54:34 RUN s1 r3 vue rc=0
+2026-12-19 10:55:03 RUN s1 r3 svelte rc=0
+2026-12-19 11:11:41 RUN s1 r3 lit rc=0
+2026-12-19 11:12:09 RUN s1 r3 fandhe rc=0
+2026-12-19 11:12:24 RUN s1 r3 vanilla rc=0
+2026-12-19 11:12:52 RUN s1 r4 react rc=0
+2026-12-19 11:13:21 RUN s1 r4 vue rc=0
+2026-12-19 11:13:50 RUN s1 r4 svelte rc=0
+2026-12-19 11:32:32 RUN s1 r4 lit rc=0
+2026-12-19 11:33:00 RUN s1 r4 fandhe rc=0
+2026-12-19 11:33:29 RUN s1 r4 vanilla rc=0
+2026-12-19 11:34:13 RUN s1 r4 preact rc=0
+2026-12-19 11:34:57 RUN s1 r5 vue rc=0
+2026-12-19 11:35:26 RUN s1 r5 svelte rc=0
+2026-12-19 11:53:40 RUN s1 r5 lit rc=0
+2026-12-19 11:53:53 RUN s1 r5 fandhe rc=0
+2026-12-19 11:54:08 RUN s1 r5 vanilla rc=0
+2026-12-19 11:54:36 RUN s1 r5 preact rc=0
+2026-12-19 11:55:05 RUN s1 r5 react rc=0
+2026-12-19 11:55:05 SHA_OK attempt1-end
+2026-12-19 11:55:05 SESSION_OK attempt=1 session=1
+2026-12-19 11:55:05 GAP wait 1200s
+2026-12-19 12:23:08 QUIET_OK attempt2-pre waited=3473s
+2026-12-19 12:23:08 SHA_OK attempt2-start
+2026-12-19 12:23:08 SESSION_START attempt=2
+2026-12-19 12:41:28 RUN s2 r1 lit rc=0
+2026-12-19 12:41:57 RUN s2 r1 svelte rc=0
+2026-12-19 12:42:26 RUN s2 r1 vue rc=0
+2026-12-19 12:42:55 RUN s2 r1 react rc=0
+2026-12-19 12:43:38 RUN s2 r1 preact rc=0
+2026-12-19 12:44:08 RUN s2 r1 vanilla rc=0
+2026-12-19 12:44:36 RUN s2 r1 fandhe rc=0
+2026-12-19 12:44:49 RUN s2 r2 fandhe rc=0
+2026-12-19 13:05:49 RUN s2 r2 lit rc=0
+2026-12-19 13:06:18 RUN s2 r2 svelte rc=0
+2026-12-19 13:06:46 RUN s2 r2 vue rc=0
+2026-12-19 13:07:15 RUN s2 r2 react rc=0
+2026-12-19 13:07:44 RUN s2 r2 preact rc=0
+2026-12-19 13:07:58 RUN s2 r2 vanilla rc=0
+2026-12-19 13:08:27 RUN s2 r3 vanilla rc=0
+2026-12-19 13:08:56 RUN s2 r3 fandhe rc=0
+2026-12-19 13:30:32 RUN s2 r3 lit rc=0
+2026-12-19 13:31:01 RUN s2 r3 svelte rc=0
+2026-12-19 13:31:15 RUN s2 r3 vue rc=0
+2026-12-19 13:31:43 RUN s2 r3 react rc=0
+2026-12-19 13:32:12 RUN s2 r3 preact rc=0
+2026-12-19 13:32:40 RUN s2 r4 preact rc=0
+2026-12-19 13:33:10 RUN s2 r4 vanilla rc=0
+2026-12-19 13:33:38 RUN s2 r4 fandhe rc=0
+2026-12-19 13:53:51 RUN s2 r4 lit rc=0
+2026-12-19 13:54:05 RUN s2 r4 svelte rc=0
+2026-12-19 13:54:48 RUN s2 r4 vue rc=0
+2026-12-19 13:55:17 RUN s2 r4 react rc=0
+2026-12-19 13:55:46 RUN s2 r5 react rc=0
+2026-12-19 13:55:59 RUN s2 r5 preact rc=0
+2026-12-19 13:56:13 RUN s2 r5 vanilla rc=0
+2026-12-19 13:56:42 RUN s2 r5 fandhe rc=0
+2026-12-19 14:12:46 RUN s2 r5 lit rc=0
+2026-12-19 14:13:15 RUN s2 r5 svelte rc=0
+2026-12-19 14:13:44 RUN s2 r5 vue rc=0
+2026-12-19 14:13:44 SHA_OK attempt2-end
+2026-12-19 14:13:44 SESSION_OK attempt=2 session=2
+2026-12-19 14:13:44 GAP wait 1200s
+2026-12-19 14:44:18 QUIET_OK attempt3-pre waited=4814s
+2026-12-19 14:44:18 SHA_OK attempt3-start
+2026-12-19 14:44:18 SESSION_START attempt=3
+2026-12-19 14:44:31 RUN s3 r1 fandhe rc=0
+2026-12-19 14:45:00 RUN s3 r1 vanilla rc=0
+2026-12-19 14:45:13 RUN s3 r1 preact rc=0
+2026-12-19 14:45:42 RUN s3 r1 react rc=0
+2026-12-19 14:46:11 RUN s3 r1 vue rc=0
+2026-12-19 14:46:40 RUN s3 r1 svelte rc=0
+2026-12-19 15:06:05 RUN s3 r1 lit rc=0
+2026-12-19 15:06:34 RUN s3 r2 vanilla rc=0
+2026-12-19 15:07:03 RUN s3 r2 preact rc=0
+2026-12-19 15:07:31 RUN s3 r2 react rc=0
+2026-12-19 15:07:45 RUN s3 r2 vue rc=0
+2026-12-19 15:07:58 RUN s3 r2 svelte rc=0
+2026-12-19 15:27:23 RUN s3 r2 lit rc=0
+2026-12-19 15:27:37 RUN s3 r2 fandhe rc=0
+2026-12-19 15:28:05 RUN s3 r3 preact rc=0
+2026-12-19 15:28:34 RUN s3 r3 react rc=0
+2026-12-19 15:29:02 RUN s3 r3 vue rc=0
+2026-12-19 15:29:16 RUN s3 r3 svelte rc=0
+2026-12-19 15:51:02 RUN s3 r3 lit rc=0
+2026-12-19 15:51:15 RUN s3 r3 fandhe rc=0
+2026-12-19 15:51:45 RUN s3 r3 vanilla rc=0
+2026-12-19 15:52:13 RUN s3 r4 react rc=0
+2026-12-19 15:52:42 RUN s3 r4 vue rc=0
+2026-12-19 15:53:11 RUN s3 r4 svelte rc=0
+2026-12-19 16:12:26 RUN s3 r4 lit rc=0
+2026-12-19 16:12:39 RUN s3 r4 fandhe rc=0
+2026-12-19 16:13:09 RUN s3 r4 vanilla rc=0
+2026-12-19 16:13:37 RUN s3 r4 preact rc=0
+2026-12-19 16:14:06 RUN s3 r5 vue rc=0
+2026-12-19 16:14:35 RUN s3 r5 svelte rc=0
+2026-12-19 16:30:35 RUN s3 r5 lit rc=0
+2026-12-19 16:30:48 RUN s3 r5 fandhe rc=0
+2026-12-19 16:31:18 RUN s3 r5 vanilla rc=0
+2026-12-19 16:31:46 RUN s3 r5 preact rc=0
+2026-12-19 16:32:00 RUN s3 r5 react rc=0
+2026-12-19 16:32:00 SHA_OK attempt3-end
+2026-12-19 16:32:00 SESSION_OK attempt=3 session=3
+2026-12-19 16:32:00 DRIVE_DONE good=3 attempts=[1 2 3]
+2026-12-19 16:32:00 AGGREGATE rc=0
+2026-12-19 16:32:00 ALL_DONE

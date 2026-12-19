@@ -1,0 +1,11 @@
+2026-12-19 09:37:12 F1 start
+2026-12-19 09:41:26 F1 end
+2026-12-19 09:41:26 gap 1200s before attempt 1
+2026-12-19 10:07:38 session attempt=1 start
+2026-12-19 11:55:05 session attempt=1 end good=1
+2026-12-19 11:55:05 gap 1200s before attempt 2
+2026-12-19 12:23:08 session attempt=2 start
+2026-12-19 14:13:44 session attempt=2 end good=2
+2026-12-19 14:13:44 gap 1200s before attempt 3
+2026-12-19 14:44:18 session attempt=3 start
+2026-12-19 16:32:00 session attempt=3 end good=3

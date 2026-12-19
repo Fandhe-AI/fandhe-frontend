@@ -292,7 +292,8 @@ export function renderF(f, payloadRows, leptosSha) {
   }
   for (const s of SERIES) for (const part of ["op", "layout"]) {
     const fs = fStats(f.runs, key(s, part));
-    L.push(`| ${s}_${part} | ${fs.st.map((r) => (fs.out.includes(r.fw) ? `${fmt(r.rep, 1)}（異常値）` : `${fmt(r.rep, 1)}（${fmt(r.range[0], 1)}〜${fmt(r.range[1], 1)}）`)).join(" | ")} | - |`);
+    const flagged = part === "op" ? fs.out : []; // layout は 0 ms 前後で 10 倍則が意味を持たない
+    L.push(`| ${s}_${part} | ${fs.st.map((r) => (flagged.includes(r.fw) ? `${fmt(r.rep, 1)}（異常値）` : `${fmt(r.rep, 1)}（${fmt(r.range[0], 1)}〜${fmt(r.range[1], 1)}）`)).join(" | ")} | - |`);
   }
   if (payloadRows) {
     const p = payloadVerdict(payloadRows, leptosSha);
