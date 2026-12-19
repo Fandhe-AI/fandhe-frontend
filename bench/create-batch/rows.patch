@@ -1,0 +1,655 @@
+diff --git a/crates/wasm-client/src/lib.rs b/crates/wasm-client/src/lib.rs
+index 6936e32f6..3d0d47d8e 100644
+--- a/crates/wasm-client/src/lib.rs
++++ b/crates/wasm-client/src/lib.rs
+@@ -170,6 +170,8 @@ pub use bound_value::BoundValue;
+ #[cfg(any(test, target_arch = "wasm32"))]
+ mod key_list;
+ #[cfg(target_arch = "wasm32")]
++mod row_batch;
++#[cfg(target_arch = "wasm32")]
+ mod template_dom;
+ #[cfg(any(test, target_arch = "wasm32"))]
+ mod template_keyed;
+@@ -180,6 +182,8 @@ mod template_slot;
+ #[cfg(target_arch = "wasm32")]
+ pub use key_list::{Iter as KeyListIter, KeyList};
+ #[cfg(target_arch = "wasm32")]
++pub use row_batch::RowValues;
++#[cfg(target_arch = "wasm32")]
+ pub use template_dom::{ParsedTemplate, TemplateInstance};
+ #[cfg(target_arch = "wasm32")]
+ pub use template_list::{TemplateList, TemplateListError};
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+new file mode 100644
+index 000000000..8636d50b7
+--- /dev/null
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -0,0 +1,253 @@
++//! 新規行の一括生成（試作）。値は検証済みの `BoundValue` から記録した文字列だけを受け取り、
++//! JS は複製・走査・Text の `nodeValue` への書き込みだけを固定機能で行う。
++
++use crate::template_dom::{ParsedTemplate, TemplateInstance};
++use crate::template_slot::find_slot_at;
++use fandhe_frontend_core::{BindKind, Binding, BoundValue};
++use std::ops::Range;
++use wasm_bindgen::prelude::*;
++use web_sys::{DocumentFragment, Element, Node};
++
++/// 1 回の JS 呼び出しで渡す連結文字列の上限（バイト）。
++const CHUNK_BYTES: usize = 1 << 20;
++
++fn err(msg: &str) -> JsValue {
++    JsValue::from_str(msg)
++}
++
++#[wasm_bindgen(inline_js = r#"
++export function fw_build_rows(proto, plan, text, ends, fragment) {
++  const nb = plan[0];
++  if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
++  const rows = ends.length / nb;
++  const out = new Array(rows * (nb + 1));
++  const stack = [];
++  let o = 0;
++  let s = 0;
++  for (let r = 0; r < rows; r++) {
++    const root = proto.cloneNode(true);
++    if (!(root instanceof Element)) throw new Error("rows: bad clone");
++    out[o++] = root;
++    stack.length = 0;
++    stack.push(root);
++    let p = 1;
++    for (let b = 0; b < nb; b++) {
++      const keep = plan[p++];
++      const adv = plan[p++];
++      const nd = plan[p++];
++      if (stack.length > keep) stack.length = keep;
++      if (adv > 0) {
++        let n = stack.pop();
++        for (let i = 0; i < adv; i++) {
++          if (!n) throw new Error("rows: path out of range");
++          n = n.nextSibling;
++        }
++        if (!n) throw new Error("rows: path out of range");
++        stack.push(n);
++      }
++      for (let d = 0; d < nd; d++) {
++        const idx = plan[p++];
++        let n = stack[stack.length - 1];
++        if (!n) throw new Error("rows: path out of range");
++        n = n.firstChild;
++        for (let i = 0; i < idx; i++) {
++          if (!n) throw new Error("rows: path out of range");
++          n = n.nextSibling;
++        }
++        if (!n) throw new Error("rows: path out of range");
++        stack.push(n);
++      }
++      const t = stack[stack.length - 1];
++      if (!t || t.nodeType !== 3) throw new Error("rows: not a text node");
++      const e = ends[r * nb + b];
++      if (e !== 4294967295) {
++        if (e < s || e > text.length) throw new Error("rows: bad length");
++        t.nodeValue = text.substring(s, e);
++        s = e;
++      }
++      out[o++] = t;
++    }
++    fragment.appendChild(root);
++  }
++  if (s !== text.length) throw new Error("rows: bad length");
++  return out;
++}
++"#)]
++extern "C" {
++    #[wasm_bindgen(catch)]
++    fn fw_build_rows(
++        proto: &Element,
++        plan: &[u32],
++        text: &str,
++        ends: &[u32],
++        fragment: &DocumentFragment,
++    ) -> Result<Vec<Node>, JsValue>;
++}
++
++/// 値の終端の番兵（書かない束縛）。
++const UNSET: u32 = u32::MAX;
++
++/// 一括作成する区間の行ごとの値の記録（DOM には触れない）。
++pub(crate) struct RunRec {
++    bindings: &'static [Binding],
++    buf: String,
++    /// `行 * 束縛数 + 束縛` 番目の値の `buf` 内の範囲（バイト）。
++    spans: Vec<Option<(u32, u32)>>,
++}
++
++impl RunRec {
++    pub(crate) fn new(bindings: &'static [Binding], rows: usize) -> Self {
++        Self {
++            bindings,
++            buf: String::new(),
++            spans: vec![None; rows.saturating_mul(bindings.len())],
++        }
++    }
++
++    fn get(&self, row: usize, idx: usize) -> Option<&str> {
++        let (a, e) = (*self.spans.get(row * self.bindings.len() + idx)?)?;
++        self.buf.get(a as usize..e as usize)
++    }
++
++    fn put(&mut self, row: usize, idx: usize, next: &str) -> Result<(), JsValue> {
++        let start = u32::try_from(self.buf.len()).map_err(|_| err("rows: too large"))?;
++        let end = u32::try_from(self.buf.len() + next.len()).map_err(|_| err("rows: too large"))?;
++        self.buf.push_str(next);
++        *self
++            .spans
++            .get_mut(row * self.bindings.len() + idx)
++            .ok_or_else(|| err("template: unknown binding"))? = Some((start, end));
++        Ok(())
++    }
++}
++
++/// `fill` が受け取る行。既存の行は実体へ書き、一括作成する行は値を記録するだけ。
++pub struct RowValues<'a>(Kind<'a>);
++
++enum Kind<'a> {
++    Row(&'a mut TemplateInstance),
++    Rec { rec: &'a mut RunRec, row: usize },
++}
++
++impl<'a> RowValues<'a> {
++    pub(crate) fn existing(row: &'a mut TemplateInstance) -> Self {
++        Self(Kind::Row(row))
++    }
++
++    pub(crate) fn recording(rec: &'a mut RunRec, row: usize) -> Self {
++        Self(Kind::Rec { rec, row })
++    }
++
++    /// 束縛点（文書順）。
++    pub fn bindings(&self) -> &'static [Binding] {
++        match &self.0 {
++            Kind::Row(r) => r.bindings(),
++            Kind::Rec { rec, .. } => rec.bindings,
++        }
++    }
++
++    /// [`TemplateInstance::set_at`] と同じ契約。
++    pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {
++        match &mut self.0 {
++            Kind::Row(r) => r.set_at(index, value),
++            Kind::Rec { rec, row } => {
++                let idx = find_slot_at(rec.bindings, index, value.binding())
++                    .ok_or_else(|| err("template: unknown binding"))?;
++                if value.binding().kind() != BindKind::Text {
++                    return Err(err("template: binding kind mismatch"));
++                }
++                let next = value.as_str();
++                if rec.get(*row, idx) == Some(next) {
++                    return Ok(false);
++                }
++                rec.put(*row, idx, next)?;
++                Ok(true)
++            }
++        }
++    }
++
++    /// [`TemplateInstance::clear`] と同じ契約。
++    pub fn clear(&mut self, binding: &Binding) -> Result<(), JsValue> {
++        match &mut self.0 {
++            Kind::Row(r) => r.clear(binding),
++            Kind::Rec { rec, row } => {
++                let idx = rec
++                    .bindings
++                    .iter()
++                    .position(|b| b == binding)
++                    .ok_or_else(|| err("template: unknown binding"))?;
++                if binding.kind() != BindKind::Text {
++                    return Err(err("template: binding kind mismatch"));
++                }
++                if rec.get(*row, idx) != Some("") {
++                    rec.put(*row, idx, "")?;
++                }
++                Ok(())
++            }
++        }
++    }
++}
++
++/// 記録した `rows` 行を作り、`fragment` へ追加して実体を返す。失敗したら `Err`
++/// （呼び出し側が一覧を空へ戻す）。JS が成功した後にだけ実体を組み立てる。
++pub(crate) fn build_run(
++    parsed: &ParsedTemplate,
++    rec: &RunRec,
++    rows: usize,
++    fragment: &DocumentFragment,
++) -> Result<Vec<TemplateInstance>, JsValue> {
++    let plan = parsed.batch_plan().ok_or_else(|| err("rows: no plan"))?;
++    let nb = rec.bindings.len();
++    let mut out = Vec::with_capacity(rows);
++    let mut first = 0;
++    while first < rows {
++        let mut end = first;
++        let mut bytes = 0usize;
++        while end < rows && (end == first || bytes < CHUNK_BYTES) {
++            for b in 0..nb {
++                bytes += rec.get(end, b).map_or(0, str::len);
++            }
++            end += 1;
++        }
++        build_chunk(parsed, plan, rec, first..end, fragment, &mut out)?;
++        first = end;
++    }
++    Ok(out)
++}
++
++fn build_chunk(
++    parsed: &ParsedTemplate,
++    plan: &[u32],
++    rec: &RunRec,
++    rows: Range<usize>,
++    fragment: &DocumentFragment,
++    out: &mut Vec<TemplateInstance>,
++) -> Result<(), JsValue> {
++    let nb = rec.bindings.len();
++    let mut text = String::new();
++    let mut ends = Vec::with_capacity(rows.len() * nb);
++    let mut units = 0u32;
++    for r in rows.clone() {
++        for b in 0..nb {
++            match rec.get(r, b) {
++                Some(v) => {
++                    let n = if v.is_ascii() {
++                        v.len()
++                    } else {
++                        v.encode_utf16().count()
++                    };
++                    units = u32::try_from(n)
++                        .ok()
++                        .and_then(|n| units.checked_add(n))
++                        .filter(|u| *u < UNSET)
++                        .ok_or_else(|| err("rows: too large"))?;
++                    text.push_str(v);
++                    ends.push(units);
++                }
++                None => ends.push(UNSET),
++            }
++        }
++    }
++    let nodes = fw_build_rows(parsed.proto(), plan, &text, &ends, fragment)?;
++    parsed.batch_instances(nodes, rows, out, |r, b| rec.get(r, b))
++}
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 5514f1f2a..46d7f77b1 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -9,10 +9,11 @@
+ 
+ use crate::template_list::{TemplateList, TemplateListError};
+ use crate::template_slot::{
+-    drop_prev, find_slot, find_slot_at, is_rcdata_tag, needs_clear, needs_write, read_prev,
+-    set_prev, walk_plan, walk_visit, Span, SpanSlot, WalkStep,
++    drop_prev, find_slot, find_slot_at, flatten_plan, is_rcdata_tag, needs_clear, needs_write,
++    read_prev, set_prev, walk_plan, walk_visit, Span, SpanSlot, WalkStep,
+ };
+ use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
++use std::ops::Range;
+ use std::rc::Rc;
+ use wasm_bindgen::{JsCast, JsValue};
+ use web_sys::{Document, Element, HtmlInputElement as InputField, HtmlTemplateElement, Node};
+@@ -39,6 +40,8 @@ pub struct ParsedTemplate {
+     template: Template,
+     root: Element,
+     plan: Rc<[WalkStep]>,
++    /// 一括作成の条件（束縛がすべて Text・置き場なし）を満たすときの平坦化した走査手順。
++    batch: Option<Rc<[u32]>>,
+ }
+ 
+ impl ParsedTemplate {
+@@ -61,14 +64,83 @@ impl ParsedTemplate {
+         let root = first
+             .dyn_into::<Element>()
+             .map_err(|_| err("template: root is not an element"))?;
+-        let plan = walk_plan(template.bindings()).into();
++        let walk = walk_plan(template.bindings());
++        let batch = if template.rows_path().is_none()
++            && template
++                .bindings()
++                .iter()
++                .all(|b| b.kind() == BindKind::Text)
++        {
++            flatten_plan(&walk).map(Into::into)
++        } else {
++            None
++        };
++        let plan = walk.into();
+         Ok(Self {
+             template,
+             root,
+             plan,
++            batch,
+         })
+     }
+ 
++    /// 一括作成できる雛形なら平坦化した走査手順。
++    pub(crate) fn batch_plan(&self) -> Option<&[u32]> {
++        self.batch.as_deref()
++    }
++
++    /// 複製元の根。
++    pub(crate) fn proto(&self) -> &Element {
++        &self.root
++    }
++
++    /// 一括作成した `[根, Text...]` の並びから実体を組み立て、`rows` 行の前回値を `value` で初期化する。
++    /// 個数が合わなければ `Err`。
++    pub(crate) fn batch_instances<'v>(
++        &self,
++        nodes: Vec<Node>,
++        rows: Range<usize>,
++        out: &mut Vec<TemplateInstance>,
++        value: impl Fn(usize, usize) -> Option<&'v str>,
++    ) -> Result<(), JsValue> {
++        let nb = self.template.bindings().len();
++        if nodes.len() != rows.len() * (nb + 1) {
++            return Err(err("template: batch node count mismatch"));
++        }
++        let mut it = nodes.into_iter();
++        for r in rows {
++            let root = it
++                .next()
++                .ok_or_else(|| err("template: batch node count mismatch"))?
++                .unchecked_into::<Element>();
++            let mut slots = Vec::with_capacity(nb);
++            for _ in 0..nb {
++                slots.push(Slot {
++                    target: SlotTarget::Text(
++                        it.next()
++                            .ok_or_else(|| err("template: batch node count mismatch"))?,
++                    ),
++                    prev: None,
++                });
++            }
++            let mut prev_buf = String::new();
++            for b in 0..nb {
++                if let Some(v) = value(r, b) {
++                    set_prev(&mut prev_buf, &mut slots, b, v).map_err(|_| mismatch())?;
++                }
++            }
++            out.push(TemplateInstance {
++                template: self.template,
++                root,
++                slots,
++                prev_buf,
++                slot: None,
++                child: None,
++            });
++        }
++        Ok(())
++    }
++
+     /// 元の雛形。
+     pub fn template(&self) -> Template {
+         self.template
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index 3f04c6df9..bcfe3c0ed 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -7,6 +7,7 @@
+ //! 行の値は `TemplateInstance::set(BoundValue)` 経由でのみ書く（`&str` を DOM へ直接書く口は持たない）。
+ 
+ use crate::key_list::KeyList;
++use crate::row_batch::{build_run, RowValues, RunRec};
+ use crate::template_dom::{ParsedTemplate, TemplateInstance};
+ use crate::template_keyed::{reconcile, validate_keys, Host, Ref};
+ use fandhe_frontend_core::keyed::KeyedListError;
+@@ -160,11 +161,41 @@ impl TemplateList {
+         &mut self,
+         document: &Document,
+         keys: &[K],
+-        mut fill: F,
++        fill: F,
+     ) -> Result<(), TemplateListError>
+     where
+         K: AsRef<str>,
+         F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
++    {
++        self.update_with(document, keys, ByInstance(fill))
++    }
++
++    /// [`update`](Self::update) と同じ契約で、行を [`RowValues`] で受ける。
++    ///
++    /// 雛形の束縛がすべて Text で置き場が無く、連続する新規行が 2 件以上なら、その区間の行を
++    /// 1 回の JS 呼び出しでまとめて作る（`fill` は DOM に触れない記録用の行を受ける）。
++    pub fn update_values<K, F>(
++        &mut self,
++        document: &Document,
++        keys: &[K],
++        fill: F,
++    ) -> Result<(), TemplateListError>
++    where
++        K: AsRef<str>,
++        F: FnMut(usize, &mut RowValues<'_>) -> Result<(), JsValue>,
++    {
++        self.update_with(document, keys, ByValues(fill))
++    }
++
++    fn update_with<K, Fi>(
++        &mut self,
++        document: &Document,
++        keys: &[K],
++        mut fill: Fi,
++    ) -> Result<(), TemplateListError>
++    where
++        K: AsRef<str>,
++        Fi: Filler,
+     {
+         // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
+         // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
+@@ -191,17 +222,17 @@ impl TemplateList {
+         }
+     }
+ 
+-    fn apply<K, F>(
++    fn apply<K, Fi>(
+         &self,
+         document: &Document,
+         old_keys: &KeyList,
+         old_rows: Vec<TemplateInstance>,
+         keys: &[K],
+-        fill: &mut F,
++        fill: &mut Fi,
+     ) -> Result<Vec<TemplateInstance>, JsValue>
+     where
+         K: AsRef<str>,
+-        F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
++        Fi: Filler,
+     {
+         if old_keys.len() != old_rows.len() {
+             return Err(err("template list: state mismatch"));
+@@ -225,7 +256,7 @@ impl TemplateList {
+                         .get_mut(*j)
+                         .and_then(Option::take)
+                         .ok_or_else(|| err("template list: missing old row"))?;
+-                    fill(i, &mut row)?;
++                    fill.existing(i, &mut row)?;
+                     row
+                 }
+                 None => fresh
+@@ -239,6 +270,48 @@ impl TemplateList {
+     }
+ }
+ 
++/// 行の値の書き込み手段。`update` は実体へ、`update_values` は実体または記録へ書く。
++trait Filler {
++    /// 一括作成を許すなら `true`。
++    const BATCH: bool;
++    fn existing(&mut self, i: usize, row: &mut TemplateInstance) -> Result<(), JsValue>;
++    fn record(&mut self, i: usize, row: usize, rec: &mut RunRec) -> Result<(), JsValue>;
++}
++
++struct ByInstance<F>(F);
++
++impl<F> Filler for ByInstance<F>
++where
++    F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
++{
++    const BATCH: bool = false;
++
++    fn existing(&mut self, i: usize, row: &mut TemplateInstance) -> Result<(), JsValue> {
++        (self.0)(i, row)
++    }
++
++    fn record(&mut self, _: usize, _: usize, _: &mut RunRec) -> Result<(), JsValue> {
++        Err(err("template list: no batch"))
++    }
++}
++
++struct ByValues<F>(F);
++
++impl<F> Filler for ByValues<F>
++where
++    F: FnMut(usize, &mut RowValues<'_>) -> Result<(), JsValue>,
++{
++    const BATCH: bool = true;
++
++    fn existing(&mut self, i: usize, row: &mut TemplateInstance) -> Result<(), JsValue> {
++        (self.0)(i, &mut RowValues::existing(row))
++    }
++
++    fn record(&mut self, i: usize, row: usize, rec: &mut RunRec) -> Result<(), JsValue> {
++        (self.0)(i, &mut RowValues::recording(rec, row))
++    }
++}
++
+ struct DomHost<'a, F> {
+     container: &'a Element,
+     document: &'a Document,
+@@ -248,10 +321,7 @@ struct DomHost<'a, F> {
+     fill: &'a mut F,
+ }
+ 
+-impl<F> DomHost<'_, F>
+-where
+-    F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+-{
++impl<F: Filler> DomHost<'_, F> {
+     fn node(&self, r: Ref) -> Result<&Node, JsValue> {
+         let row = match r {
+             Ref::Old(j) => self.old.get(j),
+@@ -263,7 +333,7 @@ where
+ 
+     fn create(&mut self, i: usize) -> Result<TemplateInstance, JsValue> {
+         let mut row = self.template.instantiate()?;
+-        (self.fill)(i, &mut row)?;
++        self.fill.existing(i, &mut row)?;
+         Ok(row)
+     }
+ 
+@@ -276,10 +346,7 @@ where
+     }
+ }
+ 
+-impl<F> Host for DomHost<'_, F>
+-where
+-    F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+-{
++impl<F: Filler> Host for DomHost<'_, F> {
+     type Error = JsValue;
+ 
+     fn remove_all(&mut self) -> Result<(), JsValue> {
+@@ -308,6 +375,18 @@ where
+             return self.store(run.start, row);
+         }
+         let fragment = self.document.create_document_fragment();
++        if F::BATCH && self.template.batch_plan().is_some() {
++            let mut rec = RunRec::new(self.template.template().bindings(), run.len());
++            for (k, i) in run.clone().enumerate() {
++                self.fill.record(i, k, &mut rec)?;
++            }
++            let rows = build_run(self.template, &rec, run.len(), &fragment)?;
++            for (i, row) in run.zip(rows) {
++                self.store(i, row)?;
++            }
++            container.insert_before(&fragment, anchor_node.as_ref())?;
++            return Ok(());
++        }
+         for i in run {
+             let row = self.create(i)?;
+             fragment.append_child(row.root())?;
+diff --git a/crates/wasm-client/src/template_slot.rs b/crates/wasm-client/src/template_slot.rs
+index 4eb21d455..22c456580 100644
+--- a/crates/wasm-client/src/template_slot.rs
++++ b/crates/wasm-client/src/template_slot.rs
+@@ -244,6 +244,24 @@ fn plan_paths<'a>(paths: impl IntoIterator<Item = &'a [u16]>) -> Vec<WalkStep> {
+     plan
+ }
+ 
++/// 走査手順を 1 本の `u32` 列へ平坦化する。形は `[束縛数, (keep, advance, 降りる数, 添字...)*]`。
++/// 値が `u32` に収まらない、または束縛が無いときは `None`。
++pub(crate) fn flatten_plan(plan: &[WalkStep]) -> Option<Vec<u32>> {
++    if plan.is_empty() {
++        return None;
++    }
++    let mut out = vec![u32::try_from(plan.len()).ok()?];
++    for s in plan {
++        out.push(u32::try_from(s.keep).ok()?);
++        out.push(u32::try_from(s.advance).ok()?);
++        out.push(u32::try_from(s.descend.len()).ok()?);
++        for &d in &s.descend {
++            out.push(u32::try_from(d).ok()?);
++        }
++    }
++    Some(out)
++}
++
+ /// 走査スタックの最大の深さ（先に確保する容量の見積もり）。
+ fn stack_depth(plan: &[WalkStep]) -> usize {
+     plan.iter()
+diff --git a/crates/wasm-full/src/owned_dom.rs b/crates/wasm-full/src/owned_dom.rs
+index fa1cd5821..2139626db 100644
+--- a/crates/wasm-full/src/owned_dom.rs
++++ b/crates/wasm-full/src/owned_dom.rs
+@@ -162,7 +162,7 @@ mod runtime {
+     use crate::events::{wire_events, ActionRef};
+     use crate::DispatchOutcome;
+     use fandhe_frontend_core::{Binding, BoundValue};
+-    use fandhe_frontend_wasm_client::{ParsedTemplate, TemplateInstance, TemplateList};
++    use fandhe_frontend_wasm_client::{ParsedTemplate, RowValues, TemplateInstance, TemplateList};
+     use std::borrow::Cow;
+     use std::cell::{Ref, RefCell};
+     use std::rc::Rc;
+@@ -396,6 +396,20 @@ mod runtime {
+         }
+     }
+ 
++    /// [`write`] と同じ書き込みを [`RowValues`] へ行う。
++    fn write_row(
++        row: &mut RowValues<'_>,
++        idx: usize,
++        b: &Binding,
++        v: Option<&str>,
++    ) -> Result<(), JsValue> {
++        let checked = v.and_then(|s| b.checked(s));
++        match (write_op(b.kind(), checked.map(|c| c.as_str())), checked) {
++            (WriteOp::Set(_), Some(bv)) => row.set_at(idx, bv).map(|_| ()),
++            _ => row.clear(b),
++        }
++    }
++
+     /// 領域のコンテナ要素を解決し、ルート配下・非重複・非入れ子を確かめる（DOM は変えない）。
+     fn resolve_containers(
+         document: &Document,
+@@ -507,10 +521,10 @@ mod runtime {
+                     State::List(list) => {
+                         let n = comp.row_count(i);
+                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
+-                        let result = list.update(&self.document, &keys, |pos, row| {
++                        let result = list.update_values(&self.document, &keys, |pos, row| {
+                             for (b, binding) in row.bindings().iter().enumerate() {
+                                 let v = comp.row_value(i, pos, b);
+-                                write(row, b, binding, v.as_deref())?;
++                                write_row(row, b, binding, v.as_deref())?;
+                             }
+                             Ok(())
+                         });
