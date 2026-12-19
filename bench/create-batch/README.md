@@ -3,7 +3,7 @@
 create の行の生成を 1 回の境界呼び出しにまとめる案を、2 つの時点で測る道具。
 
 - 旧スパイク（#4347、§21・§28）: `spike.sh`・`create-batch.patch`。対象は今の main に無い `keyed_dom.rs`。再現のために残す
-- 今回（#4575、§62）: `rows-*`。判定規則と結果は `docs/reports/perf-baseline-2026-12-create-rows-batch.md` が正。製品コードは変えない
+- 今回（#4575、§63）: `rows-*`。判定規則と結果は `docs/reports/perf-baseline-2026-12-create-rows-batch.md` が正。製品コードは変えない
 
 | ファイル | 役割 |
 |---|---|
