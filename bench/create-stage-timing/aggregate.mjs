@@ -304,8 +304,9 @@ export function render(r) {
   }
   if (r.callx8 && r.callnoargx8 && r.vc && r.ff) {
     const b = boundaryShare(r);
+    const ns = (x) => `${fmt(x.median * 1e6, 1)} [${fmt(x.range[0] * 1e6, 1)}, ${fmt(x.range[1] * 1e6, 1)}]`;
     L.push("", "### 境界の呼び出しの費用が op 差に占める割合（B）", "");
-    L.push(`- c0（引数なし 1 回）: ${cell(b.c0)} ms、cs（文字列 1 回）: ${cell(b.cs)} ms、N0 = ${b.n0}、Ns = ${b.ns}、n = ${b.rounds.length}/${b.n}`);
+    L.push(`- c0（引数なし 1 回）: ${ns(b.c0)} ns、cs（文字列 1 回）: ${ns(b.cs)} ns、N0 = ${b.n0}、Ns = ${b.ns}、n = ${b.rounds.length}/${b.n}`);
     L.push(`- 傾きの検定: 引数なし p = ${fmt(b.sig0.p, 4)}（正 ${b.sig0.pos}/負 ${b.sig0.neg}）、文字列 p = ${fmt(b.sigS.p, 4)}（正 ${b.sigS.pos}/負 ${b.sigS.neg}）`);
     L.push(`- 下限の目安: ${fmt(b.lower.median * 100, 1)}% [${fmt(b.lower.range[0] * 100, 1)}%, ${fmt(b.lower.range[1] * 100, 1)}%]（no-op は戻り値のハンドル化と例外の包みを含まないので下限）`);
     L.push(`- 上限の目安: ${fmt(b.upper.median * 100, 1)}% [${fmt(b.upper.range[0] * 100, 1)}%, ${fmt(b.upper.range[1] * 100, 1)}%]（Rust の管理の費用も含む）`);
