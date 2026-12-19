@@ -3,7 +3,7 @@
 # - 前提: 共有計測機上の本リポジトリの展開（git archive 可）。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/csr-rejudge/session.sh <出力ディレクトリ>
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha は組・セッションの前後で照合する）。
-#   WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の終了 epoch）・GOOD（採れた試行番号の空白区切り）・SKIP_F=1（組 F を飛ばす）で状態を引き継ぐ
+#   WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の終了 epoch）・GOOD（採れた試行番号の空白区切り）・SKIP_F=1（組 F を飛ばし、採る組は raw/F*.status から決める）で状態を引き継ぐ
 # - 出力: raw/（ランごとの JSONL・run-events.log・run-status.log・quiet.log）、agg/（採った組 F・組 S のファイルと aggregate.md）
 # - 終了コード: 0 = 完了、3 = 待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗
 # - 他の利用者のプロセスは止めない（kill・pkill・killall を使わない）。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
@@ -136,25 +136,43 @@ one_f() {
   return 0
 }
 
+# one_f_redo <組> <k> <sfx>: one_f が無効（2）なら同じ位置で 1 回だけやり直す（§59.1 の 6）。戻り値は one_f と同じ。
+one_f_redo() {
+  local r
+  one_f "$1" "$2" "$3"; r=$?
+  if [ "${r}" -eq 2 ]; then one_f "$1" "$2" "$3-redo"; r=$?; fi
+  return "${r}"
+}
+
 # fset <組>: F_RUNS ラン + 末尾の再試行 + payload。結果は raw/F<組>.status（当たり数・有効数・sha 照合 1/0）。
+# 無効が 2 回続いた組は捨てる（§59.1 の 6）。payload は測らず、status の sha 照合を 0 にして choose_f の対象から外す。
 fset() {
-  local n="$1" k r hits=0 deferred="" valid shaok=1
+  local n="$1" k r hits=0 deferred="" valid shaok=1 aborted=0
   # 再開時に前回の同じ組の行を数えないよう、開始時に除く。
   grep -v "^F${n}-run" "${RAW}/valid.list" > "${RAW}/valid.list.tmp" 2>/dev/null; mv "${RAW}/valid.list.tmp" "${RAW}/valid.list" 2>/dev/null
   gate "F${n}-pre"
   if ! sha_ok "F${n}-start"; then echo "0 0 0" > "${RAW}/F${n}.status"; return; fi
   status "F${n} start"
   for ((k = 1; k <= F_RUNS; k++)); do
-    one_f "${n}" "${k}" ""; r=$?
-    if [ "${r}" -eq 2 ]; then one_f "${n}" "${k}" "-redo"; r=$?; fi
-    if [ "${r}" -eq 2 ]; then ev "F_ABORT F${n} run${k} (invalid x2)"; break; fi
+    one_f_redo "${n}" "${k}" ""; r=$?
+    if [ "${r}" -eq 2 ]; then ev "F_ABORT F${n} run${k} (invalid x2)"; aborted=1; break; fi
     if [ "${r}" -eq 1 ]; then hits=$((hits + 1)); deferred="${deferred} ${k}"; ev "F_RUN_DISCARD F${n} run${k} (quiet)"; fi
   done
-  for k in ${deferred}; do
-    ev "F_RETRY F${n} run${k}"
-    one_f "${n}" "${k}" "-retry"; r=$?
-    [ "${r}" -eq 1 ] && hits=$((hits + 1))
-  done
+  if [ "${aborted}" -eq 0 ]; then
+    for k in ${deferred}; do
+      ev "F_RETRY F${n} run${k}"
+      one_f_redo "${n}" "${k}" "-retry"; r=$?
+      if [ "${r}" -eq 2 ]; then ev "F_ABORT F${n} run${k}-retry (invalid x2)"; aborted=1; break; fi
+      [ "${r}" -eq 1 ] && hits=$((hits + 1))
+    done
+  fi
+  if [ "${aborted}" -eq 1 ]; then
+    valid=$(grep -c "^F${n}-run" "${RAW}/valid.list")
+    echo "${hits} ${valid} 0" > "${RAW}/F${n}.status"
+    ev "F_DONE F${n} hits=${hits} valid=${valid} sha=0 (set discarded: invalid x2)"
+    status "F${n} end (discarded)"
+    return
+  fi
   node "${repo_root}/bench/payload/measure.mjs" > "${RAW}/payload-F${n}.jsonl" 2> "${RAW}/payload-F${n}.stderr"
   ev "PAYLOAD F${n} rc=$?"
   sha_ok "F${n}-end" || shaok=0
@@ -218,16 +236,16 @@ lookup() { awk -v key="$1" '$1==key {f=$2} END{print f}' "${RAW}/valid.list" 2>/
 assemble() {
   local pf="$1" a k fw key f
   shift
-  if [ "${pf}" -ne 0 ]; then
-    for ((k = 1; k <= F_RUNS; k++)); do
-      f="$(lookup "F${pf}-run${k}")"
-      [ -n "${f}" ] || continue
-      cp "${RAW}/${f}" "${OUT}/agg/csr-F${pf}-run${k}.jsonl" || { ev "ASSEMBLE_FAIL F${pf}-run${k}"; exit 5; }
-      [ -s "${RAW}/csr-thin-F${pf}-run${k}.jsonl" ] && cp "${RAW}/csr-thin-F${pf}-run${k}.jsonl" "${OUT}/agg/"
-    done
-    cp "${RAW}/payload-F${pf}.jsonl" "${OUT}/agg/" || { ev "ASSEMBLE_FAIL payload"; exit 5; }
-    cp "${OUT}/leptos-sha.txt" "${OUT}/agg/"
-  fi
+  # 採れる組 F が無いまま集計すると payload の判定が aggregate.md から黙って抜けるため、失敗として止める。
+  if [ "${pf}" -eq 0 ]; then ev "ASSEMBLE_FAIL no usable F set (F_PICK=0)"; exit 5; fi
+  for ((k = 1; k <= F_RUNS; k++)); do
+    f="$(lookup "F${pf}-run${k}")"
+    [ -n "${f}" ] || continue
+    cp "${RAW}/${f}" "${OUT}/agg/csr-F${pf}-run${k}.jsonl" || { ev "ASSEMBLE_FAIL F${pf}-run${k}"; exit 5; }
+    [ -s "${RAW}/csr-thin-F${pf}-run${k}.jsonl" ] && cp "${RAW}/csr-thin-F${pf}-run${k}.jsonl" "${OUT}/agg/"
+  done
+  cp "${RAW}/payload-F${pf}.jsonl" "${OUT}/agg/" || { ev "ASSEMBLE_FAIL payload"; exit 5; }
+  cp "${OUT}/leptos-sha.txt" "${OUT}/agg/"
   for a in "$@"; do
     for ((k = 1; k <= ROUNDS_N; k++)); do
       for fw in fandhe vanilla preact react vue svelte lit; do
@@ -240,9 +258,6 @@ assemble() {
     done
   done
 }
-
-# source されたとき（aggregate.test.mjs 等）は関数の定義だけで戻る。
-[ "${BASH_SOURCE[0]}" != "$0" ] && return 0
 
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"
@@ -269,6 +284,10 @@ if [ "${SKIP_F:-0}" != 1 ]; then
   pf="$(choose_f)"
   ev "F_PICK set=${pf}"
   last_end=$(date +%s)
+else
+  # 再開時は前回の raw/F*.status から同じ規則で採る組を決める。
+  pf="$(choose_f)"
+  ev "F_PICK set=${pf} (resume, SKIP_F=1)"
 fi
 
 # shellcheck disable=SC2206
