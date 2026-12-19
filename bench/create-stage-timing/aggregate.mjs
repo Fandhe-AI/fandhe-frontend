@@ -2,7 +2,7 @@
 // create の内訳（run.mjs --profile create / vanilla-create の JSONL）を markdown へ集計する（#4530）。
 //
 //   node bench/create-stage-timing/aggregate.mjs --fandhe-base f --fandhe-marks f --vanilla-base f --vanilla-marks f \
-//     [--fandhe-full f] [--vanilla-clone f] [--vanilla-shape f] [--vanilla-page f] [--clonex8 f] [--resolvex8 f] [--writex8 f] [--callx8 f] [--allocx8 f]
+//     [--fandhe-full f] [--vanilla-clone f] [--vanilla-shape f] [--vanilla-page f] [--clonex8 f] [--resolvex8 f] [--writex8 f] [--callx8 f] [--callnoargx8 f] [--allocx8 f]
 //
 // 各ファイルは 1 行 = 1 ラン（ラウンド順）。値は反復の平均をランごとに出し、ラウンド間の中央値と範囲で示す。
 // 対はラウンド単位（同じ行番号どうし）で組み、正確な両側の符号検定（p < 0.05）で判定する。判定規則は報告の §50.1 が正。
@@ -172,6 +172,51 @@ export function layoutCause({ fb, vb, vs, vp, vc }) {
   return { cause: "unexplained", detail: "外枠・ページ骨格・組み立て方では説明できない（原因は未検証）" };
 }
 
+/** (S): 段の差の判定。符号検定が有意（p < ALPHA）かつ |中央値| ≥ MIN_EFFECT_MS を「差あり」とする。 */
+export function stageGap(d) {
+  const s = summarize(d);
+  return { ...s, differs: s.sig && Math.abs(s.median) >= MIN_EFFECT_MS };
+}
+
+/** (B): 境界の呼び出しの費用の計算で使う回数（1 op あたりの Text 束縛の数。引数なし呼び出しは 1 束縛につき 2 回、文字列付きは 1 回ずつ）。 */
+export const BOUND_BINDINGS = 2000;
+
+/**
+ * (B): 境界の呼び出しの費用が op 差に占める割合。ラウンドごとに計算し、中央値と範囲を返す。
+ * c0 = callnoargx8 の傾き / (2 × BOUND_BINDINGS)、cs = callx8 の傾き / BOUND_BINDINGS − c0。
+ * 下限の目安 = (N0 × c0 + Ns × cs) / op 差（N0 = full の clone・resolve・insert の呼び出し数、Ns = write）。
+ * 上限の目安 = (fandhe-base − vanilla-clone) / op 差。
+ */
+export function boundaryShare({ fb, vb, vc, callx8, callnoargx8, ff }) {
+  const n = Math.min(fb.length, vb.length, vc.length, callx8.length, callnoargx8.length, ff.length);
+  const slope0 = pairDiffs(callnoargx8, fb, opMean).map((x) => x / 7);
+  const slopeS = pairDiffs(callx8, fb, opMean).map((x) => x / 7);
+  const sig0 = summarize(slope0);
+  const sigS = summarize(slopeS);
+  const rounds = [];
+  for (let k = 0; k < n; k += 1) {
+    const gapMs = opMean(fb[k]) - opMean(vb[k]);
+    if (gapMs <= 0) continue;
+    const c0 = slope0[k] / (2 * BOUND_BINDINGS);
+    const cs = slopeS[k] / BOUND_BINDINGS - c0;
+    const cat = Object.fromEntries(categoryTotals(ff[k]).map((c) => [c.category, c.calls]));
+    const n0 = (cat.clone ?? 0) + (cat.resolve ?? 0) + (cat.insert ?? 0);
+    const ns = cat.write ?? 0;
+    rounds.push({ c0, cs, n0, ns, lower: (n0 * c0 + ns * cs) / gapMs, upper: (opMean(fb[k]) - opMean(vc[k])) / gapMs });
+  }
+  const st = { c0: mr(rounds.map((x) => x.c0)), cs: mr(rounds.map((x) => x.cs)), lower: mr(rounds.map((x) => x.lower)), upper: mr(rounds.map((x) => x.upper)), n0: median(rounds.map((x) => x.n0)), ns: median(rounds.map((x) => x.ns)) };
+  const g = gap(fb, vb, opMean, MIN_OP_GAP_MS);
+  let verdict;
+  if (n < MIN_N || rounds.length === 0) verdict = ["unverified", `n < ${MIN_N}（規則の最小）または op 差が正のラウンドが無いため判定しない（未検証）`];
+  else if (!g.reproduced) verdict = ["unverified", "op 差が再現しないため判定しない（未検証）"];
+  else if (!sig0.sig || !sigS.sig) verdict = ["unverified", "境界の呼び出しの傾きが有意でないため判定しない（未検証）"];
+  else if (st.cs.median <= 0) verdict = ["unverified", "文字列 1 回の費用 cs の中央値が 0 以下のため判定しない（未検証）"];
+  else if (st.lower.range[0] >= 0.5) verdict = ["majority", "下限の範囲の下端が 50% 以上のため、op 差の過半を占める"];
+  else if (st.upper.range[1] < 0.5) verdict = ["minority", "上限の範囲の上端が 50% 未満のため、op 差の半分に満たない"];
+  else verdict = ["range", "下限〜上限の範囲だけを書き、過半かどうかは未検証とする"];
+  return { rounds, n, sig0, sigS, ...st, verdict: verdict[0], detail: verdict[1] };
+}
+
 export function render(r) {
   const L = [];
   const g = gap(r.fb, r.vb, opMean, MIN_OP_GAP_MS);
@@ -186,12 +231,12 @@ export function render(r) {
   const vAvg = Object.fromEntries(VANILLA_SECTIONS.map((s) => [s, mr(at.map((a) => a.v[s]))]));
   L.push("| 区間 | fandhe ms 中央値 [範囲] |", "|---|---|", ...SECTIONS.map((s) => `| ${s} | ${cell(fAvg[s])} |`), "");
   L.push("| 区間 | vanilla ms 中央値 [範囲] |", "|---|---|", ...VANILLA_SECTIONS.map((s) => `| ${s} | ${cell(vAvg[s])} |`), "");
-  L.push("| 段 | fandhe | vanilla | 差（fandhe − vanilla） |", "|---|---|---|---|");
+  L.push("| 段 | fandhe | vanilla | 差（fandhe − vanilla） | 正/負 | p | 判定 |", "|---|---|---|---|---|---|---|");
   STAGE_MAP.forEach(([name], i) => {
     const f = mr(at.map((a) => a.stages[i].f));
     const v = mr(at.map((a) => a.stages[i].v));
-    const d = mr(at.map((a) => a.stages[i].f - a.stages[i].v));
-    L.push(`| ${name} | ${cell(f)} | ${cell(v)} | ${cell(d)} |`);
+    const sg = stageGap(at.map((a) => a.stages[i].f - a.stages[i].v));
+    L.push(`| ${name} | ${cell(f)} | ${cell(v)} | ${cell(sg)} | ${sg.pos}/${sg.neg} | ${fmt(sg.p, 4)} | ${sg.n < MIN_N ? "未検証（n 不足）" : sg.differs ? "差あり" : "差なし"} |`);
   });
   const resid = mr(at.map((a) => a.resid));
   L.push("", `- マーク構成どうしの op 差との残差: ${cell(resid)} ms（|残差| ≤ ${RESIDUAL_MS} なら説明済み。超えたら未検証の残差）`, "");
@@ -238,6 +283,7 @@ export function render(r) {
     ["resolvex8", "束縛点の解決（走査 + 型確認）"],
     ["writex8", "書き込み（切り離した Text への set_nodeValue。文字列の受け渡し込み）"],
     ["callx8", "境界の固定費（引数なし no-op + &str を渡す no-op）× 束縛ごと"],
+    ["callnoargx8", "境界の固定費（引数なし no-op のみ）× 束縛ごとに 2 回"],
     ["allocx8", "確保（Slot の Vec・prev_buf 相当）"],
   ].filter(([k]) => r[k]);
   if (amps.length > 0) {
@@ -247,11 +293,30 @@ export function render(r) {
       L.push(`| ${k} | ${label} | ${cell(c)} | ${c.pos}/${c.neg} | ${fmt(c.p, 4)} | ${c.promising ? "見込みあり（上限の目安）" : "見込みなし"} |`);
     }
   }
+  if (r.clonex8 && r.resolvex8 && r.writex8) {
+    const rest = [];
+    const n = Math.min(r.fm.length, r.fb.length, r.clonex8.length, r.resolvex8.length, r.writex8.length);
+    for (let k = 0; k < n; k += 1) {
+      const sl = (x8) => (opMean(x8[k]) - opMean(r.fb[k])) / 7;
+      rest.push(sectionMeans(r.fm[k]).rows_build - sl(r.clonex8) - sl(r.resolvex8) - sl(r.writex8));
+    }
+    L.push("", "### 行の実体化の残り（参考値）", "", `- rows_build − (clonex8 + resolvex8 + writex8 の傾き) = ${cell(mr(rest))} ms（fragment への追加と Rust の管理。alloc は resolve と重なるので引かない。傾きは上限の目安なので残りは下限寄り）`);
+  }
+  if (r.callx8 && r.callnoargx8 && r.vc && r.ff) {
+    const b = boundaryShare(r);
+    const ns = (x) => `${fmt(x.median * 1e6, 1)} [${fmt(x.range[0] * 1e6, 1)}, ${fmt(x.range[1] * 1e6, 1)}]`;
+    L.push("", "### 境界の呼び出しの費用が op 差に占める割合（B）", "");
+    L.push(`- c0（引数なし 1 回）: ${ns(b.c0)} ns、cs（文字列 1 回）: ${ns(b.cs)} ns、N0 = ${b.n0}、Ns = ${b.ns}、n = ${b.rounds.length}/${b.n}`);
+    L.push(`- 傾きの検定: 引数なし p = ${fmt(b.sig0.p, 4)}（正 ${b.sig0.pos}/負 ${b.sig0.neg}）、文字列 p = ${fmt(b.sigS.p, 4)}（正 ${b.sigS.pos}/負 ${b.sigS.neg}）`);
+    L.push(`- 下限の目安: ${fmt(b.lower.median * 100, 1)}% [${fmt(b.lower.range[0] * 100, 1)}%, ${fmt(b.lower.range[1] * 100, 1)}%]（no-op は戻り値のハンドル化と例外の包みを含まないので下限）`);
+    L.push(`- 上限の目安: ${fmt(b.upper.median * 100, 1)}% [${fmt(b.upper.range[0] * 100, 1)}%, ${fmt(b.upper.range[1] * 100, 1)}%]（Rust の管理の費用も含む）`);
+    L.push(`- 判定: ${b.verdict}（${b.detail}）`);
+  }
   return L.join("\n");
 }
 
 function parse(argv) {
-  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--fandhe-full": "ff", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-clone": "vc", "--vanilla-shape": "vs", "--vanilla-page": "vp", "--clonex8": "clonex8", "--resolvex8": "resolvex8", "--writex8": "writex8", "--callx8": "callx8", "--allocx8": "allocx8" };
+  const m = { "--fandhe-base": "fb", "--fandhe-marks": "fm", "--fandhe-full": "ff", "--vanilla-base": "vb", "--vanilla-marks": "vm", "--vanilla-clone": "vc", "--vanilla-shape": "vs", "--vanilla-page": "vp", "--clonex8": "clonex8", "--resolvex8": "resolvex8", "--writex8": "writex8", "--callx8": "callx8", "--callnoargx8": "callnoargx8", "--allocx8": "allocx8" };
   const out = {};
   for (let i = 0; i < argv.length; i += 2) {
     const k = m[argv[i]];

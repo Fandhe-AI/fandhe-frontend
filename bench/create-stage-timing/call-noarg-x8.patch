@@ -1,0 +1,32 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 1aa6cab..a110c3a 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -385,6 +385,12 @@ impl SpanSlot for Slot {
+     }
+ }
+ 
++#[wasm_bindgen::prelude::wasm_bindgen]
++extern "C" {
++    #[wasm_bindgen::prelude::wasm_bindgen(js_namespace = __fwNoop, js_name = noop)]
++    fn noop();
++}
++
+ fn mismatch() -> JsValue {
+     err("template: prev state mismatch")
+ }
+@@ -530,7 +536,13 @@ impl TemplateInstance {
+             return Ok(false);
+         }
+         match (&slot.target, kind) {
+-            (SlotTarget::Text(t), BindKind::Text) => t.set_node_value(Some(next)),
++            (SlotTarget::Text(t), BindKind::Text) => {
++                for _ in 0..7 {
++                    noop();
++                    noop();
++                }
++                t.set_node_value(Some(next))
++            }
+             (SlotTarget::Element(e), BindKind::Attr(name) | BindKind::UrlAttr(name)) => {
+                 if is_attr_write_rejected(name, next) {
+                     e.remove_attribute(name)?;
