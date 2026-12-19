@@ -146,5 +146,7 @@ assert.equal(payloadVerdict(pl(41573, 41572), PAYLOAD.leptosSha).regression, "é€
 assert.deepEqual(payloadVerdict(pl(35925, 41572), PAYLOAD.leptosSha).conditions, []);
 assert.equal(payloadVerdict(pl(35925, 41600), PAYLOAD.leptosSha).conditions.length, 1);
 assert.equal(payloadVerdict(pl(35925, 41572), "0".repeat(64)).conditions.length, 1);
+assert.equal(payloadVerdict(pl(35925, 41572), undefined).conditions.length, 1);
+assert.equal(payloadVerdict(pl(35925, 41572), "").conditions.length, 1);
 
 console.log("aggregate.test.mjs: ok");

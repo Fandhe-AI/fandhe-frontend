@@ -144,8 +144,9 @@ one_f_redo() {
   return "${r}"
 }
 
-# fset <組>: F_RUNS ラン + 末尾の再試行 + payload。結果は raw/F<組>.status（当たり数・有効数・sha 照合 1/0）。
-# 無効が 2 回続いた組は捨てる（§59.1 の 6）。payload は測らず、status の sha 照合を 0 にして choose_f の対象から外す。
+# fset <組>: F_RUNS ラン + 末尾の再試行 + payload。結果は raw/F<組>.status（当たり数・有効数・採用可 1/0）。
+# 無効が 2 回続いた組は捨てる（§59.1 の 6）。payload は測らず、status の第 3 欄を 0 にして choose_f の対象から外す。
+# payload の計測が非 0 で終わった組、終了時の sha が一致しない組も第 3 欄を 0 にする。
 fset() {
   local n="$1" k r hits=0 deferred="" valid shaok=1 aborted=0
   # 再開時に前回の同じ組の行を数えないよう、開始時に除く。
@@ -174,7 +175,9 @@ fset() {
     return
   fi
   node "${repo_root}/bench/payload/measure.mjs" > "${RAW}/payload-F${n}.jsonl" 2> "${RAW}/payload-F${n}.stderr"
-  ev "PAYLOAD F${n} rc=$?"
+  r=$?
+  ev "PAYLOAD F${n} rc=${r}"
+  [ "${r}" -eq 0 ] || { ev "PAYLOAD_FAIL F${n} (set not usable)"; shaok=0; }
   sha_ok "F${n}-end" || shaok=0
   valid=$(grep -c "^F${n}-run" "${RAW}/valid.list")
   echo "${hits} ${valid} ${shaok}" > "${RAW}/F${n}.status"
@@ -182,13 +185,14 @@ fset() {
   status "F${n} end"
 }
 
-# 採る組: sha が一致した組のうち、有効なランが多い方、同数なら当たりが少ない方、なお同じなら先の組。無ければ 0。
+# 採る組: 採用可（第 3 欄 1）で有効なランが 1 以上の組のうち、有効なランが多い方、同数なら当たりが少ない方、なお同じなら先の組。無ければ 0。
 choose_f() {
   local best=0 bh=0 bv=0 n h v s
   for n in 1 2; do
     [ -s "${RAW}/F${n}.status" ] || continue
     read -r h v s < "${RAW}/F${n}.status"
     [ "${s}" = 1 ] || continue
+    [ "${v}" -gt 0 ] || continue
     if [ "${best}" -eq 0 ] || [ "${v}" -gt "${bv}" ] || { [ "${v}" -eq "${bv}" ] && [ "${h}" -lt "${bh}" ]; }; then best="${n}"; bh="${h}"; bv="${v}"; fi
   done
   echo "${best}"
@@ -245,7 +249,7 @@ assemble() {
     [ -s "${RAW}/csr-thin-F${pf}-run${k}.jsonl" ] && cp "${RAW}/csr-thin-F${pf}-run${k}.jsonl" "${OUT}/agg/"
   done
   cp "${RAW}/payload-F${pf}.jsonl" "${OUT}/agg/" || { ev "ASSEMBLE_FAIL payload"; exit 5; }
-  cp "${OUT}/leptos-sha.txt" "${OUT}/agg/"
+  cp "${OUT}/leptos-sha.txt" "${OUT}/agg/" || { ev "ASSEMBLE_FAIL leptos-sha"; exit 5; }
   for a in "$@"; do
     for ((k = 1; k <= ROUNDS_N; k++)); do
       for fw in fandhe vanilla preact react vue svelte lit; do
@@ -277,8 +281,8 @@ fi
 pf=0
 if [ "${SKIP_F:-0}" != 1 ]; then
   fset 1
-  if [ "$(cut -d' ' -f1 "${RAW}/F1.status")" -ne 0 ] || [ "$(cut -d' ' -f2 "${RAW}/F1.status")" -ne "${F_RUNS}" ]; then
-    ev "F_SECOND (first set had a quiet hit or incomplete)"
+  if [ "$(cut -d' ' -f1 "${RAW}/F1.status")" -ne 0 ] || [ "$(cut -d' ' -f2 "${RAW}/F1.status")" -ne "${F_RUNS}" ] || [ "$(cut -d' ' -f3 "${RAW}/F1.status")" != 1 ]; then
+    ev "F_SECOND (first set had a quiet hit, was incomplete or not usable)"
     fset 2
   fi
   pf="$(choose_f)"

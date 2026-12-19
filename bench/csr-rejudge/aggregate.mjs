@@ -276,7 +276,8 @@ export function payloadVerdict(rows, leptosSha) {
   const pass = f <= l;
   const limit = PAYLOAD.baseGzip + Math.floor((PAYLOAD.tolPct * PAYLOAD.baseGzip) / 100);
   const conditions = [];
-  if (leptosSha !== undefined && leptosSha !== PAYLOAD.leptosSha) conditions.push("leptos の wasm の sha256 が §52 と違う");
+  if (!leptosSha) conditions.push("leptos の wasm の sha256 が未確認（leptos-sha.txt なし）");
+  else if (leptosSha !== PAYLOAD.leptosSha) conditions.push("leptos の wasm の sha256 が §52 と違う");
   if (l !== PAYLOAD.leptosGzip) conditions.push(`leptos の gzip が ${PAYLOAD.leptosGzip} B と違う（${l} B）`);
   const regression = !pass ? "退行" : f <= limit ? "非退行" : "合格だが増加あり";
   return { fandhe: f, leptos: l, pass, limit, conditions, regression, diffS52: f - PAYLOAD.baseGzip, diffS47: f - PAYLOAD.s47Gzip };
