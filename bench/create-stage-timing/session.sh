@@ -198,7 +198,14 @@ if [ -s "${OUT}/build-sha.txt" ]; then
 else
 gate pre-build
 ev "BUILD_START"
-if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && SPIKE_ONLY="${SPIKE_ONLY:-$(case "${SESSION_SET:-}" in clone-method) echo "fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode" ;; layout-cause) echo "fandhe-base vanilla-base vanilla-shape vanilla-clone" ;; esac)}" bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
+# ビルドする構成（空は全構成）。bash 3.2 は二重引用符内の $(case ...) を誤って解釈するので、置換の外で決める。
+spike_only=""
+if [ "${SESSION_SET:-}" = "clone-method" ]; then
+  spike_only="fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode"
+elif [ "${SESSION_SET:-}" = "layout-cause" ]; then
+  spike_only="fandhe-base vanilla-base vanilla-shape vanilla-clone"
+fi
+if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && SPIKE_ONLY="${SPIKE_ONLY:-${spike_only}}" bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
   ev "BUILD_FAIL"; exit 4
 fi
 sha_all > "${OUT}/build-sha.txt"

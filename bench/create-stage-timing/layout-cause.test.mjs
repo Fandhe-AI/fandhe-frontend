@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { invalidReason, judge, render } from "./layout-cause.mjs";
 
-const win = (len, c = {}) => ({ len_us: len, style_us: 0, layout_us: 0, gc_us: 0, other_us: len, style_n: 1, layout_n: 1, elements: 10, dirty: 5, objects: 9, ...c });
+const win = (len, c = {}) => ({ len_us: len, style_us: 0, layout_us: 0, gc_us: 0, other_us: len, style_n: 1, layout_n: 1, elements: 10, dirty: 5, objects: 9, gc_n: 0, gc_major: 0, gc_minor: 0, gc_inc: 0, gc_sweep: 0, ...c });
 /** 1 ラン分。lay は layout の窓の分類（µs）。 */
 const trace = (lay, mem = 0) => ({ mode: "trace", mem: mem === null ? null : [mem], rows: [{ op: win(1000), lay: win(lay.len ?? 0, { style_us: lay.style, layout_us: lay.layout, gc_us: lay.gc, other_us: lay.other }), other_thread_gc_us: 0 }] });
 const plain = (ms) => ({ ops: { create: { op_ms: [1], layout_ms: [ms] } } });
@@ -103,6 +103,31 @@ assert.equal(judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }, 0.2, [0, 0
 assert.equal(judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }, 0.2, [0.2, 0.06]))).rState, "persistent"); // 両方 0.05 以上
 // (N) 同じ回数
 assert.ok(render(judge(fix(mk({ style: 0, layout: 200, gc: 0, other: 0 })))).includes("1 回の時間が違う"));
+// GC の回数と op の窓の GC は参考値として出し、窓を取り違えず、帰属と (N) の結論を変えない
+const gcRun = () => {
+  const r = fix(mk({ style: 0, layout: 200, gc: 0, other: 0 }));
+  r.trace.fb = r.trace.fb.map((x) => ({ ...x, rows: x.rows.map((y) => ({ op: { ...y.op, gc_n: 3, gc_minor: 2, gc_us: 700 }, lay: { ...y.lay, gc_n: 1, gc_major: 4 }, other_thread_gc_us: 250 })) }));
+  return r;
+};
+j = judge(gcRun());
+assert.equal(j.status, "single");
+for (const i of [0, 1]) {
+  assert.equal(j.gcCounts.lay.gc_n[i].median, 1);
+  assert.equal(j.gcCounts.lay.gc_major[i].median, 4);
+  assert.equal(j.gcCounts.lay.gc_minor[i].median, 0);
+  assert.equal(j.gcCounts.op.gc_n[i].median, 3);
+  assert.equal(j.gcCounts.op.gc_minor[i].median, 2);
+  assert.equal(j.gcTimes.op[i].median, 0.7);
+  assert.equal(j.gcTimes.otherThread[i].median, 0.25);
+}
+md = render(j);
+for (const s of ["| layout の窓: GC 回数（最も外側の区間） | 1.000", "| op の窓: GC 回数（最も外側の区間） | 3.000", "| op の窓: GC 時間 ms | 0.700", "| layout の窓: 他スレッドの GC 時間 ms | 0.250", "1 回の時間が違う"]) assert.ok(md.includes(s), s);
+// (G2) 不成立なら GC も回数だけ
+const gcNoG2 = gcRun();
+gcNoG2.trace.fb = gcNoG2.trace.fb.map((x) => ({ ...x, rows: x.rows.map((y) => ({ ...y, lay: { ...y.lay, len_us: 1000 } })) }));
+md = render(judge(gcNoG2));
+assert.ok(md.includes("(G2) 不成立") && md.includes("| op の窓: GC 回数（最も外側の区間） | 3.000"));
+assert.ok(!md.includes("GC 時間 ms"));
 
 // 無効ラン
 const reps100 = (f) => Array.from({ length: 100 }, f);

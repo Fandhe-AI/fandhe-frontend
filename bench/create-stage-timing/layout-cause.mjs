@@ -15,6 +15,8 @@ export const MIN_GAP_MS = 0.05;
 export const CATS = ["style", "layout", "gc", "other"];
 const LABEL = { style: "style 再計算", layout: "layout", gc: "GC", other: "その他" };
 const COUNTS = [["style_n", "UpdateLayoutTree 回数"], ["layout_n", "Layout 回数"], ["elements", "elementCount"], ["dirty", "dirtyObjects"], ["objects", "totalObjects"]];
+const GC_COUNTS = [["gc_n", "GC 回数（最も外側の区間）"], ["gc_major", "major GC のイベント数"], ["gc_minor", "minor GC のイベント数"], ["gc_inc", "incremental・marking のイベント数"], ["gc_sweep", "sweep のイベント数"]];
+const WINDOWS = [["lay", "layout の窓"], ["op", "op の窓"]];
 
 /** 差の判定。pos・neg: 差あり、sub: 有意だがしきい値未満、none: 有意でない。 */
 export function judgeDiff(d) {
@@ -25,6 +27,7 @@ export function judgeDiff(d) {
 
 const traceCat = (cat, win = "lay") => (run) => mean(run.rows.map((r) => r[win][`${cat}_us`])) / 1000;
 const traceCount = (key, win = "lay") => (run) => mean(run.rows.map((r) => r[win][key]));
+const otherThreadGc = (run) => mean(run.rows.map((r) => r.other_thread_gc_us)) / 1000;
 const relayout = (run) => mean(run.rows.map((r) => r.relayout_ms));
 const firstLayout = (run) => mean(run.rows.map((r) => r.layout_ms));
 const diffOf = (a, b, pick) => judgeDiff(pairDiffs(a, b, pick));
@@ -75,6 +78,10 @@ export function judge(r) {
     const d = pairDiffs(r.trace.fb, r.trace[x], traceCount(k));
     return { min: Math.min(...d), max: Math.max(...d), same: d.every((v) => v === 0) };
   })]));
+  // GC の回数（両方の窓）・op の窓の GC 時間・他スレッドの GC 時間は参考値で、status には使わない。
+  const both = (pick) => [r.trace.vb, r.trace.vs].map((x) => summarize(pairDiffs(r.trace.fb, x, pick)));
+  out.gcCounts = Object.fromEntries(WINDOWS.map(([w]) => [w, Object.fromEntries(GC_COUNTS.map(([k]) => [k, both(traceCount(k, w))]))]));
+  out.gcTimes = { op: both(traceCat("gc", "op")), otherThread: both(otherThreadGc) };
   if (!out.g1ok) out.status = "no-gap";
   else if (!out.g2ok) out.status = "unverified";
   else {
@@ -130,6 +137,13 @@ export function render(j) {
   for (const [k, label] of COUNTS) L.push(`| ${label} | ${j.counts[k].map((c) => (c.same ? "同じ" : `[${c.min}, ${c.max}]`)).join(" | ")} |`);
   const same = COUNTS.every(([k]) => j.counts[k].every((c) => c.same));
   L.push("", same ? "- (N) 回数・量はそろっている。処理の量は同じで、1 回の時間が違う。" : "- (N) 回数・量が構成間で違う。");
+  L.push("", "| GC（1 反復あたりの平均。参考値、fandhe − 相手） | vanilla-base | vanilla-shape |", "|---|---|---|");
+  for (const [w, label] of WINDOWS) for (const [k, what] of GC_COUNTS) L.push(`| ${label}: ${what} | ${j.gcCounts[w][k].map(cell).join(" | ")} |`);
+  if (j.g2ok) {
+    L.push(`| op の窓: GC 時間 ms | ${j.gcTimes.op.map(cell).join(" | ")} |`);
+    L.push(`| layout の窓: 他スレッドの GC 時間 ms | ${j.gcTimes.otherThread.map(cell).join(" | ")} |`);
+  }
+  L.push("");
   L.push(j.mem.total === 0 ? "- (M) 計測した反復の wasm メモリの伸長は 0 ページ。原因から外す。" : `- (M) 伸長 ${j.mem.total} ページ（${j.mem.grown} 反復）。伸びた反復の layout の窓 ${layText(j.mem.layGrown)}、伸びなかった反復 ${layText(j.mem.layRest)}（参考値）。間接の影響は未検証。`);
   if (j.relayout) {
     L.push("", "| relayout ランの差 fandhe − 相手 | vanilla-shape | vanilla-clone |", "|---|---|---|");
