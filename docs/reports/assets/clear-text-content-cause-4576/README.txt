@@ -1,4 +1,4 @@
-#4576 の計測の生データ（§61）。計測機のホスト名・利用者名・絶対パスは含めない。
+#4576 の計測の生データ（§62）。計測機のホスト名・利用者名・絶対パスは含めない。
 - events.log / quiet.log / build-sha.txt / env.txt: 計測の経過・静かさの判定・成果物の sha256・計測機の環境
 - table-refs.txt: create の後に externref テーブルが持つノードの数（構成ごと。table-refs.mjs）
 - dom-shape-*.json: create 後の #bench-table の形

@@ -1,7 +1,7 @@
 # bench/clear-stage-timing
 
 CSR の clear の fandhe と vanilla の差を、clear_op の段ごとに測り、`textContent` の差の原因を構成の差で絞る計測専用スパイク（#4531 で作り、#4555 で今の main へ作り直し）。
-製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。結果と判定規則は `docs/reports/perf-baseline-2026-12-clear-stage-remeasure.md`（§58）と、#4576 の原因調査 `docs/reports/perf-baseline-2026-12-clear-text-content-cause.md`（§61）。
+製品コード（`crates/*`）・`templates/`・`bench/csr/fandhe`・`bench/csr/apps/*` は変えない。結果と判定規則は `docs/reports/perf-baseline-2026-12-clear-stage-remeasure.md`（§58）と、#4576 の原因調査 `docs/reports/perf-baseline-2026-12-clear-text-content-cause.md`（§62）。
 §48 の値と旧構成（近道・解放を窓の外へ移す案）は BASE `9b12ae44c` と、#4555 の直前のコミットの `bench/clear-stage-timing/` で再現する。
 
 ## 構成
@@ -42,7 +42,7 @@ CSR の clear の fandhe と vanilla の差を、clear_op の段ごとに測り�
 | `session.sh` | 共有計測機で規則どおりに静かさの確認・全構成のビルド・セッション（16 ラン × 5 ラウンド、ラウンドごとに回転）・無効ランの判定・集計までを回す。他の利用者のプロセスは止めない。静かさの判定は `bench/quiet/`（規則は同 README） |
 | `validate-run.mjs` | 1 ランの JSONL が無効ランの条件（`rows_ok`・`escape_ok`・反復数・版数の印・恒等式・`unclassified`）に当たらないかを確かめる |
 | `table-refs.mjs` | create の後に externref テーブルが持つノードの数を数える（参照を外す構成が意図どおりかの確認。時間は測らない） |
-| `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・text_content の階段（T）・`textContent` の差の原因の判定（前提、主判定 P1/P2 と Holm 補正、残り・内訳・補助、説明できた割合、full の import 分類による境界の判定。規則は §61.1）・clear 全体の対の差の markdown。符号検定（n < 10 は undecided）・恒等式の確認を含む |
+| `aggregate.mjs` | JSONL → 差の再現（G）・段の帰属（S）・text_content の階段（T）・`textContent` の差の原因の判定（前提、主判定 P1/P2 と Holm 補正、残り・内訳・補助、説明できた割合、full の import 分類による境界の判定。規則は §62.1）・clear 全体の対の差の markdown。符号検定（n < 10 は undecided）・恒等式の確認を含む |
 
 ## 手順
 
@@ -66,4 +66,4 @@ clear は確保が 0 件でも成功する。取り違えの確認は、必ず�
 - 時計は約 5 µs 刻み。差は反復平均 × 複数ラウンドの対の差で見る
 - vanilla の `prev.length = 0`（保持した参照の解放）は `append` 区間に入る（fandhe では `row_drop`）。区間の名前は同じでも位置が違う
 - paint と P/E コアの配置は測っていない（PROTOCOL §2.2）
-- `full` の import 分類は、`text_content` 区間のうち `set_textContent` の import の中の時間を取り出し、境界・glue を原因から外せるかの判定に使う（式は §61.1）
+- `full` の import 分類は、`text_content` 区間のうち `set_textContent` の import の中の時間を取り出し、境界・glue を原因から外せるかの判定に使う（式は §62.1）

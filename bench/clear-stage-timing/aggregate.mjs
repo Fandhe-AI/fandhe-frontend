@@ -7,7 +7,7 @@
 //
 // 各ファイルは 1 行 = 1 ラン（ラウンド順）。値は反復の平均をランごとに出し、ラウンド間の下側中央値と範囲で示す。
 // 対はラウンド単位（同じ行番号どうし）で組み、正確な両側の符号検定（p < 0.05）で判定する。判定規則は報告（docs/reports/perf-baseline-2026-12-clear-stage-remeasure.md）の判定規則が正。
-// 原因の判定（P1・P2・Holm・境界）は docs/reports/perf-baseline-2026-12-clear-text-content-cause.md の §61.1 が正。
+// 原因の判定（P1・P2・Holm・境界）は docs/reports/perf-baseline-2026-12-clear-text-content-cause.md の §62.1 が正。
 import { fileURLToPath } from "node:url";
 import { mean, median, range, readJsonl } from "../stage-timing/aggregate.mjs";
 import { SECTIONS, VANILLA_SECTIONS } from "./profile.mjs";
