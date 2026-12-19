@@ -20,7 +20,7 @@ GAP_S=1260
 waited="${WAITED_S:-0}"
 mkdir -p "${RAW}" "${OUT}/agg"
 
-# 1 ラウンドのラン（構成:profile:mode）。SESSION_SET で縮小できる（下）。plain 10・marks 2・full 1 の計 13 ラン。ラウンド k では k−1 回転させる。
+# 1 ラウンドのラン（構成:profile:mode）。SESSION_SET で縮小できる（下）。plain 11・marks 2・full 1 の計 14 ラン。ラウンド k では k−1 回転させる。
 RUNS=(
   "fandhe-base:create:plain"
   "fandhe-timed:create:marks"
@@ -32,6 +32,7 @@ RUNS=(
   "fandhe-resolvex8:create:plain"
   "fandhe-writex8:create:plain"
   "fandhe-callx8:create:plain"
+  "fandhe-callnoargx8:create:plain"
   "fandhe-allocx8:create:plain"
   "vanilla-shape:vanilla-create:plain"
   "vanilla-page:vanilla-create:plain"
@@ -94,7 +95,7 @@ sha_all() {
     for v in fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode; do echo "${v} $(sha_of "${v}")"; done
     return 0
   fi
-  for v in fandhe-base fandhe-timed fandhe-clonex8 fandhe-resolvex8 fandhe-writex8 fandhe-callx8 fandhe-allocx8 vanilla-base vanilla-timed vanilla-clone vanilla-shape vanilla-page; do echo "${v} $(sha_of "${v}")"; done
+  for v in fandhe-base fandhe-timed fandhe-clonex8 fandhe-resolvex8 fandhe-writex8 fandhe-callx8 fandhe-callnoargx8 fandhe-allocx8 vanilla-base vanilla-timed vanilla-clone vanilla-shape vanilla-page; do echo "${v} $(sha_of "${v}")"; done
 }
 sha_ok() {
   if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
@@ -241,7 +242,7 @@ if [ "${#good[@]}" -ge 2 ]; then
     --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
     --fandhe-full "${G}/fandhe-timed-full.jsonl" --vanilla-clone "${G}/vanilla-clone-plain.jsonl" --vanilla-shape "${G}/vanilla-shape-plain.jsonl" --vanilla-page "${G}/vanilla-page-plain.jsonl" \
     --clonex8 "${G}/fandhe-clonex8-plain.jsonl" --resolvex8 "${G}/fandhe-resolvex8-plain.jsonl" --writex8 "${G}/fandhe-writex8-plain.jsonl" \
-    --callx8 "${G}/fandhe-callx8-plain.jsonl" --allocx8 "${G}/fandhe-allocx8-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
+    --callx8 "${G}/fandhe-callx8-plain.jsonl" --callnoargx8 "${G}/fandhe-callnoargx8-plain.jsonl" --allocx8 "${G}/fandhe-allocx8-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
   fi
   agg_rc=$?
   ev "AGGREGATE rc=${agg_rc}"

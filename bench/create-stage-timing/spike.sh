@@ -10,7 +10,7 @@
 # 前提: bench/owned-stage-timing/spike.sh と同じ（pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts）。
 set -euo pipefail
 
-BASE="41fc0aff3a990787ceb4464443a880ad119c93f4"
+BASE="a0e174ce75f28e77f83f51f2190abda030edbd7f"
 # 構成名:種別:パッチ。種別は fandhe（wasm）か vanilla（esbuild）。パッチ無しは -。
 VARIANTS=(
   "fandhe-base:fandhe:-"
@@ -19,6 +19,7 @@ VARIANTS=(
   "fandhe-resolvex8:fandhe:resolve-x8"
   "fandhe-writex8:fandhe:write-x8"
   "fandhe-callx8:fandhe:call-x8"
+  "fandhe-callnoargx8:fandhe:call-noarg-x8"
   "fandhe-allocx8:fandhe:alloc-x8"
   "fandhe-createel:fandhe:create-element"
   "fandhe-createel-direct:fandhe:create-element-direct"
@@ -85,7 +86,8 @@ verify_applied() {
     fandhe-clonex8) grep -q 'for _ in 0..7' "${w}/${t}" && grep -q 'clone_node_with_deep' "${w}/${t}" ;;
     fandhe-resolvex8) grep -q 'self.resolve_all(&root)?);' "${w}/${t}" ;;
     fandhe-writex8) grep -q 'scratch_writes' "${w}/${t}" ;;
-    fandhe-callx8) grep -q '__fwNoop' "${w}/${t}" ;;
+    fandhe-callx8) grep -q 'noopStr' "${w}/${t}" ;;
+    fandhe-callnoargx8) grep -q '__fwNoop' "${w}/${t}" && ! grep -q 'noopStr' "${w}/${t}" ;;
     fandhe-allocx8) grep -q 'Vec::<Slot>::with_capacity' "${w}/${t}" && grep -q 'String::with_capacity(32)' "${w}/${t}" ;;
     fandhe-createel) grep -q 'build_by_create' "${w}/${t}" && ! grep -q 'build_direct' "${w}/${t}" ;;
     fandhe-createel-direct) grep -q 'build_direct' "${w}/${t}" && ! grep -q 'build_by_create' "${w}/${t}" ;;

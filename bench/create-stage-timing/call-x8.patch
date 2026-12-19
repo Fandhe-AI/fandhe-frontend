@@ -1,5 +1,5 @@
 diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
-index e0cf4a9..0c77802 100644
+index 1aa6cab..4639c59 100644
 --- a/crates/wasm-client/src/template_dom.rs
 +++ b/crates/wasm-client/src/template_dom.rs
 @@ -385,6 +385,14 @@ impl SpanSlot for Slot {
@@ -17,10 +17,10 @@ index e0cf4a9..0c77802 100644
  fn mismatch() -> JsValue {
      err("template: prev state mismatch")
  }
-@@ -516,7 +524,13 @@ impl TemplateInstance {
+@@ -530,7 +538,13 @@ impl TemplateInstance {
              return Ok(false);
          }
-         match (&slot.target, binding.kind()) {
+         match (&slot.target, kind) {
 -            (SlotTarget::Text(t), BindKind::Text) => t.set_node_value(Some(next)),
 +            (SlotTarget::Text(t), BindKind::Text) => {
 +                for _ in 0..7 {
