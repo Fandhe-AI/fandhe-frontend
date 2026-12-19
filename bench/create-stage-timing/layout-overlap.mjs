@@ -3,6 +3,7 @@
 // 使い方: node layout-overlap.mjs <agg ディレクトリ>
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const BUILDS = ["fandhe-base", "vanilla-base", "vanilla-page", "vanilla-clone"];
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
@@ -29,7 +30,7 @@ export function overlap(runs) {
 /** 窓の差のうち、重なりの割合の差だけで出る分（相手の「重なりあり − なし」× 割合の差）。 */
 export const rateShare = (f, v) => (f.rate - v.rate) * (v.hitLen - v.missLen);
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2];
   const load = (b) => readFileSync(join(dir, `${b}-trace.jsonl`), "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const o = Object.fromEntries(BUILDS.map((b) => [b, overlap(load(b))]));
