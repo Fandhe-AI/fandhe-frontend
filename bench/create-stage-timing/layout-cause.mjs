@@ -78,9 +78,10 @@ export function judge(r) {
     const d = pairDiffs(r.trace.fb, r.trace[x], traceCount(k));
     return { min: Math.min(...d), max: Math.max(...d), same: d.every((v) => v === 0) };
   })]));
-  // GC の回数（両方の窓）・op の窓の GC 時間・他スレッドの GC 時間は参考値で、status には使わない。
+  // GC はどれも帰属（status）に使わない。layout の窓の gc_n だけは (N) の結論に使い、ほかは参考値。
   const both = (pick) => [r.trace.vb, r.trace.vs].map((x) => summarize(pairDiffs(r.trace.fb, x, pick)));
   out.gcCounts = Object.fromEntries(WINDOWS.map(([w]) => [w, Object.fromEntries(GC_COUNTS.map(([k]) => [k, both(traceCount(k, w))]))]));
+  out.gcDiffers = out.gcCounts.lay.gc_n.some((s) => s.sig);
   out.gcTimes = { op: both(traceCat("gc", "op")), otherThread: both(otherThreadGc) };
   if (!out.g1ok) out.status = "no-gap";
   else if (!out.g2ok) out.status = "unverified";
@@ -136,8 +137,10 @@ export function render(j) {
   L.push("", "| 回数・量（fandhe − 相手の対の差の範囲） | vanilla-base | vanilla-shape |", "|---|---|---|");
   for (const [k, label] of COUNTS) L.push(`| ${label} | ${j.counts[k].map((c) => (c.same ? "同じ" : `[${c.min}, ${c.max}]`)).join(" | ")} |`);
   const same = COUNTS.every(([k]) => j.counts[k].every((c) => c.same));
-  L.push("", same ? "- (N) 回数・量はそろっている。処理の量は同じで、1 回の時間が違う。" : "- (N) 回数・量が構成間で違う。");
-  L.push("", "| GC（1 反復あたりの平均。参考値、fandhe − 相手） | vanilla-base | vanilla-shape |", "|---|---|---|");
+  const gcText = j.gcDiffers ? "layout の窓の GC 回数に有意な差がある" : "layout の窓の GC 回数に有意な差はない";
+  if (!same) L.push("", `- (N) style・layout の回数・量が構成間で違う。${gcText}。`);
+  else L.push("", `- (N) style・layout の回数・量はそろっている。${gcText}。${j.gcDiffers ? "" : "処理の量は同じで、1 回の時間が違う。"}`);
+  L.push("", "| GC（1 反復あたりの平均、fandhe − 相手） | vanilla-base | vanilla-shape |", "|---|---|---|");
   for (const [w, label] of WINDOWS) for (const [k, what] of GC_COUNTS) L.push(`| ${label}: ${what} | ${j.gcCounts[w][k].map(cell).join(" | ")} |`);
   if (j.g2ok) {
     L.push(`| op の窓: GC 時間 ms | ${j.gcTimes.op.map(cell).join(" | ")} |`);
