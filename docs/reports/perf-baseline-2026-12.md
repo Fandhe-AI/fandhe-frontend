@@ -51,6 +51,7 @@
 | §60 | create_op の段分解（§53）を今の main で 3 セッション測って確定させる（#4572） | [`perf-baseline-2026-12-create-stage-confirm.md`](perf-baseline-2026-12-create-stage-confirm.md) |
 | §61 | #4564・#4565 の効果を細かい計測で判定し、効果の無い変更を戻す（#4574） | [`perf-baseline-2026-12-create-revert-check.md`](perf-baseline-2026-12-create-revert-check.md) |
 | §62 | clear の `textContent` の差の原因（#4576。fandhe 側の行ノードの参照が効くが、vanilla では再現せず、機構は未検証） | [`perf-baseline-2026-12-clear-text-content-cause.md`](perf-baseline-2026-12-clear-text-content-cause.md) |
+| §63 | create の行の生成を 1 回の境界呼び出しにまとめる案を今の main で試作して測る（#4575。create は大きく速いが update が遅くなり不採用） | [`perf-baseline-2026-12-create-rows-batch.md`](perf-baseline-2026-12-create-rows-batch.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 
