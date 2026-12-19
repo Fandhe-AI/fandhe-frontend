@@ -20,17 +20,24 @@ GAP_S=1260
 waited="${WAITED_S:-0}"
 mkdir -p "${RAW}" "${OUT}/agg"
 
-# 1 ラウンドのラン（構成:profile:mode）。ラウンド k では k−1 回転させる。
+# 1 ラウンドのラン（構成:profile:mode）。ラウンド k では k−1 回転させる。1 ラウンド 16 ラン。
 RUNS=(
   "fandhe-base:clear:plain"
   "fandhe-timed:clear:marks"
   "fandhe-timed:clear:full"
+  "fandhe-norefs-timed:clear:marks"
+  "fandhe-sharedref-timed:clear:marks"
+  "fandhe-jsset-timed:clear:marks"
   "vanilla-base:vanilla-clear:plain"
   "vanilla-timed:vanilla-clear:marks"
   "vanilla-shape-timed:vanilla-clear:marks"
   "vanilla-clone-timed:vanilla-clear:marks"
   "vanilla-like-timed:vanilla-clear:marks"
   "vanilla-like:vanilla-clear:plain"
+  "vanilla-map-timed:vanilla-clear:marks"
+  "vanilla-weakref-timed:vanilla-clear:marks"
+  "vanilla-extable-timed:vanilla-clear:marks"
+  "vanilla-page-timed:vanilla-clear:marks"
 )
 
 ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
@@ -69,12 +76,14 @@ gate() {
   ev "QUIET_OK $1 waited=${waited}s"
 }
 
+# 構成の成果物（JS・wasm・ページ）をまとめて照合する。JS だけ・ページだけが違う構成も見分ける。
 sha_of() {
-  local f="${D}/$1/fandhe_bench_bg.wasm"
-  # vanilla は外枠だけが違う構成があるので、bundle.js と index.html をまとめて照合する。
-  if [ -f "${f}" ]; then shasum -a 256 "${f}" | awk '{print $1}'; else cat "${D}/$1/bundle.js" "${D}/$1/index.html" | shasum -a 256 | awk '{print $1}'; fi
+  local d="${D}/$1" f
+  for f in fandhe_bench_bg.wasm fandhe_bench.js bootstrap.js bundle.js index.html; do
+    [ -f "${d}/${f}" ] && cat "${d}/${f}"
+  done | shasum -a 256 | awk '{print $1}'
 }
-sha_all() { local v; for v in fandhe-base fandhe-timed vanilla-base vanilla-timed vanilla-shape-timed vanilla-clone-timed vanilla-like-timed vanilla-like; do echo "${v} $(sha_of "${v}")"; done; }
+sha_all() { local spec name; for spec in "${RUNS[@]}"; do IFS=: read -r name _ <<<"${spec}"; echo "${name}"; done | sort -u | while read -r name; do echo "${name} $(sha_of "${name}")"; done; }
 sha_ok() {
   if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
@@ -189,7 +198,11 @@ if [ "${#good[@]}" -ge 2 ]; then
   node "${script_dir}/aggregate.mjs" --fandhe-base "${G}/fandhe-base-plain.jsonl" --fandhe-marks "${G}/fandhe-timed-marks.jsonl" \
     --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
     --vanilla-shape "${G}/vanilla-shape-timed-marks.jsonl" --vanilla-clone "${G}/vanilla-clone-timed-marks.jsonl" \
-    --vanilla-like "${G}/vanilla-like-timed-marks.jsonl" --vanilla-like-plain "${G}/vanilla-like-plain.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
+    --vanilla-like "${G}/vanilla-like-timed-marks.jsonl" --vanilla-like-plain "${G}/vanilla-like-plain.jsonl" \
+    --fandhe-norefs "${G}/fandhe-norefs-timed-marks.jsonl" --fandhe-sharedref "${G}/fandhe-sharedref-timed-marks.jsonl" --fandhe-jsset "${G}/fandhe-jsset-timed-marks.jsonl" \
+    --vanilla-map "${G}/vanilla-map-timed-marks.jsonl" --vanilla-weakref "${G}/vanilla-weakref-timed-marks.jsonl" \
+    --vanilla-extable "${G}/vanilla-extable-timed-marks.jsonl" --vanilla-page "${G}/vanilla-page-timed-marks.jsonl" \
+    --fandhe-full "${G}/fandhe-timed-full.jsonl" > "${G}/aggregate.md" 2> "${G}/aggregate.stderr"
   agg_rc=$?
   ev "AGGREGATE rc=${agg_rc}"
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi

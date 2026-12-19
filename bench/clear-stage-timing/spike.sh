@@ -10,17 +10,24 @@
 # 前提: bench/owned-stage-timing/spike.sh と同じ（pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts）。
 set -euo pipefail
 
-BASE="5b417a4b5003a7ab256120d3e10412417b9487e5"
+BASE="b3a0d4b7270bb0efde8388452a4b0b6787f34a56"
 # 構成名:種別:パッチ。種別は fandhe（wasm）か vanilla（esbuild）。パッチ無しは -、複数は , 区切りで順に当てる。
 VARIANTS=(
   "fandhe-base:fandhe:-"
   "fandhe-timed:fandhe:clear-marks"
+  "fandhe-norefs-timed:fandhe:clear-marks,fandhe-norefs"
+  "fandhe-sharedref-timed:fandhe:clear-marks,fandhe-sharedref"
+  "fandhe-jsset-timed:fandhe:clear-marks,fandhe-jsset"
   "vanilla-base:vanilla:-"
   "vanilla-timed:vanilla:vanilla-marks"
   "vanilla-shape-timed:vanilla:vanilla-marks,vanilla-shape"
   "vanilla-clone-timed:vanilla:vanilla-clone-marks,vanilla-shape"
   "vanilla-like-timed:vanilla:vanilla-like-marks,vanilla-shape"
   "vanilla-like:vanilla:vanilla-like,vanilla-shape"
+  "vanilla-map-timed:vanilla:vanilla-like-marks,vanilla-hold-map,vanilla-shape"
+  "vanilla-weakref-timed:vanilla:vanilla-like-marks,vanilla-hold-weakref,vanilla-shape"
+  "vanilla-extable-timed:vanilla:vanilla-like-marks,vanilla-hold-extable,vanilla-shape"
+  "vanilla-page-timed:vanilla:vanilla-like-marks,vanilla-hold-extable,../create-stage-timing/vanilla-page"
 )
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -43,6 +50,7 @@ sha() { shasum -a 256 "$1" | awk '{print $1}'; }
 suffix_of() {
   case "$1" in
     fandhe-timed) echo "+spike-clear-timed" ;;
+    fandhe-*-timed) echo "+spike-$1+spike-clear-timed" ;;
     vanilla-timed) echo "+spike-vclear-timed" ;;
     # マーク入りの vanilla 変種は構成名の後ろに profile の印を付ける（run.mjs は末尾で profile を判定する）。
     vanilla-*-timed) echo "+spike-$1+spike-vclear-timed" ;;
@@ -76,6 +84,13 @@ verify_applied() {
   local f=crates/wasm-client/src/template_list.rs
   case "${name}" in
     fandhe-timed) [ -f "${w}/crates/wasm-client/src/stage_mark.rs" ] ;;
+    fandhe-norefs-timed) [ -f "${w}/crates/wasm-client/src/stage_mark.rs" ] && grep -q 'spike_swap_refs(None)' "${w}/${f}" ;;
+    fandhe-sharedref-timed) [ -f "${w}/crates/wasm-client/src/stage_mark.rs" ] && grep -q 'spike_swap_refs(Some' "${w}/${f}" ;;
+    fandhe-jsset-timed) [ -f "${w}/crates/wasm-client/src/stage_mark.rs" ] && grep -q 'body.textContent' "${w}/bench/csr/fandhe/bootstrap.js" ;;
+    vanilla-map-timed) grep -q 'new Map' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'bench-body' "${w}/bench/csr/common/index.template.html" ;;
+    vanilla-weakref-timed) grep -q 'new WeakRef' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'bench-body' "${w}/bench/csr/common/index.template.html" ;;
+    vanilla-extable-timed) grep -q 'heldTable' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'bench-body' "${w}/bench/csr/common/index.template.html" ;;
+    vanilla-page-timed) grep -q 'heldTable' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'lang="ja"' "${w}/bench/csr/common/index.template.html" ;;
     vanilla-timed) grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" ;;
     vanilla-shape-timed) grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'bench-body' "${w}/bench/csr/common/index.template.html" ;;
     vanilla-clone-timed) grep -q '__fwStage' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'cloneNode' "${w}/bench/csr/apps/vanilla/main.js" && ! grep -q 'held' "${w}/bench/csr/apps/vanilla/main.js" && grep -q 'bench-body' "${w}/bench/csr/common/index.template.html" ;;

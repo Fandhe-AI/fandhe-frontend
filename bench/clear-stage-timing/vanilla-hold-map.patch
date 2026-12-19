@@ -1,0 +1,38 @@
+diff --git a/bench/csr/apps/vanilla/main.js b/bench/csr/apps/vanilla/main.js
+index 3cd985c..cbf09c1 100644
+--- a/bench/csr/apps/vanilla/main.js
++++ b/bench/csr/apps/vanilla/main.js
+@@ -6,7 +6,7 @@ import { generateRows, updateRows } from "../../common/rowData.mjs";
+ 
+ let rows = [];
+ // 計測専用: fandhe の行が持つ参照（行の tr と書き込み先のテキストノード 2 個）に合わせて保持する。
+-let held = [];
++let held = new Map();
+ 
+ // 計測専用: 行の雛形。fandhe と同じく初回の組み立てで 1 回だけ作って使い回し、clear では作らない。
+ // innerHTML は使わない（雛形も createElement で作る）。
+@@ -30,7 +30,7 @@ function tbodyEl() {
+ function render() {
+   window.__fwStage.mark(2);
+   const prev = held;
+-  held = [];
++  held = new Map();
+   const tbody = tbodyEl();
+   window.__fwStage.mark(3);
+   const frag = document.createDocumentFragment();
+@@ -45,13 +45,13 @@ function render() {
+     if (t0.nodeType !== 3 || t1.nodeType !== 3) throw new Error("template shape mismatch");
+     t0.nodeValue = String(row.id);
+     t1.nodeValue = row.label;
+-    held.push(tr, t0, t1);
++    held.set(row.id, [tr, t0, t1]);
+     frag.appendChild(tr);
+   }
+   window.__fwStage.mark(4);
+   tbody.textContent = "";
+   window.__fwStage.mark(5);
+-  prev.length = 0;
++  prev.clear();
+   tbody.appendChild(frag);
+ }
+ 

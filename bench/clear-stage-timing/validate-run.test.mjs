@@ -21,6 +21,8 @@ const ok = (over = {}) => ({
 assert.equal(suffixOf("fandhe-timed"), "+spike-clear-timed");
 assert.equal(suffixOf("vanilla-timed"), "+spike-vclear-timed");
 assert.equal(suffixOf("vanilla-like-timed"), "+spike-vanilla-like-timed+spike-vclear-timed");
+assert.equal(suffixOf("fandhe-norefs-timed"), "+spike-fandhe-norefs-timed+spike-clear-timed");
+assert.equal(suffixOf("vanilla-page-timed"), "+spike-vanilla-page-timed+spike-vclear-timed");
 assert.equal(suffixOf("vanilla-like"), "+spike-vanilla-like");
 assert.equal(suffixOf("fandhe-base"), "+spike-fandhe-base");
 
