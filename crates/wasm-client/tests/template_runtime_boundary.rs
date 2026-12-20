@@ -428,6 +428,42 @@ fn row_batch_and_record_imports_are_exactly_the_reviewed_set() {
     );
 }
 
+/// 許可リスト: 値を書く・連結する行。名前だけでなく、呼び出しの行そのものを全行で固定する。
+#[test]
+fn row_batch_value_writing_lines_are_exactly_the_reviewed_set() {
+    let writes = |l: &str| {
+        l.contains(".push_str(")
+            || l.contains("append_prev(")
+            || l.contains(".put(")
+            || l.contains("set_at(")
+            || l.contains(".clear(")
+            || l.contains("fw_build_rows(")
+    };
+    assert_eq!(
+        rust_without_js("row_batch.rs")
+            .into_iter()
+            .filter(|l| writes(l))
+            .collect::<Vec<_>>(),
+        [
+            "fn fw_build_rows(",
+            "pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
+            "self.0.set_at(index, value).map_err(err)",
+            "self.0.clear(binding).map_err(err)",
+            "let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;",
+        ]
+    );
+    assert_eq!(
+        lines_where("row_record.rs", writes),
+        [
+            "*slot = Some(append_prev(&mut self.buf, next).map_err(|_| RecordError::TooLarge)?);",
+            "pub(crate) fn set_at(",
+            "self.put(idx, value.as_str())?;",
+            "self.put(idx, \"\")?;",
+            "text.push_str(v);",
+        ]
+    );
+}
+
 #[test]
 fn row_batch_ffi_declaration_is_exactly_the_reviewed_one() {
     let got = rust_without_js("row_batch.rs");
