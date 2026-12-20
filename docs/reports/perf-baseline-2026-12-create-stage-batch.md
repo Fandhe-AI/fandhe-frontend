@@ -219,14 +219,12 @@
 
 ### 67.3 計測条件（実績）
 
-- BASE は `ab1e135bdca3424bab639ecc7e92a49b43f8e1f2`。環境は §60.3 と同じ計測機を使い、`env.txt` に記録する（生データの到着後に置く。§67.8）。`BENCH_SKIP_WASM_OPT`・`BENCH_ALLOC_COUNTER` は立てていない
+- BASE は `ab1e135bdca3424bab639ecc7e92a49b43f8e1f2`。環境は §60.3 と同じ計測機を使う。`env.txt` は取れていない（§67.8）。各ランの記録の `notes` は Chrome 155.0.8059.80。`BENCH_SKIP_WASM_OPT`・`BENCH_ALLOC_COUNTER` は立てていない
 - 起動は §67.7 の手順どおり（計測機の clone 上。`BENCH_CHROMIUM` と、pin の wasm-bindgen 0.2.127・wasm-opt 116 を PATH の先頭に置く。`SESSION_SET=batch-stage`）
 - 起動ログの抜粋では、計測機の commit が手元と一致し（`REMOTE_SHA_MATCH`）、`layout-cause.test`・`layout-overlap.test`・`profile.test`・`trace-attr.test`・`validate-run` が ok だった。計測の前後の `SHA_OK`（配布物の sha256 の一致）は 3 試行とも通った
 - 経過（`events.log` の時刻。JST）: ビルド 18:24:45〜18:26:22、試行 1 は 18:33:45〜18:50:38、試行 2 は 19:52:49〜20:09:12、試行 3 は 20:36:24〜20:53:02。各試行の間に `GAP wait 1260s`（21 分）。直前の静かさ待ちのログの値（`waited=`）は、ビルド前 780 s、試行 1〜3 が 1210 s・3660 s・4020 s。終了は 20:53:02 の `DRIVE_DONE good=3 attempts=[1 2 3]`・`AGGREGATE rc=0`・`ALL_DONE`
-- 1 セッションの所要は約 16〜17 分（時刻の差からの再計算。16 分 53 秒、16 分 23 秒、16 分 38 秒）。`waited=` はログの値を写したもので、試行ごとの待ちか累積かは確かめていない
-- 3 試行ともすべて有効（`good=3`）で、試行の捨て直しは起きなかった。ラウンド単位の捨て・無効ランのやり直しの件数は、`events.log` と `quiet.log` の全体が届いてから確認し、この節へ追記する（抜粋からは言えない）
+- 無効ラン・捨てたラウンドは 0 件（120 ラン、すべて `rc=0`）。`waited=` は 1 回の起動の累積で、試行ごとの待ちは差になる（430 s・2,450 s・360 s）。手元で `batch-stage.mjs --dir` を再実行し、計測機の `batch-stage.md` と差が無いことを確かめた。静かさの件数などの詳細は結果の節の §67.5.8
 - 計測の間、手元からは `events.log` の末尾だけを読み、`raw/` の計測値は開かなかった
-- 集計の再実行（手元の `agg/` からの `batch-stage.mjs --dir`）と、計測機の `batch-stage.md` との一致の確認は、生データの到着後に行う
 
 ### 67.4 計測前の決定的な確認（BASE `ab1e135bd`、手元）
 
@@ -277,15 +275,16 @@ node bench/create-stage-timing/batch-stage.mjs --dir <出力ディレクトリ>/
 
 §53・§56・§60・§64 の再現は `SPIKE_SET=legacy`（BASE `a0e174ce7`）で行う。`session.sh` は `SESSION_SET` が未指定・`clone-method`・`layout-cause` のとき `legacy` にする。
 
-### 67.8 生データ（計測機から届き次第置く）
+### 67.8 生データ
 
-`assets/create-stage-batch-4591/` に、次を置く。この版ではまだ置いていない（届いたら同じコミットで置く）。
+`assets/create-stage-batch-4591/` に置いた。
 
-- `env.txt`・`build-sha.txt`・`events.log`・`quiet.log`
-- `agg/`（採った 3 セッションの構成別 JSONL と `batch-stage.md`）
-- `counters-*.json`・`dom-shape-*.json`
+- `build-sha.txt`・`events.log`・`quiet.log`・`README.txt`
+- `agg/`（採った 3 セッションの構成別 JSONL 8 本と `batch-stage.md`）
 
-ラン別の JSONL（`raw/`）は `agg/` と重複するので置かない。
+ラン別の JSONL（`raw/`）は `agg/` と重複するので置かない。ホスト名・利用者名・絶対パス・メールが無いことを、置いた全ファイルで grep して確かめた。
+
+**取れていない**: `env.txt`（計測機へ接続せず、起動の出力にも環境の記録が無い）と、`counters-*.json`・`dom-shape-*.json`（§67.4 の値は手元で回した出力で、ファイルは見つからなかった）。
 
 ### 67.9 規則の経過
 
