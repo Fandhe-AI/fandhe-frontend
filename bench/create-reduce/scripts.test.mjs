@@ -41,6 +41,16 @@ try {
   assert.equal(run("session.sh", ["adopt", join(dir, "out")]).status, 2);
   assert.equal(run("session.sh", [join(dir, "out")], { CR_ONLY: "base" }).status, 2);
 
+  // all は、監査に合格した版（AUDITED）でなければビルドの前に止まる。
+  for (const audited of [null, `${"0".repeat(64)}  all\n`]) {
+    writeFileSync(join(dir, "all.patch"), patchOf("crates/wasm-client/src/zz_probe.rs"));
+    if (audited) writeFileSync(join(dir, "AUDITED"), audited);
+    r = run("variants.sh", ["check", "adopt"], { CR_PATCH_DIR: dir });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /is not the audited version in patches\/AUDITED/);
+    assert.doesNotMatch(r.stdout, /ok: all/);
+  }
+
   // #4593 の道具が無いツリーでは、理由を出して止まる（道具だけを写した空の repo で確かめる）。
   const repo = join(dir, "repo");
   cpSync(here, join(repo, "bench/create-reduce"), { recursive: true });

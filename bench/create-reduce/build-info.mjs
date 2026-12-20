@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// 計測したビルドの控えを JSON で出す（#4594）。配布物の合計・使ったパッチの sha256・base-aa が base と同一バイトか。
+// 計測したビルドの控えを JSON で出す（#4594）。配布物の合計・実際に当てたパッチの sha256・base-aa が base と同一バイトか。
+// ビルドの meta.json に残した sha256 が、今のパッチ・監査に合格した版（patches/AUDITED）と違えば、何も出さずに失敗する。
 //
 //   node bench/create-reduce/build-info.mjs <ビルド出力ディレクトリ> <パッチの場所> <構成> ...
 //
@@ -19,12 +20,24 @@ function identical(a, b) {
 
 const [root, patchDir, ...names] = process.argv.slice(2);
 if (!root || !patchDir || names.length === 0) throw new Error("usage: build-info.mjs <dir> <patch-dir> <config> ...");
+const audited = () => readFileSync(join(patchDir, "AUDITED"), "utf8").split("\n");
+/** 構成に当てたパッチの sha256。引き継いだ行のアプリも含め、どのビルドも同じでなければ例外。 */
+function appliedPatch(c) {
+  const want = ["base", "base-aa"].includes(c) ? "none" : sha256(readFileSync(join(patchDir, `${c}.patch`)));
+  for (const d of [root, `${root}-hyd`].filter((x) => x === root || existsSync(x))) {
+    const got = JSON.parse(readFileSync(join(d, c, "meta.json"), "utf8")).patch;
+    if (got !== want) throw new Error(`${d.split("/").pop()}/${c} was built with patch ${got ?? "(not recorded)"}, not ${want}`);
+  }
+  if (c === "all" && !audited().includes(`${want}  all`)) throw new Error(`all.patch ${want} is not in patches/AUDITED`);
+  return want;
+}
 const out = { sizes: {}, patches: {}, aaIdentical: null };
 for (const c of names) {
   if (c === "vanilla-base") continue;
   const { gzip, brotli } = measureConfig(join(root, c));
   out.sizes[c] = { gzip, brotli };
-  if (!["base", "base-aa"].includes(c)) out.patches[c] = sha256(readFileSync(join(patchDir, `${c}.patch`)));
+  const patch = appliedPatch(c);
+  if (patch !== "none") out.patches[c] = patch;
 }
 if (names.includes("base") && names.includes("base-aa")) {
   out.aaIdentical = [root, `${root}-hyd`].filter((d) => existsSync(join(d, "base-aa"))).every((d) => identical(join(d, "base"), join(d, "base-aa")));

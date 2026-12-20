@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mean, median, readJsonl } from "../stage-timing/aggregate.mjs";
 import { THRESH, fmt, opMean, pairDiffs, signTest, summarize, totalMean } from "../create-batch/rows-judge.mjs";
-import { ALPHA, PLAN, STOP, VANILLA_CLEAR } from "./config.mjs";
+import { ALPHA, PLAN, STOP, VANILLA_CLEAR, VANILLA_SKIP } from "./config.mjs";
 import { lowerBound, upperBound } from "./judge.mjs";
 
 const assets = fileURLToPath(new URL("../../docs/reports/assets/", import.meta.url));
@@ -149,7 +149,7 @@ for (const gap of [0, 0.05, 0.1, 0.15, 0.2, 0.3]) {
     for (let i = 0; i < TRIALS; i += 1) {
       const d = p.draw(PLAN.sessions, PLAN.rounds);
       const two = d.slice(0, PLAN.interim);
-      n[slow(two, gap) && lowerBound(col(two, 1, gap)) > VANILLA_CLEAR ? "mid" : slow(d, gap) && lowerBound(col(d, 1, gap)) > 0 ? "end" : "go"] += 1;
+      n[slow(two, gap) && lowerBound(col(two, 1, gap)) > VANILLA_CLEAR ? "mid" : slow(d, gap) && lowerBound(col(d, 1, gap)) > VANILLA_SKIP ? "end" : "go"] += 1;
     }
     return n;
   });

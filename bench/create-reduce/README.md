@@ -17,7 +17,7 @@ create の操作時間を縮める 7 案を 1 つに重ねた `all` の採否を
 | `validate-run.mjs`・`judge.mjs`・`build-info.mjs` | 無効ランの判定、規則の実装、計測したビルドの控え（大きさ・パッチの sha256・base-aa が同一バイトか） |
 | `safety-record.mjs`・`safety-baseline.json` | 契約テストとブラウザの XSS 回帰テストの記録（規則 6）と、無変更の BASE での基準 |
 | `power.mjs` | 打ち切る境と回数の模擬計算（§70.5）。計測はしない |
-| `patches/` | `<構成>.patch`、`all.list`（`all` の中身）、`TESTED`（`variants.sh test` に合格したパッチの sha256）、`all.safety.json`（規則 6 の記録）。後の 2 つは自動で書く |
+| `patches/` | `<構成>.patch`、`all.list`（`all` の中身）、`AUDITED`（セキュリティ監査に合格した `all.patch` の sha256。監査の後に手で書く。違う版は計測に使えない）、`TESTED`（`variants.sh test` に合格したパッチの sha256）、`all.safety.json`（規則 6 の記録）。後の 2 つは自動で書く |
 | `*.test.mjs` | 自己テスト（ビルド・ブラウザ不要） |
 
 計測・統計・安全面の道具は `stage-timing/`・`create-batch/`・`create-stage-timing/`・`quiet/` のものを使う。`bench/batch-dist-effect/`（#4593）も使う。

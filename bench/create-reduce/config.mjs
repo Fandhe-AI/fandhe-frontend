@@ -24,6 +24,8 @@ export const ALPHA = 0.05;
 export const STOP = { op: 0.002, total: -0.01 };
 /** 中間の時点で「vanilla より明らかに遅い」と書くのに要る、差の下端（ms）。§66 の計測の時計の刻み。 */
 export const VANILLA_CLEAR = 0.1;
+/** 最後の時点で #4595 を省くのに要る、差の下端（ms）。ちょうどは省かない。決め方は §70.3。 */
+export const VANILLA_SKIP = 0.02;
 /** 配布物の gzip 合計の上限（leptos の gzip 合計。§59.5・§66）。 */
 export const PAYLOAD_LIMIT = 41572;
 /** leptos の Brotli 合計（§52.5）。参考に並べるだけで、合否に使わない。 */

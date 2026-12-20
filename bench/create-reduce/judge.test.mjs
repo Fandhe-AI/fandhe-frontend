@@ -1,6 +1,6 @@
 // judge.mjs の自己テスト（素の node 実行）。作ったデータで、中間判定（打ち切り・追加・境目・A/A の無効）と、採用・不合格・未確定のそれぞれを確かめる。
 import assert from "node:assert/strict";
-import { ADOPT, CANDIDATES, PLAN, STOP, VANILLA_CLEAR } from "./config.mjs";
+import { ADOPT, CANDIDATES, PLAN, STOP, VANILLA_CLEAR, VANILLA_SKIP } from "./config.mjs";
 import { adopt, afterUnsettled, interim, lowerBound, nextStep, parse, renderAdopt, safetyOf, sessionMedians, upperBound, vanillaGate } from "./judge.mjs";
 import { readBaseline } from "./safety-record.mjs";
 
@@ -89,10 +89,13 @@ for (const gap of [0, -0.2]) assert.equal(gate(gap).verdict, "rejudge");
 assert.match(gate(-0.2).reason, /最速になったとは書かない/);
 assert.equal(gate((k) => (k >= MID ? -0.01 : 0.05)).verdict, "rejudge", "セッションの向きが揃わなければ遅いとは言わない");
 assert.equal(gate((k) => (k >= MID ? -0.5 : 0.3)).verdict, "skip", "中間で決まったら変えない");
-// 最後は、差の下端も 0 より大きくなければ省かない。0 の差は符号検定から除かれるので、下端だけが当たらない形がある。
-const zeros = (n) => (k) => (k % PLAN.rounds === 4 && k < n * PLAN.rounds ? 0 : k === 0 ? -0.01 : 0.05);
-assert.equal(gate(zeros(2)).verdict, "skip", "下端が正（0 以下は 3 対）");
-assert.equal(gate(zeros(3)).verdict, "rejudge", "符号検定は通るが、下端が 0（0 以下は 4 対）");
+// 最後は、差の下端（小さい方から 4 番目）が VANILLA_SKIP を超えなければ省かない。ちょうども省かない。
+const low = (v) => (k) => (k % PLAN.rounds === 4 || k === 0 ? v : 0.05);
+assert.equal(gate(low(VANILLA_SKIP + eps)).verdict, "skip");
+assert.equal(gate(low(VANILLA_SKIP - eps)).verdict, "rejudge", "§66.1 の条件は通るが、下端が足りない");
+const exact = adoptRuns({ ...good, all: { create: [0, 0] }, "vanilla-base": { create: [0, 0] } });
+for (const n of ["all", "vanilla-base"]) for (const x of exact[n]) x.ops.create = mk(n === "all" ? VANILLA_SKIP : 0, 0);
+assert.equal(vanillaGate(exact, "continue").verdict, "rejudge", "ちょうど");
 // 採否とは独立: vanilla に負けていても、base より速ければ採用の判定は続く。
 r = check({}, {}, "adopt");
 assert.equal(r.gate.verdict, "skip");

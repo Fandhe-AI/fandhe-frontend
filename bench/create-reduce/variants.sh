@@ -57,6 +57,10 @@ require_patches() {
   done < <(names "${stage}")
   [ "${missing}" -eq 0 ] || { echo "error: some patches are missing; nothing was built." >&2; exit 1; }
 }
+# all は、セキュリティ監査に合格した版（patches/AUDITED の sha256）だけを計測に使う。
+require_audited() { # <パッチのファイル>
+  grep -qxF "$(sha "$1")  all" "${patch_dir}/AUDITED" 2>/dev/null || { echo "error: all.patch ($(sha "$1")) is not the audited version in patches/AUDITED." >&2; exit 1; }
+}
 require_hyd() {
   [ -f "${repo_root}/${hyd_app}/app/build.sh" ] && [ -f "${repo_root}/${hyd_app}/run-hydrated.mjs" ] && [ -f "${repo_root}/${hyd_app}/check-opt.mjs" ] ||
     { echo "error: ${hyd_app}/ (#4593) is not in this tree. Merge main first." >&2; exit 1; }
@@ -96,7 +100,11 @@ prepare_work() {
   git -C "${w}" init -q
   if has_patch "${name}"; then
     verify_patch_paths "${name}"
-    git -C "${w}" apply "${patch_dir}/${name}.patch"
+    # 写しを 1 つ作り、照合・適用・記録を同じ中身で行う。
+    cp "${patch_dir}/${name}.patch" "${tmp}/applied.patch"
+    case "${cmd}:${name}" in test:* | record:*) ;; *:all) require_audited "${tmp}/applied.patch" ;; esac
+    git -C "${w}" apply "${tmp}/applied.patch"
+    applied_sha="$(sha "${tmp}/applied.patch")"
   fi
   # test・record は target を使い回す。展開したファイルはコミット時刻のままなので、今の時刻にしないと cargo が前の構成のビルドを使ってしまう。
   [ "${tree}" != full ] || find "${w}/crates" -type f -exec touch {} +
@@ -105,6 +113,11 @@ prepare_work() {
 stamp_meta() {
   sed -i.bak "s/\"version\":\"\([^\"]*\)\"/\"version\":\"\1$(suffix_of "$2")\"/" "$1/meta.json"
   rm -f "$1/meta.json.bak"
+}
+
+# 実際に当てたパッチの sha256 を meta.json に残す（build-info.mjs が照合する）。
+stamp_patch() {
+  node -e 'const fs = require("fs"); const [f, patch] = process.argv.slice(1); fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, "utf8")), patch }) + "\n")' "$1/meta.json" "$2"
 }
 
 # 配布物のうち meta.json（構成の印が入る）以外の内容の sha256。
@@ -129,7 +142,7 @@ verify_dist() {
 
 # build_one <構成> <tmp> <tree> <出力の親>
 build_one() {
-  local name="$1" tmp="$2" tree="$3" root="$4" out="$4/$1" w="$2/work"
+  local name="$1" tmp="$2" tree="$3" root="$4" out="$4/$1" w="$2/work" applied_sha=none
   prepare_work "${name}" "${tmp}" "${tree}"
   rm -rf "${out:?}"
   mkdir -p "${out}"
@@ -153,6 +166,7 @@ build_one() {
     fi
     [ -n "$(find "${out}/snippets" -type f -name '*.js' 2>/dev/null)" ] || { echo "error: ${name} has no snippets/ (the batch JS is missing)." >&2; exit 1; }
     stamp_meta "${out}" "${name}"
+    stamp_patch "${out}" "${applied_sha}"
   fi
   grep -q "$(suffix_of "${name}")\"" "${out}/meta.json" || { echo "error: ${name}: the version mark is missing in meta.json." >&2; exit 1; }
   echo "built: ${root##*/}/${name} $(dist_sha "${out}")"

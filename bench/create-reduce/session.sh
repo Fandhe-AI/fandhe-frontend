@@ -7,7 +7,7 @@
 # - 再開: 同じ出力ディレクトリを渡すと build-sha.txt のビルドと中間判定を使い回す。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
 # - 手元の試走だけ: CR_NO_QUIET=1・CR_SESSIONS・CR_ROUNDS・CR_REPS・CR_GAP_S・CR_INTERIM（中間判定の結果を差し替える）。使うと events.log に RELAXED が残り、判定を出さない
 # - 出力: env.txt（OS・CPU・道具と Chrome の版・コミット）、raw/（ランごとの JSONL・events.log・quiet.log）、build.json（大きさ・パッチの sha256）、interim.json、agg/（構成別の JSONL・build.json・judge.md・result.json）、precheck/
-# - 終了コード: 0 = 完了（打ち切りも含む）、2 = 使い方、3 = 待ちの上限、4 = パッチや #4593 の道具の不足・ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に不合格（最適化を省いたビルドを含む。再開でも見る）、7 = ビルドの sha の不一致、8 = all.list が規則に合わない、9 = 作業ツリーに変更がある・環境の値が取れない・再開で環境が前と違う
+# - 終了コード: 0 = 完了（打ち切りも含む）、2 = 使い方、3 = 待ちの上限、4 = パッチや #4593 の道具の不足・ビルド失敗・監査に合格した版でないパッチ、5 = 集計失敗、6 = ビルド直後の確認に不合格（最適化を省いたビルドを含む。再開でも見る）、7 = ビルドの sha の不一致、8 = all.list が規則に合わない、9 = 作業ツリーに変更がある・環境の値が取れない・再開で環境が前と違う
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
@@ -211,7 +211,6 @@ else
   ev "BUILD_DONE $(grep -h '^aa: ' "${RAW}/build.log" | tr '\n' ';')"
   bash "${script_dir}/precheck.sh" "${STAGE}" "${OUT}/precheck" > "${RAW}/precheck.log" 2>&1 || { ev "PRECHECK_FAIL"; exit 6; }
   ev "PRECHECK_OK"
-  node "${script_dir}/build-info.mjs" "${D}" "${PATCH_DIR}" "${RUNS[@]}" > "${OUT}/build.json" || { ev "BUILD_FAIL (build info)"; exit 4; }
   # 使い回しの印になる build-sha.txt は、確認に合格したビルドにだけ書く。
   sha_all > "${OUT}/build-sha.txt"
 fi
@@ -223,6 +222,9 @@ for d in "${D}" "${D}-hyd"; do
   node "${repo_root}/bench/batch-dist-effect/check-opt.mjs" "${d}" "${WASM_OPT_EXPECTED_VERSION}" "${HYD[@]}" >> "${RAW}/opt.log" 2>&1 || { cat "${RAW}/opt.log" >&2; ev "WASM_OPT_ABORT"; exit 6; }
 done
 ev "WASM_OPT_OK version=${WASM_OPT_EXPECTED_VERSION}"
+# 監査に合格したパッチから作ったビルドであること。再開でも確かめ直す。
+node "${script_dir}/build-info.mjs" "${D}" "${PATCH_DIR}" "${RUNS[@]}" > "${OUT}/build.json" || { ev "PATCH_MISMATCH"; exit 4; }
+ev "PATCH_OK all=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).patches.all' "${OUT}/build.json")"
 
 # 中間判定。同じ出力で 1 回だけ出し、再開では前の結果を使う。結果は action に入る。
 action=""
