@@ -61,7 +61,7 @@
 | §67.5・§67.10 | 同・結果の表（区間・段の寄与・群ごとの割合・JS 本体の内訳）と減らせる候補（効く段の費用の目安のみ。縮む時間の見込みは未計測で、採否は #4594） | [`perf-baseline-2026-12-create-stage-batch-result.md`](perf-baseline-2026-12-create-stage-batch-result.md) |
 | §68 | create の後の GC の重なりが続いているかの確認（#4592 の段階 1。layout の差 0.169 ms と GC が重なる反復の割合の差 29.0 pt が残り、続いている。原因の確保の特定〔段階 2〕は未実施） | [`perf-baseline-2026-12-create-marking-cause.md`](perf-baseline-2026-12-create-marking-cause.md) |
 | §69 | 行の一括生成の効果を、配線・ハイドレーション・更新箇所 2 型を含む配布物に近い wasm で確かめる（#4593。判定は confirmed: create_op 0.434 ms・create 0.427 ms 短縮、update・clear・引き継いだ行の update に有意かつ閾値以上の差は無し〔比較相手は一括のコードを残した rowwise。1 台・1 ビルド〕。§65.7 の「配布用の wasm は未検証」はこの範囲で解消。§65 は書き換えない） | [`perf-baseline-2026-12-batch-dist-effect.md`](perf-baseline-2026-12-batch-dist-effect.md) |
-| §70 | create の操作時間を縮める案の採否（#4594。計測は未実施。規則は案） | [`perf-baseline-2026-12-create-reduce.md`](perf-baseline-2026-12-create-reduce.md) |
+| §70 | create の操作時間を縮める案の採否（#4594。計測は未実施。規則は固定済み） | [`perf-baseline-2026-12-create-reduce.md`](perf-baseline-2026-12-create-reduce.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 
