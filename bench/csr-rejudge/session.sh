@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
-# bench/csr-rejudge/session.sh: 報告 §59.1 の規則どおりに静かさの確認・ビルド・組 F・組 S を回す計測ドライバー（#4560）。
+# bench/csr-rejudge/session.sh: 報告 §59.1（#4560）・§66.1（#4577）の規則どおりに静かさの確認・ビルド・組 F・組 S を回す計測ドライバー。規則は同じで、payload の基準だけを PAYLOAD_BASELINE で選ぶ。
 # - 前提: 共有計測機上の本リポジトリの展開（git archive 可）。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
-# - 使い方: bash bench/csr-rejudge/session.sh <出力ディレクトリ>
+# - 使い方: PAYLOAD_BASELINE=<s52|s59> bash bench/csr-rejudge/session.sh <出力ディレクトリ>（§66 の計測は s59。必須で、渡し忘れは黙って旧基準にならないよう 2 で終える。基準の値は aggregate.mjs の BASELINES）
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha は組・セッションの前後で照合する）。
 #   WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の終了 epoch）・GOOD（採れた試行番号の空白区切り）・SKIP_F=1（組 F を飛ばし、採る組は raw/F*.status から決める）で状態を引き継ぐ
 # - 出力: raw/（ランごとの JSONL・run-events.log・run-status.log・quiet.log）、agg/（採った組 F・組 S のファイル、F-hits.txt と aggregate.md）
-# - 終了コード: 0 = 完了、3 = 待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗、6 = 有効なセッションが必要数に届かない（判定なし）
+# - 終了コード: 0 = 完了、2 = 使い方の誤り（PAYLOAD_BASELINE が未指定・未知）、3 = 待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗、6 = 有効なセッションが必要数に届かない（判定なし）
 # - 他の利用者のプロセスは止めない（kill・pkill・killall を使わない）。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
-# - 試験用の短縮: SETTLE_S・F_RUNS・ROUNDS_N・SESSIONS_WANTED・GAP_S・GATE_PASSES・GATE_SLEEP_S・QUIET_ARGS（既定が §59.1 の値）
+# - 試験用の短縮: SETTLE_S・F_RUNS・ROUNDS_N・SESSIONS_WANTED・GAP_S・GATE_PASSES・GATE_SLEEP_S・QUIET_ARGS（既定が §59.1・§66.1 の値）
 set -uo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel 2>/dev/null || (cd "${script_dir}/../.." && pwd))"
-OUT="${1:?usage: session.sh <out-dir>}"
+OUT="${1:?usage: PAYLOAD_BASELINE=<s52|s59> session.sh <out-dir>}"
+# payload の非退行の基準（§66.1 の 5）。既定を置かず、未指定・未知は計測を始める前に止める。
+case "${PAYLOAD_BASELINE:-}" in
+  s52 | s59) ;;
+  *) echo "session.sh: PAYLOAD_BASELINE must be s52 or s59 (got '${PAYLOAD_BASELINE:-}')" >&2; exit 2 ;;
+esac
 RAW="${OUT}/raw"
 EV="${RAW}/run-events.log"
 ST="${RAW}/run-status.log"
@@ -341,9 +346,9 @@ ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 
 if [ "${#good[@]}" -ge "${SESSIONS_WANTED}" ]; then
   assemble "${pf}" "${good[@]}"
-  node "${script_dir}/aggregate.mjs" "${OUT}/agg" > "${OUT}/agg/aggregate.md" 2> "${OUT}/agg/aggregate.stderr"
+  node "${script_dir}/aggregate.mjs" "${OUT}/agg" --payload-baseline "${PAYLOAD_BASELINE}" > "${OUT}/agg/aggregate.md" 2> "${OUT}/agg/aggregate.stderr"
   agg_rc=$?
-  ev "AGGREGATE rc=${agg_rc}"
+  ev "AGGREGATE rc=${agg_rc} payload_baseline=${PAYLOAD_BASELINE}"
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
 else
   ev "INCOMPLETE good=${#good[@]} (need ${SESSIONS_WANTED}; no verdict)"

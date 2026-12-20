@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// create・update・clear の再判定の集計（#4560）。判定規則は報告の §59.1 が正。
+// create・update・clear の再判定の集計（#4560・#4577）。判定規則は報告の §59.1・§66.1 が正。
 //
-//   node bench/csr-rejudge/aggregate.mjs <ディレクトリ>
+//   node bench/csr-rejudge/aggregate.mjs <ディレクトリ> [--payload-baseline <s52|s59>]
 //
+// --payload-baseline は payload の非退行の基準（BASELINES の名前）。既定は s52 で、§59 の出力を再現できる。§66 の計測では s59 を渡す（session.sh が必須で渡す）。
 // ディレクトリ内: 組 S = s<試行>-r<ラウンド>-<fw>.jsonl（1 ファイル 1 ラン）、組 F = csr-F<組>-run<k>.jsonl（1 ファイル 7 種）と
 // payload-F<組>.jsonl、任意で leptos-sha.txt・F-hits.txt（採った組 F の当たり数）。値は各ランの要約統計（p50_ms・p95_ms・mean_ms）から求め、個々の反復は使わない。
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -19,7 +20,25 @@ export const OUTLIER_FACTOR = 10;
 export const SERIES = ["create", "update", "clear"];
 /** 参考の対（fandhe − ref）。update は lit、create・clear は vanilla。 */
 export const REF = { create: "vanilla", update: "lit", clear: "vanilla" };
-export const PAYLOAD = { baseGzip: 35925, leptosGzip: 41572, tolPct: 2, leptosSha: "37f1dd8fdd2420123b2be36be06681a8d74878c2637c1c39b82ea083d406401b", s47Gzip: 34353 };
+const LEPTOS_SHA = "37f1dd8fdd2420123b2be36be06681a8d74878c2637c1c39b82ea083d406401b";
+/**
+ * payload の非退行の基準。label は出力に出す節名、base は fandhe の total_gzip（基準）、leptos は leptos の sha・gzip、
+ * refs は参考として差を書く過去の値。s52 は §59 の判定（§59.1）、s59 は §66 の判定（§66.1。§59.5 の値）。
+ */
+export const BASELINES = {
+  s52: { label: "§52", baseGzip: 35925, leptosGzip: 41572, tolPct: 2, leptosSha: LEPTOS_SHA, refs: [{ label: "§47", gzip: 34353 }] },
+  s59: { label: "§59", baseGzip: 36240, leptosGzip: 41572, tolPct: 2, leptosSha: LEPTOS_SHA, refs: [{ label: "§52", gzip: 35925 }, { label: "§47", gzip: 34353 }] },
+};
+/** 既定（引数なし）の基準。§59 の再現のため s52 のまま変えない。 */
+export const PAYLOAD = BASELINES.s52;
+/** 基準の名前から基準を引く。未知の名前は失敗させる。 */
+export function baselineOf(name) {
+  const b = Object.hasOwn(BASELINES, name) ? BASELINES[name] : undefined;
+  if (!b) throw new Error(`unknown payload baseline: ${name} (known: ${Object.keys(BASELINES).join(", ")})`);
+  return b;
+}
+const signed = (n) => `${n >= 0 ? "+" : ""}${n}`;
+const grouped = (n) => n.toLocaleString("en-US");
 
 export const fmt = (x, d = 3) => x.toFixed(d);
 export const round1 = (x) => Math.round(x * 10) / 10;
@@ -268,23 +287,23 @@ export function fVerdict(fs) {
   return { pass: f.rep <= best, best, leaders: fs.ranking.filter((r) => r.rep === best).map((r) => r.fw) };
 }
 
-/** payload の判定。条件付きの条件と非退行を返す。 */
-export function payloadVerdict(rows, leptosSha) {
+/** payload の判定。条件付きの条件と非退行を返す。base は BASELINES の値（既定は s52）。 */
+export function payloadVerdict(rows, leptosSha, base = PAYLOAD) {
   const by = Object.fromEntries(rows.map((r) => [r.framework, r]));
   const f = by.fandhe.total_gzip;
   const l = by.leptos.total_gzip;
   const pass = f <= l;
-  const limit = PAYLOAD.baseGzip + Math.floor((PAYLOAD.tolPct * PAYLOAD.baseGzip) / 100);
+  const limit = base.baseGzip + Math.floor((base.tolPct * base.baseGzip) / 100);
   const conditions = [];
   if (!leptosSha) conditions.push("leptos の wasm の sha256 が未確認（leptos-sha.txt なし）");
-  else if (leptosSha !== PAYLOAD.leptosSha) conditions.push("leptos の wasm の sha256 が §52 と違う");
-  if (l !== PAYLOAD.leptosGzip) conditions.push(`leptos の gzip が ${PAYLOAD.leptosGzip} B と違う（${l} B）`);
+  else if (leptosSha !== base.leptosSha) conditions.push(`leptos の wasm の sha256 が ${base.label} と違う`);
+  if (l !== base.leptosGzip) conditions.push(`leptos の gzip が ${base.leptosGzip} B と違う（${l} B）`);
   const regression = !pass ? "退行" : f <= limit ? "非退行" : "合格だが増加あり";
-  return { fandhe: f, leptos: l, pass, limit, conditions, regression, diffS52: f - PAYLOAD.baseGzip, diffS47: f - PAYLOAD.s47Gzip };
+  return { fandhe: f, leptos: l, pass, limit, conditions, regression, label: base.label, diffBase: f - base.baseGzip, diffRefs: base.refs.map((r) => ({ label: r.label, gzip: r.gzip, diff: f - r.gzip })) };
 }
 
 /** hits は採った組 F の静かさの当たり数。1 以上なら組 F を「条件付き」と書く（§59.1 の 2）。 */
-export function renderF(f, payloadRows, leptosSha, hits = 0) {
+export function renderF(f, payloadRows, leptosSha, hits = 0, base = PAYLOAD) {
   const cond = hits > 0 ? `。条件付き（静かさの当たり ${hits} 回の組を採った）` : "";
   const L = [`組 F（csr-F${f.set}）: 有効なラン ${f.runs.length}、7 種${cond}`, ""];
   L.push("| 系列 | " + FRAMEWORKS.join(" | ") + " | fandhe の合否（参考） |", `|---|${FRAMEWORKS.map(() => "---").join("|")}|---|`);
@@ -299,15 +318,15 @@ export function renderF(f, payloadRows, leptosSha, hits = 0) {
     L.push(`| ${s}_${part} | ${fs.st.map((r) => (flagged.includes(r.fw) ? `${fmt(r.rep, 1)}（異常値）` : `${fmt(r.rep, 1)}（${fmt(r.range[0], 1)}〜${fmt(r.range[1], 1)}）`)).join(" | ")} | - |`);
   }
   if (payloadRows) {
-    const p = payloadVerdict(payloadRows, leptosSha);
+    const p = payloadVerdict(payloadRows, leptosSha, base);
     L.push("", "payload（total_gzip）", "", "| FW | gzip B |", "|---|---|", ...payloadRows.map((r) => `| ${r.framework} | ${r.total_gzip} |`));
     const pc = hits > 0 ? [`組 F が静かさに ${hits} 回当たった`, ...p.conditions] : p.conditions;
-    L.push("", `fandhe ${p.fandhe} B、leptos ${p.leptos} B。判定: ${p.pass ? "合格" : "不合格"}${pc.length ? `（条件付き: ${pc.join("、")}）` : ""}。§52 からの差 ${p.diffS52 >= 0 ? "+" : ""}${p.diffS52} B（上限 ${p.limit} B）で「${p.regression}」。§47 の 34,353 B との差 ${p.diffS47 >= 0 ? "+" : ""}${p.diffS47} B（参考）。`);
+    L.push("", `fandhe ${p.fandhe} B、leptos ${p.leptos} B。判定: ${p.pass ? "合格" : "不合格"}${pc.length ? `（条件付き: ${pc.join("、")}）` : ""}。${p.label} からの差 ${signed(p.diffBase)} B（上限 ${p.limit} B）で「${p.regression}」。${p.diffRefs.map((r) => `${r.label} の ${grouped(r.gzip)} B との差 ${signed(r.diff)} B（参考）`).join("。")}。`);
   }
   return L.join("\n");
 }
 
-export function render(dir) {
+export function render(dir, base = PAYLOAD) {
   const parts = [];
   const f = loadF(dir);
   if (f) {
@@ -316,7 +335,7 @@ export function render(dir) {
     const hp = join(dir, "F-hits.txt");
     const hits = existsSync(hp) ? Number(readFileSync(hp, "utf8").trim()) : 0;
     if (!Number.isInteger(hits) || hits < 0) throw new Error(`invalid F-hits.txt: ${readFileSync(hp, "utf8").trim()}`);
-    parts.push("### 組 F", "", renderF(f, pf ? readJsonl(join(dir, pf)) : null, sha, hits));
+    parts.push("### 組 F", "", renderF(f, pf ? readJsonl(join(dir, pf)) : null, sha, hits, base));
   }
   const runs = loadRuns(dir);
   if (runs.length) parts.push("", "### 組 S", "", renderS(runs));
@@ -325,7 +344,14 @@ export function render(dir) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    console.log(render(process.argv[2]));
+    const [dir, ...rest] = process.argv.slice(2);
+    if (!dir) throw new Error("usage: aggregate.mjs <dir> [--payload-baseline <s52|s59>]");
+    let name = "s52";
+    if (rest.length) {
+      if (rest.length !== 2 || rest[0] !== "--payload-baseline") throw new Error(`unexpected arguments: ${rest.join(" ")}`);
+      name = rest[1];
+    }
+    console.log(render(dir, baselineOf(name)));
   } catch (e) {
     console.error(`[csr-rejudge-aggregate] ${e.message}`);
     process.exitCode = 1;

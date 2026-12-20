@@ -1,4 +1,4 @@
-// セッション・ラウンドごとの FW の実行順（判定規則 §59.1 の 3）。session.sh と aggregate.mjs が同じ表を使う。
+// セッション・ラウンドごとの FW の実行順（判定規則 §59.1・§66.1 の 3）。session.sh と aggregate.mjs が同じ表を使う。
 //
 //   node bench/csr-rejudge/order.mjs <試行番号> <ラウンド番号>   → 空白区切りの FW 名
 import { fileURLToPath } from "node:url";

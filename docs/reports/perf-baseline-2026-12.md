@@ -53,6 +53,7 @@
 | §62 | clear の `textContent` の差の原因（#4576。fandhe 側の行ノードの参照が効くが、vanilla では再現せず、機構は未検証） | [`perf-baseline-2026-12-clear-text-content-cause.md`](perf-baseline-2026-12-clear-text-content-cause.md) |
 | §63 | create の行の生成を 1 回の境界呼び出しにまとめる案を今の main で試作して測る（#4575。create は大きく速いが update が遅くなり不採用） | [`perf-baseline-2026-12-create-rows-batch.md`](perf-baseline-2026-12-create-rows-batch.md) |
 | §64 | create の後の layout の差を style・layout・GC・その他に分ける（#4573。layout 57%・GC 44% に帰属） | [`perf-baseline-2026-12-create-layout-cause.md`](perf-baseline-2026-12-create-layout-cause.md) |
+| §66 | Phase 19 の後の main での create・update・clear・payload の再判定規則（#4577。規則のみ、計測は未実施） | [`perf-baseline-2026-12-phase19-rejudge.md`](perf-baseline-2026-12-phase19-rejudge.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 

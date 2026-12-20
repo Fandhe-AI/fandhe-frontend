@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { additivityViolations, checkComplete, fStats, fVerdict, loadRuns, locate, midMedian, outliers, passFail, pairs, payloadVerdict, pickX, rank, render, renderS, round1, standing, testPairs, PAYLOAD } from "./aggregate.mjs";
+import { additivityViolations, checkComplete, fStats, fVerdict, loadRuns, locate, midMedian, outliers, passFail, pairs, payloadVerdict, pickX, rank, render, renderS, round1, standing, testPairs, PAYLOAD, baselineOf } from "./aggregate.mjs";
 import { before, FRAMEWORKS, order, ROUNDS } from "./order.mjs";
 
 const st = (mean_ms, p50_ms = mean_ms) => ({ iters: 100, mean_ms, p50_ms, p95_ms: mean_ms + 0.2, min_ms: 0 });
@@ -155,5 +155,46 @@ assert.equal(payloadVerdict(pl(35925, 41600), PAYLOAD.leptosSha).conditions.leng
 assert.equal(payloadVerdict(pl(35925, 41572), "0".repeat(64)).conditions.length, 1);
 assert.equal(payloadVerdict(pl(35925, 41572), undefined).conditions.length, 1);
 assert.equal(payloadVerdict(pl(35925, 41572), "").conditions.length, 1);
+
+// payload の基準 s59（§66.1）: §59.5 の 36,240 B から 2% = 36,240 + floor(724.8) = 36,964 B
+const S59 = baselineOf("s59");
+assert.equal(S59.baseGzip, 36240);
+assert.equal(S59.baseGzip + Math.floor(0.02 * S59.baseGzip), 36964);
+assert.equal(payloadVerdict(pl(36240, 41572), S59.leptosSha, S59).regression, "非退行");
+assert.equal(payloadVerdict(pl(36964, 41572), S59.leptosSha, S59).regression, "非退行");
+assert.equal(payloadVerdict(pl(36965, 41572), S59.leptosSha, S59).regression, "合格だが増加あり");
+assert.equal(payloadVerdict(pl(41572, 41572), S59.leptosSha, S59).pass, true);
+assert.equal(payloadVerdict(pl(41573, 41572), S59.leptosSha, S59).regression, "退行");
+assert.deepEqual(payloadVerdict(pl(36240, 41572), S59.leptosSha, S59).conditions, []);
+assert.equal(payloadVerdict(pl(36240, 41600), S59.leptosSha, S59).conditions.length, 1);
+assert.match(payloadVerdict(pl(36240, 41572), "0".repeat(64), S59).conditions[0], /§59 と違う/);
+assert.equal(payloadVerdict(pl(36240, 41572), undefined, S59).conditions.length, 1);
+// s59 の leptos の sha・gzip は §59 の値（§52 と同じ）
+assert.equal(S59.leptosSha, PAYLOAD.leptosSha);
+assert.equal(S59.leptosGzip, 41572);
+// 既定（引数なし）は s52 のまま: 35,925 B は s59 では基準未満（差は負）
+assert.equal(payloadVerdict(pl(35925, 41572), PAYLOAD.leptosSha).diffBase, 0);
+assert.equal(payloadVerdict(pl(35925, 41572), S59.leptosSha, S59).diffBase, -315);
+assert.deepEqual(payloadVerdict(pl(36240, 41572), S59.leptosSha, S59).diffRefs.map((r) => [r.label, r.diff]), [["§52", 315], ["§47", 1887]]);
+// 未知の基準は失敗する（既定の黙った切り替えを作らない）
+assert.throws(() => baselineOf("s60"), /unknown payload baseline/);
+assert.throws(() => baselineOf("toString"), /unknown payload baseline/);
+
+// render（ディレクトリ）の基準の切り替え: 既定は §52 の文言、s59 は §59 の文言
+const dir2 = mkdtempSync(join(tmpdir(), "csr-rejudge-test-"));
+try {
+  const frun2 = (k) => FRAMEWORKS.map((fw) => ({ framework: fw === "fandhe" ? "fandhe-frontend" : fw, ...mkRun(6.0, 1, 6.0) }));
+  for (let k = 1; k <= 5; k += 1) writeFileSync(join(dir2, `csr-F1-run${k}.jsonl`), frun2(k).map((x) => `${JSON.stringify(x)}\n`).join(""));
+  writeFileSync(join(dir2, "payload-F1.jsonl"), pl(36240, 41572).map((x) => `${JSON.stringify(x)}\n`).join(""));
+  writeFileSync(join(dir2, "leptos-sha.txt"), `${PAYLOAD.leptosSha}\n`);
+  const d = render(dir2);
+  assert.ok(d.includes("§52 からの差 +315 B（上限 36643 B）で「非退行」"));
+  assert.ok(d.includes("§47 の 34,353 B との差 +1887 B（参考）。"));
+  const s = render(dir2, S59);
+  assert.ok(s.includes("§59 からの差 +0 B（上限 36964 B）で「非退行」"));
+  assert.ok(s.includes("§52 の 35,925 B との差 +315 B（参考）。§47 の 34,353 B との差 +1887 B（参考）。"));
+} finally {
+  rmSync(dir2, { recursive: true, force: true });
+}
 
 console.log("aggregate.test.mjs: ok");
