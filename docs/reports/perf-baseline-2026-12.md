@@ -58,7 +58,7 @@
 | §66 導入〜§66.6 | Phase 19 の後の main での create・update・clear・payload の再判定と #4181 全体の判定（#4577。create 6.3 対 vanilla 5.8 ms と clear は不合格、update は合格（同率）、payload 39,544 B は合格（増加あり）。#4181 は未達） | [`perf-baseline-2026-12-phase19-rejudge.md`](perf-baseline-2026-12-phase19-rejudge.md) |
 | §66.7〜§66.9 | 同・残る差・環境と再現手順・限界 | [`perf-baseline-2026-12-phase19-rejudge-limits.md`](perf-baseline-2026-12-phase19-rejudge-limits.md) |
 | §67 導入〜§67.4 | 一括生成の経路の create_op の差（§66）を段に分ける判定規則・計測条件・計測前の確認（#4591。規則は計測前に固定。結論は「どの群も op 差の半分に満たず、単一の段には集中しない」。(X) は未実施） | [`perf-baseline-2026-12-create-stage-batch.md`](perf-baseline-2026-12-create-stage-batch.md) |
-| §67.5・§67.10 | 同・結果の表（区間・段の寄与・群ごとの割合・JS 本体の内訳）と減らせる候補（上限のみ。採否は #4594） | [`perf-baseline-2026-12-create-stage-batch-result.md`](perf-baseline-2026-12-create-stage-batch-result.md) |
+| §67.5・§67.10 | 同・結果の表（区間・段の寄与・群ごとの割合・JS 本体の内訳）と減らせる候補（効く段の費用の目安のみ。縮む時間の見込みは未計測で、採否は #4594） | [`perf-baseline-2026-12-create-stage-batch-result.md`](perf-baseline-2026-12-create-stage-batch-result.md) |
 | §68 | create の後の GC の重なりが続いているかの確認（#4592 の段階 1。layout の差 0.169 ms と GC が重なる反復の割合の差 29.0 pt が残り、続いている。原因の確保の特定〔段階 2〕は未実施） | [`perf-baseline-2026-12-create-marking-cause.md`](perf-baseline-2026-12-create-marking-cause.md) |
 | §69 | 行の一括生成の効果を、配線・ハイドレーション・更新箇所 2 型を含む配布物に近い wasm で確かめる（#4593。判定は confirmed: create_op 0.434 ms・create 0.427 ms 短縮、update・clear・引き継いだ行の update に有意かつ閾値以上の差は無し〔比較相手は一括のコードを残した rowwise。1 台・1 ビルド〕。§65.7 の「配布用の wasm は未検証」はこの範囲で解消。§65 は書き換えない） | [`perf-baseline-2026-12-batch-dist-effect.md`](perf-baseline-2026-12-batch-dist-effect.md) |
 
