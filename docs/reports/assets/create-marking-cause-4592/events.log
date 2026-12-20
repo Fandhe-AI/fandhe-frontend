@@ -1,0 +1,84 @@
+2026-12-20 16:28:17 CHROME 155.0.8059.80 want=155
+2026-12-20 16:35:39 QUIET_OK pre-build waited=430s
+2026-12-20 16:35:39 BUILD_START
+2026-12-20 16:35:56 BUILD_DONE
+2026-12-20 16:43:19 QUIET_OK attempt1-pre waited=860s
+2026-12-20 16:43:19 SHA_OK attempt1-start
+2026-12-20 16:43:19 SESSION_START attempt=1
+2026-12-20 16:43:32 RUN t1 r1 fandhe-base-plain rc=0
+2026-12-20 16:43:46 RUN t1 r1 vanilla-base-plain rc=0
+2026-12-20 16:44:13 RUN t1 r1 fandhe-base-trace rc=0
+2026-12-20 16:44:41 RUN t1 r1 vanilla-base-trace rc=0
+2026-12-20 16:45:10 RUN t1 r2 vanilla-base-plain rc=0
+2026-12-20 16:45:37 RUN t1 r2 fandhe-base-trace rc=0
+2026-12-20 16:45:50 RUN t1 r2 vanilla-base-trace rc=0
+2026-12-20 16:46:03 RUN t1 r2 fandhe-base-plain rc=0
+2026-12-20 16:46:30 RUN t1 r3 fandhe-base-trace rc=0
+2026-12-20 16:47:28 RUN t1 r3 vanilla-base-trace rc=0
+2026-12-20 16:47:56 RUN t1 r3 fandhe-base-plain rc=0
+2026-12-20 16:48:10 RUN t1 r3 vanilla-base-plain rc=0
+2026-12-20 16:48:38 RUN t1 r4 vanilla-base-trace rc=0
+2026-12-20 16:49:06 RUN t1 r4 fandhe-base-plain rc=0
+2026-12-20 16:49:35 RUN t1 r4 vanilla-base-plain rc=0
+2026-12-20 16:49:48 RUN t1 r4 fandhe-base-trace rc=0
+2026-12-20 16:50:01 RUN t1 r5 fandhe-base-plain rc=0
+2026-12-20 16:50:30 RUN t1 r5 vanilla-base-plain rc=0
+2026-12-20 16:50:42 RUN t1 r5 fandhe-base-trace rc=0
+2026-12-20 16:51:10 RUN t1 r5 vanilla-base-trace rc=0
+2026-12-20 16:51:10 SHA_OK attempt1-end
+2026-12-20 16:51:10 SESSION_OK attempt=1 session=1
+2026-12-20 16:51:10 GAP wait 1260s
+2026-12-20 17:24:33 QUIET_OK attempt2-pre waited=1590s
+2026-12-20 17:24:33 SHA_OK attempt2-start
+2026-12-20 17:24:33 SESSION_START attempt=2
+2026-12-20 17:24:47 RUN t2 r1 fandhe-base-plain rc=0
+2026-12-20 17:25:16 RUN t2 r1 vanilla-base-plain rc=0
+2026-12-20 17:25:43 RUN t2 r1 fandhe-base-trace rc=0
+2026-12-20 17:25:55 RUN t2 r1 vanilla-base-trace rc=0
+2026-12-20 17:26:25 RUN t2 r2 vanilla-base-plain rc=0
+2026-12-20 17:26:52 RUN t2 r2 fandhe-base-trace rc=0
+2026-12-20 17:27:20 RUN t2 r2 vanilla-base-trace rc=0
+2026-12-20 17:27:48 RUN t2 r2 fandhe-base-plain rc=0
+2026-12-20 17:28:15 RUN t2 r3 fandhe-base-trace rc=0
+2026-12-20 17:28:43 RUN t2 r3 vanilla-base-trace rc=0
+2026-12-20 17:29:11 RUN t2 r3 fandhe-base-plain rc=0
+2026-12-20 17:29:25 RUN t2 r3 vanilla-base-plain rc=0
+2026-12-20 17:30:08 RUN t2 r4 vanilla-base-trace rc=0
+2026-12-20 17:30:36 RUN t2 r4 fandhe-base-plain rc=0
+2026-12-20 17:31:06 RUN t2 r4 vanilla-base-plain rc=0
+2026-12-20 17:31:18 RUN t2 r4 fandhe-base-trace rc=0
+2026-12-20 17:31:46 RUN t2 r5 fandhe-base-plain rc=0
+2026-12-20 17:32:16 RUN t2 r5 vanilla-base-plain rc=0
+2026-12-20 17:32:43 RUN t2 r5 fandhe-base-trace rc=0
+2026-12-20 17:33:10 RUN t2 r5 vanilla-base-trace rc=0
+2026-12-20 17:33:11 SHA_OK attempt2-end
+2026-12-20 17:33:11 SESSION_OK attempt=2 session=2
+2026-12-20 17:33:11 GAP wait 1260s
+2026-12-20 18:02:43 QUIET_OK attempt3-pre waited=2090s
+2026-12-20 18:02:43 SHA_OK attempt3-start
+2026-12-20 18:02:43 SESSION_START attempt=3
+2026-12-20 18:02:56 RUN t3 r1 fandhe-base-plain rc=0
+2026-12-20 18:03:11 RUN t3 r1 vanilla-base-plain rc=0
+2026-12-20 18:03:38 RUN t3 r1 fandhe-base-trace rc=0
+2026-12-20 18:04:05 RUN t3 r1 vanilla-base-trace rc=0
+2026-12-20 18:04:50 RUN t3 r2 vanilla-base-plain rc=0
+2026-12-20 18:05:17 RUN t3 r2 fandhe-base-trace rc=0
+2026-12-20 18:05:29 RUN t3 r2 vanilla-base-trace rc=0
+2026-12-20 18:05:43 RUN t3 r2 fandhe-base-plain rc=0
+2026-12-20 18:06:10 RUN t3 r3 fandhe-base-trace rc=0
+2026-12-20 18:06:22 RUN t3 r3 vanilla-base-trace rc=0
+2026-12-20 18:06:50 RUN t3 r3 fandhe-base-plain rc=0
+2026-12-20 18:07:20 RUN t3 r3 vanilla-base-plain rc=0
+2026-12-20 18:07:47 RUN t3 r4 vanilla-base-trace rc=0
+2026-12-20 18:08:15 RUN t3 r4 fandhe-base-plain rc=0
+2026-12-20 18:08:45 RUN t3 r4 vanilla-base-plain rc=0
+2026-12-20 18:09:12 RUN t3 r4 fandhe-base-trace rc=0
+2026-12-20 18:09:25 RUN t3 r5 fandhe-base-plain rc=0
+2026-12-20 18:09:55 RUN t3 r5 vanilla-base-plain rc=0
+2026-12-20 18:10:22 RUN t3 r5 fandhe-base-trace rc=0
+2026-12-20 18:10:50 RUN t3 r5 vanilla-base-trace rc=0
+2026-12-20 18:10:50 SHA_OK attempt3-end
+2026-12-20 18:10:50 SESSION_OK attempt=3 session=3
+2026-12-20 18:10:50 DRIVE_DONE good=3 attempts=[1 2 3]
+2026-12-20 18:10:50 AGGREGATE rc=0
+2026-12-20 18:10:50 ALL_DONE
