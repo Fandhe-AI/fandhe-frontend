@@ -1,48 +1,126 @@
 //! 連続する新規行をまとめて作る経路の実ブラウザテスト（REQ-1）。
 //!
 //! 束縛がテキストだけの一覧へ 2 行以上のペイロードを流し、文字として入ることと、
-//! 束縛点の型違いで一覧が空へ戻ることを確かめる。
+//! 束縛点の型違いで一覧が空へ戻ることを確かめる。1 行ずつ作る経路との結果の一致も固定する。
 
 #![cfg(target_arch = "wasm32")]
 
 use fandhe_frontend_core::{template, Template};
 use fandhe_frontend_interactive::Component;
-use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
+use fandhe_frontend_wasm_full::owned_dom::{is_dangerous_attr, OwnedRuntime, OwnedView, Region};
 use fandhe_frontend_wasm_full::DispatchOutcome;
+use js_sys::Promise;
 use std::borrow::Cow;
 use wasm_bindgen::prelude::wasm_bindgen;
+use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
 use web_sys::{Document, Element};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
+// 差し替えは `watching` の `finally` と `arm`（各テストの冒頭）の両方で元へ戻す。
+// wasm の panic は巻き戻らず Rust の `Drop` が走らないので、戻す処理は JS 側に置く。
 #[wasm_bindgen(inline_js = r#"
-const original = Node.prototype.cloneNode;
+const real = { clone: Node.prototype.cloneNode, alert: window.alert };
 let batched = 0;
-// `li` の複製のうち一括の経路から呼ばれた回数を数え、`broken` 番目はテキストをコメントへ替える。
-export function watch_clones(broken) {
+let observer = null;
+function restore() {
+  Node.prototype.cloneNode = real.clone;
+  window.alert = real.alert;
+}
+// スクリプト実行の検知を初期化する。`alert` と `window.__pwned`・`window.__x` への書き込みを実行の印とする。
+export function arm() {
+  restore();
+  delete window.__pwned;
+  delete window.__x;
+  window.alert = function () { window.__pwned = 1; };
+}
+export function disarm() {
+  restore();
+}
+export function pwned() {
+  return window.__pwned !== undefined || window.__x !== undefined;
+}
+export function tick() {
+  return new Promise(function (resolve) { setTimeout(resolve, 0); });
+}
+// `f` の実行中だけ `li` の複製のうち一括の経路から呼ばれた回数を数え、`broken` 番目はテキストをコメントへ替える。
+// `f` が失敗しても必ず元へ戻す。
+export function watching(broken, f) {
   batched = 0;
   let n = 0;
   Node.prototype.cloneNode = function (deep) {
-    const row = original.call(this, deep);
+    const row = real.clone.call(this, deep);
     if (this.localName !== "li") return row;
     if (new Error().stack.includes("fw_build_rows")) batched += 1;
     if (n++ === broken) row.lastChild.firstChild.replaceWith(document.createComment("x"));
     return row;
   };
-}
-export function stop_watching() {
-  Node.prototype.cloneNode = original;
+  try {
+    f();
+  } finally {
+    Node.prototype.cloneNode = real.clone;
+  }
   return batched;
 }
-export function pwned() {
-  return window.__pwned !== undefined;
+export function clone_is_native() {
+  return Node.prototype.cloneNode === real.clone;
+}
+export function alert_is_native() {
+  return window.alert === real.alert;
+}
+// `watching` の中で失敗しても元へ戻ること。
+export function watching_throws() {
+  try {
+    watching(-1, function () { throw new Error("x"); });
+  } catch (e) {
+    return clone_is_native();
+  }
+  return false;
+}
+// 検知器の陽性対照用。製品の経路ではなく、テストの中だけで HTML を入れる。
+export function inject_html(host, html) {
+  host.innerHTML = html;
+}
+export function inject_script(host, html) {
+  host.appendChild(document.createRange().createContextualFragment(html));
+}
+export function observe(el) {
+  observer = new MutationObserver(function () {});
+  observer.observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
+}
+export function take_summary() {
+  const out = {};
+  for (const r of observer.takeRecords()) out[r.type] = (out[r.type] ?? 0) + 1;
+  observer.disconnect();
+  return JSON.stringify(Object.keys(out).sort().map(function (k) { return [k, out[k]]; }));
 }
 "#)]
 extern "C" {
-    fn watch_clones(broken: i32);
-    fn stop_watching() -> u32;
+    fn arm();
+    fn disarm();
     fn pwned() -> bool;
+    fn tick() -> Promise;
+    fn watching(broken: i32, f: &mut dyn FnMut()) -> u32;
+    fn clone_is_native() -> bool;
+    fn alert_is_native() -> bool;
+    fn watching_throws() -> bool;
+    fn inject_html(host: &Element, html: &str);
+    fn inject_script(host: &Element, html: &str);
+    fn observe(el: &Element);
+    fn take_summary() -> String;
+}
+
+/// 実行の有無を見る前に 1 tick 待つ（`onerror` などは非同期に走る）。
+async fn settle() {
+    JsFuture::from(tick()).await.unwrap();
+}
+
+/// 検知器を初期化し、書き込みの種類ごとの件数を返す。
+fn observed(el: &Element, f: impl FnOnce()) -> String {
+    observe(el);
+    f();
+    take_summary()
 }
 
 const ROW: Template = template!("li"[("b"[text])("i"[text])]);
@@ -58,19 +136,55 @@ const PAYLOADS: [&str; 8] = [
     "\u{FEFF}\0\r\n",
 ];
 
+/// `owned_dom_xss_browser.rs` の `PAYLOADS` と同じ並び（`owned_dom_row_batch_payloads.rs` が一致を確かめる）。
+const XSS_PAYLOADS: [&str; 6] = [
+    "<script>window.__x=1</script>",
+    "<img src=x onerror=alert(1)>",
+    "\" onmouseover=\"alert(1)",
+    "'><svg onload=alert(1)>",
+    "</li><script>alert(1)</script>",
+    "&lt;b&gt;",
+];
+
+/// `cell` の添字が `PAYLOADS.len()` のとき、値を渡さない（`row_value` が `None`）。
+const HOLE: usize = PAYLOADS.len();
+
+#[derive(Clone)]
 struct App {
     rows: usize,
     shift: usize,
+    /// 全セルを同じ値にする。
+    fixed: Option<&'static str>,
 }
 
 impl App {
-    fn cell(&self, row: usize, binding: usize) -> &'static str {
-        PAYLOADS[(row + binding * 3 + self.shift) % PAYLOADS.len()]
+    fn new(rows: usize, shift: usize) -> Self {
+        Self {
+            rows,
+            shift,
+            fixed: None,
+        }
+    }
+
+    fn cell(&self, row: usize, binding: usize) -> Option<&'static str> {
+        if let Some(v) = self.fixed {
+            return Some(v);
+        }
+        match (row + binding * 3 + self.shift) % (HOLE + 1) {
+            HOLE => None,
+            i => Some(PAYLOADS[i]),
+        }
+    }
+
+    /// DOM に入るはずのテキスト。
+    fn text(&self, row: usize, binding: usize) -> &'static str {
+        self.cell(row, binding).unwrap_or("")
     }
 }
 
 enum Act {
     Add,
+    AddOne,
     Shift,
 }
 
@@ -80,6 +194,7 @@ impl Component for App {
     fn update(&mut self, action: Act) {
         match action {
             Act::Add => self.rows += 3,
+            Act::AddOne => self.rows += 1,
             Act::Shift => self.shift += 1,
         }
     }
@@ -91,6 +206,7 @@ impl Component for App {
     fn decode_action(name: &str, _: &str) -> Option<Act> {
         match name {
             "add" => Some(Act::Add),
+            "add_one" => Some(Act::AddOne),
             "shift" => Some(Act::Shift),
             _ => None,
         }
@@ -116,12 +232,13 @@ impl OwnedView for App {
     }
 
     fn row_value(&self, _: usize, row: usize, binding: usize) -> Option<Cow<'_, str>> {
-        Some(Cow::Borrowed(self.cell(row, binding)))
+        self.cell(row, binding).map(Cow::Borrowed)
     }
 }
 
-/// 空の一覧を持つページを作り、その一覧の要素を返す。
+/// 検知器を初期化し、空の一覧を持つページを作って、その一覧の要素を返す。
 fn page() -> Element {
+    arm();
     let doc: Document = web_sys::window().unwrap().document().unwrap();
     if let Some(old) = doc.get_element_by_id("batch-root") {
         old.remove();
@@ -144,50 +261,285 @@ fn assert_rows(list: &Element, app: &App) {
     );
     for r in 0..app.rows {
         let row = list.children().item(r as u32).unwrap();
+        assert_eq!(row.attributes().length(), 0);
         for (b, tag) in ["B", "I"].iter().enumerate() {
             let cell = row.children().item(b as u32).unwrap();
             assert_eq!(cell.tag_name(), *tag);
             assert_eq!(cell.attributes().length(), 0);
+            let want = app.text(r, b);
             assert_eq!(cell.child_nodes().length(), 1);
-            assert_eq!(cell.text_content().unwrap(), app.cell(r, b));
+            assert_eq!(cell.text_content().unwrap(), want);
         }
     }
-    assert!(!pwned());
+}
+
+/// 危険な要素・属性が一覧の中に無いこと。
+fn assert_inert(list: &Element) {
+    assert!(list
+        .query_selector("script, img, svg, iframe, object, embed")
+        .unwrap()
+        .is_none());
+    let all = list.query_selector_all("*").unwrap();
+    for i in 0..all.length() {
+        let el: Element = wasm_bindgen::JsCast::dyn_into(all.item(i).unwrap()).unwrap();
+        let attrs = el.attributes();
+        for j in 0..attrs.length() {
+            let a = attrs.item(j).unwrap();
+            assert!(!is_dangerous_attr(&a.name(), &a.value()));
+        }
+    }
 }
 
 #[wasm_bindgen_test]
-fn payloads_stay_text_on_mount_append_and_update() {
+async fn payloads_stay_text_on_mount_append_and_update() {
     let list = page();
-    watch_clones(-1);
-    let rt = OwnedRuntime::mount("batch-root", App { rows: 8, shift: 0 }).unwrap();
-    assert_eq!(stop_watching(), 8);
+    let mut rt = None;
+    let n = watching(-1, &mut || {
+        rt = Some(OwnedRuntime::mount("batch-root", App::new(8, 0)).unwrap());
+    });
+    let rt = rt.unwrap();
+    assert_eq!(n, 8);
     assert_rows(&list, &rt.component());
 
-    watch_clones(-1);
+    let mut out = None;
+    let n = watching(-1, &mut || out = Some(rt.dispatch_action("add", "")));
+    assert_eq!(out, Some(Ok(DispatchOutcome::Dispatched)));
+    assert_eq!(n, 3);
+    assert_rows(&list, &rt.component());
+
+    for _ in 0..=HOLE {
+        rt.dispatch_action("shift", "").unwrap();
+        assert_rows(&list, &rt.component());
+    }
+    settle().await;
+    assert!(!pwned());
+    disarm();
+}
+
+#[wasm_bindgen_test]
+async fn existing_xss_payloads_stay_text_through_the_batch_path() {
+    for p in XSS_PAYLOADS {
+        let list = page();
+        let app = App {
+            fixed: Some(p),
+            ..App::new(3, 0)
+        };
+        let mut rt = None;
+        let n = watching(-1, &mut || {
+            rt = Some(OwnedRuntime::mount("batch-root", app.clone()).unwrap());
+        });
+        let rt = rt.unwrap();
+        assert_eq!(n, 3, "{p}");
+        assert_rows(&list, &rt.component());
+        assert_inert(&list);
+
+        let n = watching(-1, &mut || {
+            rt.dispatch_action("add", "").unwrap();
+        });
+        assert_eq!(n, 3, "{p}");
+        rt.dispatch_action("shift", "").unwrap();
+        assert_rows(&list, &rt.component());
+        assert_inert(&list);
+        assert_eq!(list.text_content().unwrap(), p.repeat(12), "{p}");
+
+        settle().await;
+        assert!(!pwned(), "{p}");
+    }
+    disarm();
+}
+
+/// 検知器が実行を見つけられること（上のテストが「何も起きなかった」だけで通らないための陽性対照）。
+/// 製品の経路ではなく、テストの中だけで HTML を入れる。
+#[wasm_bindgen_test]
+async fn detector_sees_executed_payloads() {
+    let host = page();
+    assert!(!pwned());
+    settle().await;
+    assert!(!pwned());
+
+    let cases: [(&str, bool); 5] = [
+        ("<img src=\"data:,\" onerror=\"window.__pwned=1\">", false),
+        ("<img src=\"data:,\" onerror=\"window.__x=1\">", false),
+        ("<img src=\"data:,\" onerror=\"alert(1)\">", false),
+        ("<img src=x onerror=alert(1)>", false),
+        ("<script>window.__pwned=1</script>", true),
+    ];
+    for (html, script) in cases {
+        arm();
+        assert!(!pwned(), "{html}");
+        if script {
+            inject_script(&host, html);
+        } else {
+            inject_html(&host, html);
+        }
+        settle().await;
+        assert!(pwned(), "{html}");
+        host.set_text_content(Some(""));
+    }
+
+    // 文字として入れた同じ文字列では検知しない。
+    arm();
+    host.set_text_content(Some(cases[0].0));
+    settle().await;
+    assert!(!pwned());
+    disarm();
+}
+
+#[wasm_bindgen_test]
+fn patched_prototypes_are_restored_even_when_the_callback_fails() {
+    page();
+    assert!(clone_is_native());
+    assert!(watching_throws());
+    // 戻し忘れがあっても、次のテストの冒頭（`page`）が戻す。
+    watching(-1, &mut || ());
+    assert!(clone_is_native());
+    assert!(!alert_is_native());
+    disarm();
+    assert!(alert_is_native());
+}
+
+#[wasm_bindgen_test]
+fn chunk_starting_with_bom_keeps_it() {
+    let list = page();
+    // 先頭の行の先頭の値（`PAYLOADS[7]`）が U+FEFF で始まり、連結した文字列全体もそれで始まる。
+    let app = App::new(4, 7);
+    assert_eq!(app.text(0, 0).chars().next(), Some('\u{FEFF}'));
+    let mut rt = None;
+    let n = watching(-1, &mut || {
+        rt = Some(OwnedRuntime::mount("batch-root", app.clone()).unwrap());
+    });
+    let rt = rt.unwrap();
+    assert_eq!(n, 4);
+    let first = list.first_element_child().unwrap().first_element_child();
     assert_eq!(
-        rt.dispatch_action("add", ""),
-        Ok(DispatchOutcome::Dispatched)
+        first.unwrap().text_content().unwrap().chars().next(),
+        Some('\u{FEFF}')
     );
-    assert_eq!(stop_watching(), 3);
     assert_rows(&list, &rt.component());
+    disarm();
+}
 
-    rt.dispatch_action("shift", "").unwrap();
+/// 同じ最終状態を、まとめて作る経路と 1 行ずつ作る経路で作り、結果を比べる。
+struct Trace {
+    html: String,
+    steady: String,
+    after_each_shift: Vec<(String, String)>,
+}
+
+fn trace(one_by_one: bool, rows: usize, shift: usize) -> (Trace, u32) {
+    let list = page();
+    let mut rt = None;
+    let n = watching(-1, &mut || {
+        rt = Some(if one_by_one {
+            let rt = OwnedRuntime::mount("batch-root", App::new(1, shift)).unwrap();
+            for _ in 1..rows {
+                rt.dispatch_action("add_one", "").unwrap();
+            }
+            rt
+        } else {
+            OwnedRuntime::mount("batch-root", App::new(rows, shift)).unwrap()
+        });
+    });
+    let rt = rt.unwrap();
     assert_rows(&list, &rt.component());
+    let html = list.inner_html();
+    // 同じ値の再反映は何も書かない（前回値が DOM と一致している）。
+    let steady = observed(&list, || {
+        rt.refresher().refresh().unwrap();
+    });
+    // 全セルの値が変わり、値なしとの行き来も含む。書き込みの種類・件数と DOM が一致する。
+    let after_each_shift = (0..=HOLE)
+        .map(|_| {
+            let writes = observed(&list, || {
+                rt.dispatch_action("shift", "").unwrap();
+            });
+            assert_rows(&list, &rt.component());
+            (writes, list.inner_html())
+        })
+        .collect();
+    disarm();
+    (
+        Trace {
+            html,
+            steady,
+            after_each_shift,
+        },
+        n,
+    )
+}
+
+#[wasm_bindgen_test]
+fn batch_and_one_by_one_paths_agree_on_dom_and_prev_values() {
+    for (rows, shift) in [(2, 0), (5, 3), (6, 7), (9, 1)] {
+        let (batched, n_batched) = trace(false, rows, shift);
+        let (single, n_single) = trace(true, rows, shift);
+        // 片方だけが一括の経路を通っている。
+        assert_eq!((n_batched as usize, n_single), (rows, 0), "{rows} {shift}");
+        assert_eq!(batched.html, single.html, "{rows} {shift}");
+        assert_eq!(batched.steady, single.steady, "{rows} {shift}");
+        assert_eq!(batched.steady, "[]");
+        assert_eq!(batched.after_each_shift, single.after_each_shift);
+    }
+}
+
+/// 複製が壊れたときの結果（エラー・空になった一覧・復旧後の DOM）。
+fn failure_outcome(
+    batch: bool,
+    shift: usize,
+) -> (
+    Result<DispatchOutcome, wasm_bindgen::JsValue>,
+    u32,
+    String,
+    String,
+) {
+    let list = page();
+    // 一括: 2 行から 3 行を足して 5 行（足す 3 行が一括）。1 行ずつ: 4 行へ 1 行を足して 5 行。
+    let rt = OwnedRuntime::mount("batch-root", App::new(if batch { 2 } else { 4 }, shift)).unwrap();
+    let mut failed = None;
+    let n = watching(if batch { 1 } else { 0 }, &mut || {
+        failed = Some(rt.dispatch_action(if batch { "add" } else { "add_one" }, ""));
+    });
+    let failed = failed.unwrap();
+    assert_eq!(rt.component().rows, 5);
+    let emptied = list.child_nodes().length();
+    assert_eq!(rt.refresher().refresh(), Ok(true));
+    assert_rows(&list, &rt.component());
+    let recovered = list.inner_html();
+    let steady = observed(&list, || {
+        rt.refresher().refresh().unwrap();
+    });
+    disarm();
+    (failed, emptied, recovered, format!("{n}{steady}"))
+}
+
+#[wasm_bindgen_test]
+fn batch_and_one_by_one_paths_agree_on_failure() {
+    for shift in [0, 4, 7] {
+        let (e1, empty1, html1, tail1) = failure_outcome(true, shift);
+        let (e2, empty2, html2, tail2) = failure_outcome(false, shift);
+        assert!(e1.is_err());
+        assert_eq!(e1, e2);
+        assert_eq!((empty1, empty2), (0, 0));
+        assert_eq!(html1, html2);
+        // 一括は壊れた 2 行目まで複製し、1 行ずつは 1 行目で止まる。復旧後は書き込みが無い。
+        assert_eq!((tail1.as_str(), tail2.as_str()), ("2[]", "0[]"));
+    }
 }
 
 #[wasm_bindgen_test]
 fn wrong_node_type_empties_the_list_and_recovers() {
     let list = page();
-    let rt = OwnedRuntime::mount("batch-root", App { rows: 2, shift: 0 }).unwrap();
+    let rt = OwnedRuntime::mount("batch-root", App::new(2, 0)).unwrap();
     assert_rows(&list, &rt.component());
 
-    watch_clones(1);
-    let failed = rt.dispatch_action("add", "");
-    assert_eq!(stop_watching(), 2);
-    assert!(failed.is_err());
+    let mut failed = None;
+    let n = watching(1, &mut || failed = Some(rt.dispatch_action("add", "")));
+    assert_eq!(n, 2);
+    assert!(failed.unwrap().is_err());
     assert_eq!(list.child_nodes().length(), 0);
 
     assert_eq!(rt.refresher().refresh(), Ok(true));
     assert_eq!(rt.component().rows, 5);
     assert_rows(&list, &rt.component());
+    disarm();
 }

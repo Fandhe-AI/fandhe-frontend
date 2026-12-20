@@ -210,6 +210,26 @@ mod tests {
     }
 
     #[test]
+    fn encode_keeps_a_bom_at_the_start_of_the_whole_chunk() {
+        // 連結した文字列全体が U+FEFF で始まる（先頭の行の先頭の値）。BOM は 1 UTF-16 単位で、値の一部。
+        let rows = [
+            [Some("\u{feff}日"), Some("𠮷")],
+            [Some("\u{feff}"), None],
+            [Some(""), Some("\u{feff}\u{feff}")],
+        ];
+        let recs: Vec<RowRec> = rows.iter().map(|v| rec(*v)).collect();
+        let (text, ends) = encode(&recs).unwrap();
+        assert!(text.starts_with('\u{feff}'));
+        assert_eq!(ends, [2, 4, 5, UNSET, 5, 7]);
+        let want: Vec<Option<String>> =
+            rows.iter().flatten().map(|v| v.map(String::from)).collect();
+        assert_eq!(decode(&text, &ends), want);
+        // 先頭の値が BOM だけの場合も、切り出しは UTF-16 の添字で行う。
+        let (text, ends) = encode(&[rec([Some("\u{feff}"), Some("x")])]).unwrap();
+        assert_eq!((text.as_str(), ends.as_slice()), ("\u{feff}x", &[1, 2][..]));
+    }
+
+    #[test]
     fn encode_uses_document_order_and_last_value() {
         let b = ROW.bindings();
         let mut r = RowRec::new(b);
