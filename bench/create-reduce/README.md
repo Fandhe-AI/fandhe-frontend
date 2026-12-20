@@ -45,7 +45,8 @@ CR_KEPT=<出力>/agg/result.json bash bench/create-reduce/session.sh adopt <出�
 node bench/create-reduce/judge.mjs next --stage1 <出力>/agg/result.json --result <出力2>/agg/result.json --list bench/create-reduce/patches/all.list
 ```
 
-ブラウザテスト（`wasm_bindgen_test`。XSS 回帰を含む）は `variants.sh test` に入っていない。§65.5 の方法で、案ごとに別に走らせる。
+- `TESTED` は、パッチを当てた後のテストに通ったことだけを示す。パッチがテスト自体を変えていれば、契約テスト・XSS 回帰テストを弱めていないかを別にレビューする
+- ブラウザテスト（`wasm_bindgen_test`。XSS 回帰を含む）は `variants.sh test` に入っていない。§65.5 の方法で、案ごとと `all` で別に走らせる
 
 ## 手元の試走
 

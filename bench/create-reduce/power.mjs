@@ -52,7 +52,7 @@ for (const [label, pick, min] of [["create_op", opMean("create"), THRESH.createO
   for (const f of [1, 1.2, 1.5, 2]) console.log(`| ${label} | ${fmt(min * f)} ms | ${share(TRIALS, () => { const d = draw(pool, 15, min * f); return signTest(d).p < ALPHA && median(d) >= min; })} |`);
 }
 
-console.log("\n段階 2 の非退行（n=15。A/A が動いた場合は含まない）\n\n| 指標 | 真の悪化 | 悪化なし | 判定なし | 悪化 |\n|---|---|---|---|---|");
+console.log("\n段階 2 の非退行（n=15。A/A が動いた場合は含まない）\n\n| 指標 | 真の悪化 | 悪化と判定 | 悪化と判定しない | うち、上端が閾値以上（参考） |\n|---|---|---|---|---|");
 for (const [label, pick, min] of [["update の op", opMean("update"), THRESH.nonregOp], ["clear の op", opMean("clear"), THRESH.nonregOp], ["update の合計", totalMean("update"), THRESH.nonregTotal], ["clear の合計", totalMean("clear"), THRESH.nonregTotal]]) {
   const pool = centred(pick);
   for (const f of [0, 0.4, 1, 2]) {
@@ -62,6 +62,6 @@ for (const [label, pick, min] of [["update の op", opMean("update"), THRESH.non
       c[signTest(d).p < ALPHA && median(d) >= min ? "slower" : upperBound(d) >= min ? "open" : "ok"] += 1;
     }
     const pc = (x) => `${Math.round((x / TRIALS) * 100)}%`;
-    console.log(`| ${label} | ${fmt(min * f)} ms | ${pc(c.ok)} | ${pc(c.open)} | ${pc(c.slower)} |`);
+    console.log(`| ${label} | ${fmt(min * f)} ms | ${pc(c.slower)} | ${pc(c.ok + c.open)} | ${pc(c.open)} |`);
   }
 }

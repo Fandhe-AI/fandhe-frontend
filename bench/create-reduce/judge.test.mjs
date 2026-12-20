@@ -88,9 +88,9 @@ check({}, { sizes: sizes(41571) }, "adopt");
 check({}, { safety: "fail" }, "reject", ["safety"]);
 // 有意でも閾値未満の悪化は合格（§69.4 と同じ）。
 check({ all: { ...good.all, update: [0.004, 0] } }, {}, "adopt");
-// 未確定: 有意差は無いが、悪化を否定できない（15 対中 5 対が +0.02）。
-r = check({ all: { ...good.all, clear: (k) => [k % 3 === 0 ? 0.02 : 0, 0] } }, {}, "undecided");
-assert.match(r.reason, /悪化を否定できない/);
+// 有意差は無いが悪化を否定できない（15 対中 5 対が +0.02）ときは、§69.4 と同じく合格にし、注記だけを残す。
+r = check({ all: { ...good.all, clear: (k) => [k % 3 === 0 ? 0.02 : 0, 0] } }, {}, "adopt");
+assert.match(r.nonregs[1].why, /否定はできない/);
 // 未確定: 操作ごとの A/A、create の A/A、入力不足、対の数の不足。
 check({ "base-aa": { update: [-0.006, 0] } }, {}, "undecided");
 check({ "h-base-aa": { update: [0.006, 0] } }, {}, "undecided");
