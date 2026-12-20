@@ -87,15 +87,19 @@ gate() {
   ev "QUIET_OK $1 waited=${waited}s"
 }
 
-# 構成の成果物の sha256。無い・空・計算に失敗・64 桁の hex でないときは 1 を返す。
+# 構成の成果物一式（wasm・glue・snippets・bootstrap・HTML・meta.json）の、相対パスと内容をまとめた sha256。
+# 本体が無い・空、通常のファイル以外が混ざる、計算に失敗、64 桁の hex でないときは 1 を返す。
 sha_of() {
-  local f h
+  local f h odd list
   case "$1" in
     fandhe-*) f="${D}/$1/fandhe_bench_bg.wasm" ;;
     *) f="${D}/$1/bundle.js" ;;
   esac
   [ -s "${f}" ] || return 1
-  h="$(shasum -a 256 "${f}" | awk '{print $1}')" || return 1
+  odd="$(find "${D}/$1" ! -type f ! -type d)" || return 1
+  [ -z "${odd}" ] || return 1
+  list="$(cd "${D}/$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256)" || return 1
+  h="$(printf '%s\n' "${list}" | shasum -a 256 | awk '{print $1}')" || return 1
   [[ "${h}" =~ ^[0-9a-f]{64}$ ]] || return 1
   echo "${h}"
 }
@@ -115,7 +119,7 @@ sha_ok() {
   ev "SHA_MISMATCH $1"; return 1
 }
 
-# fandhe の全構成が pin の版の wasm-opt を通っていること。build-sha.txt は meta.json を含まないので、再利用でも確かめる。
+# fandhe の全構成が pin の版の wasm-opt を通っていること。sha の一致は版の正しさを示さないので、再利用でも確かめる。
 opt_gate() {
   local spec name mode
   local -a names=()

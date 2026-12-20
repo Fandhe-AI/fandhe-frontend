@@ -120,7 +120,7 @@ assert.ok(render(status({})).includes("K4 は起きていない"));
 // Holm
 assert.deepEqual(holm([0.001, 0.04, 0.03]).map((x) => +x.toFixed(6)), [0.003, 0.06, 0.06]);
 assert.deepEqual(holm([0.5]), [0.5]);
-// 対比と単位の整合: 単位が参照する対比は全部ある。家族は 8 本
+// 対比と単位の整合: 単位が参照する対比は全部ある。家族は 9 本
 const ids = new Set(CONTRASTS.map((c) => c.id));
 for (const u of UNITS) for (const id of [u.remove, u.add].filter(Boolean)) assert.ok(ids.has(id), id);
 assert.equal(ids.size, 9);

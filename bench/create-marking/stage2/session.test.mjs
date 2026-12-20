@@ -2,7 +2,7 @@
 // ビルド（spike.sh）・ブラウザを使うラン（probe.mjs・run.mjs）・npm・Chrome だけを代役に替えて、止まる条件と記録を確かめる。時間は測らない。
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,7 @@ for n in ${TRACE_CONFIGS.join(" ")}; do
   if [ -n "\${SPIKE_ONLY:-}" ]; then case " \${SPIKE_ONLY} " in *" $n "*) ;; *) continue ;; esac; fi
   mkdir -p "$d/$n"
   case "$n" in
-    fandhe-*) echo "new $n" > "$d/$n/fandhe_bench_bg.wasm"; echo "{\\"wasm_opt\\":\\"\${STUB_OPT:-116}\\"}" > "$d/$n/meta.json" ;;
+    fandhe-*) echo "new $n" > "$d/$n/fandhe_bench_bg.wasm"; mkdir -p "$d/$n/snippets/c"; for f in fandhe_bench.js bootstrap.js index.html snippets/c/inline0.js; do echo "$f" > "$d/$n/$f"; done; echo "{\\"wasm_opt\\":\\"\${STUB_OPT:-116}\\"}" > "$d/$n/meta.json" ;;
     *) echo "new $n" > "$d/$n/bundle.js" ;;
   esac
 done
@@ -145,6 +145,26 @@ const cases = {
     s.run();
     writeFileSync(join(s.stash, "vanilla-base/bundle.js"), "changed");
     assert.equal(s.run().rc, 9);
+  },
+  "再利用の glue・snippets・bootstrap・HTML の変更、ファイルの追加・改名でも止まる": (s) => {
+    s.run();
+    const dir = join(s.stash, "fandhe-noret");
+    for (const f of ["fandhe_bench.js", "bootstrap.js", "index.html", "snippets/c/inline0.js"]) {
+      const p = join(dir, f), old = readFileSync(p, "utf8");
+      writeFileSync(p, "changed");
+      assert.equal(s.run().rc, 9, f);
+      writeFileSync(p, old);
+    }
+    writeFileSync(join(dir, "extra.js"), "x");
+    assert.equal(s.run().rc, 9, "extra");
+    rmSync(join(dir, "extra.js"));
+    renameSync(join(dir, "bootstrap.js"), join(dir, "boot.js"));
+    assert.equal(s.run().rc, 9, "rename");
+    renameSync(join(dir, "boot.js"), join(dir, "bootstrap.js"));
+    symlinkSync("bootstrap.js", join(dir, "link.js"));
+    assert.equal(s.run().rc, 9, "symlink");
+    rmSync(join(dir, "link.js"));
+    assert.match(s.run().ev, /SHA_OK reuse/);
   },
   "DOM が違うビルドは build-sha.txt を残さず、次も再利用しない": (s) => {
     assert.equal(s.run({ STUB_SHAPE_RC: "1" }).rc, 7);

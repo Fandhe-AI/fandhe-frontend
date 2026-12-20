@@ -154,4 +154,5 @@ C9 の「なし」は、中央値が G2 の基準（0.05 ms 以上）に届か�
 | `build-sha.txt` を DOM の一致の後に書く | `events.log` は新規ビルド（`BUILD_START`）で、`SHAPE_OK` の後に計測へ進んでいる。再利用はしていない |
 | 有効なセッションが 2 未満なら終了コード 10、判定の状態を `events.log` に残す | 有効なセッションは 2 つ |
 | ラン数の違い・構成の取り違え・無効なラン・Chrome の版を集計でも検査する | 直した後の `judge.mjs` は保存した `agg/` の全 224 ランを受け入れ、出力は計測機の `marking-stage2.md` とバイト単位で同じ |
+| `build-sha.txt` の照合を、wasm（vanilla は `bundle.js`）だけから、glue・snippets・HTML を含む成果物一式へ広げる | 本計測の前後の照合は wasm・`bundle.js` だけで、fandhe の JS と HTML が途中で変わっていないことは記録からは示せない。計測の間に成果物を書き換える処理は `session.sh` に無い |
 | 緩めた実行（`RELAXED`）の印を結果に出す | `events.log` に `RELAXED` は無い |
