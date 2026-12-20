@@ -46,6 +46,9 @@ pub mod mime;
 pub mod precompress_policy;
 pub mod preload;
 pub mod routes;
+/// glue が import する snippet の `Link` 先読み断片（`build.rs` と `#[path]` で共有、`src/snippet_preload.rs` 冒頭参照）。
+#[doc(hidden)]
+pub mod snippet_preload;
 /// Speculation Rules の配信設定（オプトイン、`src/speculation.rs` 冒頭参照、#4210）。
 pub mod speculation;
 /// `build.rs` の `OUT_DIR` から `CARGO_TARGET_DIR` を逆算する純粋関数

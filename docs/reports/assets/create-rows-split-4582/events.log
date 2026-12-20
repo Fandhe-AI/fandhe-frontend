@@ -1,0 +1,84 @@
+2026-12-20 09:02:13 QUIET_OK pre-build waited=430s
+2026-12-20 09:02:13 BUILD_START
+2026-12-20 09:03:02 BUILD_DONE
+2026-12-20 09:03:57 PRECHECK_OK
+2026-12-20 09:11:19 QUIET_OK attempt1-pre waited=860s
+2026-12-20 09:11:19 SHA_OK attempt1-start
+2026-12-20 09:11:19 SESSION_START attempt=1
+2026-12-20 09:11:37 RUN t1 r1 main rc=0
+2026-12-20 09:12:09 RUN t1 r1 main-aa rc=0
+2026-12-20 09:12:42 RUN t1 r1 split rc=0
+2026-12-20 09:12:59 RUN t1 r1 inert rc=0
+2026-12-20 09:13:32 RUN t1 r2 main-aa rc=0
+2026-12-20 09:14:05 RUN t1 r2 split rc=0
+2026-12-20 09:14:22 RUN t1 r2 inert rc=0
+2026-12-20 09:14:55 RUN t1 r2 main rc=0
+2026-12-20 09:15:43 RUN t1 r3 split rc=0
+2026-12-20 09:16:00 RUN t1 r3 inert rc=0
+2026-12-20 09:16:18 RUN t1 r3 main rc=0
+2026-12-20 09:16:50 RUN t1 r3 main-aa rc=0
+2026-12-20 09:17:23 RUN t1 r4 inert rc=0
+2026-12-20 09:17:41 RUN t1 r4 main rc=0
+2026-12-20 09:18:14 RUN t1 r4 main-aa rc=0
+2026-12-20 09:18:46 RUN t1 r4 split rc=0
+2026-12-20 09:19:19 RUN t1 r5 main rc=0
+2026-12-20 09:19:36 RUN t1 r5 main-aa rc=0
+2026-12-20 09:20:09 RUN t1 r5 split rc=0
+2026-12-20 09:20:42 RUN t1 r5 inert rc=0
+2026-12-20 09:20:42 SHA_OK attempt1-end
+2026-12-20 09:20:42 SESSION_OK attempt=1 session=1
+2026-12-20 09:20:42 GAP wait 1260s
+2026-12-20 09:47:54 QUIET_OK attempt2-pre waited=1220s
+2026-12-20 09:47:54 SHA_OK attempt2-start
+2026-12-20 09:47:54 SESSION_START attempt=2
+2026-12-20 09:48:12 RUN t2 r1 main-aa rc=0
+2026-12-20 09:48:44 RUN t2 r1 split rc=0
+2026-12-20 09:49:17 RUN t2 r1 inert rc=0
+2026-12-20 09:49:50 RUN t2 r1 main rc=0
+2026-12-20 09:50:07 RUN t2 r2 split rc=0
+2026-12-20 09:50:40 RUN t2 r2 inert rc=0
+2026-12-20 09:51:13 RUN t2 r2 main rc=0
+2026-12-20 09:51:45 RUN t2 r2 main-aa rc=0
+2026-12-20 09:52:18 RUN t2 r3 inert rc=0
+2026-12-20 09:52:51 RUN t2 r3 main rc=0
+2026-12-20 09:53:24 RUN t2 r3 main-aa rc=0
+2026-12-20 09:53:41 RUN t2 r3 split rc=0
+2026-12-20 09:54:14 RUN t2 r4 main rc=0
+2026-12-20 09:54:47 RUN t2 r4 main-aa rc=0
+2026-12-20 09:55:04 RUN t2 r4 split rc=0
+2026-12-20 09:55:37 RUN t2 r4 inert rc=0
+2026-12-20 09:56:09 RUN t2 r5 main-aa rc=0
+2026-12-20 09:56:42 RUN t2 r5 split rc=0
+2026-12-20 09:57:00 RUN t2 r5 inert rc=0
+2026-12-20 09:57:32 RUN t2 r5 main rc=0
+2026-12-20 09:57:32 SHA_OK attempt2-end
+2026-12-20 09:57:33 SESSION_OK attempt=2 session=2
+2026-12-20 09:57:33 GAP wait 1259s
+2026-12-20 10:24:44 QUIET_OK attempt3-pre waited=1580s
+2026-12-20 10:24:44 SHA_OK attempt3-start
+2026-12-20 10:24:44 SESSION_START attempt=3
+2026-12-20 10:25:01 RUN t3 r1 split rc=0
+2026-12-20 10:25:34 RUN t3 r1 inert rc=0
+2026-12-20 10:26:07 RUN t3 r1 main rc=0
+2026-12-20 10:26:24 RUN t3 r1 main-aa rc=0
+2026-12-20 10:26:57 RUN t3 r2 inert rc=0
+2026-12-20 10:27:14 RUN t3 r2 main rc=0
+2026-12-20 10:27:47 RUN t3 r2 main-aa rc=0
+2026-12-20 10:28:20 RUN t3 r2 split rc=0
+2026-12-20 10:28:37 RUN t3 r3 main rc=0
+2026-12-20 10:29:10 RUN t3 r3 main-aa rc=0
+2026-12-20 10:29:42 RUN t3 r3 split rc=0
+2026-12-20 10:30:15 RUN t3 r3 inert rc=0
+2026-12-20 10:30:48 RUN t3 r4 main-aa rc=0
+2026-12-20 10:31:21 RUN t3 r4 split rc=0
+2026-12-20 10:31:38 RUN t3 r4 inert rc=0
+2026-12-20 10:32:11 RUN t3 r4 main rc=0
+2026-12-20 10:32:43 RUN t3 r5 split rc=0
+2026-12-20 10:33:16 RUN t3 r5 inert rc=0
+2026-12-20 10:33:49 RUN t3 r5 main rc=0
+2026-12-20 10:34:06 RUN t3 r5 main-aa rc=0
+2026-12-20 10:34:07 SHA_OK attempt3-end
+2026-12-20 10:34:07 SESSION_OK attempt=3 session=3
+2026-12-20 10:34:07 DRIVE_DONE good=3 attempts=[1 2 3]
+2026-12-20 10:34:07 AGGREGATE rc=0
+2026-12-20 10:34:07 ALL_DONE

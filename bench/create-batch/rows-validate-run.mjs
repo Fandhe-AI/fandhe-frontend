@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { readJsonl } from "../stage-timing/aggregate.mjs";
 
 export const REPS = 300;
-export const CONFIGS = ["main", "main-aa", "batch"];
+export const CONFIGS = ["main", "main-aa", "batch", "split", "inert"];
 
 /** rows-spike.sh の suffix_of と同じ印。 */
 export const suffixOf = (name) => `+spike-${name}`;

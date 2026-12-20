@@ -20,6 +20,8 @@ assert.notEqual(invalidReason([ok()], "main-aa"), null, "main の印は main-aa 
 assert.equal(invalidReason([ok({ version: "0.14.4+spike-main-aa" })], "main-aa"), null);
 assert.equal(invalidReason([ok({ version: "0.14.4+spike-batch" })], "batch"), null);
 assert.notEqual(invalidReason([ok({ version: "0.14.4+spike-batch" })], "main"), null);
+assert.equal(invalidReason([ok({ version: "0.14.4+spike-split" })], "split"), null);
+assert.notEqual(invalidReason([ok({ version: "0.14.4+spike-split" })], "inert"), null);
 assert.notEqual(invalidReason([], "main"), null);
 assert.notEqual(invalidReason([ok(), ok()], "main"), null);
 assert.notEqual(invalidReason([ok({ mode: "marks" })], "main"), null);

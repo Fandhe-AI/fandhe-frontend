@@ -170,6 +170,10 @@ pub use bound_value::BoundValue;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod key_list;
 #[cfg(target_arch = "wasm32")]
+mod row_batch;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod row_record;
+#[cfg(target_arch = "wasm32")]
 mod template_dom;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod template_keyed;
@@ -179,6 +183,8 @@ mod template_list;
 mod template_slot;
 #[cfg(target_arch = "wasm32")]
 pub use key_list::{Iter as KeyListIter, KeyList};
+#[cfg(target_arch = "wasm32")]
+pub use row_batch::RowRecord;
 #[cfg(target_arch = "wasm32")]
 pub use template_dom::{ParsedTemplate, TemplateInstance};
 #[cfg(target_arch = "wasm32")]

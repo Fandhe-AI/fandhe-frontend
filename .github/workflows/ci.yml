@@ -968,6 +968,15 @@ jobs:
           CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --no-default-features --features wasm-bindgen-exports --test owned_dom_headless_xss_browser
           CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --no-default-features --features wasm-bindgen-exports --test owned_dom_headless_browser
 
+      # イシュー #4582: 連続する新規行の一括生成（`fw_build_rows`、wasm-client の `inline_js`）の実ブラウザ統合テスト。
+      # 実 DOM の XSS 回帰（ペイロードが文字として入ること・型違いで一覧が空へ戻ること）を含むため、changed-paths の if は付けない。
+      # 一括の経路は `OwnedRuntime` の既定構成と bench 相当の `--no-default-features` のどちらでも通るため、両方で実行する。
+      - name: Run wasm-full owned-dom row batch browser tests (headless Chrome)
+        if: steps.check-wasm-full.outputs.exists == 'true'
+        run: |
+          CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --test owned_dom_row_batch_browser
+          CHROMEDRIVER="${CHROMEWEBDRIVER}/chromedriver" wasm-pack test --headless --chrome crates/wasm-full --no-default-features --features wasm-bindgen-exports --test owned_dom_row_batch_browser
+
       # イシュー #4462: `OwnedRuntime` の position 配線（配線時の配置・dispatch 後の再配置・global controller）。
       # `position` は既定 on のため既定の feature で対象になる（無効構成ではファイルごとコンパイル対象外）。
       - name: Run wasm-full owned-dom position browser tests (headless Chrome)

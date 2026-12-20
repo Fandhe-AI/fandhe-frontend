@@ -321,6 +321,7 @@ pub fn parse_listening_port(line: &str) -> Option<u16> {
 ///
 /// 接続先ホストを固定しない汎用版は [`send_http_request_to`]（`bind_addr.rs`
 /// が `127.0.0.2` 等の非既定ホストへ接続する際に使う）。
+#[allow(dead_code)]
 pub fn send_http_request(port: u16, method: &str, path: &str) -> String {
     send_http_request_to("127.0.0.1", port, method, path)
 }
@@ -359,6 +360,7 @@ pub fn send_http_request_with_headers(
 /// [`send_http_request`] の接続先ホストを可変化した版。`tests/bind_addr.rs`
 /// が `FANDHE_FRONTEND_BIND_ADDR=127.0.0.2:0` 等、ループバック /8 内の非既定アドレスへの
 /// 到達性を検証するために使う。
+#[allow(dead_code)]
 pub fn send_http_request_to(host: &str, port: u16, method: &str, path: &str) -> String {
     let mut stream = TcpStream::connect((host, port)).expect("must connect to dist-server");
     stream

@@ -16,6 +16,6 @@ publish = false
 # 以下は workspace 内部の path 依存のみ（`cargo metadata` の新規外部パッケージ数への寄与はゼロ）。
 # `structure.toml` の `[directories.xtask] depends_on` と完全一致させること（fw gate が検証する）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.8.0" }
+fandhe-frontend-core = { path = "../core", version = "0.8.1" }
 
 [dev-dependencies]

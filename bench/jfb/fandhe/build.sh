@@ -76,6 +76,17 @@ fi
 # glue と bootstrap を同じ esbuild で minify する（バンドルなし。import 指定子は保たれる）。
 cp "${out_dir}/${out_name}.js" "${work_dir}/glue.js"
 "${esbuild_bin}" "${work_dir}/glue.js" --minify --format=esm --outfile="${out_dir}/${out_name}.js" --allow-overwrite --log-level=warning
+# `inline_js`（wasm-client の `fw_build_rows`）があると wasm-bindgen は `snippets/<crate>-<hash>/inline<n>.js` を出し、
+# glue が相対 import する。同じ esbuild で minify し、glue が import する snippet の実在を確かめる。
+if [ -d "${out_dir}/snippets" ]; then
+  while IFS= read -r snippet_js; do
+    "${esbuild_bin}" "${snippet_js}" --minify --format=esm --outfile="${work_dir}/snippet.min.js" --allow-overwrite --log-level=warning
+    cp "${work_dir}/snippet.min.js" "${snippet_js}"
+  done < <(find "${out_dir}/snippets" -type f -name '*.js' | sort)
+fi
+while IFS= read -r snippet_ref; do
+  [ -f "${out_dir}/${snippet_ref#./}" ] || fail "${out_name}.js imports ${snippet_ref}, but the file is missing under ${out_dir}."
+done < <(grep -o '\./snippets/[A-Za-z0-9._/-]*' "${out_dir}/${out_name}.js" | sort -u)
 sed "s/__WASM_GLUE__/${out_name}.js/" "${script_dir}/bootstrap.js" >"${work_dir}/bootstrap.js"
 "${esbuild_bin}" "${work_dir}/bootstrap.js" --minify --format=esm --outfile="${out_dir}/bootstrap.js" --log-level=warning
 cp "${script_dir}/index.html" "${out_dir}/index.html"

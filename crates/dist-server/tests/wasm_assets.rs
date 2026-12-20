@@ -17,10 +17,12 @@
 //! に対応する、実行時スキップではなくコンパイル時ゲートの選択）。
 #![cfg(wasm_assets_embedded)]
 
+use fandhe_frontend_dist_server::assets::EMBEDDED_ASSETS;
 use fandhe_frontend_dist_server::encoding::AcceptEncoding;
 use fandhe_frontend_dist_server::routes;
 use fandhe_frontend_dist_server::speculation::SpeculationMode;
 use fandhe_frontend_dist_server::wasm_path_remap;
+use fandhe_frontend_dist_server::wasm_stage_cache::snippet_import_paths;
 
 fn route_request(path: &str) -> routes::RouteResponse {
     routes::route_request(path, AcceptEncoding::IDENTITY, SpeculationMode::Off)
@@ -81,6 +83,93 @@ fn unknown_wasm_path_still_returns_404() {
         route_request("/static/wasm/does-not-exist.wasm").status,
         404
     );
+}
+
+/// glue（`fandhe_frontend_wasm_full.js`）が相対 import する `snippets/...` を、配信 URL
+/// （`/static/wasm/` 基準）の一覧として返す。
+fn glue_snippet_urls() -> Vec<String> {
+    let response = route_request("/static/wasm/fandhe_frontend_wasm_full.js");
+    assert_eq!(response.status, 200);
+    let glue = std::str::from_utf8(&response.body).expect("glue JS is valid UTF-8");
+    snippet_import_paths(glue)
+        .into_iter()
+        .map(|relative| format!("/static/wasm/{relative}"))
+        .collect()
+}
+
+#[test]
+fn glue_snippet_imports_are_served_as_javascript() {
+    // イシュー #4582: wasm-client の `inline_js` により、wasm-bindgen は `snippets/<crate>-<hash>/inline0.js` を
+    // 出し、glue が相対 import する。欠けると glue 全体が読み込めず hydrate が動かない。
+    // `<hash>` は JS の内容で変わるため名前は固定せず、glue の import から引く。
+    let urls = glue_snippet_urls();
+    assert!(
+        !urls.is_empty(),
+        "glue JS imports no snippets/ file; if `inline_js` was removed on purpose, update this contract"
+    );
+    for url in &urls {
+        let response = route_request(url);
+        assert_eq!(response.status, 200, "{url}");
+        assert_eq!(
+            response.content_type, "text/javascript; charset=utf-8",
+            "{url}"
+        );
+        assert!(!response.body.is_empty(), "{url}");
+        assert!(
+            std::str::from_utf8(&response.body)
+                .expect("snippet is valid UTF-8")
+                .contains("export "),
+            "{url} is not an ES module"
+        );
+        // 本番モード（release / `force-embed`）では、ハッシュ付き URL（HTML への差し込み用）でも同じ内容で引ける。
+        // 開発モード（debug・`force-embed` なし）はハッシュ付き URL を持たない。
+        #[cfg(any(not(debug_assertions), feature = "force-embed"))]
+        {
+            let entry = EMBEDDED_ASSETS
+                .iter()
+                .find(|asset| asset.path == url)
+                .unwrap_or_else(|| panic!("{url} is not embedded"));
+            let hashed = entry
+                .hashed
+                .unwrap_or_else(|| panic!("{url} has no hashed alias"));
+            assert_eq!(route_request(hashed).body, response.body, "{hashed}");
+        }
+    }
+}
+
+#[test]
+fn snippet_is_served_precompressed_when_the_client_accepts_it() {
+    // 事前圧縮は release / `force-embed` のビルドでだけ付く。付く構成では Content-Encoding と展開後の一致まで確かめ、
+    // 付かない構成（開発ビルド）では無圧縮のまま返ることだけを確かめる。
+    for url in glue_snippet_urls() {
+        let plain = route_request(&url);
+        let accept_br = AcceptEncoding::parse([b"br".as_slice()]);
+        let encoded = routes::route_request(&url, accept_br, SpeculationMode::Off);
+        assert_eq!(encoded.status, 200, "{url}");
+        assert_eq!(encoded.content_type, "text/javascript; charset=utf-8");
+        match encoded.content_encoding {
+            Some(coding) => {
+                assert_eq!(coding, "br", "{url}");
+                assert!(encoded.body.len() < plain.body.len(), "{url}");
+            }
+            None => assert_eq!(encoded.body, plain.body, "{url}"),
+        }
+    }
+}
+
+#[test]
+fn embedded_snippets_are_exactly_the_ones_glue_imports() {
+    // `wasm-assets` に前回の出力が残ると、内容が変わった後も古い `snippets/<crate>-<hash>/` が埋め込まれて配信される。
+    // 埋め込み済みの snippets 一式が glue の import と一致することで、取り残しを検知する。
+    let mut imported = glue_snippet_urls();
+    imported.sort();
+    let mut embedded: Vec<String> = EMBEDDED_ASSETS
+        .iter()
+        .filter(|asset| asset.path.starts_with("/static/wasm/snippets/"))
+        .map(|asset| asset.path.to_string())
+        .collect();
+    embedded.sort();
+    assert_eq!(embedded, imported);
 }
 
 /// WASM バイナリ形式（LEB128 セクション列）を std のみで走査し、custom

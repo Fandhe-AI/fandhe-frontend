@@ -44,18 +44,54 @@ pub fn looks_like_wasm(bytes: &[u8]) -> bool {
     bytes.len() >= 4 && &bytes[..4] == b"\0asm"
 }
 
+/// glue JS が相対 import する `snippets/` 配下のファイル（`wasm_assets_dir` からの相対パス）を、
+/// 出現順・重複なしで返す。
+///
+/// `#[wasm_bindgen(inline_js = ...)]` を持つクレートがあると、`wasm-bindgen` は
+/// `snippets/<crate>-<hash>/inline<n>.js` を出し、glue の先頭で `./snippets/...` を import する。
+/// `<hash>` は crate 名と版で変わるため、固定の名前では参照できない。
+pub fn snippet_import_paths(glue_js: &str) -> Vec<String> {
+    const MARKER: &str = "./snippets/";
+    let mut paths: Vec<String> = Vec::new();
+    let mut rest = glue_js;
+    while let Some(start) = rest.find(MARKER) {
+        let tail = &rest[start..];
+        let end = tail
+            .find(|c: char| matches!(c, '"' | '\'' | '`' | ';') || c.is_whitespace())
+            .unwrap_or(tail.len());
+        let relative = tail[2..end].to_string();
+        if !paths.contains(&relative) {
+            paths.push(relative);
+        }
+        rest = &tail[end..];
+    }
+    paths
+}
+
 /// `wasm_assets_dir` に、`wasm_binary_path` のファイル幹名（`file_stem`）から
 /// 想定される `wasm-bindgen --target web` の 2 大成果物
 /// （`<stem>.js`・`<stem>_bg.wasm`）が両方とも存在し、かつ空ファイルでないかを
-/// 確認する。キャッシュ HIT 判定・`run_wasm_bindgen` 成功確認の両方から使う
-/// 共通ガード（呼び出し元は `build.rs`）。
+/// 確認する。加えて、glue が import する `snippets/` 配下のファイル
+/// （[`snippet_import_paths`]）がすべて空でなく存在することも確認する（欠けると
+/// glue 全体が読み込めない）。キャッシュ HIT 判定・`run_wasm_bindgen` 成功確認の
+/// 両方から使う共通ガード（呼び出し元は `build.rs`）。
 pub fn wasm_assets_look_complete(wasm_assets_dir: &Path, wasm_binary_path: &Path) -> bool {
     let Some(stem) = wasm_binary_path.file_stem().and_then(|s| s.to_str()) else {
         return false;
     };
     let js_path = wasm_assets_dir.join(format!("{stem}.js"));
     let wasm_path = wasm_assets_dir.join(format!("{stem}_bg.wasm"));
-    is_non_empty_file(&js_path) && is_non_empty_file(&wasm_path)
+    if !(is_non_empty_file(&js_path) && is_non_empty_file(&wasm_path)) {
+        return false;
+    }
+    let Ok(glue_js) = fs::read_to_string(&js_path) else {
+        return false;
+    };
+    snippet_import_paths(&glue_js).iter().all(|relative| {
+        // `..` を含む import は出力ディレクトリの外を指すため完全とは扱わない。
+        !relative.split('/').any(|segment| segment == "..")
+            && is_non_empty_file(&wasm_assets_dir.join(relative))
+    })
 }
 
 /// `wasm-bindgen` へ渡す追加フラグ構成を表す fingerprint タグ（固定文字列）。
@@ -217,6 +253,56 @@ mod tests {
         with_temp_dir("assets-empty-artifact", |dir| {
             let wasm_binary_path = dir.join("fandhe_frontend_wasm_full.wasm");
             fs::write(dir.join("fandhe_frontend_wasm_full.js"), b"").unwrap();
+            fs::write(dir.join("fandhe_frontend_wasm_full_bg.wasm"), b"\0asm...").unwrap();
+            assert!(!wasm_assets_look_complete(dir, &wasm_binary_path));
+        });
+    }
+
+    #[test]
+    fn snippet_import_paths_lists_each_snippet_once_in_order() {
+        let glue = "import * as import0 from \"./snippets/crate-0123456789abcdef/inline0.js\";\n\
+                    import { b } from './snippets/other-fedcba9876543210/inline1.js';\n\
+                    import * as again from \"./snippets/crate-0123456789abcdef/inline0.js\";\n\
+                    const u = new URL('x_bg.wasm', import.meta.url);";
+        assert_eq!(
+            snippet_import_paths(glue),
+            vec![
+                "snippets/crate-0123456789abcdef/inline0.js".to_string(),
+                "snippets/other-fedcba9876543210/inline1.js".to_string(),
+            ]
+        );
+        assert!(snippet_import_paths("export function f() {}").is_empty());
+    }
+
+    #[test]
+    fn wasm_assets_look_complete_requires_imported_snippets() {
+        with_temp_dir("assets-snippets", |dir| {
+            let wasm_binary_path = dir.join("fandhe_frontend_wasm_full.wasm");
+            fs::write(
+                dir.join("fandhe_frontend_wasm_full.js"),
+                b"import * as i0 from \"./snippets/c-0123456789abcdef/inline0.js\";",
+            )
+            .unwrap();
+            fs::write(dir.join("fandhe_frontend_wasm_full_bg.wasm"), b"\0asm...").unwrap();
+            // glue が import する snippet が無い間は不完全。
+            assert!(!wasm_assets_look_complete(dir, &wasm_binary_path));
+
+            let snippet_dir = dir.join("snippets").join("c-0123456789abcdef");
+            fs::create_dir_all(&snippet_dir).unwrap();
+            fs::write(snippet_dir.join("inline0.js"), b"export function f() {}").unwrap();
+            assert!(wasm_assets_look_complete(dir, &wasm_binary_path));
+        });
+    }
+
+    #[test]
+    fn wasm_assets_look_complete_rejects_snippet_import_outside_the_directory() {
+        with_temp_dir("assets-snippet-escape", |dir| {
+            let wasm_binary_path = dir.join("fandhe_frontend_wasm_full.wasm");
+            fs::write(
+                dir.join("fandhe_frontend_wasm_full.js"),
+                b"import * as i0 from \"./snippets/../../etc/inline0.js\";",
+            )
+            .unwrap();
             fs::write(dir.join("fandhe_frontend_wasm_full_bg.wasm"), b"\0asm...").unwrap();
             assert!(!wasm_assets_look_complete(dir, &wasm_binary_path));
         });

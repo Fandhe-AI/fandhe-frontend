@@ -9,7 +9,8 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4558: create の束縛点書き込みで重複する同一性判定と前回範囲の読み直しを省く（内部実装のみ、main の 0.14.1 から 0.14.2）。
 # イシュー #4559: create の新規行の前回値バッファを同じ更新内の実績で先に確保する（内部実装のみ、main の 0.14.2 から 0.14.3）。
 # イシュー #4574: #4564・#4565 の効果が計測で確認できず戻す（内部実装のみ、main の 0.14.3 から 0.14.4）。
-version = "0.14.4"
+# イシュー #4582: 連続する新規行をまとめて作る `TemplateList::update_batched` と `RowRecord` を `#[doc(hidden)]` で追加。wasm-bindgen の出力に `snippets/` の JS が増え、`.js`・`.wasm` だけを配置する構成は動かなくなるためマイナーバンプ（main の 0.14.4 から 0.15.0）。
+version = "0.15.0"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"
@@ -22,8 +23,8 @@ categories = ["wasm", "web-programming"]
 # `unsafe` は wasm-bindgen / web-sys の FFI 境界（依存クレート内部・自動生成
 # グルーコード）に限定して許容する（`wasm-full`/`wasm-thin` と同方針）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.8.0" }
-fandhe-frontend-app = { path = "../app", version = "0.4.6" }
+fandhe-frontend-core = { path = "../core", version = "0.8.1" }
+fandhe-frontend-app = { path = "../app", version = "0.4.7" }
 
 # wasm-bindgen と web-sys は wasm32 だけでコンパイルする DOM 操作のモジュール
 # （`dom_build`・`template_dom`・`template_list`・`subtree`・`timer` ほか）

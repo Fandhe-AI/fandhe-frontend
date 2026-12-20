@@ -294,6 +294,7 @@ impl Binding {
     /// [`BoundValue`] だけを受け取り、書き込み先は [`BoundValue::binding`] から取る
     /// （別の `Binding` を併用しない）。通常の属性とテキストは変換せず通す
     /// （出力時のエスケープは書き込み側の責務で、既定エスケープ経路を使う）。
+    #[inline(always)]
     pub fn checked<'b, 'v>(&'b self, value: &'v str) -> Option<BoundValue<'b, 'v>> {
         bound::check(self, value)
     }
@@ -325,6 +326,7 @@ mod bound {
         }
     }
 
+    #[inline(always)]
     pub(super) fn check<'b, 'v>(
         binding: &'b Binding,
         value: &'v str,

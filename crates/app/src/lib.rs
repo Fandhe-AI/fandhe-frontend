@@ -196,6 +196,7 @@ pub const HYDRATE_JS_PATH: &str = "/static/hydrate.js";
 
 /// [`HYDRATE_JS`] が import する WASM 一式（wasm-bindgen glue と WASM 本体）の URL パス。
 /// dist-server は配信するが、SSG の出力には含まれない。静的ホスティングでは利用者がこの配置で用意する。
+/// glue が相対 import する `snippets/` も含めて出力先を丸ごと配置する（不足は `ssg::missing_hydrate_dependencies` が返す）。
 pub const HYDRATE_DEPENDENCY_PATHS: [&str; 2] = [
     "/static/wasm/fandhe_frontend_wasm_full.js",
     "/static/wasm/fandhe_frontend_wasm_full_bg.wasm",
