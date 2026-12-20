@@ -1,5 +1,10 @@
 // judge.mjs の自己テスト（素の node 実行）。作ったデータで、中間判定（打ち切り・追加・境目・A/A の無効）と、採用・不合格・未確定のそれぞれを確かめる。
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ADOPT, CANDIDATES, PLAN, STOP, VANILLA_CLEAR, VANILLA_SKIP } from "./config.mjs";
 import { adopt, afterUnsettled, dataProblem, interim, lowerBound, nextStep, parse, renderAdopt, safetyOf, sessionMedians, upperBound, vanillaGate } from "./judge.mjs";
 import { readBaseline } from "./safety-record.mjs";
@@ -191,7 +196,7 @@ assert.match(renderAdopt(ar), /Brotli 合計（all \/ base \/ leptos）: 34000 \
 assert.match(renderAdopt(ar), /参考: 上端/);
 assert.match(renderAdopt(ar, { aaIdentical: true }), /同一バイト。A\/A は、測り方と順番のばらつきの確認/);
 assert.match(renderAdopt(ar, { aaIdentical: false }), /バイト列が違う/);
-assert.doesNotMatch(renderAdopt(ar, { relaxed: true }), /adopt|悪化なし|continue|skip/, "試走では判定を出さない");
+assert.doesNotMatch(renderAdopt(adopt(adoptRuns(good), { ...ok, relaxed: true })), /adopt|悪化なし|continue|skip/, "試走では判定を出さない");
 const stoppedText = renderAdopt(adopt(adoptRuns({ ...good, all: { create: [0.1, 0] } }), ok));
 assert.match(stoppedText, /中間判定（最初の 2 セッション）: stop（この回数では基準に届く見込みが低く、打ち切った/);
 assert.match(stoppedText, /判定: stopped（.*採用しない）/);
@@ -204,4 +209,46 @@ assert.throws(() => parse(["final", "--dir", "x", "--precheck", "ok"]), /--recor
 assert.throws(() => parse(["final", "--dir", "x", "--record", "r", "--precheck", "maybe"]), /ok\|fail/);
 assert.throws(() => parse(["interim", "--unknown", "x"]), /unknown/);
 assert.throws(() => parse(["screen", "--dir", "x"]), /usage/);
+
+// ---- 回数の固定（§70）----
+// どれだけ速くても、5 ラウンド・3 セッションまで以外のデータからは採否を出さない。
+for (const [n, rounds] of [[6, 2], [9, 3], [20, 5], [30, 10], [15, 1]]) {
+  assert.throws(() => adopt(adoptRuns(good, n), { ...ok, rounds }), /not the fixed plan/, `n=${n} rounds=${rounds}`);
+  const t = adopt(adoptRuns(good, n), { ...ok, rounds, relaxed: true });
+  assert.equal(t.decision, "relaxed");
+  assert.match(renderAdopt(t), /^\*\*RELAXED/);
+  assert.doesNotMatch(renderAdopt(t), /adopt|continue|skip|悪化なし/);
+}
+{
+  const dir = mkdtempSync(join(tmpdir(), "cr-judge-"));
+  try {
+    const full = (name, hyd) => {
+      const s = (v) => ({ op_ms: Array(300).fill(v), layout_ms: Array(300).fill(1) });
+      const one = raw(name, hyd ? "h" : "m", { reps: 300 });
+      return JSON.stringify({ ...one, ops: Object.fromEntries(Object.keys(one.ops).map((o) => [o, s(o === "create" && name === "all" ? 0.9 : 1)])) });
+    };
+    const cli = (n, cmd, ...args) => {
+      for (const c of ADOPT) writeFileSync(join(dir, `${c}.jsonl`), `${full(c)}\n`.repeat(n));
+      for (const c of HY) writeFileSync(join(dir, `${c}.jsonl`), `${full(c.slice(2), true)}\n`.repeat(n));
+      writeFileSync(join(dir, "build.json"), JSON.stringify({ sizes: sizes(40000), patches: { all: "abc" } }));
+      writeFileSync(join(dir, "record.json"), JSON.stringify(good6));
+      const extra = cmd === "final" ? ["--precheck", "ok", "--record", join(dir, "record.json")] : [];
+      return spawnSync(process.execPath, [fileURLToPath(new URL("./judge.mjs", import.meta.url)), cmd, "--dir", dir, ...extra, ...args], { encoding: "utf8" });
+    };
+    assert.match(cli(15, "final").stdout, /判定: adopt/);
+    assert.equal(cli(10, "interim").stdout, "continue\n");
+    for (const [n, cmd, ...args] of [[6, "final", "--rounds", "2"], [20, "final"], [4, "interim", "--rounds", "2"], [15, "interim"], [5, "interim"]]) {
+      const bad = cli(n, cmd, ...args);
+      assert.deepEqual([bad.status, bad.stdout], [1, ""], `${cmd} n=${n}`);
+      assert.match(bad.stderr, /not the fixed plan/);
+    }
+    const trial = cli(6, "final", "--rounds", "2", "--relaxed");
+    assert.equal(trial.status, 0, trial.stderr);
+    assert.match(trial.stdout, /^\*\*RELAXED[^]*判定: 出さない/);
+    assert.doesNotMatch(trial.stdout, /adopt/);
+    assert.match(cli(4, "interim", "--rounds", "2", "--relaxed").stdout, /^RELAXED /);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 console.log("ok: judge");

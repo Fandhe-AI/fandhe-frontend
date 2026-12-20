@@ -7,7 +7,8 @@
 //
 // <agg> の <構成>.jsonl は 1 行 = 1 ラン（セッション, ラウンド順）。差は同じラウンドの対で取り、両側の正確な符号検定をかける。
 // h-<構成>.jsonl は引き継いだ行の update、build.json は build-info.mjs の出力。
-// --relaxed・--rounds は手元の試走用。--relaxed は表だけを出し、判定は出さない。
+// --relaxed・--rounds は手元の試走用。--relaxed は RELAXED の印と表だけを出し、判定は出さない。
+// --relaxed が無ければ正式な判定で、§70 で固定した回数（5 ラウンド、中間は 2 セッション、最後は 3 セッションまで）と違うデータは終了コード 1 で拒否する。
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -94,6 +95,17 @@ export function vanillaGate(allRuns, action, rounds = PLAN.rounds) {
 
 // ---- 採否 ----
 
+/**
+ * 正式な判定に使ってよい回数か。理由を返し、問題が無ければ null。
+ * 中間は 2 セッションちょうど、最後は 3 セッションまで。最後で 3 に満たないときは、打ち切り・無効・未確定のどれかにしかならない（adopt）。
+ */
+export function planProblem(allRuns, rounds, { interimOnly = false } = {}) {
+  if (rounds !== PLAN.rounds) return `rounds is ${rounds}, not ${PLAN.rounds}`;
+  const n = Math.max(...Object.values(allRuns).map((r) => r.length));
+  if (interimOnly) return n === PLAN.interim * rounds ? null : `interim needs exactly ${PLAN.interim} sessions (${PLAN.interim * rounds} runs), got ${n}`;
+  return n <= PLAN.sessions * rounds ? null : `more than ${PLAN.sessions} sessions (${n} runs)`;
+}
+
 /** 1 つの操作の非退行（§69.4 と同じ形）。d は all − base（正なら all が遅い）。verdict: ok | slower | undecided。open（悪化を否定できない）は参考で、判定に使わない。 */
 export function nonreg(label, [base, aa, all], op) {
   const judge = (pick, min) => {
@@ -124,12 +136,15 @@ export function safetyOf(precheck, record, patchSha) {
 }
 
 /**
- * 採否（規則 0〜6）。ext = { sizes: {base, all} | null, safety: "ok" | "fail" | null, safetyWhy, rounds }。
+ * 採否（規則 0〜6）。ext = { sizes: {base, all} | null, safety: "ok" | "fail" | null, safetyWhy, rounds, relaxed }。
+ * 正式な判定は、§70 で固定した回数と違えば例外にする。relaxed（試走）は回数を問わず、decision は必ず "relaxed" になる。
  * 中間判定も同じデータから計算し直すので、途中の判断と食い違わない。
  * decision: adopt | reject | stopped | undecided。fails の kind（regression | payload | effect | safety）は外す手順（nextStep）が使う。
  */
 export function adopt(allRuns, ext = {}) {
   const rounds = ext.rounds ?? PLAN.rounds;
+  const wrong = ext.relaxed ? null : planProblem(allRuns, rounds);
+  if (wrong) throw new Error(`not the fixed plan (§70): ${wrong}`);
   const look = interim(allRuns, rounds);
   // 打ち切り・無効のときは、中間までのデータだけで表を作る。
   const runs = look.action === "stop" || look.action === "invalid" ? firstRows(allRuns, look.n) : allRuns;
@@ -154,6 +169,7 @@ export function adopt(allRuns, ext = {}) {
   const layout = diff(runs.base, runs.all, layoutMean("create"));
   const sizes = ext.sizes ?? null;
   const out = { n, interim: look, gate: vanillaGate(allRuns, look.action, rounds), op, total, perSession, aaOp, aaTotal, nonregs, vanilla, layout, sizes, safety: ext.safety ?? null, safetyWhy: ext.safetyWhy ?? "", fails: [] };
+  if (ext.relaxed) return { ...out, decision: "relaxed", reason: "試走なので判定しない" };
   const undecided = (cause, reason) => ({ ...out, decision: "undecided", cause, reason: `${reason}（未確定。採用しない）` });
   if (ext.safety === "fail") return { ...out, fails: [{ kind: "safety", label: "安全面" }], decision: "reject", reason: `安全面: ${ext.safetyWhy || "検査に落ちた"}。数値より優先する` };
   if (look.action === "invalid") return undecided("aa", `中間の時点で、${look.reason}`);
@@ -204,15 +220,17 @@ export function afterUnsettled(result, previous = null) {
 
 const cell = (s) => `${fmt(s.median)} [${fmt(s.range[0])}, ${fmt(s.range[1])}]（${s.pos}/${s.neg}、p=${fmt(s.p, 4)}）`;
 const VERDICT = { ok: "悪化なし", slower: "悪化", undecided: "判定なし" };
+const RELAXED_HEAD = "**RELAXED: 規則を緩めた試走で、計測ではない。以下の値を判定に使わない。**";
 const RELAXED = "- 判定: 出さない（試走。回数・静かさ・構成のどれかを緩めているので、値を結論に使わない）";
 
 const aaNote = (identical) =>
   identical === null ? [] : ["", identical ? "- base-aa は base と同一バイト。A/A は、測り方と順番のばらつきの確認になる" : "- base-aa は base とバイト列が違う。A/A には、ビルドの違いによる差も含まれる"];
 
-export function renderAdopt(r, { relaxed = false, aaIdentical = null } = {}) {
+export function renderAdopt(r, { aaIdentical = null } = {}) {
+  const relaxed = r.decision === "relaxed";
   // 非退行の読みは採否の一部なので、最大まで測ったときだけ出す。
   const judged = !relaxed && r.interim.action === "continue";
-  const L = [`n（ラウンドの対）= ${r.n}`, "", "| 比較（差 base − all、正なら all が速い） | 中央値 [範囲] ms（正/負、p） | 閾値 |", "|---|---|---|"];
+  const L = [...(relaxed ? [RELAXED_HEAD, ""] : []), `n（ラウンドの対）= ${r.n}`, "", "| 比較（差 base − all、正なら all が速い） | 中央値 [範囲] ms（正/負、p） | 閾値 |", "|---|---|---|"];
   L.push(`| create_op | ${cell(r.op)} | ${THRESH.createOp} |`, `| create 合計 | ${cell(r.total)} | ${THRESH.create} |`);
   L.push(`| A/A create_op（base-aa − base） | ${cell(r.aaOp)} | ${THRESH.createOp} |`, `| A/A create 合計（base-aa − base） | ${cell(r.aaTotal)} | ${THRESH.create} |`, `| 参考: layout_ms | ${cell(r.layout)} | - |`, ...aaNote(aaIdentical));
   L.push("", `- create 合計のセッションごとの中央値: ${r.perSession.map((m) => fmt(m)).join(", ")}`);
@@ -282,18 +300,20 @@ function main(argv) {
   }
   if (o.cmd === "interim") {
     const runs = load(ADOPT);
+    const wrong = o.relaxed ? null : planProblem(runs, o.rounds, { interimOnly: true });
+    if (wrong) throw new Error(`not the fixed plan (§70): ${wrong}`);
     const r = interim(runs, o.rounds);
     if (r.action === "short") throw new Error(`interim needs ${PLAN.interim} sessions: ${r.reason}`);
-    const out = { ...r, vanilla: vanillaGate(runs, r.action, o.rounds) };
+    const out = { ...(o.relaxed ? { relaxed: true } : {}), ...r, vanilla: vanillaGate(runs, r.action, o.rounds) };
     if (o.json) writeFileSync(o.json, `${JSON.stringify(out, null, 2)}\n`);
-    console.log(r.action);
+    console.log(o.relaxed ? `RELAXED ${r.action}` : r.action);
     return;
   }
   const buildFile = join(o.dir, "build.json");
   const { sizes = null, patches = {}, aaIdentical = null } = existsSync(buildFile) ? readJson(buildFile) : {};
   const runs = load([...ADOPT, ...HYDRATED.map((c) => `h-${c}`)]);
-  const r = adopt(runs, { sizes, rounds: o.rounds, ...safetyOf(o.precheck, existsSync(o.record) ? readJson(o.record) : null, patches.all) });
-  console.log(renderAdopt(r, { relaxed: o.relaxed, aaIdentical }));
+  const r = adopt(runs, { sizes, rounds: o.rounds, relaxed: o.relaxed, ...safetyOf(o.precheck, existsSync(o.record) ? readJson(o.record) : null, patches.all) });
+  console.log(renderAdopt(r, { aaIdentical }));
   if (o.json && !o.relaxed) writeFileSync(o.json, `${JSON.stringify({ decision: r.decision, cause: r.cause ?? null, reason: r.reason, interim: r.interim.action, vanilla: r.gate.verdict, patches, n: r.n, fails: [...new Set(r.fails.map((f) => f.kind))] }, null, 2)}\n`);
 }
 

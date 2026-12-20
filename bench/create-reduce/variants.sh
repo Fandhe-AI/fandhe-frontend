@@ -23,6 +23,8 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
 patch_dir="${CR_PATCH_DIR:-${script_dir}/patches}"
 tested="${patch_dir}/TESTED"
+# shellcheck source=patch-record.sh
+. "${script_dir}/patch-record.sh"
 hyd_app="bench/batch-dist-effect"
 
 usage() { echo "usage: variants.sh check|build|safety|test parts|adopt, or record adopt" >&2; exit 2; }
@@ -59,15 +61,21 @@ require_patches() {
 }
 # all は、セキュリティ監査に合格した版（patches/AUDITED の sha256）だけを計測に使う。
 require_audited() { # <パッチのファイル>
-  grep -qxF "$(sha "$1")  all" "${patch_dir}/AUDITED" 2>/dev/null || { echo "error: all.patch ($(sha "$1")) is not the audited version in patches/AUDITED." >&2; exit 1; }
+  patch_recorded "$1" all "${patch_dir}/AUDITED" || { echo "error: all.patch ($(sha "$1")) is not the audited version in patches/AUDITED." >&2; exit 1; }
 }
 require_hyd() {
   [ -f "${repo_root}/${hyd_app}/app/build.sh" ] && [ -f "${repo_root}/${hyd_app}/run-hydrated.mjs" ] && [ -f "${repo_root}/${hyd_app}/check-opt.mjs" ] ||
     { echo "error: ${hyd_app}/ (#4593) is not in this tree. Merge main first." >&2; exit 1; }
 }
 
+# テストの記録は、当てたパッチ（applied_sha）に対するもの。テストの間に元のパッチか写しが変わっていれば、記録せずに止める。
+require_unchanged() { # <構成>
+  patch_unchanged "${applied_sha}" "${tmp}/applied.patch" "${patch_dir}/$1.patch" ||
+    { echo "error: $1.patch changed while it was being tested; nothing was recorded." >&2; exit 1; }
+}
+
 # パッチが触ってよいのは crates/ の中だけ。計測アプリ・依存・build.rs は変えさせない（構成の差を製品コードだけに保つ）。
-verify_patch_paths() {
+verify_patch_paths() { # <構成> <パッチのファイル>
   local n="$1" f bad=0
   while IFS= read -r f; do
     case "${f}" in
@@ -76,7 +84,7 @@ verify_patch_paths() {
       *) bad=1 ;;
     esac
     echo "error: ${n}.patch touches ${f} (only crates/ sources are allowed)." >&2
-  done < <(git apply --numstat "${patch_dir}/${n}.patch" | cut -f3)
+  done < <(git apply --numstat "$2" | cut -f3)
   [ "${bad}" -eq 0 ] || exit 1
 }
 
@@ -99,12 +107,12 @@ prepare_work() {
   # 展開先を独立した repo にする（親の作業ツリー配下だと git apply が対象外パスを黙って飛ばす）。
   git -C "${w}" init -q
   if has_patch "${name}"; then
-    verify_patch_paths "${name}"
     # 写しを 1 つ作り、照合・適用・記録を同じ中身で行う。
     cp "${patch_dir}/${name}.patch" "${tmp}/applied.patch"
+    applied_sha="$(patch_sha "${tmp}/applied.patch")" || { echo "error: ${name}.patch: sha256 could not be computed." >&2; exit 1; }
+    verify_patch_paths "${name}" "${tmp}/applied.patch"
     case "${cmd}:${name}" in test:* | record:*) ;; *:all) require_audited "${tmp}/applied.patch" ;; esac
     git -C "${w}" apply "${tmp}/applied.patch"
-    applied_sha="$(sha "${tmp}/applied.patch")"
   fi
   # test・record は target を使い回す。展開したファイルはコミット時刻のままなので、今の時刻にしないと cargo が前の構成のビルドを使ってしまう。
   [ "${tree}" != full ] || find "${w}/crates" -type f -exec touch {} +
@@ -197,7 +205,7 @@ case "${cmd}" in
     while IFS= read -r n; do
       if ! has_patch "${n}"; then echo "ok: ${n} (no patch)"; continue; fi
       prepare_work "${n}" "${tmp}" csr
-      if grep -qF "$(sha "${patch_dir}/${n}.patch")  ${n}" "${tested}" 2>/dev/null; then t="tested"; else t="NOT tested"; fi
+      if patch_recorded "${patch_dir}/${n}.patch" "${n}" "${tested}"; then t="tested"; else t="NOT tested"; fi
       echo "ok: ${n} applies to ${BASE:0:9} (${t})"
     done < <(names "${stage}")
     ;;
@@ -239,8 +247,9 @@ case "${cmd}" in
         cargo clippy "${pkgs[@]}" --locked --all-targets -- -D warnings
         cargo clippy "${wasm_pkgs[@]}" --locked --all-targets --target wasm32-unknown-unknown -- -D warnings
       ) </dev/null
+      require_unchanged "${n}"
       touch "${tested}"
-      { grep -v "  ${n}\$" "${tested}" || true; echo "$(sha "${patch_dir}/${n}.patch")  ${n}"; } | LC_ALL=C sort -k2 > "${tested}.new"
+      { grep -v "  ${n}\$" "${tested}" || true; echo "${applied_sha}  ${n}"; } | LC_ALL=C sort -k2 > "${tested}.new"
       mv "${tested}.new" "${tested}"
       echo "tested: ${n}"
     done < <(names "${stage}")
@@ -274,8 +283,8 @@ case "${cmd}" in
     phase browser-min "${wasm[@]}" -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports "${min[@]}"
     phase browser-nav-xss "${wasm[@]}" -p fandhe-frontend-wasm-full --test nav_browser -- xss_payload_item
     record="${patch_dir}/all.safety.json"
-    patch="${patch_dir}/all.patch"
-    if [ "${name}" = base ]; then record="${script_dir}/safety-baseline.json"; patch="-"; fi
+    patch="${tmp}/applied.patch"
+    if [ "${name}" = base ]; then record="${script_dir}/safety-baseline.json"; patch="-"; else require_unchanged all; fi
     node "${script_dir}/safety-record.mjs" --name "${name}" --base "${BASE}" --patch "${patch}" --chrome "$("${CHROMEDRIVER}" --version | awk '{print $2}')" "${phases[@]}" --out "${record}"
     ;;
 esac

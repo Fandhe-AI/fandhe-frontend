@@ -1,7 +1,8 @@
 // variants.sh・session.sh が、足りないもの・許さないものを黙って飛ばさずに止まることを確かめる（素の node 実行。ビルドもブラウザも使わない）。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,6 +87,27 @@ try {
   assert.equal(r.status, 1);
   assert.equal(r.stdout, "");
   assert.match(r.stderr, /working tree: not clean/);
+
+  // テスト・安全面の記録は、当てたパッチの sha256 で残す。テストの間に元のパッチが変わったら記録しない（cargo などは代役）。
+  const pd = join(dir, "pd");
+  mkdirSync(pd);
+  const sha = (f) => createHash("sha256").update(readFileSync(f)).digest("hex");
+  for (const tool of ["wasm-bindgen-test-runner", "chromedriver"]) writeFileSync(join(bin, tool), "#!/bin/sh\necho x 155.0.1.2\n", { mode: 0o755 });
+  writeFileSync(join(bin, "cargo"), '#!/bin/sh\n[ -z "${STUB_EDIT:-}" ] || echo "# edited" >> "${STUB_EDIT}"\n', { mode: 0o755 });
+  for (const [cmd, stage, name, out] of [["test", "parts", "F-keys", "TESTED"], ["record", "adopt", "all", "all.safety.json"]]) {
+    const p = join(pd, `${name}.patch`);
+    writeFileSync(p, patchOf("crates/wasm-client/src/zz_probe.rs"));
+    const go = (over) => run("variants.sh", [cmd, stage], { PATH: `${bin}:${env.PATH}`, CHROMEDRIVER: join(bin, "chromedriver"), CR_PATCH_DIR: pd, CR_ONLY: name, ...over });
+    r = go({ STUB_EDIT: p });
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /changed while it was being tested; nothing was recorded/);
+    assert.ok(!existsSync(join(pd, out)), `${cmd}: 記録しない`);
+    writeFileSync(p, patchOf("crates/wasm-client/src/zz_probe.rs"));
+    r = go();
+    const text = readFileSync(join(pd, out), "utf8");
+    if (cmd === "test") assert.equal(text, `${sha(p)}  F-keys\n`, r.stderr);
+    else assert.equal(JSON.parse(text).patch, sha(p));
+  }
 
   // 回転: 1 ラウンドに全構成が 1 回ずつ、15 ラウンドで各構成が各位置に 3〜4 回来る。
   const order = run("session.sh", [join(dir, "out")], { CR_PRINT_ORDER: "1" }).stdout.trim().split("\n").map((l) => l.split(" "));

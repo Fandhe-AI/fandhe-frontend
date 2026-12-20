@@ -134,8 +134,12 @@ export function parse(argv) {
   return [runs, ext];
 }
 
-/** 集計に入れてよいデータか（bench/run-data.mjs）。理由を返し、問題が無ければ null。 */
-export const dataProblem = (runs) => runsProblem(runs, { rounds: 5, invalid: (run, name, kind) => invalidReason([run], name, kind) });
+/** 集計に入れてよいデータか（bench/run-data.mjs）。5 ラウンド × 3 セッション（§69.4）より多いデータも拒む。理由を返し、問題が無ければ null。 */
+export function dataProblem(runs) {
+  const why = runsProblem(runs, { rounds: 5, invalid: (run, name, kind) => invalidReason([run], name, kind) });
+  if (why) return why;
+  return runs.batch.length <= 15 ? null : `${runs.batch.length} runs is more than 3 sessions of 5 rounds`;
+}
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {

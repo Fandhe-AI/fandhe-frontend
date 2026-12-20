@@ -103,6 +103,7 @@ const problem = (change) => { const runs = valid(); change(runs); return dataPro
 assert.equal(problem(() => {}), null);
 assert.match(problem((r) => r.rowwise.pop()), /rowwise has 14 runs, not 15/);
 assert.match(problem((r) => CONFIGS.forEach((c) => r[c].pop())), /14 runs is not a multiple of 5/);
+assert.match(problem((r) => CONFIGS.forEach((c) => r[c].push(...r[c].slice(0, 5)))), /20 runs is more than 3 sessions/);
 assert.match(problem((r) => { r.batch = r["batch-aa"]; }), /batch run 1: version/);
 assert.match(problem((r) => { r["h-rowwise"][3].rows_ok = false; }), /h-rowwise run 4: rows_ok/);
 assert.match(problem((r) => { r["h-batch"][2].notes = "chrome 156.0.0.1"; }), /h-batch run 3: chrome 156/);
