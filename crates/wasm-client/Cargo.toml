@@ -23,7 +23,7 @@ categories = ["wasm", "web-programming"]
 # `unsafe` は wasm-bindgen / web-sys の FFI 境界（依存クレート内部・自動生成
 # グルーコード）に限定して許容する（`wasm-full`/`wasm-thin` と同方針）。
 [dependencies]
-fandhe-frontend-core = { path = "../core", version = "0.8.0" }
+fandhe-frontend-core = { path = "../core", version = "0.8.1" }
 fandhe-frontend-app = { path = "../app", version = "0.4.6" }
 
 # wasm-bindgen と web-sys は wasm32 だけでコンパイルする DOM 操作のモジュール

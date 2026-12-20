@@ -150,7 +150,7 @@ version = "0.5.72"
 
 [[package]]
 name = "fandhe-frontend-core"
-version = "0.8.0"
+version = "0.8.1"
 
 [[package]]
 name = "fandhe-frontend-dist-server"
