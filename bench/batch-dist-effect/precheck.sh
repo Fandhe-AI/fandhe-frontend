@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # bench/batch-dist-effect/precheck.sh: ビルド直後の決定的な確認（#4593）。時間は測らない。
+# - 3 構成とも pin の版の wasm-opt を通したビルドであること（BENCH_SKIP_WASM_OPT=1 のビルドは不合格）
 # - 配布する wasm に公開名・イベント配線・一括の JS の import が残っていること（LTO で消えていない）、
 #   関数名つきの wasm に Bench・Side それぞれの反映・新規行の挿入の関数があること（更新箇所が 2 つ以上）
 # - batch と batch-aa は同じ wasm、rowwise だけ違うこと
@@ -15,6 +16,10 @@ O="${2:?usage: precheck.sh <build-dir> <out-dir>}"
 mkdir -p "${O}"
 rc=0
 fail() { echo "FAIL: $*" >&2; rc=1; }
+
+# shellcheck source=../wasm-opt-pin.sh
+. "${repo_root}/bench/wasm-opt-pin.sh"
+node "${script_dir}/check-opt.mjs" "${D}" "${WASM_OPT_EXPECTED_VERSION}" batch batch-aa rowwise > "${O}/opt.log" || fail "wasm_opt is not the pinned version"
 
 for c in batch batch-aa rowwise; do
   node "${script_dir}/wasm-surface.mjs" --check "${D}/${c}/fandhe_bench_bg.wasm" > "${O}/surface-${c}.json" || fail "surface ${c}"

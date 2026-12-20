@@ -29,6 +29,7 @@ release 設定は `templates/app/wasm`・`examples/interactive-view-transitions/
 | `wasm-surface.mjs`・`wasm-funcs.mjs` | 配布する wasm に入口が残っていること、関数名つきの wasm に `Bench`・`Side` それぞれの経路があること |
 | `run-hydrated.mjs` | 引き継いだ行の update の計測（`reset` → `update` を繰り返す。`bench/stage-timing/run.mjs` は clear・create から始めるため使えない） |
 | `session.sh` | 静かさの確認・ビルド・セッション（構成 × 5 ラウンド、回転）・無効判定・判定まで |
+| `check-opt.mjs` | 全構成が pin の版の wasm-opt を通したビルドかの確認（省略したビルドは計測に進めない） |
 | `validate-run.mjs`・`judge.mjs` | 無効ランの判定、判定規則の実装（`create-batch/rows-judge.mjs` の符号検定・しきい値・集計を借りる） |
 | `*.test.mjs` | 純関数の自己テスト（ブラウザ・ビルド不要） |
 

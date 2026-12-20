@@ -122,8 +122,8 @@ async function main() {
     const line = JSON.stringify(result);
     if (args.out) appendFileSync(args.out, `${line}\n`);
     else console.log(line);
-    if (!rowsOk || !escapeOk || !adopted.main || !adopted.side) {
-      console.error("[run-hydrated] validation failed (rows_ok / escape_ok / adopted)");
+    if (!rowsOk || !escapeOk || ![adopted, stillAdopted].every((x) => x.main && x.side)) {
+      console.error("[run-hydrated] validation failed (rows_ok / escape_ok / adopted / adopted_after)");
       process.exitCode = 1;
     }
   } finally {
