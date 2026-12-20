@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# bench/create-batch/rows-session.sh: create の行の一括生成（rows.patch）を測る 3 構成のセッションを、静かさの確認つきで回す計測ドライバー（#4575）。
+# bench/create-batch/rows-session.sh: create の行の一括生成を測るセッションを、静かさの確認つきで回す計測ドライバー（#4575・#4582）。
+# - 構成: ROWS_SET=batch（既定）は main・main-aa・batch、ROWS_SET=split は main・main-aa・split・inert
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/create-batch/rows-session.sh <出力ディレクトリ>
+#   ROWS_PRINT_ORDER=1 なら計測せず、3 セッション × 5 ラウンドの構成の順だけを出す
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt（ビルド直後の確認に合格したときだけ書く）のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
-# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と judge.md）
-# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に失敗
+# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と judge.md）、raw-wasm/（計測したビルドの関数名つきの wasm。rows-wasm-diff.mjs の入力）
+# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に失敗、7 = ビルドの sha が build-sha.txt と合わない（間隔を待たずに止める）
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -13,15 +15,45 @@ OUT="${1:?usage: rows-session.sh <out-dir>}"
 RAW="${OUT}/raw"
 EV="${RAW}/events.log"
 QL="${RAW}/quiet.log"
-D="${repo_root}/bench/.tmp/create-rows"
+export ROWS_SET="${ROWS_SET:-batch}"
+# 1 ラウンドのラン（構成）。回転は「採れたセッション数 × 5 + ラウンド − 1」を構成数で割った余り。
+# 15 ラウンドで、3 構成なら各位置に 5 回ずつ、4 構成なら 4 回ずつ（構成ごとに 1 つの位置だけ 3 回）来る。
+case "${ROWS_SET}" in
+  batch)
+    RUNS=(main main-aa batch)
+    D="${repo_root}/bench/.tmp/create-rows"
+    ;;
+  split)
+    RUNS=(main main-aa split inert)
+    D="${repo_root}/bench/.tmp/create-rows-split"
+    ;;
+  *)
+    echo "error: ROWS_SET must be batch or split." >&2
+    exit 2
+    ;;
+esac
+# leptos の合計 gzip（規則 4 の上限）。
+LEPTOS_GZIP=41572
 WAIT_BUDGET_S=14400
 GAP_S=1260
 waited="${WAITED_S:-0}"
-mkdir -p "${RAW}" "${OUT}/agg"
-
-# 1 ラウンドのラン（構成）。回転は「採れたセッション数 × 5 + ラウンド − 1」を 3 で割った余りで、15 ラウンドで各構成が各位置に 5 回ずつ来る。
-RUNS=(main main-aa batch)
 rot_base=0
+
+# ラウンド $1 の $2 番目（0 始まり）に走らせる構成。
+spec_at() { echo "${RUNS[$((($2 + rot_base + $1 - 1) % ${#RUNS[@]}))]}"; }
+
+if [ "${ROWS_PRINT_ORDER:-0}" = 1 ]; then
+  for s in 0 1 2; do
+    rot_base=$((s * 5))
+    for k in 1 2 3 4 5; do
+      line=""
+      for ((i = 0; i < ${#RUNS[@]}; i++)); do line="${line} $(spec_at "${k}" "${i}")"; done
+      echo "${line# }"
+    done
+  done
+  exit 0
+fi
+mkdir -p "${RAW}" "${OUT}/agg"
 
 ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
 
@@ -71,6 +103,8 @@ sha_ok() {
   if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
 }
+# 合わなければ、以後の試行も同じビルドを測れないので止める。
+require_sha() { sha_ok "$1" || { ev "SHA_ABORT $1"; exit 7; }; }
 
 # one_run <attempt> <round> <構成> <sfx>: 0 = 有効、1 = 静かさに当たった、2 = 無効
 one_run() {
@@ -94,7 +128,7 @@ one_run() {
 round() {
   local a="$1" k="$2" sfx="$3" n="${#RUNS[@]}" i r spec
   for ((i = 0; i < n; i++)); do
-    spec="${RUNS[$(((i + rot_base + k - 1) % n))]}"
+    spec="$(spec_at "${k}" "${i}")"
     one_run "${a}" "${k}" "${spec}" "${sfx}"; r=$?
     if [ "${r}" -eq 2 ]; then
       one_run "${a}" "${k}" "${spec}" "${sfx}-redo"; r=$?
@@ -122,6 +156,7 @@ assemble() {
 
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"
+  require_sha reuse
 else
 gate pre-build
 ev "BUILD_START"
@@ -129,6 +164,8 @@ if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${scrip
   ev "BUILD_FAIL"; exit 4
 fi
 ev "BUILD_DONE"
+mkdir -p "${OUT}/raw-wasm"
+if ! cp "${D}-raw/"*.wasm "${OUT}/raw-wasm/"; then ev "BUILD_FAIL (raw wasm)"; exit 4; fi
 if ! bash "${script_dir}/rows-precheck.sh" "${D}" "${OUT}/precheck" > "${RAW}/precheck.log" 2>&1; then
   ev "PRECHECK_FAIL"; exit 6
 fi
@@ -152,7 +189,7 @@ for ((a = start_attempt; a <= 5; a++)); do
     [ "${need}" -gt 0 ] && { ev "GAP wait ${need}s"; sleep "${need}"; }
   fi
   gate "attempt${a}-pre"
-  sha_ok "attempt${a}-start" || { last_end=$(date +%s); ev "SESSION_DISCARD attempt=${a} (sha)"; continue; }
+  require_sha "attempt${a}-start"
   ev "SESSION_START attempt=${a}"
   rot_base=$((${#good[@]} * 5))
   fail=0
@@ -174,7 +211,8 @@ for ((a = start_attempt; a <= 5; a++)); do
     done
   fi
   last_end=$(date +%s)
-  if [ "${fail}" -eq 0 ] && sha_ok "attempt${a}-end"; then
+  require_sha "attempt${a}-end"
+  if [ "${fail}" -eq 0 ]; then
     good+=("${a}")
     ev "SESSION_OK attempt=${a} session=${#good[@]}"
   else
@@ -186,9 +224,20 @@ ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 if [ "${#good[@]}" -ge 2 ]; then
   assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
   G="${OUT}/agg"
-  node "${script_dir}/rows-judge.mjs" --main "${G}/main.jsonl" --main-aa "${G}/main-aa.jsonl" --batch "${G}/batch.jsonl" > "${G}/judge.md" 2> "${G}/judge.stderr"
+  if [ "${ROWS_SET}" = split ]; then
+    # 安全面は、ビルド直後の確認（rows-safety.mjs を含む）に合格したビルドだけがここまで来る。
+    node "${script_dir}/rows-sizes.mjs" "${D}" --configs main,split,inert --json > "${G}/sizes.md" 2> "${G}/judge.stderr" &&
+      split_gzip="$(tail -n 1 "${G}/sizes.md" | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).split')" &&
+      node "${script_dir}/rows-split-judge.mjs" --main "${G}/main.jsonl" --main-aa "${G}/main-aa.jsonl" --split "${G}/split.jsonl" --inert "${G}/inert.jsonl" \
+        --payload "${split_gzip}:${LEPTOS_GZIP}" --safety ok > "${G}/judge.md" 2>> "${G}/judge.stderr"
+  else
+    node "${script_dir}/rows-judge.mjs" --main "${G}/main.jsonl" --main-aa "${G}/main-aa.jsonl" --batch "${G}/batch.jsonl" > "${G}/judge.md" 2> "${G}/judge.stderr"
+  fi
   agg_rc=$?
   ev "AGGREGATE rc=${agg_rc}"
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
+else
+  echo "- 判定: undecided（有効なセッションが ${#good[@]} で 2 未満。未検証）" > "${OUT}/agg/judge.md"
+  ev "NO_JUDGE good=${#good[@]}"
 fi
 ev "ALL_DONE"

@@ -1,0 +1,1304 @@
+diff --git a/crates/core/src/template.rs b/crates/core/src/template.rs
+index 85653cd..c2327f5 100644
+--- a/crates/core/src/template.rs
++++ b/crates/core/src/template.rs
+@@ -294,6 +294,7 @@ impl Binding {
+     /// [`BoundValue`] だけを受け取り、書き込み先は [`BoundValue::binding`] から取る
+     /// （別の `Binding` を併用しない）。通常の属性とテキストは変換せず通す
+     /// （出力時のエスケープは書き込み側の責務で、既定エスケープ経路を使う）。
++    #[inline(always)]
+     pub fn checked<'b, 'v>(&'b self, value: &'v str) -> Option<BoundValue<'b, 'v>> {
+         bound::check(self, value)
+     }
+@@ -325,6 +326,7 @@ mod bound {
+         }
+     }
+ 
++    #[inline(always)]
+     pub(super) fn check<'b, 'v>(
+         binding: &'b Binding,
+         value: &'v str,
+diff --git a/crates/wasm-client/src/lib.rs b/crates/wasm-client/src/lib.rs
+index 6936e32..341f918 100644
+--- a/crates/wasm-client/src/lib.rs
++++ b/crates/wasm-client/src/lib.rs
+@@ -170,6 +170,10 @@ pub use bound_value::BoundValue;
+ #[cfg(any(test, target_arch = "wasm32"))]
+ mod key_list;
+ #[cfg(target_arch = "wasm32")]
++mod row_batch;
++#[cfg(any(test, target_arch = "wasm32"))]
++mod row_record;
++#[cfg(target_arch = "wasm32")]
+ mod template_dom;
+ #[cfg(any(test, target_arch = "wasm32"))]
+ mod template_keyed;
+@@ -180,6 +184,8 @@ mod template_slot;
+ #[cfg(target_arch = "wasm32")]
+ pub use key_list::{Iter as KeyListIter, KeyList};
+ #[cfg(target_arch = "wasm32")]
++pub use row_batch::RowRecord;
++#[cfg(target_arch = "wasm32")]
+ pub use template_dom::{ParsedTemplate, TemplateInstance};
+ #[cfg(target_arch = "wasm32")]
+ pub use template_list::{TemplateList, TemplateListError};
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+new file mode 100644
+index 0000000..0b1e472
+--- /dev/null
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -0,0 +1,138 @@
++//! 連続する新規行を 1 回の JS 呼び出しで作る（wasm32 配線層）。
++//!
++//! JS は複製・走査・Text の `nodeValue` への書き込みだけを行う固定機能の関数 1 つで、
++//! 受け取る値は検証済みの `BoundValue` から記録した文字列だけ。
++
++use crate::row_record::{chunk_len, encode, RecordError, RowRec};
++use crate::template_dom::{ParsedTemplate, TemplateInstance};
++use fandhe_frontend_core::{Binding, BoundValue};
++use std::ops::Range;
++use wasm_bindgen::prelude::*;
++use web_sys::{DocumentFragment, Element, Node};
++
++/// 1 回の JS 呼び出しで渡す連結文字列の上限（バイト）。1 行で超える行は 1 行だけで渡す。
++const CHUNK_BYTES: usize = 1 << 20;
++
++fn err(e: RecordError) -> JsValue {
++    JsValue::from_str(e.message())
++}
++
++// `ends` は Rust が文字列全体の長さを足して作るので、文字の途中を指さない（JS では値ごとの費用になるため確かめない）。
++#[wasm_bindgen(inline_js = r#"
++export function fw_build_rows(proto, plan, text, ends, fragment) {
++  const nb = plan[0];
++  if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
++  const rows = ends.length / nb;
++  const out = new Array(rows * (nb + 1));
++  const stack = [];
++  let o = 0;
++  let s = 0;
++  for (let r = 0; r < rows; r++) {
++    const root = proto.cloneNode(true);
++    if (!(root instanceof Element)) throw new Error("rows: bad clone");
++    out[o++] = root;
++    stack.length = 0;
++    stack.push(root);
++    let p = 1;
++    for (let b = 0; b < nb; b++) {
++      const keep = plan[p++];
++      const adv = plan[p++];
++      const nd = plan[p++];
++      if (stack.length > keep) stack.length = keep;
++      if (adv > 0) {
++        let n = stack.pop();
++        for (let i = 0; i < adv; i++) {
++          if (!n) throw new Error("rows: path out of range");
++          n = n.nextSibling;
++        }
++        if (!n) throw new Error("rows: path out of range");
++        stack.push(n);
++      }
++      for (let d = 0; d < nd; d++) {
++        const idx = plan[p++];
++        let n = stack[stack.length - 1];
++        if (!n) throw new Error("rows: path out of range");
++        n = n.firstChild;
++        for (let i = 0; i < idx; i++) {
++          if (!n) throw new Error("rows: path out of range");
++          n = n.nextSibling;
++        }
++        if (!n) throw new Error("rows: path out of range");
++        stack.push(n);
++      }
++      const t = stack[stack.length - 1];
++      if (!t || t.nodeType !== 3) throw new Error("rows: not a text node");
++      const e = ends[r * nb + b];
++      if (e !== 4294967295) {
++        if (e < s || e > text.length) throw new Error("rows: bad length");
++        t.nodeValue = text.substring(s, e);
++        s = e;
++      }
++      out[o++] = t;
++    }
++    if (p !== plan.length) throw new Error("rows: bad plan");
++    fragment.appendChild(root);
++  }
++  if (s !== text.length) throw new Error("rows: bad length");
++  return out;
++}
++"#)]
++extern "C" {
++    #[wasm_bindgen(catch)]
++    fn fw_build_rows(
++        proto: &Element,
++        plan: &[u32],
++        text: &str,
++        ends: &[u32],
++        fragment: &DocumentFragment,
++    ) -> Result<Vec<Node>, JsValue>;
++}
++
++/// 一括作成する新規行の値を受け取る記録。DOM には触れない。
++#[doc(hidden)]
++pub struct RowRecord<'a>(&'a mut RowRec);
++
++impl RowRecord<'_> {
++    /// 束縛点（文書順）。
++    pub fn bindings(&self) -> &'static [Binding] {
++        self.0.bindings()
++    }
++
++    /// [`TemplateInstance::set_at`] と同じ契約で値を記録する。
++    pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {
++        self.0.set_at(index, value).map_err(err)
++    }
++
++    /// [`TemplateInstance::clear`] と同じ契約で空のテキストを記録する。
++    pub fn clear(&mut self, binding: &Binding) -> Result<(), JsValue> {
++        self.0.clear(binding).map_err(err)
++    }
++}
++
++/// `run` の値を `record` で集め、行を作って `fragment` へ順に追加する。
++/// - 戻り値: `run` と同順の実体。JS が成功した後にだけ組み立てる
++/// - エラー: 記録・JS・個数の確認の失敗（呼び出し側が一覧を空へ戻す）
++pub(crate) fn build_run(
++    template: &ParsedTemplate,
++    plan: &[u32],
++    run: Range<usize>,
++    fragment: &DocumentFragment,
++    record: &mut dyn FnMut(usize, &mut RowRecord<'_>) -> Result<(), JsValue>,
++) -> Result<Vec<TemplateInstance>, JsValue> {
++    let bindings = template.template().bindings();
++    let mut recs = Vec::with_capacity(run.len());
++    for i in run {
++        let mut rec = RowRec::new(bindings);
++        record(i, &mut RowRecord(&mut rec))?;
++        recs.push(rec);
++    }
++    let mut out = Vec::with_capacity(recs.len());
++    let mut rest = recs.into_iter();
++    while rest.len() > 0 {
++        let n = chunk_len(rest.as_slice(), CHUNK_BYTES);
++        let (text, ends) = encode(rest.as_slice().get(..n).unwrap_or_default()).map_err(err)?;
++        let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;
++        template.batch_instances(nodes, rest.by_ref().take(n), &mut out)?;
++    }
++    Ok(out)
++}
+diff --git a/crates/wasm-client/src/row_record.rs b/crates/wasm-client/src/row_record.rs
+new file mode 100644
+index 0000000..0f9484e
+--- /dev/null
++++ b/crates/wasm-client/src/row_record.rs
+@@ -0,0 +1,267 @@
++//! 一括作成する新規行の値の記録と、1 回の JS 呼び出しへ渡す形への変換（DOM 非依存）。
++//!
++//! 値は検証済みの [`BoundValue`] からだけ受け取り、Text 以外の束縛は拒否する。
++
++use crate::template_slot::{
++    append_prev, find_slot, find_slot_at, needs_clear, needs_write, read_prev, Span,
++};
++use fandhe_frontend_core::{BindKind, Binding, BoundValue};
++
++/// 値を書かない束縛の終端の印。
++pub(crate) const UNSET: u32 = u32::MAX;
++
++/// 記録・変換の失敗。値を含めない。
++#[derive(Debug, PartialEq, Eq)]
++pub(crate) enum RecordError {
++    UnknownBinding,
++    KindMismatch,
++    TooLarge,
++    Mismatch,
++}
++
++impl RecordError {
++    #[cfg(target_arch = "wasm32")]
++    pub(crate) fn message(&self) -> &'static str {
++        match self {
++            Self::UnknownBinding => "template: unknown binding",
++            Self::KindMismatch => "template: binding kind mismatch",
++            Self::TooLarge => "rows: too large",
++            Self::Mismatch => "rows: record mismatch",
++        }
++    }
++}
++
++/// 1 行ぶんの値の記録。書き込めるのは [`Self::set_at`]（検証済みの値）と [`Self::clear`] だけ。
++pub(crate) struct RowRec {
++    bindings: &'static [Binding],
++    buf: String,
++    spans: Vec<Option<Span>>,
++}
++
++impl RowRec {
++    pub(crate) fn new(bindings: &'static [Binding]) -> Self {
++        Self {
++            bindings,
++            buf: String::new(),
++            spans: vec![None; bindings.len()],
++        }
++    }
++
++    #[cfg(target_arch = "wasm32")]
++    pub(crate) fn bindings(&self) -> &'static [Binding] {
++        self.bindings
++    }
++
++    /// 記録したバイト数。
++    fn byte_len(&self) -> usize {
++        self.buf.len()
++    }
++
++    /// 行の前回値（バッファと束縛ごとの範囲）として取り出す。
++    #[cfg(target_arch = "wasm32")]
++    pub(crate) fn into_prev(self) -> (String, Vec<Option<Span>>) {
++        (self.buf, self.spans)
++    }
++
++    /// `idx` の値。書いていなければ `None`。
++    fn value(&self, idx: usize) -> Result<Option<&str>, RecordError> {
++        let span = *self.spans.get(idx).ok_or(RecordError::Mismatch)?;
++        read_prev(&self.buf, span).map_err(|_| RecordError::Mismatch)
++    }
++
++    /// 書き直しでも末尾へ足す（前の値は参照されないまま `buf` に残る）。
++    fn put(&mut self, idx: usize, next: &str) -> Result<(), RecordError> {
++        let slot = self.spans.get_mut(idx).ok_or(RecordError::Mismatch)?;
++        *slot = Some(append_prev(&mut self.buf, next).map_err(|_| RecordError::TooLarge)?);
++        Ok(())
++    }
++
++    /// 検証済みの値を記録する。記録したら `true`、同値なら `false`。
++    pub(crate) fn set_at(
++        &mut self,
++        index: usize,
++        value: BoundValue<'_, '_>,
++    ) -> Result<bool, RecordError> {
++        let idx = find_slot_at(self.bindings, index, value.binding())
++            .ok_or(RecordError::UnknownBinding)?;
++        let kind = value.binding().kind();
++        if kind != BindKind::Text {
++            return Err(RecordError::KindMismatch);
++        }
++        if !needs_write(kind, self.value(idx)?, value.as_str()) {
++            return Ok(false);
++        }
++        self.put(idx, value.as_str())?;
++        Ok(true)
++    }
++
++    /// テキストを空にする。
++    pub(crate) fn clear(&mut self, binding: &Binding) -> Result<(), RecordError> {
++        let idx = find_slot(self.bindings, binding).ok_or(RecordError::UnknownBinding)?;
++        if binding.kind() != BindKind::Text {
++            return Err(RecordError::KindMismatch);
++        }
++        if needs_clear(binding.kind(), self.value(idx)?) {
++            self.put(idx, "")?;
++        }
++        Ok(())
++    }
++}
++
++/// `recs` の先頭から 1 回の呼び出しで渡す行数。合計が `limit` バイト以下になる範囲で、最低 1 行。
++pub(crate) fn chunk_len(recs: &[RowRec], limit: usize) -> usize {
++    let mut bytes = 0usize;
++    let fit = recs
++        .iter()
++        .take_while(|r| {
++            bytes = bytes.saturating_add(r.byte_len());
++            bytes <= limit
++        })
++        .count();
++    fit.max(1).min(recs.len())
++}
++
++/// 行の値を文書順に連結した文字列と、各値の終端（UTF-16 単位。書かない束縛は [`UNSET`]）。
++pub(crate) fn encode(recs: &[RowRec]) -> Result<(String, Vec<u32>), RecordError> {
++    let mut text = String::with_capacity(recs.iter().map(RowRec::byte_len).sum());
++    let mut ends = Vec::with_capacity(recs.iter().map(|r| r.spans.len()).sum());
++    let mut units = 0u32;
++    for rec in recs {
++        for idx in 0..rec.spans.len() {
++            let Some(v) = rec.value(idx)? else {
++                ends.push(UNSET);
++                continue;
++            };
++            let n = if v.is_ascii() {
++                v.len()
++            } else {
++                v.encode_utf16().count()
++            };
++            units = u32::try_from(n)
++                .ok()
++                .and_then(|n| units.checked_add(n))
++                .filter(|u| *u < UNSET)
++                .ok_or(RecordError::TooLarge)?;
++            text.push_str(v);
++            ends.push(units);
++        }
++    }
++    Ok((text, ends))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::template_slot::{set_prev, SpanSlot};
++    use fandhe_frontend_core::{template, Template};
++
++    struct Prev(Option<Span>);
++
++    impl SpanSlot for Prev {
++        fn span_mut(&mut self) -> &mut Option<Span> {
++            &mut self.0
++        }
++    }
++
++    const ROW: Template = template!("tr"[("td"[text])("td"[text])]);
++    const ATTR: Template = template!("a"("href" = bind)[text]);
++
++    fn rec(values: [Option<&str>; 2]) -> RowRec {
++        let mut r = RowRec::new(ROW.bindings());
++        for (i, (b, v)) in ROW.bindings().iter().zip(values).enumerate() {
++            if let Some(v) = v {
++                r.set_at(i, b.checked(v).unwrap()).unwrap();
++            }
++        }
++        r
++    }
++
++    /// JS と同じ切り出し（UTF-16 の添字）で値を復元する。
++    fn decode(text: &str, ends: &[u32]) -> Vec<Option<String>> {
++        let units: Vec<u16> = text.encode_utf16().collect();
++        let mut s = 0;
++        let out = ends
++            .iter()
++            .map(|&e| {
++                (e != UNSET).then(|| {
++                    let v = String::from_utf16(&units[s..e as usize]).unwrap();
++                    s = e as usize;
++                    v
++                })
++            })
++            .collect();
++        assert_eq!(s, units.len());
++        out
++    }
++
++    #[test]
++    fn encode_roundtrips_non_ascii_empty_and_unset() {
++        let rows = [
++            [Some("日本語"), Some("𠮷😀👨‍👩‍👧")],
++            [Some(""), None],
++            [None, Some("<script>alert(1)</script>\0\r\n")],
++            [Some("\u{feff}é"), Some("")],
++        ];
++        let recs: Vec<RowRec> = rows.iter().map(|v| rec(*v)).collect();
++        let (text, ends) = encode(&recs).unwrap();
++        let want: Vec<Option<String>> =
++            rows.iter().flatten().map(|v| v.map(String::from)).collect();
++        assert_eq!(decode(&text, &ends), want);
++    }
++
++    #[test]
++    fn encode_uses_document_order_and_last_value() {
++        let b = ROW.bindings();
++        let mut r = RowRec::new(b);
++        assert_eq!(r.set_at(1, b[1].checked("two").unwrap()), Ok(true));
++        assert_eq!(r.set_at(0, b[0].checked("one").unwrap()), Ok(true));
++        assert_eq!(r.set_at(0, b[0].checked("one").unwrap()), Ok(false));
++        assert_eq!(r.set_at(0, b[1].checked("𠮷").unwrap()), Ok(true));
++        let (text, ends) = encode(&[r]).unwrap();
++        assert_eq!((text.as_str(), ends.as_slice()), ("one𠮷", &[3, 5][..]));
++    }
++
++    #[test]
++    fn rewritten_value_becomes_a_usable_prev() {
++        let mut r = rec([Some("old"), Some("日本")]);
++        let b = ROW.bindings();
++        assert_eq!(r.set_at(0, b[0].checked("newer").unwrap()), Ok(true));
++        let mut slots: Vec<Prev> = r.spans.iter().copied().map(Prev).collect();
++        set_prev(&mut r.buf, &mut slots, 1, "x").unwrap();
++        set_prev(&mut r.buf, &mut slots, 0, "").unwrap();
++        assert_eq!(read_prev(&r.buf, slots[0].0), Ok(Some("")));
++        assert_eq!(read_prev(&r.buf, slots[1].0), Ok(Some("x")));
++    }
++
++    #[test]
++    fn clear_records_empty_text() {
++        let mut r = rec([Some("x"), None]);
++        for b in ROW.bindings() {
++            r.clear(b).unwrap();
++        }
++        assert_eq!(encode(&[r]).unwrap(), (String::new(), vec![0, 0]));
++    }
++
++    #[test]
++    fn rejects_foreign_and_non_text_bindings() {
++        let href = &ATTR.bindings()[0];
++        let mut r = RowRec::new(ROW.bindings());
++        let v = href.checked("/a").unwrap();
++        assert_eq!(r.set_at(0, v), Err(RecordError::UnknownBinding));
++        assert_eq!(r.clear(href), Err(RecordError::UnknownBinding));
++        let mut r = RowRec::new(ATTR.bindings());
++        assert_eq!(r.set_at(0, v), Err(RecordError::KindMismatch));
++        assert_eq!(r.clear(href), Err(RecordError::KindMismatch));
++        assert!(r.buf.is_empty());
++    }
++
++    #[test]
++    fn chunk_len_respects_limit_and_takes_at_least_one() {
++        let recs: Vec<RowRec> = (0..4).map(|_| rec([Some("aa"), Some("bb")])).collect();
++        assert_eq!(chunk_len(&recs, 8), 2);
++        assert_eq!(chunk_len(&recs, 11), 2);
++        assert_eq!(chunk_len(&recs, 3), 1);
++        assert_eq!(chunk_len(&recs, 100), 4);
++        assert_eq!(chunk_len(&[], 100), 0);
++    }
++}
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 5514f1f..17edd46 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -7,10 +7,11 @@
+ //! 実行時の文字列を HTML や静的部分として受ける経路は無い（根拠は crate doc「テンプレート経路の
+ //! 入力境界」の doctest と `tests/template_runtime_boundary.rs`）。
+ 
++use crate::row_record::RowRec;
+ use crate::template_list::{TemplateList, TemplateListError};
+ use crate::template_slot::{
+-    drop_prev, find_slot, find_slot_at, is_rcdata_tag, needs_clear, needs_write, read_prev,
+-    set_prev, walk_plan, walk_visit, Span, SpanSlot, WalkStep,
++    drop_prev, find_slot, find_slot_at, flatten_plan, is_rcdata_tag, needs_clear, needs_write,
++    read_prev, set_prev, walk_plan, walk_visit, Span, SpanSlot, WalkStep,
+ };
+ use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
+ use std::rc::Rc;
+@@ -69,6 +70,61 @@ impl ParsedTemplate {
+         })
+     }
+ 
++    /// 一括作成できる雛形（束縛がすべて Text・置き場なし）なら、平坦化した走査手順。
++    /// 呼ぶたびに作る。行の実体の大きさを変えないため、ここには保持しない。
++    pub(crate) fn batch_plan(&self) -> Option<Vec<u32>> {
++        let text_only = self
++            .template
++            .bindings()
++            .iter()
++            .all(|b| b.kind() == BindKind::Text);
++        if text_only && self.template.rows_path().is_none() {
++            flatten_plan(&self.plan)
++        } else {
++            None
++        }
++    }
++
++    /// 複製元の根。
++    pub(crate) fn proto(&self) -> &Element {
++        &self.root
++    }
++
++    /// JS が型を確かめて返した `[根, Text...]` の並びと記録から、`recs` と同数の実体を組み立てる。
++    /// 個数が合わなければ `Err`。
++    pub(crate) fn batch_instances(
++        &self,
++        nodes: Vec<Node>,
++        recs: impl ExactSizeIterator<Item = RowRec>,
++        out: &mut Vec<TemplateInstance>,
++    ) -> Result<(), JsValue> {
++        let count = || err("template: batch node count mismatch");
++        if nodes.len() != recs.len() * (self.template.bindings().len() + 1) {
++            return Err(count());
++        }
++        let mut nodes = nodes.into_iter();
++        for rec in recs {
++            let root = nodes.next().ok_or_else(count)?.unchecked_into::<Element>();
++            let (prev_buf, spans) = rec.into_prev();
++            let mut slots = Vec::with_capacity(spans.len());
++            for prev in spans {
++                slots.push(Slot {
++                    target: SlotTarget::Text(nodes.next().ok_or_else(count)?),
++                    prev,
++                });
++            }
++            out.push(TemplateInstance {
++                template: self.template,
++                root,
++                slots,
++                prev_buf,
++                slot: None,
++                child: None,
++            });
++        }
++        Ok(())
++    }
++
+     /// 元の雛形。
+     pub fn template(&self) -> Template {
+         self.template
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index 3f04c6d..713a192 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -7,12 +7,13 @@
+ //! 行の値は `TemplateInstance::set(BoundValue)` 経由でのみ書く（`&str` を DOM へ直接書く口は持たない）。
+ 
+ use crate::key_list::KeyList;
++use crate::row_batch::{build_run, RowRecord};
+ use crate::template_dom::{ParsedTemplate, TemplateInstance};
+ use crate::template_keyed::{reconcile, validate_keys, Host, Ref};
+ use fandhe_frontend_core::keyed::KeyedListError;
+ use std::ops::Range;
+ use wasm_bindgen::JsValue;
+-use web_sys::{Document, Element, Node};
++use web_sys::{Document, DocumentFragment, Element, Node};
+ 
+ /// [`TemplateList::update`] のエラー。メッセージにキー値を含めない。
+ #[derive(Debug)]
+@@ -157,14 +158,50 @@ impl TemplateList {
+     /// 新規行の挿入は連続区間ごとに 1 回で、2 件以上は fragment 1 つにまとめる
+     /// （1 件は fragment を作らず直接挿入する）。
+     pub fn update<K, F>(
++        &mut self,
++        document: &Document,
++        keys: &[K],
++        fill: F,
++    ) -> Result<(), TemplateListError>
++    where
++        K: AsRef<str>,
++        F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
++    {
++        self.update_with(document, keys, fill, OneByOne)
++    }
++
++    /// [`update`](Self::update) と同じ契約で、連続する新規行（2 件以上）だけをまとめて作る。
++    ///
++    /// - 各行は `fill`（残る行・1 件だけの新規行）か `record`（まとめて作る行）のどちらかで 1 回だけ値を受ける
++    /// - 前提: `fill` と `record` は同じ位置に同じ値を書く。違えば、行の表示がどちらで作られたかに左右される
++    /// - 雛形に Text 以外の束縛か置き場があれば `update` と同じ動作になる
++    #[doc(hidden)]
++    pub fn update_batched<K, F, R>(
++        &mut self,
++        document: &Document,
++        keys: &[K],
++        fill: F,
++        record: R,
++    ) -> Result<(), TemplateListError>
++    where
++        K: AsRef<str>,
++        F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
++        R: FnMut(usize, &mut RowRecord<'_>) -> Result<(), JsValue>,
++    {
++        self.update_with(document, keys, fill, Batched(record))
++    }
++
++    fn update_with<K, F, B>(
+         &mut self,
+         document: &Document,
+         keys: &[K],
+         mut fill: F,
++        mut batch: B,
+     ) -> Result<(), TemplateListError>
+     where
+         K: AsRef<str>,
+         F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
++        B: RunBuilder,
+     {
+         // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
+         // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
+@@ -174,7 +211,7 @@ impl TemplateList {
+         }
+         let old_keys = std::mem::take(&mut self.keys);
+         let old_rows = std::mem::take(&mut self.rows);
+-        match self.apply(document, &old_keys, old_rows, keys, &mut fill) {
++        match self.apply(document, &old_keys, old_rows, keys, &mut fill, &mut batch) {
+             Ok(rows) => {
+                 self.keys = if same {
+                     old_keys
+@@ -191,17 +228,19 @@ impl TemplateList {
+         }
+     }
+ 
+-    fn apply<K, F>(
++    fn apply<K, F, B>(
+         &self,
+         document: &Document,
+         old_keys: &KeyList,
+         old_rows: Vec<TemplateInstance>,
+         keys: &[K],
+         fill: &mut F,
++        batch: &mut B,
+     ) -> Result<Vec<TemplateInstance>, JsValue>
+     where
+         K: AsRef<str>,
+         F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
++        B: RunBuilder,
+     {
+         if old_keys.len() != old_rows.len() {
+             return Err(err("template list: state mismatch"));
+@@ -213,6 +252,7 @@ impl TemplateList {
+             old: &old_rows,
+             fresh: (0..keys.len()).map(|_| None).collect(),
+             fill,
++            batch,
+         };
+         let mapping = reconcile(&mut host, old_keys, keys)?;
+         let mut fresh = host.fresh;
+@@ -239,16 +279,60 @@ impl TemplateList {
+     }
+ }
+ 
+-struct DomHost<'a, F> {
++/// 連続する新規行をまとめて作る手段。
++trait RunBuilder {
++    /// `run` の行を作って `fragment` へ追加する。`Ok(None)` なら何もせず、呼び出し側が 1 行ずつ作る。
++    fn build(
++        &mut self,
++        template: &ParsedTemplate,
++        run: Range<usize>,
++        fragment: &DocumentFragment,
++    ) -> Result<Option<Vec<TemplateInstance>>, JsValue>;
++}
++
++struct OneByOne;
++
++impl RunBuilder for OneByOne {
++    fn build(
++        &mut self,
++        _: &ParsedTemplate,
++        _: Range<usize>,
++        _: &DocumentFragment,
++    ) -> Result<Option<Vec<TemplateInstance>>, JsValue> {
++        Ok(None)
++    }
++}
++
++struct Batched<R>(R);
++
++impl<R> RunBuilder for Batched<R>
++where
++    R: FnMut(usize, &mut RowRecord<'_>) -> Result<(), JsValue>,
++{
++    fn build(
++        &mut self,
++        template: &ParsedTemplate,
++        run: Range<usize>,
++        fragment: &DocumentFragment,
++    ) -> Result<Option<Vec<TemplateInstance>>, JsValue> {
++        let Some(plan) = template.batch_plan() else {
++            return Ok(None);
++        };
++        build_run(template, &plan, run, fragment, &mut self.0).map(Some)
++    }
++}
++
++struct DomHost<'a, F, B> {
+     container: &'a Element,
+     document: &'a Document,
+     template: &'a ParsedTemplate,
+     old: &'a [TemplateInstance],
+     fresh: Vec<Option<TemplateInstance>>,
+     fill: &'a mut F,
++    batch: &'a mut B,
+ }
+ 
+-impl<F> DomHost<'_, F>
++impl<F, B> DomHost<'_, F, B>
+ where
+     F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+ {
+@@ -276,9 +360,10 @@ where
+     }
+ }
+ 
+-impl<F> Host for DomHost<'_, F>
++impl<F, B> Host for DomHost<'_, F, B>
+ where
+     F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
++    B: RunBuilder,
+ {
+     type Error = JsValue;
+ 
+@@ -308,10 +393,16 @@ where
+             return self.store(run.start, row);
+         }
+         let fragment = self.document.create_document_fragment();
+-        for i in run {
+-            let row = self.create(i)?;
+-            fragment.append_child(row.root())?;
+-            self.store(i, row)?;
++        if let Some(rows) = self.batch.build(self.template, run.clone(), &fragment)? {
++            for (i, row) in run.zip(rows) {
++                self.store(i, row)?;
++            }
++        } else {
++            for i in run {
++                let row = self.create(i)?;
++                fragment.append_child(row.root())?;
++                self.store(i, row)?;
++            }
+         }
+         container.insert_before(&fragment, anchor_node.as_ref())?;
+         Ok(())
+diff --git a/crates/wasm-client/src/template_slot.rs b/crates/wasm-client/src/template_slot.rs
+index 4eb21d4..0eef1da 100644
+--- a/crates/wasm-client/src/template_slot.rs
++++ b/crates/wasm-client/src/template_slot.rs
+@@ -17,6 +17,7 @@ pub(crate) fn find_slot(bindings: &[Binding], target: &Binding) -> Option<usize>
+ /// `hint` の束縛が `target` と値で等しければ `hint`、違えば（範囲外を含む）[`find_slot`] の結果を返す。
+ ///
+ /// 戻り値は常に `find_slot(bindings, target)` と同じで、別テンプレートの束縛は拒否のまま。
++#[inline(always)]
+ pub(crate) fn find_slot_at(bindings: &[Binding], hint: usize, target: &Binding) -> Option<usize> {
+     match bindings.get(hint) {
+         Some(b) if b == target => Some(hint),
+@@ -159,6 +160,15 @@ pub(crate) fn set_prev<S: SpanSlot>(
+     Ok(())
+ }
+ 
++/// `next` を末尾へ足し、その範囲を返す。行の値をまとめて記録するときの前回値の作成に使う。
++pub(crate) fn append_prev(buf: &mut String, next: &str) -> Result<Span, PrevMismatch> {
++    let start = u32::try_from(buf.len()).map_err(|_| PrevMismatch)?;
++    let len = u32::try_from(next.len()).map_err(|_| PrevMismatch)?;
++    start.checked_add(len).ok_or(PrevMismatch)?;
++    buf.push_str(next);
++    Ok(Span { start, len })
++}
++
+ /// `idx` の前回値を取り除く（`None` にする）。
+ pub(crate) fn drop_prev<S: SpanSlot>(
+     buf: &mut String,
+@@ -244,6 +254,24 @@ fn plan_paths<'a>(paths: impl IntoIterator<Item = &'a [u16]>) -> Vec<WalkStep> {
+     plan
+ }
+ 
++/// 走査手順を `[束縛数, (keep, advance, 降りる数, 添字...)*]` の 1 本の列へ平坦化する。
++/// 束縛が無い、または値が `u32` に収まらなければ `None`。
++pub(crate) fn flatten_plan(plan: &[WalkStep]) -> Option<Vec<u32>> {
++    if plan.is_empty() {
++        return None;
++    }
++    let mut out = vec![u32::try_from(plan.len()).ok()?];
++    for s in plan {
++        for v in [s.keep, s.advance, s.descend.len()]
++            .iter()
++            .chain(&s.descend)
++        {
++            out.push(u32::try_from(*v).ok()?);
++        }
++    }
++    Some(out)
++}
++
+ /// 走査スタックの最大の深さ（先に確保する容量の見積もり）。
+ fn stack_depth(plan: &[WalkStep]) -> usize {
+     plan.iter()
+@@ -587,6 +615,17 @@ mod tests {
+         assert_eq!(calls.get(), 4);
+     }
+ 
++    #[test]
++    fn flatten_plan_layout() {
++        const ROW: Template = template!("tr"[("td"[text])("td"[text])]);
++        let plan = walk_plan(ROW.bindings());
++        assert_eq!(
++            flatten_plan(&plan),
++            Some(vec![2, 1, 0, 2, 0, 0, 2, 1, 1, 0])
++        );
++        assert_eq!(flatten_plan(&[]), None);
++    }
++
+     #[test]
+     fn walk_handles_unordered_and_repeated_paths() {
+         // 文書順でない・重複する経路でも根から辿った結果と一致する（plan は経路だけを見る）。
+diff --git a/crates/wasm-client/tests/template_runtime_boundary.rs b/crates/wasm-client/tests/template_runtime_boundary.rs
+index f463d09..ba6760c 100644
+--- a/crates/wasm-client/tests/template_runtime_boundary.rs
++++ b/crates/wasm-client/tests/template_runtime_boundary.rs
+@@ -72,6 +72,10 @@ fn public_surface_is_exactly_the_reviewed_set() {
+             "pub struct ParsedTemplate {",
+             "impl ParsedTemplate {",
+             "pub fn new(document: &Document, template: Template) -> Result<Self, JsValue> {",
++            // 一括作成用の crate 内の口。値は `BoundValue` から記録した `RowRec` だけで、文字列を受けない。
++            "pub(crate) fn batch_plan(&self) -> Option<Vec<u32>> {",
++            "pub(crate) fn proto(&self) -> &Element {",
++            "pub(crate) fn batch_instances( &self, nodes: Vec<Node>, recs: impl ExactSizeIterator<Item = RowRec>, out: &mut Vec<TemplateInstance>, ) -> Result<(), JsValue> {",
+             "pub fn template(&self) -> Template {",
+             "pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {",
+             "pub fn adopt( &self, root: &Element, values: &[Option<BoundValue<'_, '_>>], ) -> Result<Option<TemplateInstance>, JsValue> {",
+@@ -142,10 +146,211 @@ fn write_sinks_are_exactly_the_reviewed_set() {
+ }
+ 
+ #[test]
+-fn crate_reexports_only_the_two_template_types() {
+-    let got = lines_where("lib.rs", |l| l.starts_with("pub use template_dom::"));
++fn crate_reexports_are_exactly_the_reviewed_set() {
+     assert_eq!(
+-        got,
+-        vec!["pub use template_dom::{ParsedTemplate, TemplateInstance};"]
++        decls_where("lib.rs", |l| l.starts_with("pub use")
++            || l.starts_with("pub mod")
++            || l.starts_with("pub extern")),
++        vec![
++            "pub use bound_value::BoundValue;",
++            "pub use key_list::{Iter as KeyListIter, KeyList};",
++            // `wasm-full` だけが使う。値は `BoundValue` でしか渡せない。
++            "pub use row_batch::RowRecord;",
++            "pub use template_dom::{ParsedTemplate, TemplateInstance};",
++            "pub use template_list::{TemplateList, TemplateListError};",
++            "pub use dom_build::build_dom_node;",
++            "pub use subtree::replace_subtree;",
++            "pub use timer::{clear_timeout_once, set_timeout_once};",
++            "pub use hydrate_dom::wire_hydrate_targets;",
++            "pub use wiring::{hydrate, mount_csr};",
++        ]
++    );
++}
++
++/// `l` が公開面（`pub`・`pub(..)`・`impl`）の行なら `true`。
++fn is_surface(l: &str) -> bool {
++    l.starts_with("pub ")
++        || l.starts_with("pub(")
++        || l.starts_with("impl ")
++        || l.starts_with("impl<")
++        || l.starts_with("unsafe impl")
++}
++
++#[test]
++fn row_batch_surface_is_exactly_the_reviewed_set() {
++    assert_eq!(
++        decls_where("row_batch.rs", is_surface),
++        vec![
++            "pub struct RowRecord<'a>(&'a mut RowRec);",
++            "impl RowRecord<'_> {",
++            "pub fn bindings(&self) -> &'static [Binding] {",
++            "pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
++            "pub fn clear(&mut self, binding: &Binding) -> Result<(), JsValue> {",
++            "pub(crate) fn build_run( template: &ParsedTemplate, plan: &[u32], run: Range<usize>, fragment: &DocumentFragment, record: &mut dyn FnMut(usize, &mut RowRecord<'_>) -> Result<(), JsValue>, ) -> Result<Vec<TemplateInstance>, JsValue> {",
++        ],
++        "row batch surface changed: no item may accept a runtime string"
+     );
++    assert_eq!(
++        decls_where("row_record.rs", is_surface),
++        vec![
++            "pub(crate) const UNSET: u32 = u32::MAX;",
++            "pub(crate) enum RecordError {",
++            "impl RecordError {",
++            "pub(crate) fn message(&self) -> &'static str {",
++            "pub(crate) struct RowRec {",
++            "impl RowRec {",
++            "pub(crate) fn new(bindings: &'static [Binding]) -> Self {",
++            "pub(crate) fn bindings(&self) -> &'static [Binding] {",
++            "pub(crate) fn into_prev(self) -> (String, Vec<Option<Span>>) {",
++            "pub(crate) fn set_at( &mut self, index: usize, value: BoundValue<'_, '_>, ) -> Result<bool, RecordError> {",
++            "pub(crate) fn clear(&mut self, binding: &Binding) -> Result<(), RecordError> {",
++            "pub(crate) fn chunk_len(recs: &[RowRec], limit: usize) -> usize {",
++            "pub(crate) fn encode(recs: &[RowRec]) -> Result<(String, Vec<u32>), RecordError> {",
++        ],
++        "row record surface changed: values must come from BoundValue only"
++    );
++}
++
++#[test]
++fn row_batch_write_sinks_are_exactly_the_reviewed_set() {
++    let sink = |l: &str| {
++        let lower = l.to_ascii_lowercase();
++        l.contains(".set_")
++            || l.contains("Reflect::")
++            || l.contains("_ns(")
++            || l.contains("js_sys")
++            || lower.contains("html")
++            || lower.contains("attribute")
++            || lower.contains("contextual_fragment")
++            || l.contains("fw_build_rows(")
++            || l.contains(".push_str(")
++            || l.contains("append_prev(")
++    };
++    assert_eq!(
++        lines_where("row_batch.rs", sink),
++        vec![
++            "export function fw_build_rows(proto, plan, text, ends, fragment) {",
++            "fn fw_build_rows(",
++            "self.0.set_at(index, value).map_err(err)",
++            "let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;",
++        ],
++        "row batch write sink set changed"
++    );
++    assert_eq!(
++        lines_where("row_record.rs", sink),
++        vec![
++            "*slot = Some(append_prev(&mut self.buf, next).map_err(|_| RecordError::TooLarge)?);",
++            "text.push_str(v);",
++        ],
++        "row record write sink set changed"
++    );
++}
++
++/// 一括作成の JS の全行（前後の空白と空行を除く）。変えるときは、複製・走査・`nodeValue` への
++/// 書き込み以外をしないことを確かめてから更新する。
++const ROW_BATCH_JS: &str = r#"export function fw_build_rows(proto, plan, text, ends, fragment) {
++const nb = plan[0];
++if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
++const rows = ends.length / nb;
++const out = new Array(rows * (nb + 1));
++const stack = [];
++let o = 0;
++let s = 0;
++for (let r = 0; r < rows; r++) {
++const root = proto.cloneNode(true);
++if (!(root instanceof Element)) throw new Error("rows: bad clone");
++out[o++] = root;
++stack.length = 0;
++stack.push(root);
++let p = 1;
++for (let b = 0; b < nb; b++) {
++const keep = plan[p++];
++const adv = plan[p++];
++const nd = plan[p++];
++if (stack.length > keep) stack.length = keep;
++if (adv > 0) {
++let n = stack.pop();
++for (let i = 0; i < adv; i++) {
++if (!n) throw new Error("rows: path out of range");
++n = n.nextSibling;
++}
++if (!n) throw new Error("rows: path out of range");
++stack.push(n);
++}
++for (let d = 0; d < nd; d++) {
++const idx = plan[p++];
++let n = stack[stack.length - 1];
++if (!n) throw new Error("rows: path out of range");
++n = n.firstChild;
++for (let i = 0; i < idx; i++) {
++if (!n) throw new Error("rows: path out of range");
++n = n.nextSibling;
++}
++if (!n) throw new Error("rows: path out of range");
++stack.push(n);
++}
++const t = stack[stack.length - 1];
++if (!t || t.nodeType !== 3) throw new Error("rows: not a text node");
++const e = ends[r * nb + b];
++if (e !== 4294967295) {
++if (e < s || e > text.length) throw new Error("rows: bad length");
++t.nodeValue = text.substring(s, e);
++s = e;
++}
++out[o++] = t;
++}
++if (p !== plan.length) throw new Error("rows: bad plan");
++fragment.appendChild(root);
++}
++if (s !== text.length) throw new Error("rows: bad length");
++return out;
++}"#;
++
++#[test]
++fn row_batch_js_is_exactly_the_reviewed_body() {
++    let src =
++        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/row_batch.rs"))
++            .unwrap();
++    let body = src
++        .split_once("inline_js = r#\"")
++        .and_then(|(_, rest)| rest.split_once("\"#)]"))
++        .map(|(body, _)| body)
++        .unwrap();
++    let got: Vec<&str> = body
++        .lines()
++        .map(str::trim)
++        .filter(|l| !l.is_empty())
++        .collect();
++    assert_eq!(got, ROW_BATCH_JS.lines().collect::<Vec<_>>());
++}
++
++#[test]
++fn row_batch_is_the_only_js_entry_of_the_crate() {
++    fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
++        for e in std::fs::read_dir(dir).unwrap() {
++            let p = e.unwrap().path();
++            if p.is_dir() {
++                walk(&p, out);
++            } else if p.extension().is_some_and(|x| x == "rs") {
++                let name = p.file_name().unwrap().to_string_lossy().into_owned();
++                out.push((name, std::fs::read_to_string(&p).unwrap()));
++            }
++        }
++    }
++    let mut files = Vec::new();
++    walk(
++        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src"),
++        &mut files,
++    );
++    // `inline_js`・外部モジュールの取り込み・JS 関数の宣言は、どれも JS を呼ぶ入口になる。
++    for word in ["inline_js", "extern \"C\""] {
++        let hits: Vec<&str> = files
++            .iter()
++            .flat_map(|(name, src)| src.matches(word).map(move |_| name.as_str()))
++            .collect();
++        assert_eq!(hits, ["row_batch.rs"], "{word}");
++    }
++    for word in ["module = ", "raw_module", "js_namespace", "js_sys"] {
++        assert!(!files.iter().any(|(_, src)| src.contains(word)), "{word}");
++    }
+ }
+diff --git a/crates/wasm-full/src/owned_dom.rs b/crates/wasm-full/src/owned_dom.rs
+index fa1cd58..5848332 100644
+--- a/crates/wasm-full/src/owned_dom.rs
++++ b/crates/wasm-full/src/owned_dom.rs
+@@ -162,7 +162,7 @@ mod runtime {
+     use crate::events::{wire_events, ActionRef};
+     use crate::DispatchOutcome;
+     use fandhe_frontend_core::{Binding, BoundValue};
+-    use fandhe_frontend_wasm_client::{ParsedTemplate, TemplateInstance, TemplateList};
++    use fandhe_frontend_wasm_client::{ParsedTemplate, RowRecord, TemplateInstance, TemplateList};
+     use std::borrow::Cow;
+     use std::cell::{Ref, RefCell};
+     use std::rc::Rc;
+@@ -396,6 +396,20 @@ mod runtime {
+         }
+     }
+ 
++    /// [`write`] と同じ検証を通した値を、まとめて作る行の記録へ書く。
++    fn record(
++        rec: &mut RowRecord<'_>,
++        idx: usize,
++        b: &Binding,
++        v: Option<&str>,
++    ) -> Result<(), JsValue> {
++        let checked = v.and_then(|s| b.checked(s));
++        match (write_op(b.kind(), checked.map(|c| c.as_str())), checked) {
++            (WriteOp::Set(_), Some(bv)) => rec.set_at(idx, bv).map(|_| ()),
++            _ => rec.clear(b),
++        }
++    }
++
+     /// 領域のコンテナ要素を解決し、ルート配下・非重複・非入れ子を確かめる（DOM は変えない）。
+     fn resolve_containers(
+         document: &Document,
+@@ -507,13 +521,21 @@ mod runtime {
+                     State::List(list) => {
+                         let n = comp.row_count(i);
+                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
+-                        let result = list.update(&self.document, &keys, |pos, row| {
++                        let fill = |pos: usize, row: &mut TemplateInstance| {
+                             for (b, binding) in row.bindings().iter().enumerate() {
+                                 let v = comp.row_value(i, pos, b);
+                                 write(row, b, binding, v.as_deref())?;
+                             }
+                             Ok(())
+-                        });
++                        };
++                        let result =
++                            list.update_batched(&self.document, &keys, fill, |pos, rec| {
++                                for (b, binding) in rec.bindings().iter().enumerate() {
++                                    let v = comp.row_value(i, pos, b);
++                                    record(rec, b, binding, v.as_deref())?;
++                                }
++                                Ok(())
++                            });
+                         region_ok = result.is_ok();
+                         pass.record(Some(region_ok));
+                         let updated = result.map_err(|_| err("owned-dom: list update failed"));
+diff --git a/crates/wasm-full/tests/owned_dom_row_batch_browser.rs b/crates/wasm-full/tests/owned_dom_row_batch_browser.rs
+new file mode 100644
+index 0000000..ffe44d2
+--- /dev/null
++++ b/crates/wasm-full/tests/owned_dom_row_batch_browser.rs
+@@ -0,0 +1,193 @@
++//! 連続する新規行をまとめて作る経路の実ブラウザテスト（REQ-1）。
++//!
++//! 束縛がテキストだけの一覧へ 2 行以上のペイロードを流し、文字として入ることと、
++//! 束縛点の型違いで一覧が空へ戻ることを確かめる。
++
++#![cfg(target_arch = "wasm32")]
++
++use fandhe_frontend_core::{template, Template};
++use fandhe_frontend_interactive::Component;
++use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
++use fandhe_frontend_wasm_full::DispatchOutcome;
++use std::borrow::Cow;
++use wasm_bindgen::prelude::wasm_bindgen;
++use wasm_bindgen_test::*;
++use web_sys::{Document, Element};
++
++wasm_bindgen_test_configure!(run_in_browser);
++
++#[wasm_bindgen(inline_js = r#"
++const original = Node.prototype.cloneNode;
++let batched = 0;
++// `li` の複製のうち一括の経路から呼ばれた回数を数え、`broken` 番目はテキストをコメントへ替える。
++export function watch_clones(broken) {
++  batched = 0;
++  let n = 0;
++  Node.prototype.cloneNode = function (deep) {
++    const row = original.call(this, deep);
++    if (this.localName !== "li") return row;
++    if (new Error().stack.includes("fw_build_rows")) batched += 1;
++    if (n++ === broken) row.lastChild.firstChild.replaceWith(document.createComment("x"));
++    return row;
++  };
++}
++export function stop_watching() {
++  Node.prototype.cloneNode = original;
++  return batched;
++}
++export function pwned() {
++  return window.__pwned !== undefined;
++}
++"#)]
++extern "C" {
++    fn watch_clones(broken: i32);
++    fn stop_watching() -> u32;
++    fn pwned() -> bool;
++}
++
++const ROW: Template = template!("li"[("b"[text])("i"[text])]);
++
++const PAYLOADS: [&str; 8] = [
++    "<script>window.__pwned=1</script>",
++    "<img src=\"data:,\" onerror=\"window.__pwned=1\">",
++    "\"><svg onload=\"window.__pwned=1\">",
++    "</i></li></ul><script>window.__pwned=1</script>",
++    "&lt;b&gt;&amp;",
++    "日本語\u{1F600}\u{20BB7}",
++    "",
++    "\u{FEFF}\0\r\n",
++];
++
++struct App {
++    rows: usize,
++    shift: usize,
++}
++
++impl App {
++    fn cell(&self, row: usize, binding: usize) -> &'static str {
++        PAYLOADS[(row + binding * 3 + self.shift) % PAYLOADS.len()]
++    }
++}
++
++enum Act {
++    Add,
++    Shift,
++}
++
++impl Component for App {
++    type Action = Act;
++
++    fn update(&mut self, action: Act) {
++        match action {
++            Act::Add => self.rows += 3,
++            Act::Shift => self.shift += 1,
++        }
++    }
++
++    fn view(&self) -> fandhe_frontend_core::Node {
++        fandhe_frontend_core::text("")
++    }
++
++    fn decode_action(name: &str, _: &str) -> Option<Act> {
++        match name {
++            "add" => Some(Act::Add),
++            "shift" => Some(Act::Shift),
++            _ => None,
++        }
++    }
++}
++
++impl OwnedView for App {
++    const REGIONS: &'static [Region] = &[Region::List {
++        container: "batch-list",
++        row: ROW,
++    }];
++
++    fn value(&self, _: usize, _: usize) -> Option<Cow<'_, str>> {
++        None
++    }
++
++    fn row_count(&self, _: usize) -> usize {
++        self.rows
++    }
++
++    fn row_key(&self, _: usize, row: usize) -> Cow<'_, str> {
++        Cow::Owned(row.to_string())
++    }
++
++    fn row_value(&self, _: usize, row: usize, binding: usize) -> Option<Cow<'_, str>> {
++        Some(Cow::Borrowed(self.cell(row, binding)))
++    }
++}
++
++/// 空の一覧を持つページを作り、その一覧の要素を返す。
++fn page() -> Element {
++    let doc: Document = web_sys::window().unwrap().document().unwrap();
++    if let Some(old) = doc.get_element_by_id("batch-root") {
++        old.remove();
++    }
++    let root = doc.create_element("div").unwrap();
++    root.set_id("batch-root");
++    let list = doc.create_element("ul").unwrap();
++    list.set_id("batch-list");
++    root.append_child(&list).unwrap();
++    doc.body().unwrap().append_child(&root).unwrap();
++    list
++}
++
++/// 各行が `li > b, i` だけで、値が文字として入っていることを確かめる。
++fn assert_rows(list: &Element, app: &App) {
++    assert_eq!(list.child_nodes().length() as usize, app.rows);
++    assert_eq!(
++        list.query_selector_all("*").unwrap().length() as usize,
++        app.rows * 3
++    );
++    for r in 0..app.rows {
++        let row = list.children().item(r as u32).unwrap();
++        for (b, tag) in ["B", "I"].iter().enumerate() {
++            let cell = row.children().item(b as u32).unwrap();
++            assert_eq!(cell.tag_name(), *tag);
++            assert_eq!(cell.attributes().length(), 0);
++            assert_eq!(cell.child_nodes().length(), 1);
++            assert_eq!(cell.text_content().unwrap(), app.cell(r, b));
++        }
++    }
++    assert!(!pwned());
++}
++
++#[wasm_bindgen_test]
++fn payloads_stay_text_on_mount_append_and_update() {
++    let list = page();
++    watch_clones(-1);
++    let rt = OwnedRuntime::mount("batch-root", App { rows: 8, shift: 0 }).unwrap();
++    assert_eq!(stop_watching(), 8);
++    assert_rows(&list, &rt.component());
++
++    watch_clones(-1);
++    assert_eq!(
++        rt.dispatch_action("add", ""),
++        Ok(DispatchOutcome::Dispatched)
++    );
++    assert_eq!(stop_watching(), 3);
++    assert_rows(&list, &rt.component());
++
++    rt.dispatch_action("shift", "").unwrap();
++    assert_rows(&list, &rt.component());
++}
++
++#[wasm_bindgen_test]
++fn wrong_node_type_empties_the_list_and_recovers() {
++    let list = page();
++    let rt = OwnedRuntime::mount("batch-root", App { rows: 2, shift: 0 }).unwrap();
++    assert_rows(&list, &rt.component());
++
++    watch_clones(1);
++    let failed = rt.dispatch_action("add", "");
++    assert_eq!(stop_watching(), 2);
++    assert!(failed.is_err());
++    assert_eq!(list.child_nodes().length(), 0);
++
++    assert_eq!(rt.refresher().refresh(), Ok(true));
++    assert_eq!(rt.component().rows, 5);
++    assert_rows(&list, &rt.component());
++}
