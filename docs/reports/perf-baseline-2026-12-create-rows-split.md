@@ -44,7 +44,7 @@
   - 公開面: `row_batch.rs`・`row_record.rs` の `pub`・`pub(`・`impl` で始まる宣言（複数行は署名全体）と、`lib.rs` の `pub use`・`pub mod`・`pub extern` の一覧
   - 書き込み先: `row_batch.rs`・`row_record.rs` のうち、`.set_`・`Reflect::`・`_ns(`・`js_sys`・`html`・`attribute`・`contextual_fragment`・`fw_build_rows(`・`.push_str(`・`append_prev(` のどれかを含む行の一覧。書き込みの全部を数えるものではない
   - 入口の数: wasm-client の `src` 全体で `inline_js` と `extern "C"` がそれぞれ `row_batch.rs` に 1 回だけであること、`module = `・`raw_module`・`js_namespace`・`js_sys` が無いこと
-  - **固定していないもの**: `row_batch.rs` の Rust 側の `extern "C"` ブロック。`#[wasm_bindgen(catch)]` と `fw_build_rows` の引数・戻り値の型は照合しておらず、固定されているのは宣言の先頭行 `fn fw_build_rows(` だけである。`js_name` などで既存の JS 関数を指す宣言をブロックへ足しても、上の単語の絞り込みに当たらない可能性がある（テストの条件から読んだもので、試していない）。ブロック全体の完全一致での固定は**製品化の条件**とする
+  - **固定していないもの**: `row_batch.rs` の Rust 側の `extern "C"` ブロック。`#[wasm_bindgen(catch)]` と `fw_build_rows` の引数・戻り値の型は照合しておらず、固定されているのは宣言の先頭行 `fn fw_build_rows(` だけである。`js_name` などで既存の JS 関数を指す宣言をブロックへ足しても、上の単語の絞り込みに当たらない可能性がある（テストの条件からの読みで、試していない）。ブロック全体の完全一致での固定は**製品化の条件**とする
 - 一括経路の XSS と型違いのブラウザテスト（`owned_dom_row_batch_browser.rs`）を足した
 - 根が `Element` か・束縛点が Text か・長さ・個数の確認、キー検証、失敗時に一覧を空へ戻す動作は変えない
 
@@ -69,7 +69,7 @@
 - main と split: 同じ関数 184、違う関数 21。`write` は 847 → 837 命令、`apply_with` は 4,306 → 4,330 命令
 - `insert_new_run`: split 2,801、inert 2,812 命令。split と inert の違いはこの関数だけ（同じ関数 211、違う関数 1）
 
-update の 2 つの関数が main と完全には一致しないという結論は変わらない。出力は資産に含めない（.wasm は大きいため置かない。再現は 65.8）。計測の後の確認で、規則 1〜5 の入力ではない。
+update の 2 つの関数が main と完全には一致しないという結論は変わらない。出力は資産に含めない。計測したビルドの .wasm も置かないため、リポジトリからは再実行できない（65.8 の手順は新しいビルドを作る）。計測の後の確認で、規則 1〜5 の入力ではない。
 
 ### 65.4 判定規則（計測値を見る前に固定する）
 
@@ -152,11 +152,11 @@ split は規則 4 の上限 41,572 B より小さい。値は一時ディレク�
 
 計測は 2026-12-20、計測コミット `5ad5ed36c`、`rows-session.sh` の 1 回の起動で行った。生データは [`assets/create-rows-split-4582/`](assets/create-rows-split-4582/)。`judge.md` は `rows-session.sh` の自動出力で、資産から `rows-split-judge.mjs` をかけ直しても同じになる。
 
-- 環境: Mac mini（Apple M4）、macOS 27.0.1、Chrome 155.0.8059.80、rustc 1.100.0、node 24.21.0、wasm-bindgen 0.2.127、wasm-opt 116。出力に記録があるのは Chrome（各ランの `notes`）と wasm-bindgen（ビルドの出力）で、他は計測時の環境の控えによる
-- 静かさ: ビルド前と各セッション前に `bench/quiet/` の確認を通した（`QUIET_OK` の待ちはビルド前 430 秒、セッション前 860・1,220・1,580 秒）。各ランの直前の確認では busy が 43 回（セッション別 14・15・14）あり、約 15 秒後に確かめ直した。60 ランのどれも、直前の判定は quiet（`quiet.log`）
+- 環境: Apple M4、macOS 27.0.1、Chrome 155.0.8059.80、rustc 1.100.0、node 24.21.0、wasm-bindgen 0.2.127、wasm-opt 116。出力に記録があるのは Chrome（各ランの `notes`）と wasm-bindgen（ビルドの出力）で、他は計測時の環境の控えによる
+- 静かさ: ビルド前と各セッション前に `bench/quiet/` の確認を通した（`quiet.log` の実時間は、ビルド前とセッション 1 前が約 7 分、セッション 2・3 前が約 6 分。`QUIET_OK` の `waited=` は待ちの上限に数える累計の見積りで、最後は 1,580 秒）。各ランの直前の確認では busy が 43 回（セッション別 14・15・14）あり、約 15 秒後に確かめ直した。60 ランのどれも、直前の判定は quiet（`quiet.log`）
 - セッション（`events.log`）: 1 つ目 09:11:19〜09:20:42、2 つ目 09:47:54〜09:57:33、3 つ目 10:24:44〜10:34:07。間隔は約 27 分（規則の 21 分以上）。試行 3 回がすべて有効だった
 - 無効ラン 0: 60 ラン（3 セッション × 5 ラウンド × 4 構成）すべてが終了コード 0 で、有効なランの一覧（`valid.list`。絶対パスを含むため資産には置かない）も 60 件。ビルドの sha256 はセッションの前後で一致（`SHA_OK`）
-- ビルド直後の確認: create 後の DOM の形は 3 構成で同じ（`precheck/shape-diff.txt`）。計測機の Chrome 155.0.8059.80 で `rows-safety.mjs` を実行し、main・split・inert とも合格した（19 手順・14 の故障・split と inert は壊れた引数 11 通り）。この出力は事前確認のログにだけあり、絶対パスを含むため資産には置かない
+- ビルド直後の確認: create 後の DOM の形は 3 構成で同じ（`precheck/shape-diff.txt`）。計測機の Chrome 155.0.8059.80 の `rows-safety.mjs` が main・split・inert とも合格した（19 手順・14 の故障・壊れた引数 11 通り）。出力は絶対パスを含む事前確認のログにだけあり、資産には置かない
 
 #### 判定（規則 1〜5。`judge.md`）
 
@@ -172,25 +172,25 @@ split は規則 4 の上限 41,572 B より小さい。値は一時ディレク�
 | update | -0.001 [-0.003, 0.001] | 0.3018 | 0.002 [-0.054, 0.029] | 1.0000 | 合格 |
 | clear | -0.006 [-0.013, 0.012] | 0.1185 | -0.007 [-0.014, 0.010] | 0.1185 | 合格（悪化なし） |
 
-- ランの中央値（ms。`agg/*.jsonl` の反復平均の 15 ランの中央値）: create_op は main 1.331・split 0.916、create は main 6.847・split 6.407、update_op は main 0.113・split 0.112
-- 規則 4（payload）: 合計 gzip は split 39,466 B で、leptos の 41,572 B（§59.5）未満。main は 35,860 B なので増分は +3,606 B（wasm +2,825、glue +242、`snippets/…/inline0.js` +539）。Brotli は main 30,454 B、split 33,596 B。ファイル別は `sizes.md`。65.5 の表（main 35,858 B、増分 +3,608 B）は手元のビルドの値で、判定には使っていない
+- ランの中央値（ms。資産の jsonl の反復平均の 15 ランの中央値）: create_op は main 1.331・split 0.916、create は main 6.847・split 6.407、update_op は main 0.113・split 0.112
+- 規則 4（payload）: 合計 gzip は split 39,466 B で、leptos の 41,572 B（§59.5）未満。main は 35,860 B なので増分は +3,606 B（wasm +2,825、glue +242、`snippets/…/inline0.js` +539）。Brotli は main 30,454 B、split 33,596 B。ファイル別は `sizes.md`。65.5 の表の値は手元のビルドのもので、判定に使っていない
 - 規則 5（安全面）: 計測機の Chrome での `rows-safety.mjs` の合格（上記）と 65.2 の制約が根拠。契約テストの範囲は 65.2 のとおりで、Rust 側の `extern "C"` ブロックは固定していない（製品化の条件）
 - 判定: **adopt**（規則 0 に当たらず、1〜5 をすべて満たす）
 
-**BOM の確認範囲**: `batch:` の手順（`safety/cases.mjs`）・単体テスト・ブラウザテストに、chunk 全体が U+FEFF で始まるものは無い。唯一の例外は故障の復旧（`safety/page.mjs` の `__fault`）で、`appended` の 2 つ目（`shift` 5、先頭の値が `VALUES[5]` = `"\uFEFFBOM"`）を空の一覧へ流し直す場面である。split ではここで chunk が U+FEFF で始まり、復旧後の DOM が期待値と一致することを `rows-safety.mjs` が確かめる。副産物として通るだけで、専用の手順ではない。glue は `TextDecoder` を `ignoreBOM: true` で作る（wasm-bindgen 0.2.127 のソースを読んだ限り。実行して確かめていない）。
+**BOM の確認範囲**: `batch:` の手順（`safety/cases.mjs`）・単体テスト・ブラウザテストに、chunk 全体が U+FEFF で始まるものは無い。唯一の例外は故障の復旧（`safety/page.mjs` の `__fault`）で、`appended` の 2 つ目（`shift` 5、先頭の値が `VALUES[5]` = `"\uFEFFBOM"`）を空の一覧へ流し直す場面である。`rows-safety.mjs` が確かめるのは復旧後の DOM が期待値と一致することだけで、この復旧が一括の経路を通り chunk が U+FEFF で始まることは、コードを読んだ上での推定である（`__fault` は復旧時に一括の行数を確かめない）。専用の手順ではない。glue は `TextDecoder` を `ignoreBOM: true` で作る（wasm-bindgen 0.2.127 のソースを読んだ限り。実行して確かめていない）。
 
 #### 参考値（採否に使わない）
 
-- create の layout（`layout_ms`）: main − split の中央値 0.027 ms [-0.001, 0.078]、正 14・負 1、p=0.0010。split は layout も短い向きで、op の差（0.416 ms）の約 6%。main − inert は 0.025 ms [-0.069, 0.054]（p=0.3018）、inert − split は 0.012 ms [-0.024, 0.097]（p=0.3018）で、どちらも有意でない。layout の差が有意になったのは main − split だけだが、差は小さく、inert との対比では有意でないため、layout の短縮が一括の実行によるとは言い切れない
-- inert − main（create）は op 0.006 ms（p=0.3018）、total -0.005 ms（p=0.6072）。コードが wasm に入っただけでは create は変わらず、速くなるのは一括を実行する split だけだった
-- A/A（main-aa − main）は create_op・create とも有意（p=0.0352、15 対中 12 対が負、つまり main-aa が速い向き）だが、中央値の絶対値（0.010 ms・0.024 ms）が閾値（0.014 ms・0.05 ms）未満なので規則 0 に当たらない。原因が回転の位置の偏り（15 は 4 で割り切れず、位置が 1 つ余る）かどうかは切り分けていない。同じ大きさの偏りが main − split に入っていたとしても、判定の差（0.416・0.438 ms）の約 2%・5% で、規則 1・2 の判定は変わらない（見積り）
+- create の layout（`layout_ms`）: main − split の中央値 0.027 ms [-0.001, 0.078]、正 14・負 1、p=0.0010。split は layout も短い向きで、op の差（0.416 ms）の約 6%。main − inert は 0.025 ms [-0.069, 0.054]（p=0.3018）、inert − split は 0.012 ms [-0.024, 0.097]（p=0.3018）で、どちらも有意でない。有意なのは main − split だけで差も小さく、layout の短縮が一括の実行によるとは言い切れない
+- inert − main（create）は op 0.006 ms（p=0.3018）、total -0.005 ms（p=0.6072）。コードが入っただけでは create は変わらず、速くなるのは split だけ
+- A/A（main-aa − main）は create_op・create とも有意（p=0.0352、15 対中 12 対が負（main-aa が速い向き））だが、中央値の絶対値（0.010 ms・0.024 ms）が閾値（0.014 ms・0.05 ms）未満なので規則 0 に当たらない。原因が回転の位置の偏り（15 は 4 で割り切れず、位置が 1 つ余る）かどうかは切り分けていない。同じ大きさの偏りが main − split に入っていたとしても、判定の差（0.416・0.438 ms）の約 2%・5% で、規則 1・2 の判定は変わらない
 - update の inert − main は op -0.001 ms で p=0.0352（有意だが差は 0.001 ms、速い向き）。clear の split − inert は -0.007 ms で p=0.0010（split が速い向き）。基準は遅い側だけなので、どちらも悪化ではない。update・clear の A/A は有意でない
 
 **inert の読み方**（65.4 の表、先に決めた読み方のまま）: split − main も inert − main も update は「遅くない」。表の「遅くない／遅くない」の行に当たり、悪化なし。§63 の悪化が列挙型によるという見方と矛盾しない（証明ではない）。
 
 #### 採否
 
-**判定は採用（adopt）。製品化はオーナーの判断待ち**（配布物に JS が 1 つ増えること、WASM-2・WASM-3 の読み方、ADR）。製品コードは変えない。
+**判定は採用（adopt）。製品化はオーナーの判断待ち**（配布物に JS が 1 つ増えること、WASM-2・WASM-3 の読み方、ADR）。
 
 - §63 は create を 0.446 ms 縮めたが update_op が 0.011 ms 遅く不採用だった。既存行の経路を main のまま残し、連続する新規行だけを一括にした今回は、create_op を 0.416 ms、create を 0.438 ms 縮め、update・clear に悪化は無かった（update_op -0.001 ms）。§63 の悪化が列挙型によるという見方と矛盾しないが、原因の証明ではない
 - 採用する場合に要る作業は 65.7 と §63.6（WASM-2 の読み方、`snippets/` の別ファイル化の影響、`bundle_size.rs`・`dist-server/build.rs` など）にある
