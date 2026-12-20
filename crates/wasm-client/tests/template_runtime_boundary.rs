@@ -117,8 +117,9 @@ fn the_only_html_parse_entry_is_the_template_html_line() {
             "use web_sys::{Document, Element, HtmlInputElement as InputField, HtmlTemplateElement, Node};",
             "let tpl: HtmlTemplateElement = el",
             "tpl.set_inner_html(template.html());",
-            // 根が `form` の雛形の判定（定数の読み取りのみ）。
-            ".any(|p| self.template.html().starts_with(p));",
+            // `form` を含む雛形の判定（定数の読み取りのみ）。
+            "let html = template.html();",
+            "let has_form = html.contains(\"<form>\") || html.contains(\"<form \");",
             // 行のテンプレート一致の判定（読み取りの比較のみ）。
             "self.template.html() == other.template.html()",
             "self.template.html() == parsed.template.html()",

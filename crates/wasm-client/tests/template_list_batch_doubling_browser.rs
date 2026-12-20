@@ -2,7 +2,8 @@
 //!
 //! - 行数ごとに、要求した数の行が要求した順で、少ない複製の回数で作られる
 //! - 複製の結果の行数の過不足・型違い・例外でエラーになり、一覧が空へ戻って次の更新で復旧する
-//! - 根が `form` の雛形は、部品の名前が DOM のプロパティを隠しても 1 行ずつの経路で作れる
+//! - `form` を含む雛形は、部品の名前が DOM のプロパティを隠しても 1 行ずつの経路で作れる
+//! - 根より内側に `form` がある雛形は、部品の名前によらず一括の経路を使わない
 //! - カスタム要素の反応と、行どうしが影響しあう要素の状態が、1 行ずつ作る経路と同じ
 
 #![cfg(target_arch = "wasm32")]
@@ -31,6 +32,15 @@ const FORMS: [Template; 3] = [
     template!("form"("class" = "c")[("i"[text]) ("input"("id" = "ownerDocument")[]) ("b"[text])]),
     template!("form"[("i"[text])("b"[text])]),
 ];
+/// 根より内側（直下と、さらに内側）に `form` があり、部品の名前が走査のプロパティと同じ雛形。
+macro_rules! inner_form {
+    ($name:literal) => {
+        [
+            template!("li"[("form"[("button"("name" = $name)[])]) ("b"[text]) ("i"[text])]),
+            template!("li"[("div"[("form"[("button"("id" = $name)[])])]) ("b"[text]) ("i"[text])]),
+        ]
+    };
+}
 /// 名前が `form` で始まるだけの要素は対象のまま。
 const FORM_LIKE: Template = template!("form-row"("name" = "x")[("i"[text])("b"[text])]);
 
@@ -241,4 +251,23 @@ fn form_rows_are_built_one_by_one_whatever_their_controls_are_named() {
     let calls = with_clone("none", 0, &mut || page.update(true, &k).unwrap());
     assert_eq!(calls, 3);
     assert_eq!(page.ul.text_content().unwrap(), text(&k));
+}
+
+#[wasm_bindgen_test]
+fn inner_form_rows_never_use_the_batch_path() {
+    let named = [
+        inner_form!("firstChild"),
+        inner_form!("nextSibling"),
+        inner_form!("parentNode"),
+        inner_form!("ownerDocument"),
+        inner_form!("cloneNode"),
+    ];
+    for (i, row) in named.into_iter().flatten().enumerate() {
+        let mut page = Page::new(row);
+        let k = keys("a", 5);
+        let calls = with_clone("none", 0, &mut || {
+            let _ = page.update(true, &k);
+        });
+        assert_eq!(calls, 0, "{i}");
+    }
 }

@@ -41,6 +41,8 @@ pub struct ParsedTemplate {
     template: Template,
     root: Element,
     plan: Rc<[WalkStep]>,
+    /// 雛形のどこかに `<form>` がある（一括作成の対象外）。
+    has_form: bool,
 }
 
 impl ParsedTemplate {
@@ -64,14 +66,18 @@ impl ParsedTemplate {
             .dyn_into::<Element>()
             .map_err(|_| err("template: root is not an element"))?;
         let plan = walk_plan(template.bindings()).into();
+        // 前提: `html()` は `<` を本文・属性値ではエスケープし、タグ名は小文字なので、`<form>`・`<form ` はタグの開始だけに現れる。
+        let html = template.html();
+        let has_form = html.contains("<form>") || html.contains("<form ");
         Ok(Self {
             template,
             root,
             plan,
+            has_form,
         })
     }
 
-    /// 一括作成できる雛形（束縛がすべて Text・置き場なし・根が `form` でない）なら、平坦化した走査手順。
+    /// 一括作成できる雛形（束縛がすべて Text・置き場なし・どこにも `form` がない）なら、平坦化した走査手順。
     /// 呼ぶたびに作る。行の実体の大きさを変えないため、ここには保持しない。
     pub(crate) fn batch_plan(&self) -> Option<Vec<u32>> {
         let text_only = self
@@ -79,11 +85,8 @@ impl ParsedTemplate {
             .bindings()
             .iter()
             .all(|b| b.kind() == BindKind::Text);
-        // `form` は中の部品の `name`・`id` が自分の `ownerDocument`・`nextSibling` を隠し、複製とたどりが壊れる。
-        let form_root = ["<form>", "<form "]
-            .iter()
-            .any(|p| self.template.html().starts_with(p));
-        if text_only && !form_root && self.template.rows_path().is_none() {
+        // `form` は中の部品の `name`・`id` が自分の `ownerDocument`・`nextSibling` などを隠し、複製とたどりが壊れる。
+        if text_only && !self.has_form && self.template.rows_path().is_none() {
             flatten_plan(&self.plan)
         } else {
             None
