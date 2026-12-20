@@ -54,7 +54,8 @@
 | §63 | create の行の生成を 1 回の境界呼び出しにまとめる案を今の main で試作して測る（#4575。create は大きく速いが update が遅くなり不採用） | [`perf-baseline-2026-12-create-rows-batch.md`](perf-baseline-2026-12-create-rows-batch.md) |
 | §64 | create の後の layout の差を style・layout・GC・その他に分ける（#4573。layout 57%・GC 44% に帰属） | [`perf-baseline-2026-12-create-layout-cause.md`](perf-baseline-2026-12-create-layout-cause.md) |
 | §65 | create の行の一括生成を、既存行の経路を変えない形で作り直して測る（#4582。create_op −0.416 ms・create −0.438 ms で update・clear に悪化なく、判定は採用。製品化は承認済み） | [`perf-baseline-2026-12-create-rows-split.md`](perf-baseline-2026-12-create-rows-split.md) |
-| §66 | Phase 19 の後の main での create・update・clear・payload の再判定規則（#4577。規則のみ、計測は未実施） | [`perf-baseline-2026-12-phase19-rejudge.md`](perf-baseline-2026-12-phase19-rejudge.md) |
+| §66 導入〜§66.6 | Phase 19 の後の main での create・update・clear・payload の再判定と #4181 全体の判定（#4577。create 6.3 対 vanilla 5.8 ms と clear は不合格、update は合格（同率）、payload 39,544 B は合格（増加あり）。#4181 は未達） | [`perf-baseline-2026-12-phase19-rejudge.md`](perf-baseline-2026-12-phase19-rejudge.md) |
+| §66.7〜§66.9 | 同・残る差・環境と再現手順・限界 | [`perf-baseline-2026-12-phase19-rejudge-limits.md`](perf-baseline-2026-12-phase19-rejudge-limits.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 
