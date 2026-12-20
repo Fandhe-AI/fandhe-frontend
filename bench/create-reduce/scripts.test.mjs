@@ -1,7 +1,7 @@
 // variants.sh・session.sh が、足りないもの・許さないものを黙って飛ばさずに止まることを確かめる（素の node 実行。ビルドもブラウザも使わない）。
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,6 +53,30 @@ try {
   assert.match(r.stderr, /bench\/batch-dist-effect\/ \(#4593\) is not in this tree/);
   assert.match(readFileSync(join(dir, "out2/raw/events.log"), "utf8"), /CHECK_FAIL error: .*#4593/);
   assert.doesNotMatch(readFileSync(join(dir, "out2/raw/events.log"), "utf8"), /BUILD_START|RUN /);
+
+  // 環境の控え: 作業ツリーに変更があれば止まり、無ければ全項目が出る（道具は偽物を PATH に置く）。
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  for (const tool of ["rustc", "wasm-bindgen", "wasm-opt", "chrome"]) writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} 1.2.3"\n`, { mode: 0o755 });
+  mkdirSync(join(repo, "bench/csr/lib"), { recursive: true });
+  cpSync(join(here, "../csr/lib/harness.mjs"), join(repo, "bench/csr/lib/harness.mjs"));
+  const git = (...a) => spawnSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...a]);
+  const envInfo = (over = {}) => spawnSync(process.execPath, [join(repo, "bench/create-reduce/env-info.mjs")], { env: { ...env, PATH: `${bin}:${env.PATH}`, BENCH_CHROMIUM: join(bin, "chrome"), ...over }, encoding: "utf8" });
+  git("add", "-A");
+  git("commit", "-q", "-m", "t");
+  r = envInfo();
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n").map((l) => l.split(": ")[0]), ["os", "cpu", "node", "rustc", "wasm-bindgen", "wasm-opt", "chrome", "commit", "working tree"]);
+  assert.ok(!r.stdout.includes(dir));
+  r = envInfo({ BENCH_CHROMIUM: join(bin, "none") });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /env: chrome: could not be read/);
+  assert.ok(!r.stderr.includes(dir));
+  writeFileSync(join(repo, "extra.txt"), "x");
+  r = envInfo();
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /working tree: not clean/);
 
   // 回転: 1 ラウンドに全構成が 1 回ずつ、18 ラウンドで各構成が各位置に 2 回ずつ来る。
   const order = run("session.sh", ["screen", join(dir, "out")], { CR_PRINT_ORDER: "1" }).stdout.trim().split("\n").map((l) => l.split(" "));

@@ -7,8 +7,8 @@
 #   CR_PRINT_ORDER=1 なら計測せず、構成の順だけを出す
 # - 再開: 同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
 # - 手元の試走だけ: CR_NO_QUIET=1・CR_ONLY・CR_PATCH_DIR・CR_SESSIONS・CR_ROUNDS・CR_REPS・CR_GAP_S。使うと events.log に RELAXED が残り、判定を出さない
-# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、build.json（大きさ・パッチの sha256）、agg/（構成別の JSONL・build.json・judge.md・result.json）、precheck/
-# - 終了コード: 0 = 完了、2 = 使い方、3 = 待ちの上限、4 = パッチや #4593 の道具の不足・ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に不合格、7 = ビルドの sha の不一致、8 = all の中身が段階 1 の結果と合わない
+# - 出力: env.txt（OS・CPU・道具と Chrome の版・コミット）、raw/（ランごとの JSONL・events.log・quiet.log）、build.json（大きさ・パッチの sha256）、agg/（構成別の JSONL・build.json・judge.md・result.json）、precheck/
+# - 終了コード: 0 = 完了、2 = 使い方、3 = 待ちの上限、4 = パッチや #4593 の道具の不足・ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に不合格、7 = ビルドの sha の不一致、8 = all の中身が段階 1 の結果と合わない、9 = 作業ツリーに変更がある・環境の値が取れない・再開で環境が前と違う
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
@@ -211,6 +211,15 @@ if [ "${STAGE}" = adopt ] && [ ! -s "${PATCH_DIR}/all.safety.json" ]; then
   echo "warning: patches/all.safety.json is missing; the result will be undecided until it is recorded (variants.sh record adopt)." >&2
   ev "NO_SAFETY_RECORD"
 fi
+# 環境の控え。作業ツリーに変更があるか、値が取れなければ始めない。ビルドを使い回す再開では、前と同じ環境であることも確かめる。
+env_now="$(node "${script_dir}/env-info.mjs")" || { ev "ENV_FAIL"; exit 9; }
+if [ -s "${OUT}/build-sha.txt" ] && [ "${env_now}" != "$(cat "${OUT}/env.txt" 2>/dev/null)" ]; then
+  echo "error: the environment differs from env.txt (use a new output directory)." >&2
+  ev "ENV_MISMATCH"
+  exit 9
+fi
+printf '%s\n' "${env_now}" > "${OUT}/env.txt"
+ev "ENV_OK"
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"
   require_sha reuse

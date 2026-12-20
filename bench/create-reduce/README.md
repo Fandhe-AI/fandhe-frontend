@@ -13,6 +13,7 @@ create の操作時間を縮める案を、計測機で選別し、採否を決�
 | `variants.sh` | `check`・`build`・`safety`・`test`・`record`。パッチや #4593 の道具が無ければ、無いものを表示して止まる |
 | `precheck.sh` | ビルド直後の確認（DOM の形・`batch-path.mjs`・`rows-safety.mjs`・短いラン・段階 2 は `check.mjs`） |
 | `session.sh` | 静かさの確認からビルド・確認・計測・判定まで。終了コードは冒頭を参照 |
+| `env-info.mjs` | 計測の環境（OS・CPU・node・rustc・wasm-bindgen・wasm-opt・Chrome の版、コミット）を `<出力>/env.txt` へ残す。作業ツリーに変更があれば始めない |
 | `batch-path.mjs` | 計測アプリの create が、1,000 行すべてを一括の経路で作ることの確認 |
 | `validate-run.mjs`・`judge.mjs`・`build-info.mjs` | 無効ランの判定、規則の実装、計測したビルドの控え（大きさ・パッチの sha256・base-aa が同一バイトか） |
 | `safety-record.mjs`・`safety-baseline.json` | 契約テストとブラウザの XSS 回帰テストの記録（規則 6）と、無変更の BASE での基準 |
@@ -39,7 +40,7 @@ bash bench/create-reduce/variants.sh test screen
 
 # 計測機。wasm-bindgen は bench の lock と同じ 0.2.127、wasm-opt は 116
 export PATH=<その 2 つのある bin>:$PATH BENCH_CHROMIUM=<Chrome の実行ファイル>
-bash bench/create-reduce/session.sh screen <出力>          # 段階 1。<出力>/agg/judge.md と result.json（kept.json として使う）
+bash bench/create-reduce/session.sh screen <出力>          # 段階 1。<出力> は作業ツリーの外に置く（中に置くと「変更あり」で止まる）。<出力>/agg/judge.md と result.json（kept.json として使う）
 
 # all.patch と all.list を作り、テストしてから段階 2
 bash bench/create-reduce/variants.sh test adopt            # 上と同じく 0.2.128 で
