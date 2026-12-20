@@ -1,0 +1,13 @@
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+index 8044ad7..5ab685a 100644
+--- a/crates/wasm-client/src/row_batch.rs
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -91,7 +91,7 @@ extern "C" {
+ }
+ 
+ /// 計測専用: Rust へ持ち帰る参照（bit0 = 根、bit1 = Text）。bit2 は返す配列を作らない。3 = 元の動作。
+-pub(crate) const KEEP: u32 = 3;
++pub(crate) const KEEP: u32 = 4;
+ 
+ /// 一括作成する新規行の値を受け取る記録。DOM には触れない。
+ #[doc(hidden)]
