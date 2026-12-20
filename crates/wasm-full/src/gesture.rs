@@ -284,7 +284,7 @@ mod wiring {
             if !root.contains(Some(&matched)) {
                 break;
             }
-            current = fandhe_frontend_wasm_client::form_safe::parent_element(&matched);
+            current = crate::form_safe::parent_element(&matched);
             ancestors.push(matched);
         }
         ancestors

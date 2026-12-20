@@ -58,7 +58,7 @@ pub(crate) fn closest_matching(
         if element == *root {
             break;
         }
-        current = fandhe_frontend_wasm_client::form_safe::parent_element(&element);
+        current = crate::form_safe::parent_element(&element);
     }
     None
 }
@@ -99,7 +99,7 @@ pub(crate) fn has_disabled_ancestor(root: &web_sys::Element, start: &web_sys::El
         if !root.contains(Some(&element)) || element == *root {
             break;
         }
-        current = fandhe_frontend_wasm_client::form_safe::parent_element(&element);
+        current = crate::form_safe::parent_element(&element);
     }
     false
 }

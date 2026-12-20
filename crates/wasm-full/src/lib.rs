@@ -462,6 +462,8 @@ pub mod drag_gesture;
 pub mod events;
 pub mod focus_trap;
 pub mod focus_visible;
+#[cfg(target_arch = "wasm32")]
+pub(crate) mod form_safe;
 pub mod gesture;
 pub mod headless;
 pub mod headless_avatar;

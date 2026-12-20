@@ -1039,7 +1039,7 @@ mod wiring {
                     return true;
                 }
             }
-            current = fandhe_frontend_wasm_client::form_safe::parent_element(&el);
+            current = crate::form_safe::parent_element(&el);
         }
         false
     }
@@ -1114,7 +1114,7 @@ mod wiring {
             if el.is_same_node(Some(click_root)) {
                 break;
             }
-            current = fandhe_frontend_wasm_client::form_safe::parent_element(&el);
+            current = crate::form_safe::parent_element(&el);
         }
         false
     }

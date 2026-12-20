@@ -2493,6 +2493,9 @@ wasm-bindgen-futures = "0.4"
 # を追加する（テスト専用の feature 拡張。新規クレート追加ではなく既存
 # web-sys の feature 追加のみで、`cargo metadata` 実測に変化がないことを
 # 確認済み、既存 `EventInit` 追加時〔PR #92〕と同じ承認整理）。
+#
+# `ShadowRoot`・`ShadowRootInit`・`ShadowRootMode` は `form_safe.rs` のテストが、`shadow root` 直下の
+# 要素の親が `Element.parentElement` と同じく `None` になることを確かめるために使う。
 [dev-dependencies.web-sys]
 version = "0.3"
 features = [
@@ -2515,4 +2518,7 @@ features = [
   "CssStyleDeclaration",
   "Text",
   "CharacterData",
+  "ShadowRoot",
+  "ShadowRootInit",
+  "ShadowRootMode",
 ]

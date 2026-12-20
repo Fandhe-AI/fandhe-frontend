@@ -5288,7 +5288,7 @@ pub(crate) mod wiring {
                     boundary_path.push(class);
                 }
             }
-            current = fandhe_frontend_wasm_client::form_safe::parent_element(&el);
+            current = crate::form_safe::parent_element(&el);
         }
         RadioGroupReadonlyClickOutcome::NoSuppression
     }
@@ -6012,7 +6012,7 @@ pub(crate) mod wiring {
     ) -> Option<Element> {
         let window = web_sys::window()?;
         let boundary = closest(item, boundary_selector)?;
-        let mut current = fandhe_frontend_wasm_client::form_safe::parent_element(item);
+        let mut current = crate::form_safe::parent_element(item);
         while let Some(candidate) = current {
             let is_scrollable = window
                 .get_computed_style(&candidate)
@@ -6028,7 +6028,7 @@ pub(crate) mod wiring {
                 // は探索しない。
                 return None;
             }
-            current = fandhe_frontend_wasm_client::form_safe::parent_element(&candidate);
+            current = crate::form_safe::parent_element(&candidate);
         }
         None
     }

@@ -234,97 +234,49 @@ fn hydration_adopts_form_rows_and_keeps_writing_to_the_right_nodes() {
     });
 }
 
-/// `form` の親要素を部品が隠す 4 つのやり方。返る親は、どれも `#p`。
-fn form_parent_cases() -> [(&'static str, String); 4] {
-    let make = |body: &str| {
-        format!(r#"<div id="host"><div id="p"><form id="f">{body}</form></div></div>"#)
-    };
-    [
-        // 1 つの部品が `parentElement` を隠す。
-        ("hidden", make(r#"<input name="parentElement">"#)),
-        // 部品が 2 つで、`parentElement` が `RadioNodeList` を返す。
-        (
-            "radio-node-list",
-            make(r#"<input name="parentElement"><input name="parentElement">"#),
-        ),
-        // 部品が `contains` も隠す（親が `form` を含むかを `contains` で確かめる実装を壊す）。
-        (
-            "contains",
-            make(r#"<input name="parentElement"><input name="contains">"#),
-        ),
-        // `form=` 属性つきの `fieldset` が `form` の部品になり、`form` を含まない別の要素を返す。
-        (
-            "fieldset",
-            r#"<div id="host"><fieldset id="fs" name="parentElement" form="f"></fieldset><div id="p"><form id="f"></form></div></div>"#
-                .to_string(),
-        ),
-    ]
+/// ページに `<form name="createTreeWalker">` があると、文書の `TreeWalker` を作れない。
+/// `form` を含む雛形は、誤った node へ書かず `Err` で止まる。
+fn hide_create_tree_walker() -> Host {
+    let h = Host::new();
+    h.0.set_inner_html(r#"<form name="createTreeWalker"></form>"#);
+    h
 }
 
 #[wasm_bindgen_test]
-fn parent_element_returns_the_built_in_parent_of_a_form() {
-    use fandhe_frontend_wasm_client::form_safe;
-    let mut failed = Vec::new();
-    for (case, markup) in form_parent_cases() {
-        let host = Host::new();
-        host.0.set_inner_html(&markup);
-        let form = doc().get_element_by_id("f").unwrap();
-        let p = doc().get_element_by_id("p").unwrap();
-        // 前提: 通常の `parentElement` は部品に隠され、`#p` ではない（隠されないなら試験にならない）。
-        // 戻り値は `RadioNodeList` かもしれないので、メソッドを呼ばずに同一性だけを比べる。
-        let raw = js_sys::Reflect::get(&form, &"parentElement".into()).unwrap();
-        assert!(
-            raw != wasm_bindgen::JsValue::from(p.clone()),
-            "{case}: not clobbered"
-        );
-        match form_safe::parent_element(&form) {
-            Some(got) if got.is_same_node(Some(&p)) => {}
-            _ => failed.push(case),
-        }
-    }
-    assert!(failed.is_empty(), "wrong parent: {failed:?}");
-}
-
-#[wasm_bindgen_test]
-fn parent_element_matches_the_getter_for_detached_and_shadow_nodes() {
-    use fandhe_frontend_wasm_client::form_safe;
-    // 切り離された `form` と、その中の `form`。
-    let detached = doc().create_element("form").unwrap();
-    let input = doc().create_element("input").unwrap();
-    input.set_attribute("name", "parentElement").unwrap();
-    detached.append_child(&input).unwrap();
-    assert!(form_safe::parent_element(&detached).is_none());
-    // `shadow root` の直下の `form` は、`parentElement` と同じく `None`。
-    let host = doc().create_element("div").unwrap();
-    let shadow = host
-        .attach_shadow(&web_sys::ShadowRootInit::new(web_sys::ShadowRootMode::Open))
-        .unwrap();
-    let form = doc().create_element("form").unwrap();
-    shadow.append_child(&form).unwrap();
-    assert!(form_safe::parent_element(&form).is_none());
-    // `html` の親は文書で、要素ではないので `None`。
-    assert!(form_safe::parent_element(&doc().document_element().unwrap()).is_none());
-    // `form` でない要素は、通常の親。
-    let after = doc().create_element("u").unwrap();
-    let wrap = doc().create_element("div").unwrap();
-    wrap.append_child(&after).unwrap();
-    assert!(form_safe::parent_element(&after)
-        .unwrap()
-        .is_same_node(Some(&wrap)));
-}
-
-/// 文書に `<form name="createTreeWalker">` があっても、`form` の親を辿れる。
-#[wasm_bindgen_test]
-fn parent_element_works_when_the_document_methods_are_hidden() {
-    use fandhe_frontend_wasm_client::form_safe;
+fn form_template_writes_nothing_when_the_document_hides_create_tree_walker() {
+    let t = SHAPES[0][2];
+    let page = hide_create_tree_walker();
+    // 前提: 実際に隠されている。
+    assert!(doc().create_tree_walker(&doc()).is_err());
     let host = Host::new();
+    let ks = keys("f", 3);
+    // 雛形の作成は通ることがある（根が複数かの検査は走査しない）。行の作成は `Err` で、何も書かない。
+    if let Ok(parsed) = ParsedTemplate::new(&doc(), t) {
+        let mut list = TemplateList::new(host.0.clone(), parsed);
+        assert!(list.update(&doc(), &ks, fill(&ks, 0)).is_err());
+    }
+    assert_eq!(host.0.text_content().unwrap(), "");
+    // `form` を含まない雛形は `TreeWalker` を使わないので、影響を受けない。
+    let plain = template!("div"[("span"[text])("em"[text])]);
+    let mut list = TemplateList::new(host.0.clone(), ParsedTemplate::new(&doc(), plain).unwrap());
+    list.update(&doc(), &ks, fill(&ks, 0)).unwrap();
+    assert_eq!(host.0.text_content().unwrap(), expected(&plain, &ks, 0));
+    drop(page);
+}
+
+#[wasm_bindgen_test]
+fn adoption_of_form_rows_fails_when_the_document_hides_create_tree_walker() {
+    let t = SHAPES[0][2];
+    let host = Host::new();
+    let ks = keys("a", 2);
     host.0.set_inner_html(
-        r#"<form name="createTreeWalker"></form>
-           <div id="p"><form id="f"><input name="parentElement"></form></div>"#,
+        &ks.iter()
+            .map(|k| render_template(&t, &bound(&t, k, 0)).unwrap())
+            .collect::<String>(),
     );
-    let form = doc().get_element_by_id("f").unwrap();
-    let p = doc().get_element_by_id("p").unwrap();
-    assert!(form_safe::parent_element(&form)
-        .unwrap()
-        .is_same_node(Some(&p)));
+    // 雛形は `TreeWalker` が使える間に作る。その後でページが隠す。
+    let parsed = ParsedTemplate::new(&doc(), t).unwrap();
+    let _page = hide_create_tree_walker();
+    let root = host.0.children().item(0).unwrap();
+    assert!(parsed.adopt(&root, &bound(&t, &ks[0], 0)).is_err());
 }
