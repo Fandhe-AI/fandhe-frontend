@@ -32,8 +32,8 @@
     fandhe_frontend_wasm_full_bg.wasm は生成直後には存在しない。
     `tools/wasm/build.sh` を実行すると、crates.io バージョン依存の
     fandhe-frontend-wasm-full を wasm/（独立ワークスペースの glue クレート
-    interactive-vt-wasm）経由でビルドし、この 2 ファイルを static/wasm/ へ
-    生成する。
+    interactive-vt-wasm）経由でビルドし、この 2 ファイルと、glue が
+    import する snippets/ を static/wasm/ へ生成する（配信するときは 3 つとも置く）。
 
     イシュー #1199 で navigation-menu / menubar デモを追加した:
 

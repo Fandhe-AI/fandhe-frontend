@@ -37,7 +37,8 @@
       `tools/wasm/build.sh` を実行すると、crates.io バージョン依存の
       fandhe-frontend-wasm-client（イシュー #412 で vendor 同梱から切替、正本は
       wasm-client/）を wasm/（独立ワークスペースの glue クレート app-csr-wasm）
-      経由でビルドし、この 2 ファイルを static/wasm/ へ生成する。
+      経由でビルドし、この 2 ファイルと snippets/ を static/wasm/ へ生成する。
+      glue が snippets/ を import する構成もあるため、static/wasm/ は丸ごと配信する。
   -->
   <title>既存ページへの部分埋め込みサンプル</title>
   <!-- glue と wasm の取得を script 評価より先に始める。crossorigin を外すと
