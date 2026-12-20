@@ -75,6 +75,10 @@ async function main() {
   try {
     browser = await chromium.launch({ executablePath: resolveChromiumPath(), headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
     const page = await browser.newPage();
+    // マーク入りの構成も形を採れるように、何もしない `__fwStage` を置く。
+    await page.addInitScript(() => {
+      window.__fwStage = { mark() {} };
+    });
     await page.goto(`http://127.0.0.1:${server.address().port}/index.html`, { waitUntil: "load" });
     await page.waitForFunction(() => typeof window.__bench === "object");
     await settleOp(page, "clear");

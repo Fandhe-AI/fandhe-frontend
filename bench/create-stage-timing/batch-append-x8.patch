@@ -1,0 +1,20 @@
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+index 0b1e472..fe961c1 100644
+--- a/crates/wasm-client/src/row_batch.rs
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -24,6 +24,7 @@ export function fw_build_rows(proto, plan, text, ends, fragment) {
+   if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
+   const rows = ends.length / nb;
+   const out = new Array(rows * (nb + 1));
++  const scratch = [document.createDocumentFragment(), document.createDocumentFragment()];
+   const stack = [];
+   let o = 0;
+   let s = 0;
+@@ -71,6 +72,7 @@ export function fw_build_rows(proto, plan, text, ends, fragment) {
+       out[o++] = t;
+     }
+     if (p !== plan.length) throw new Error("rows: bad plan");
++    for (let k = 0; k < 7; k++) scratch[k & 1].appendChild(root);
+     fragment.appendChild(root);
+   }
+   if (s !== text.length) throw new Error("rows: bad length");
