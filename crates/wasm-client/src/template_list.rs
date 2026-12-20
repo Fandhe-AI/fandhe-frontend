@@ -394,6 +394,10 @@ where
         }
         let fragment = self.document.create_document_fragment();
         if let Some(rows) = self.batch.build(self.template, run.clone(), &fragment)? {
+            // `zip` は短い側で黙って止まるので、先に個数を確かめて fail-closed にする。
+            if rows.len() != run.len() {
+                return Err(err("template list: batch row count mismatch"));
+            }
             for (i, row) in run.zip(rows) {
                 self.store(i, row)?;
             }
@@ -417,5 +421,55 @@ where
         let container: &Node = self.container.as_ref();
         container.insert_before(node, anchor_node.as_ref())?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fandhe_frontend_core::{template, Template};
+    use wasm_bindgen_test::*;
+
+    const ROW: Template = template!("li"[("b"[text])]);
+
+    /// 要求と違う個数の行を返す一括作成。
+    struct Wrong(usize);
+
+    impl RunBuilder for Wrong {
+        fn build(
+            &mut self,
+            template: &ParsedTemplate,
+            _: Range<usize>,
+            _: &DocumentFragment,
+        ) -> Result<Option<Vec<TemplateInstance>>, JsValue> {
+            (0..self.0)
+                .map(|_| template.instantiate())
+                .collect::<Result<_, _>>()
+                .map(Some)
+        }
+    }
+
+    #[wasm_bindgen_test]
+    fn batch_row_count_mismatch_fails_closed_and_recovers() {
+        let doc = web_sys::window().unwrap().document().unwrap();
+        let keys = ["a", "b", "c"];
+        for n in [0, 2, 4] {
+            let container = doc.create_element("ul").unwrap();
+            let mut list =
+                TemplateList::new(container.clone(), ParsedTemplate::new(&doc, ROW).unwrap());
+            let result = list.update_with(&doc, &keys, |_, _| Ok(()), Wrong(n));
+            assert!(matches!(result, Err(TemplateListError::Dom(_))), "n={n}");
+            assert_eq!(
+                (list.len(), container.child_element_count()),
+                (0, 0),
+                "n={n}"
+            );
+            list.update(&doc, &keys, |_, _| Ok(())).unwrap();
+            assert_eq!(
+                (list.len(), container.child_element_count()),
+                (3, 3),
+                "n={n}"
+            );
+        }
     }
 }
