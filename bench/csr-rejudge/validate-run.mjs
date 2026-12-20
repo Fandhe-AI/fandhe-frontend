@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 1 ランの JSONL が §59.1 の 6 の無効ランの条件に当たらないかを確かめる（session.sh 専用、#4560）。
+// 1 ランの JSONL が §59.1・§66.1 の 6 の無効ランの条件に当たらないかを確かめる（session.sh 専用、#4560・#4577）。
 //
 //   node bench/csr-rejudge/validate-run.mjs <file> <fw|ALL> --reps <25|100> [--meta <fandhe の meta.json> --client <版> --full <版>]
 //

@@ -1,0 +1,9 @@
+2026-12-20 13:04:41 gap 419s before attempt 1
+2026-12-20 13:22:13 session attempt=1 start
+2026-12-20 13:40:20 session attempt=1 end good=1
+2026-12-20 13:40:20 gap 1200s before attempt 2
+2026-12-20 14:06:32 session attempt=2 start
+2026-12-20 14:24:23 session attempt=2 end good=2
+2026-12-20 14:24:23 gap 1200s before attempt 3
+2026-12-20 14:51:46 session attempt=3 start
+2026-12-20 15:09:42 session attempt=3 end good=3

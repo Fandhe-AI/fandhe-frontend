@@ -1,18 +1,26 @@
 #!/usr/bin/env bash
-# bench/csr-rejudge/session.sh: 報告 §59.1 の規則どおりに静かさの確認・ビルド・組 F・組 S を回す計測ドライバー（#4560）。
+# bench/csr-rejudge/session.sh: 報告 §59.1（#4560）・§66.1（#4577）の規則どおりに静かさの確認・ビルド・組 F・組 S を回す計測ドライバー。規則は同じで、payload の基準だけを PAYLOAD_BASELINE で選ぶ。
 # - 前提: 共有計測機上の本リポジトリの展開（git archive 可）。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
-# - 使い方: bash bench/csr-rejudge/session.sh <出力ディレクトリ>
+# - 使い方: PAYLOAD_BASELINE=<s52|s59> bash bench/csr-rejudge/session.sh <出力ディレクトリ>（§66 の計測は s59 と SCOPE=leaders。必須で、渡し忘れは黙って旧基準にならないよう 2 で終える。基準の値は aggregate.mjs の BASELINES）
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha は組・セッションの前後で照合する）。
 #   WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の終了 epoch）・GOOD（採れた試行番号の空白区切り）・SKIP_F=1（組 F を飛ばし、採る組は raw/F*.status から決める）で状態を引き継ぐ
 # - 出力: raw/（ランごとの JSONL・run-events.log・run-status.log・quiet.log）、agg/（採った組 F・組 S のファイル、F-hits.txt と aggregate.md）
-# - 終了コード: 0 = 完了、3 = 待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗、6 = 有効なセッションが必要数に届かない（判定なし）
+# - 終了コード: 0 = 完了、2 = 使い方の誤り（PAYLOAD_BASELINE が未指定・未知）、3 = 待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗、6 = 有効なセッションが必要数に届かない（判定なし）
 # - 他の利用者のプロセスは止めない（kill・pkill・killall を使わない）。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
-# - 試験用の短縮: SETTLE_S・F_RUNS・ROUNDS_N・SESSIONS_WANTED・GAP_S・GATE_PASSES・GATE_SLEEP_S・QUIET_ARGS（既定が §59.1 の値）
+# - 試験用の短縮: SETTLE_S・F_RUNS・ROUNDS_N・SESSIONS_WANTED・GAP_S・GATE_PASSES・GATE_SLEEP_S・QUIET_ARGS（既定が §59.1・§66.1 の値）
 set -uo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel 2>/dev/null || (cd "${script_dir}/../.." && pwd))"
-OUT="${1:?usage: session.sh <out-dir>}"
+OUT="${1:?usage: PAYLOAD_BASELINE=<s52|s59> session.sh <out-dir>}"
+# payload の非退行の基準（§66.1 の 5）。既定を置かず、未指定・未知は計測を始める前に止める。
+case "${PAYLOAD_BASELINE:-}" in
+  s52 | s59) ;;
+  *) echo "session.sh: PAYLOAD_BASELINE must be s52 or s59 (got '${PAYLOAD_BASELINE:-}')" >&2; exit 2 ;;
+esac
+# 対象の範囲。all = 全 7 種と組 F（§59.1）、leaders = 前回の 1 位の相手だけ（§66.1 の 3）。組 F の代わりに payload だけを測る。
+SCOPE="${SCOPE:-all}"
+scope_fws="$(node "${script_dir}/order.mjs" 1 1 "${SCOPE}")" || { echo "session.sh: SCOPE must be all or leaders (got '${SCOPE}')" >&2; exit 2; }
 RAW="${OUT}/raw"
 EV="${RAW}/run-events.log"
 ST="${RAW}/run-status.log"
@@ -24,6 +32,7 @@ GAP_S="${GAP_S:-1200}"
 MIN_BUILD_GAP_S=420
 SESSIONS_WANTED="${SESSIONS_WANTED:-3}"
 MAX_ATTEMPTS=6
+LIT_CLEAR_REPS=5
 F_RUNS="${F_RUNS:-5}"
 ROUNDS_N="${ROUNDS_N:-5}"
 GATE_PASSES="${GATE_PASSES:-10}"
@@ -185,6 +194,13 @@ fset() {
   status "F${n} end"
 }
 
+# payload だけを測る（SCOPE=leaders）。値は決定的で画面の計測を含まないため、静かさの確認はしない。失敗は 5 で終える。
+payload_only() {
+  node "${repo_root}/bench/payload/measure.mjs" > "${RAW}/payload.jsonl" 2> "${RAW}/payload.stderr" || { ev "PAYLOAD_FAIL"; exit 5; }
+  sha_ok "payload-end" || exit 5
+  ev "PAYLOAD rc=0"
+}
+
 # 採る組: 採用可（第 3 欄 1）で有効なランが 1 以上の組のうち、有効なランが多い方、同数なら当たりが少ない方、なお同じなら先の組。無ければ 0。
 choose_f() {
   local best=0 bh=0 bv=0 n h v s
@@ -205,11 +221,13 @@ run_key() { echo "s$1-r$2-$3"; }
 # one_run <試行> <ラウンド> <fw> <sfx>: 0 = 有効、1 = 静かさに当たった、2 = 無効
 one_run() {
   local a="$1" k="$2" fw="$3" sfx="$4" f rc
-  local extra=()
+  local extra=() reps=(--reps 100)
+  # lit の clear だけ LIT_CLEAR_REPS 回（§66.1 の 3）。clear は最後に測るため create・update の手順は同じ。
+  [ "${fw}" = "lit" ] && reps+=(--clear-reps "${LIT_CLEAR_REPS}")
   f="${RAW}/s${a}-r${k}-${fw}${sfx}.jsonl"
   settle "s${a} r${k} ${fw}${sfx}" || return 1
   rm -f "${f}"
-  node "${CSR}/run_csr.mjs" --framework "${fw}" --reps 100 > "${f}" 2> "${f%.jsonl}.stderr"
+  node "${CSR}/run_csr.mjs" --framework "${fw}" "${reps[@]}" > "${f}" 2> "${f%.jsonl}.stderr"
   rc=$?
   ev "RUN s${a} r${k} ${fw}${sfx} rc=${rc}"
   [ "${fw}" = "fandhe" ] && extra=("${meta_args[@]}")
@@ -224,7 +242,7 @@ one_run() {
 # round <試行> <ラウンド> <sfx>: 0 = 完了、1 = 静かさに当たった、2 = 無効が 2 回続いた
 round() {
   local a="$1" k="$2" sfx="$3" fw r
-  for fw in $(node "${script_dir}/order.mjs" "${a}" "${k}"); do
+  for fw in $(node "${script_dir}/order.mjs" "${a}" "${k}" "${SCOPE}"); do
     one_run "${a}" "${k}" "${fw}" "${sfx}"; r=$?
     if [ "${r}" -eq 2 ]; then
       one_run "${a}" "${k}" "${fw}" "${sfx}-redo"; r=$?
@@ -241,6 +259,10 @@ assemble() {
   local pf="$1" a k fw key f
   shift
   # 採れる組 F が無いまま集計すると payload の判定が aggregate.md から黙って抜けるため、失敗として止める。
+  if [ "${SCOPE}" != all ]; then
+    cp "${RAW}/payload.jsonl" "${OUT}/leptos-sha.txt" "${OUT}/agg/" || { ev "ASSEMBLE_FAIL payload"; exit 5; }
+    assemble_s "$@"; return
+  fi
   if [ "${pf}" -eq 0 ]; then ev "ASSEMBLE_FAIL no usable F set (F_PICK=0)"; exit 5; fi
   for ((k = 1; k <= F_RUNS; k++)); do
     f="$(lookup "F${pf}-run${k}")"
@@ -252,9 +274,13 @@ assemble() {
   cp "${OUT}/leptos-sha.txt" "${OUT}/agg/" || { ev "ASSEMBLE_FAIL leptos-sha"; exit 5; }
   # 採った組の当たり数。aggregate.mjs が 1 以上なら組 F を「条件付き」と書く（§59.1 の 2）。
   cut -d' ' -f1 "${RAW}/F${pf}.status" > "${OUT}/agg/F-hits.txt" || { ev "ASSEMBLE_FAIL F-hits"; exit 5; }
+  assemble_s "$@"
+}
+assemble_s() {
+  local a k fw key f
   for a in "$@"; do
     for ((k = 1; k <= ROUNDS_N; k++)); do
-      for fw in fandhe vanilla preact react vue svelte lit; do
+      for fw in ${scope_fws}; do
         key="$(run_key "${a}" "${k}" "${fw}")"
         f="$(lookup "${key}")"
         if [ -z "${f}" ] || ! cp "${RAW}/${f}" "${OUT}/agg/${key}.jsonl"; then
@@ -281,7 +307,10 @@ else
 fi
 
 pf=0
-if [ "${SKIP_F:-0}" != 1 ]; then
+ev "SCOPE ${SCOPE}"
+if [ "${SCOPE}" != all ]; then
+  payload_only
+elif [ "${SKIP_F:-0}" != 1 ]; then
   fset 1
   if [ "$(cut -d' ' -f1 "${RAW}/F1.status")" -ne 0 ] || [ "$(cut -d' ' -f2 "${RAW}/F1.status")" -ne "${F_RUNS}" ] || [ "$(cut -d' ' -f3 "${RAW}/F1.status")" != 1 ]; then
     ev "F_SECOND (first set had a quiet hit, was incomplete or not usable)"
@@ -341,9 +370,9 @@ ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 
 if [ "${#good[@]}" -ge "${SESSIONS_WANTED}" ]; then
   assemble "${pf}" "${good[@]}"
-  node "${script_dir}/aggregate.mjs" "${OUT}/agg" > "${OUT}/agg/aggregate.md" 2> "${OUT}/agg/aggregate.stderr"
+  node "${script_dir}/aggregate.mjs" "${OUT}/agg" --payload-baseline "${PAYLOAD_BASELINE}" --scope "${SCOPE}" > "${OUT}/agg/aggregate.md" 2> "${OUT}/agg/aggregate.stderr"
   agg_rc=$?
-  ev "AGGREGATE rc=${agg_rc}"
+  ev "AGGREGATE rc=${agg_rc} payload_baseline=${PAYLOAD_BASELINE}"
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
 else
   ev "INCOMPLETE good=${#good[@]} (need ${SESSIONS_WANTED}; no verdict)"
