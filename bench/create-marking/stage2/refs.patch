@@ -1,0 +1,105 @@
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+index 0b1e472..8044ad7 100644
+--- a/crates/wasm-client/src/row_batch.rs
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -19,18 +19,18 @@ fn err(e: RecordError) -> JsValue {
+ 
+ // `ends` は Rust が文字列全体の長さを足して作るので、文字の途中を指さない（JS では値ごとの費用になるため確かめない）。
+ #[wasm_bindgen(inline_js = r#"
+-export function fw_build_rows(proto, plan, text, ends, fragment) {
++export function fw_build_rows(proto, plan, text, ends, fragment, mode) {
+   const nb = plan[0];
+   if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
+   const rows = ends.length / nb;
+-  const out = new Array(rows * (nb + 1));
++  const out = (mode & 4) ? [] : new Array(rows * (nb + 1));
+   const stack = [];
+   let o = 0;
+   let s = 0;
+   for (let r = 0; r < rows; r++) {
+     const root = proto.cloneNode(true);
+     if (!(root instanceof Element)) throw new Error("rows: bad clone");
+-    out[o++] = root;
++    if (mode & 1) out[o++] = root;
+     stack.length = 0;
+     stack.push(root);
+     let p = 1;
+@@ -68,12 +68,13 @@ export function fw_build_rows(proto, plan, text, ends, fragment) {
+         t.nodeValue = text.substring(s, e);
+         s = e;
+       }
+-      out[o++] = t;
++      if (mode & 2) out[o++] = t;
+     }
+     if (p !== plan.length) throw new Error("rows: bad plan");
+     fragment.appendChild(root);
+   }
+   if (s !== text.length) throw new Error("rows: bad length");
++  out.length = o;
+   return out;
+ }
+ "#)]
+@@ -85,9 +86,13 @@ extern "C" {
+         text: &str,
+         ends: &[u32],
+         fragment: &DocumentFragment,
++        keep: u32,
+     ) -> Result<Vec<Node>, JsValue>;
+ }
+ 
++/// 計測専用: Rust へ持ち帰る参照（bit0 = 根、bit1 = Text）。bit2 は返す配列を作らない。3 = 元の動作。
++pub(crate) const KEEP: u32 = 3;
++
+ /// 一括作成する新規行の値を受け取る記録。DOM には触れない。
+ #[doc(hidden)]
+ pub struct RowRecord<'a>(&'a mut RowRec);
+@@ -131,7 +136,7 @@ pub(crate) fn build_run(
+     while rest.len() > 0 {
+         let n = chunk_len(rest.as_slice(), CHUNK_BYTES);
+         let (text, ends) = encode(rest.as_slice().get(..n).unwrap_or_default()).map_err(err)?;
+-        let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;
++        let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment, KEEP)?;
+         template.batch_instances(nodes, rest.by_ref().take(n), &mut out)?;
+     }
+     Ok(out)
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 0c9024c..2ffe071 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -100,17 +100,33 @@ impl ParsedTemplate {
+         out: &mut Vec<TemplateInstance>,
+     ) -> Result<(), JsValue> {
+         let count = || err("template: batch node count mismatch");
+-        if nodes.len() != recs.len() * (self.template.bindings().len() + 1) {
++        let keep = crate::row_batch::KEEP;
++        let per_row = usize::from(keep & 1 != 0)
++            + if keep & 2 != 0 {
++                self.template.bindings().len()
++            } else {
++                0
++            };
++        if nodes.len() != recs.len() * per_row {
+             return Err(count());
+         }
+         let mut nodes = nodes.into_iter();
+         for rec in recs {
+-            let root = nodes.next().ok_or_else(count)?.unchecked_into::<Element>();
++            let root = if keep & 1 != 0 {
++                nodes.next().ok_or_else(count)?.unchecked_into::<Element>()
++            } else {
++                JsValue::UNDEFINED.unchecked_into::<Element>()
++            };
+             let (prev_buf, spans) = rec.into_prev();
+             let mut slots = Vec::with_capacity(spans.len());
+             for prev in spans {
++                let text = if keep & 2 != 0 {
++                    nodes.next().ok_or_else(count)?
++                } else {
++                    JsValue::UNDEFINED.unchecked_into::<Node>()
++                };
+                 slots.push(Slot {
+-                    target: SlotTarget::Text(nodes.next().ok_or_else(count)?),
++                    target: SlotTarget::Text(text),
+                     prev,
+                 });
+             }
