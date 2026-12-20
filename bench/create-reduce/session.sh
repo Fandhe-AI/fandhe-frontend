@@ -215,7 +215,7 @@ else
   # 使い回しの印になる build-sha.txt は、確認に合格したビルドにだけ書く。
   sha_all > "${OUT}/build-sha.txt"
 fi
-# build-sha.txt は meta.json を含まないので、再開でも wasm-opt の版を確かめ直す。
+# 最適化を省いたビルドを判定へ通さない。使い回すビルドは precheck.sh を通らないので、再開でも確かめる。
 # shellcheck source=../wasm-opt-pin.sh
 . "${repo_root}/bench/wasm-opt-pin.sh"
 : > "${RAW}/opt.log"
