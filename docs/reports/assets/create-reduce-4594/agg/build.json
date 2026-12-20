@@ -1,0 +1,20 @@
+{
+  "sizes": {
+    "base": {
+      "gzip": 39544,
+      "brotli": 33644
+    },
+    "base-aa": {
+      "gzip": 39544,
+      "brotli": 33644
+    },
+    "all": {
+      "gzip": 41013,
+      "brotli": 34827
+    }
+  },
+  "patches": {
+    "all": "938bfae796fbf8e54e073580f3c984cea00de29b700f55e615d1fa53f07fd8a7"
+  },
+  "aaIdentical": true
+}

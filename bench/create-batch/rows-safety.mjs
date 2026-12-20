@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // 一括生成の安全面を実際の Chrome で確かめる（#4582）。時間は測らない。
 //
-//   BENCH_CHROMIUM=<chrome> node bench/create-batch/rows-safety.mjs <rows-spike.sh safety の出力ディレクトリ>
+//   BENCH_CHROMIUM=<chrome> node bench/create-batch/rows-safety.mjs <rows-spike.sh safety の出力ディレクトリ> [--batched <構成>,...]
 //
+// --batched は、すべての構成が一括で作る版どうしを比べるときに使う（#4594。先頭が基準）。省略時は #4582 の 3 構成。
 // - 構成（main・split・inert）ごとに同じ手順を流し、各手順の DOM が期待値と一致し、構成どうしで DOM・エラー・書き込み件数が一致することを確かめる
 // - 複製したノードを壊して束縛点の型違い・欠落を起こし、一覧が空になって次の更新で復旧することを確かめる
 // - 終了コード: 0 = すべて合格、1 = 不合格
@@ -10,12 +11,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { resolveChromiumPath, startStaticServer } from "../csr/lib/harness.mjs";
 import { listAssets } from "./rows-sizes.mjs";
 import { FAULTS, SCENARIO } from "./safety/cases.mjs";
 import { installPage } from "./safety/page.mjs";
 
-const CONFIGS = ["main", "split", "inert"];
+const ci = process.argv.indexOf("--batched");
+const BATCHED = ci > 0 ? (process.argv[ci + 1] ?? "").split(",").filter(Boolean) : null;
+const CONFIGS = BATCHED ?? ["main", "split", "inert"];
+/** 一括の JS が配布物に入る構成。 */
+const hasSnippet = (name) => BATCHED !== null || name !== "main";
+/** 一括の JS が実際に呼ばれる構成。 */
+const isBatched = (name) => BATCHED !== null || name === "split";
 const TEXT = 0;
 
 /** 一括の関数を包み、呼び出しごとの行数を記録する。`window.__rowsShort` が真なら戻り値を 1 個減らす。 */
@@ -26,7 +34,13 @@ export function wrapSnippet(body) {
 export function fw_build_rows(proto, plan, text, ends, fragment) {
   const nodes = __orig(proto, plan, text, ends, fragment);
   window.__batchRows.push(ends.length / plan[0]);
-  return window.__rowsShort ? nodes.slice(0, -1) : nodes;
+  // 配列でも、prototype の無い object（#4594 の案 B）でも、個数だけを 1 減らす。
+  if (window.__rowsShort) {
+    const n = nodes.length;
+    nodes.length = n - 1;
+    window.__rowsShortened = nodes.length === n - 1;
+  }
+  return nodes;
 }
 `;
 }
@@ -82,7 +96,7 @@ async function checkSnippet(page, path) {
 async function runConfig(browser, root, name) {
   const dir = join(root, name);
   const snippet = snippetOf(dir);
-  assert.equal(snippet !== undefined, name !== "main", `${name}: snippet presence`);
+  assert.equal(snippet !== undefined, hasSnippet(name), `${name}: snippet presence`);
   if (snippet) {
     const src = readFileSync(join(dir, snippet), "utf8");
     assert.doesNotMatch(src, /HTML|setAttribute|\beval\b|\bFunction\b|\bdocument\b|\bwindow\b|\bimport\b/, `${name}: snippet uses a forbidden API`);
@@ -113,16 +127,18 @@ async function runConfig(browser, root, name) {
       assert.equal(r.actual, r.expected, `${label}: DOM differs from the expected tree`);
       // 同じ値をもう一度流しても書かない（一括で作った行の前回値が正しいことの確認）。
       if (step.region === TEXT && !step.fails) assert.deepEqual(r.again, {}, `${label}: rewrote unchanged values`);
-      const batched = name === "split" ? (step.batch ?? []) : [];
+      const batched = isBatched(name) ? (step.batch ?? []) : [];
       assert.deepEqual(r.batchRows, batched, `${label}: batched rows`);
       steps.push({ name: step.name, actual: r.actual, error: r.error, writes: r.writes, again: r.again });
     }
     for (const fault of FAULTS) {
       const r = await page.evaluate((f) => window.__fault(f), fault);
       const label = `${name}: fault ${fault.name}`;
-      const hit = !fault.batchOnly || name === "split";
+      const hit = !fault.batchOnly || isBatched(name);
       assert.equal(r.error !== null, hit, `${label}: error=${r.error}`);
       if (hit) assert.equal(r.left, 0, `${label}: the list must be empty after a failure`);
+      // JS の中で落ちたのではなく、個数の足りない戻り値が Rust へ渡ってから止まったこと。
+      if (hit && fault.kind === "short") assert.equal(r.shortened, true, `${label}: the short result did not reach Rust`);
       assert.equal(r.recovered, r.expected, `${label}: did not recover`);
       if (!fault.batchOnly) steps.push({ name: label.slice(name.length), error: r.error, left: r.left, recovered: r.recovered });
     }
@@ -142,7 +158,7 @@ async function runConfig(browser, root, name) {
 
 async function main() {
   const root = process.argv[2];
-  if (!root) throw new Error("usage: rows-safety.mjs <dir>");
+  if (!root || CONFIGS.length === 0) throw new Error("usage: rows-safety.mjs <dir> [--batched <config>,...]");
   const { chromium } = createRequire(new URL("../csr/", import.meta.url))("playwright-core");
   const browser = await chromium.launch({ executablePath: resolveChromiumPath(), headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   try {
@@ -152,7 +168,7 @@ async function main() {
     if (failed.length > 0) throw new Error(failed.map((r) => r.reason.message).join("\n"));
     const results = settled.map((r) => r.value);
     for (const [i, c] of CONFIGS.entries()) {
-      if (i > 0) assert.deepEqual(results[i].steps, results[0].steps, `${c} differs from main`);
+      if (i > 0) assert.deepEqual(results[i].steps, results[0].steps, `${c} differs from ${CONFIGS[0]}`);
       console.log(`ok: ${c} (${SCENARIO.length} steps, ${FAULTS.length} faults, ${results[i].snippetCases} bad snippet inputs)`);
     }
     console.log(`chromium ${browser.version()}`);
@@ -161,7 +177,9 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  console.error(`[rows-safety] ${e.message ?? e}`);
-  process.exitCode = 1;
-});
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((e) => {
+    console.error(`[rows-safety] ${e.message ?? e}`);
+    process.exitCode = 1;
+  });
+}

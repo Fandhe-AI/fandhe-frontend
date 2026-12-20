@@ -283,7 +283,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const problems = inputProblems(runs, plain);
       if (problems.length > 0) throw new Error(`invalid input (${problems.length}): ${problems.slice(0, 5).join("; ")}`);
       const j = judge(runs, plain);
-      if (a.includes("--relaxed") || process.env.MARKING_CHROME_MAJOR) console.log("**RELAXED: 規則を緩めた実行（手元の動作確認）で、計測ではない。以下の値を判定に使わない。**\n");
+      const relaxed = a.includes("--relaxed") || process.env.MARKING_CHROME_MAJOR;
+      if (!relaxed && j.n > MIN_N) throw new Error(`n=${j.n}, more than the fixed ${MIN_N} (2 sessions of 8 rounds)`);
+      if (relaxed) console.log("**RELAXED: 規則を緩めた実行（手元の動作確認）で、計測ではない。以下の値を判定に使わない。**\n");
       console.log(render(j));
       console.error(`[marking-stage2] status=${j.status} n=${j.n}`);
       const chromes = new Set(Object.values(runs).flat().map((x) => String(x.chrome ?? "")));

@@ -1,0 +1,768 @@
+{
+  "name": "all",
+  "base": "ab1e135bdca3424bab639ecc7e92a49b43f8e1f2",
+  "patch": "938bfae796fbf8e54e073580f3c984cea00de29b700f55e615d1fa53f07fd8a7",
+  "changedTests": [
+    "crates/wasm-client/tests/row_record_browser.rs",
+    "crates/wasm-client/tests/template_list_batch_browser.rs",
+    "crates/wasm-client/tests/template_list_batch_doubling_browser.rs",
+    "crates/wasm-client/tests/template_list_batch_handles_browser.rs",
+    "crates/wasm-client/tests/template_list_batch_walk_browser.rs",
+    "crates/wasm-client/tests/template_runtime_boundary.rs",
+    "crates/wasm-full/tests/owned_dom_row_batch_browser.rs"
+  ],
+  "chrome": "159.0.8154.112",
+  "phases": {
+    "host": {
+      "rc": 0,
+      "files": {
+        "src/lib.rs": {
+          "passed": 946,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/html_writer_boundary.rs": {
+          "passed": 7,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/hydration_targets.rs": {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/no_branching_across_modes.rs": {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/plain_html_output.rs": {
+          "passed": 7,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_boundary.rs": {
+          "passed": 7,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_macro.rs": {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_ssr.rs": {
+          "passed": 16,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_ssr_xss.rs": {
+          "passed": 7,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/unsafe_boundary.rs": {
+          "passed": 12,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/xss_escape.rs": {
+          "passed": 22,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/xss_escape_profile.rs": {
+          "passed": 7,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/hydrate_smoke.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/hydration_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/row_record_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/subtree_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_adopt_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_batch_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_batch_doubling_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_batch_handles_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_batch_walk_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_ghost_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_nested_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_runtime_boundary.rs": {
+          "passed": 14,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_runtime_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_runtime_xss_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/three_mode_integration.rs": {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/timer_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/action_keydown_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/add_to_basket_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/animate_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/bundle_size.rs": {
+          "passed": 35,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/carousel_motion_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/chart_range_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/chart_tooltip_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/command_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/confetti_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/content_height.rs": {
+          "passed": 12,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/content_height_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/count_up_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/cursor_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/data_table_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/data_table_native.rs": {
+          "passed": 12,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/dom_update.rs": {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/drag_gesture_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/feature_gating_contract.rs": {
+          "passed": 11,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/focus_trap_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/focus_visible_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/gesture_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_avatar.rs": {
+          "passed": 7,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_avatar_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_clipboard.rs": {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_clipboard_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_file_upload_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_select_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_timer.rs": {
+          "passed": 10,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_timer_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_wiring.rs": {
+          "passed": 72,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_wiring_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/hold_to_confirm_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/hydration_state.rs": {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/in_view.rs": {
+          "passed": 2,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/in_view_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/keydown_native.rs": {
+          "passed": 22,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/keyed_list_drag_gesture_resync_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/keynav_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/keynav_native.rs": {
+          "passed": 39,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/layout_flip_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/layout_flip_shared_layout_interaction_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/list_presence_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/loader_csr.rs": {
+          "passed": 7,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/magnetic_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/message_scroller_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/message_scroller_native.rs": {
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/nav_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/nav_native.rs": {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/nav_pagehide_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/nested_hydration_state.rs": {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/number_input_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/overlay_close_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_headless_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_headless_xss_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_position_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_row_batch_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_row_batch_contract.rs": {
+          "passed": 2,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_xss_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_list_hooks_contract.rs": {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/perf_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/pin_input_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/pin_input_native.rs": {
+          "passed": 30,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/position_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/questionnaire_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/questionnaire_native.rs": {
+          "passed": 9,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/route_shared_static.rs": {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/runtime_view_transition_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/scroll_driver_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/shared_layout_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/sidebar_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/stagger_index_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/svg_path_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/tabs_indicator_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/text_animation_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/three_mode_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/ticker_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/tooltip_delay_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/view_transition_name_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/view_transition_preset_browser.rs": {
+          "passed": 0,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/xss_escape_wasm.rs": {
+          "passed": 65,
+          "failed": 0,
+          "ignored": 1
+        }
+      }
+    },
+    "browser-client": {
+      "rc": 0,
+      "files": {
+        "src/lib.rs": {
+          "passed": 11,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/hydrate_smoke.rs": {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/hydration_browser.rs": {
+          "passed": 6,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/row_record_browser.rs": {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/subtree_browser.rs": {
+          "passed": 4,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_adopt_browser.rs": {
+          "passed": 10,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_batch_browser.rs": {
+          "passed": 2,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_batch_doubling_browser.rs": {
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_batch_handles_browser.rs": {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_batch_walk_browser.rs": {
+          "passed": 2,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_browser.rs": {
+          "passed": 10,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_list_ghost_browser.rs": {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_nested_browser.rs": {
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_runtime_browser.rs": {
+          "passed": 17,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/template_runtime_xss_browser.rs": {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/timer_browser.rs": {
+          "passed": 7,
+          "failed": 0,
+          "ignored": 0
+        }
+      }
+    },
+    "browser-full": {
+      "rc": 0,
+      "files": {
+        "tests/action_keydown_browser.rs": {
+          "passed": 13,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/command_browser.rs": {
+          "passed": 48,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/content_height_browser.rs": {
+          "passed": 11,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_avatar_browser.rs": {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/headless_wiring_browser.rs": {
+          "passed": 26,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/hydration_browser.rs": {
+          "passed": 5,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/overlay_close_browser.rs": {
+          "passed": 32,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_browser.rs": {
+          "passed": 78,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_headless_browser.rs": {
+          "passed": 21,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_headless_xss_browser.rs": {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_row_batch_browser.rs": {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_xss_browser.rs": {
+          "passed": 10,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/three_mode_browser.rs": {
+          "passed": 3,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/tooltip_delay_browser.rs": {
+          "passed": 10,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/xss_escape_wasm.rs": {
+          "passed": 9,
+          "failed": 0,
+          "ignored": 0
+        }
+      }
+    },
+    "browser-min": {
+      "rc": 0,
+      "files": {
+        "tests/owned_dom_headless_browser.rs": {
+          "passed": 2,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_headless_xss_browser.rs": {
+          "passed": 1,
+          "failed": 0,
+          "ignored": 0
+        },
+        "tests/owned_dom_row_batch_browser.rs": {
+          "passed": 8,
+          "failed": 0,
+          "ignored": 0
+        }
+      }
+    },
+    "browser-nav-xss": {
+      "rc": 0,
+      "files": {
+        "tests/nav_browser.rs": {
+          "passed": 2,
+          "failed": 0,
+          "ignored": 0
+        }
+      }
+    }
+  },
+  "result": "ok"
+}

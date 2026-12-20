@@ -1,0 +1,8 @@
+# all.patch に重ねた案（順は問わない）。規則に従って外した案は -名前 で残す。
+A-doubling
+B-handles
+C-record
+D1-direct
+D2-shrink
+E-walk
+F-keys

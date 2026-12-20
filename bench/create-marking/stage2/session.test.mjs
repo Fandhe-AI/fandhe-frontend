@@ -47,7 +47,7 @@ function sandbox(fn) {
     for (const d of readdirSync(bench).filter((x) => x.endsWith("stage-timing") || x === "create-marking" || x === "batch-dist-effect")) {
       cpSync(join(bench, d), join(b, d), { recursive: true, filter: (p) => !["node_modules", "target", "dist"].includes(basename(p)) });
     }
-    cpSync(join(bench, "wasm-opt-pin.sh"), join(b, "wasm-opt-pin.sh"));
+    for (const f of ["wasm-opt-pin.sh", "session-resume.sh", "run-data.mjs"]) cpSync(join(bench, f), join(b, f));
     mkdirSync(join(b, "csr"));
     execFileSync("git", ["init", "-q", root]);
     writeFileSync(join(b, "create-marking/stage2/spike.sh"), SPIKE);
@@ -179,6 +179,19 @@ const cases = {
     assert.equal(r.rc, 10);
     assert.match(r.ev, /INSUFFICIENT_SESSIONS good=1/);
     assert.doesNotMatch(r.ev, /ALL_DONE/);
+  },
+  "再開の間隔は events.log の最後のセッションから数え、分からなければ止まる": (s) => {
+    s.run({ MARKING_ATTEMPTS: "1" });
+    const log = join(s.out, "raw/events.log");
+    const all = readFileSync(log, "utf8");
+    let r = s.run({ START_ATTEMPT: "2", MARKING_ATTEMPTS: "2", MARKING_GAP_S: "20" });
+    assert.equal(r.rc, 0, r.ev + r.stderr);
+    assert.match(r.ev, /RESUME start=2 good=\[1\]\n.*GAP wait/);
+    writeFileSync(log, all.replace(/.*SESSION_OK.*\n/, ""));
+    r = s.run({ START_ATTEMPT: "2", MARKING_ATTEMPTS: "2" });
+    assert.equal(r.rc, 2);
+    assert.match(r.ev, /RESUME_NO_LAST_END/);
+    assert.doesNotMatch(r.ev, /SESSION_START attempt=2/);
   },
   "判定の状態を events.log に、緩めた実行の印を結果に残す": (s) => {
     const r = s.run({ MARKING_ATTEMPTS: "2" });

@@ -1,0 +1,335 @@
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+index 0b1e472f..679b27f7 100644
+--- a/crates/wasm-client/src/row_batch.rs
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -23,7 +23,8 @@ export function fw_build_rows(proto, plan, text, ends, fragment) {
+   const nb = plan[0];
+   if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
+   const rows = ends.length / nb;
+-  const out = new Array(rows * (nb + 1));
++  // prototype がないので、代入は必ず自分自身の値になり、Rust からの読み出しは例外にも割り込みにもならない。
++  const out = { __proto__: null, length: 0 };
+   const stack = [];
+   let o = 0;
+   let s = 0;
+@@ -74,10 +75,22 @@ export function fw_build_rows(proto, plan, text, ends, fragment) {
+     fragment.appendChild(root);
+   }
+   if (s !== text.length) throw new Error("rows: bad length");
++  out.length = o;
+   return out;
+ }
+ "#)]
+ extern "C" {
++    /// `fw_build_rows` の戻り値（行ごとの `[根, Text...]` を添字で並べた、prototype のない object）。
++    type RowNodes;
++
++    #[wasm_bindgen(catch, method, getter)]
++    fn length(this: &RowNodes) -> Result<u32, JsValue>;
++
++    // `Option` や `catch` を付けるとハンドルの登録が JS 側へ戻るため、`Node` のまま受ける。
++    // 前提: `RowNodes` の読み出しは例外にならず、添字は `length` 未満（範囲外は `undefined` を包んだ `Node` になる）。
++    #[wasm_bindgen(method, indexing_getter)]
++    fn node(this: &RowNodes, index: u32) -> Node;
++
+     #[wasm_bindgen(catch)]
+     fn fw_build_rows(
+         proto: &Element,
+@@ -85,7 +98,7 @@ extern "C" {
+         text: &str,
+         ends: &[u32],
+         fragment: &DocumentFragment,
+-    ) -> Result<Vec<Node>, JsValue>;
++    ) -> Result<RowNodes, JsValue>;
+ }
+ 
+ /// 一括作成する新規行の値を受け取る記録。DOM には触れない。
+@@ -132,6 +145,7 @@ pub(crate) fn build_run(
+         let n = chunk_len(rest.as_slice(), CHUNK_BYTES);
+         let (text, ends) = encode(rest.as_slice().get(..n).unwrap_or_default()).map_err(err)?;
+         let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;
++        let nodes = (0..nodes.length()?).map(|i| nodes.node(i));
+         template.batch_instances(nodes, rest.by_ref().take(n), &mut out)?;
+     }
+     Ok(out)
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 0c9024c7..d77ea537 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -95,7 +95,7 @@ impl ParsedTemplate {
+     /// 個数が合わなければ `Err`。
+     pub(crate) fn batch_instances(
+         &self,
+-        nodes: Vec<Node>,
++        mut nodes: impl ExactSizeIterator<Item = Node>,
+         recs: impl ExactSizeIterator<Item = RowRec>,
+         out: &mut Vec<TemplateInstance>,
+     ) -> Result<(), JsValue> {
+@@ -103,7 +103,6 @@ impl ParsedTemplate {
+         if nodes.len() != recs.len() * (self.template.bindings().len() + 1) {
+             return Err(count());
+         }
+-        let mut nodes = nodes.into_iter();
+         for rec in recs {
+             let root = nodes.next().ok_or_else(count)?.unchecked_into::<Element>();
+             let (prev_buf, spans) = rec.into_prev();
+@@ -637,7 +636,7 @@ fn sync_input_value(el: &web_sys::Element, name: &str, value: Option<&str>) {
+ 
+ #[cfg(test)]
+ mod tests {
+-    use super::{is_attr_write_rejected, ParsedTemplate};
++    use super::{is_attr_write_rejected, ParsedTemplate, RowRec};
+     use fandhe_frontend_core::{template, Template};
+     use wasm_bindgen_test::*;
+ 
+@@ -677,6 +676,29 @@ mod tests {
+         assert!(p.resolve_all(&el(&doc, "<p>x</p><a>y</a>")).is_ok());
+     }
+ 
++    #[wasm_bindgen_test]
++    fn batch_instances_rejects_wrong_node_counts_before_taking_any() {
++        const ROW: Template = template!("li"[("b"[text])("i"[text])]);
++        let doc = web_sys::window().unwrap().document().unwrap();
++        let p = ParsedTemplate::new(&doc, ROW).unwrap();
++        let recs = || (0..2).map(|_| RowRec::new(p.template().bindings()));
++        for (count, ok) in [(0, false), (5, false), (6, true), (7, false), (9, false)] {
++            let mut taken = 0;
++            let mut out = Vec::new();
++            let nodes = (0..count).map(|_| {
++                taken += 1;
++                doc.create_text_node("").into()
++            });
++            assert_eq!(
++                p.batch_instances(nodes, recs(), &mut out).is_ok(),
++                ok,
++                "{count}"
++            );
++            let want = if ok { (6, 2) } else { (0, 0) };
++            assert_eq!((taken, out.len()), want, "{count}");
++        }
++    }
++
+     #[wasm_bindgen_test]
+     fn attr_guard_rejects_event_handler_attrs() {
+         for name in ["onclick", "ONERROR", "onLoad"] {
+diff --git a/crates/wasm-client/tests/template_list_batch_handles_browser.rs b/crates/wasm-client/tests/template_list_batch_handles_browser.rs
+new file mode 100644
+index 00000000..5a817e2b
+--- /dev/null
++++ b/crates/wasm-client/tests/template_list_batch_handles_browser.rs
+@@ -0,0 +1,125 @@
++//! 一括作成の JS が返した並びを Rust が 1 個ずつ読む境界の実ブラウザテスト。
++//!
++//! 読み出しの例外は Rust の後始末を素通りするので、ページが `window.Array` や `Array.prototype` の添字を
++//! 書き換えていても例外が起きず、DOM と一覧が食い違わないことを確かめる。
++
++#![cfg(target_arch = "wasm32")]
++
++use fandhe_frontend_core::{template, Template};
++use fandhe_frontend_wasm_client::{ParsedTemplate, TemplateList, TemplateListError};
++use wasm_bindgen::prelude::wasm_bindgen;
++use wasm_bindgen_test::*;
++use web_sys::Element;
++
++wasm_bindgen_test_configure!(run_in_browser);
++
++const ROW: Template = template!("li"[("b"[text])("i"[text])]);
++
++// `f` の間だけ、`Array.prototype` の添字 `from` 以上（または `window.Array`）を `mode` に従って書き換える。
++// `f` が失敗しても必ず元へ戻す。
++#[wasm_bindgen(inline_js = r#"
++const RealArray = window.Array;
++const trap = { configurable: true, get() { throw new Error("trapped read"); } };
++const descriptors = {
++  setter_and_throwing_getter: { ...trap, set() {} },
++  setter_only: { configurable: true, set() {} },
++  // 代入された配列自身へ、例外を投げる getter を付ける。
++  setter_defining_own_getter(i) {
++    return { ...trap, set() { Object.defineProperty(this, i, { ...trap, enumerable: true }); } };
++  },
++  readonly: { configurable: true, writable: false, value: "polluted" },
++};
++export function with_pollution(mode, from, f) {
++  const polluted = [];
++  if (mode === "array_constructor") {
++    window.Array = function (n) {
++      return new Proxy(new RealArray(n), { get(t, k) { if (k === "length") return t[k]; throw new Error("trapped read"); } });
++    };
++  } else if (mode !== "none") {
++    for (let i = from; i < 64; i++) {
++      const d = descriptors[mode];
++      Object.defineProperty(RealArray.prototype, i, typeof d === "function" ? d(i) : d);
++    }
++  }
++  try {
++    f();
++  } finally {
++    window.Array = RealArray;
++    for (let i = 0; i < 64; i++) delete RealArray.prototype[i];
++  }
++}
++export function is_clean() {
++  return window.Array === RealArray && !Object.getOwnPropertyNames(RealArray.prototype).includes("3");
++}
++"#)]
++extern "C" {
++    fn with_pollution(mode: &str, from: u32, f: &mut dyn FnMut());
++    fn is_clean() -> bool;
++}
++
++fn update(list: &mut TemplateList, keys: &[&str]) -> Result<(), TemplateListError> {
++    let doc = web_sys::window().unwrap().document().unwrap();
++    list.update_batched(
++        &doc,
++        keys,
++        |i, row| {
++            let v = row.bindings()[0].checked(keys[i]).unwrap();
++            row.set_at(0, v).map(|_| ())
++        },
++        |i, rec| {
++            let v = rec.bindings()[0].checked(keys[i]).unwrap();
++            rec.set_at(0, v).map(|_| ())
++        },
++    )
++}
++
++/// 一覧とコンテナが同じ行を同じ順で持つこと。
++fn assert_in_step(ul: &Element, list: &TemplateList, keys: &[&str], label: &str) {
++    let want: String = keys.iter().map(|k| format!("{k} ")).collect();
++    assert_eq!(ul.child_nodes().length() as usize, keys.len(), "{label}");
++    assert_eq!(ul.text_content().unwrap(), want, "{label}");
++    assert_eq!(list.len(), keys.len(), "{label}");
++}
++
++#[wasm_bindgen_test]
++fn polluted_arrays_never_leave_the_list_and_the_dom_out_of_step() {
++    let doc = web_sys::window().unwrap().document().unwrap();
++    for mode in [
++        "none",
++        "array_constructor",
++        "setter_and_throwing_getter",
++        "setter_only",
++        "setter_defining_own_getter",
++        "readonly",
++    ] {
++        // 走査の表は 1 行につき添字 0〜2 だけを使う。3 以上の書き換えは Rust へ返す並びだけに当たる。
++        for from in [3, 0] {
++            for (before, after) in [
++                (&[][..], &["n1", "n2", "n3"][..]),
++                (&["a", "b"][..], &["a", "n1", "n2", "n3", "b"][..]),
++            ] {
++                let label = format!("{mode} {from} {}", before.len());
++                let ul = doc.create_element("ul").unwrap();
++                let mut list =
++                    TemplateList::new(ul.clone(), ParsedTemplate::new(&doc, ROW).unwrap());
++                update(&mut list, before).unwrap();
++                let mut got = None;
++                with_pollution(mode, from, &mut || got = Some(update(&mut list, after)));
++                assert!(is_clean(), "{label}");
++                match got.expect(&label) {
++                    Ok(()) => assert_in_step(&ul, &list, after, &label),
++                    Err(TemplateListError::Dom(_)) if from == 0 => {
++                        assert_in_step(&ul, &list, &[], &label);
++                    }
++                    Err(e) => panic!("{label}: {e:?}"),
++                }
++                update(&mut list, after).unwrap();
++                assert_in_step(&ul, &list, after, &label);
++                // 返された並びのノードが正しい行を指していること（既存の行の並べ替えと削除）。
++                let next: Vec<&str> = after.iter().rev().skip(1).copied().collect();
++                update(&mut list, &next).unwrap();
++                assert_in_step(&ul, &list, &next, &label);
++            }
++        }
++    }
++}
+diff --git a/crates/wasm-client/tests/template_runtime_boundary.rs b/crates/wasm-client/tests/template_runtime_boundary.rs
+index 79c291b7..bd509326 100644
+--- a/crates/wasm-client/tests/template_runtime_boundary.rs
++++ b/crates/wasm-client/tests/template_runtime_boundary.rs
+@@ -75,7 +75,7 @@ fn public_surface_is_exactly_the_reviewed_set() {
+             // 一括作成用の crate 内の口。値は `BoundValue` から記録した `RowRec` だけで、文字列を受けない。
+             "pub(crate) fn batch_plan(&self) -> Option<Vec<u32>> {",
+             "pub(crate) fn proto(&self) -> &Element {",
+-            "pub(crate) fn batch_instances( &self, nodes: Vec<Node>, recs: impl ExactSizeIterator<Item = RowRec>, out: &mut Vec<TemplateInstance>, ) -> Result<(), JsValue> {",
++            "pub(crate) fn batch_instances( &self, mut nodes: impl ExactSizeIterator<Item = Node>, recs: impl ExactSizeIterator<Item = RowRec>, out: &mut Vec<TemplateInstance>, ) -> Result<(), JsValue> {",
+             "pub fn template(&self) -> Template {",
+             "pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {",
+             "pub fn adopt( &self, root: &Element, values: &[Option<BoundValue<'_, '_>>], ) -> Result<Option<TemplateInstance>, JsValue> {",
+@@ -314,9 +314,12 @@ const ROW_BATCH_CALLABLE: &[&str] = &[
+     "get",
+     "into_iter",
+     "len",
++    "length",
++    "map",
+     "map_err",
+     "message",
+     "new",
++    "node",
+     "proto",
+     "push",
+     "record",
+@@ -482,6 +485,11 @@ fn row_batch_ffi_declaration_is_exactly_the_reviewed_one() {
+             "#[wasm_bindgen(inline_js = r#\"",
+             "\"#)]",
+             "extern \"C\" {",
++            "type RowNodes;",
++            "#[wasm_bindgen(catch, method, getter)]",
++            "fn length(this: &RowNodes) -> Result<u32, JsValue>;",
++            "#[wasm_bindgen(method, indexing_getter)]",
++            "fn node(this: &RowNodes, index: u32) -> Node;",
+             "#[wasm_bindgen(catch)]",
+             "fn fw_build_rows(",
+             "proto: &Element,",
+@@ -489,15 +497,21 @@ fn row_batch_ffi_declaration_is_exactly_the_reviewed_one() {
+             "text: &str,",
+             "ends: &[u32],",
+             "fragment: &DocumentFragment,",
+-            ") -> Result<Vec<Node>, JsValue>;",
++            ") -> Result<RowNodes, JsValue>;",
+             "}",
+         ]
+     );
+     // 属性・`extern` はこの 1 組だけで、呼び出しは 1 か所だけ。
+-    for word in ["#[wasm_bindgen", "extern"] {
++    for (word, want) in [("#[wasm_bindgen", 4), ("extern", 1)] {
+         let n = got.iter().filter(|l| l.contains(word)).count();
+-        assert_eq!(n, if word == "extern" { 1 } else { 2 }, "{word}");
++        assert_eq!(n, want, "{word}");
+     }
++    assert_eq!(
++        got.iter()
++            .filter(|l| l.contains(".node(") || l.contains(".length("))
++            .collect::<Vec<_>>(),
++        ["let nodes = (0..nodes.length()?).map(|i| nodes.node(i));"]
++    );
+     assert_eq!(
+         got.iter()
+             .filter(|l| l.contains("fw_build_rows("))
+@@ -557,7 +571,8 @@ const ROW_BATCH_JS: &str = r#"export function fw_build_rows(proto, plan, text, e
+ const nb = plan[0];
+ if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
+ const rows = ends.length / nb;
+-const out = new Array(rows * (nb + 1));
++// prototype がないので、代入は必ず自分自身の値になり、Rust からの読み出しは例外にも割り込みにもならない。
++const out = { __proto__: null, length: 0 };
+ const stack = [];
+ let o = 0;
+ let s = 0;
+@@ -608,6 +623,7 @@ if (p !== plan.length) throw new Error("rows: bad plan");
+ fragment.appendChild(root);
+ }
+ if (s !== text.length) throw new Error("rows: bad length");
++out.length = o;
+ return out;
+ }"#;
+ 
+@@ -690,6 +706,8 @@ fn row_batch_is_the_only_js_entry_of_the_crate() {
+         ("lib.rs", "#[wasm_bindgen]"),
+         ("row_batch.rs", "#[wasm_bindgen(inline_js = r#\""),
+         ("row_batch.rs", "extern \"C\" {"),
++        ("row_batch.rs", "#[wasm_bindgen(catch, method, getter)]"),
++        ("row_batch.rs", "#[wasm_bindgen(method, indexing_getter)]"),
+         ("row_batch.rs", "#[wasm_bindgen(catch)]"),
+     ];
+     let mut got = js_entry_lines(&src);

@@ -84,10 +84,21 @@ export function installPage() {
     const last = steps[steps.length - 1];
     for (const s of steps.slice(0, -1)) set(s);
     let n = 0;
+    window.__rowsShortened = false;
     if (kind === "short") window.__rowsShort = true;
     else {
       Node.prototype.cloneNode = function (deep) {
         const row = clone.call(this, deep);
+        // 行をまとめた fragment の複製（#4594）は、中の行を 1 つずつ数えて同じように壊す。
+        if (this.nodeType === 11) {
+          for (const r of [...row.children]) {
+            if (r.localName !== "tr" || n++ !== at) continue;
+            if (kind === "throw") throw new Error("clone failed");
+            if (kind === "root_text") r.replaceWith(document.createTextNode("x"));
+            else damage[kind](r);
+          }
+          return row;
+        }
         if (this.localName !== "tr" || n++ !== at) return row;
         if (kind === "root_text") return document.createTextNode("x");
         if (kind === "throw") throw new Error("clone failed");
@@ -102,7 +113,7 @@ export function installPage() {
     const recoverError = set(last);
     const recovered = recoverError ?? actual(last.region);
     set({ region: last.region, keys: [], values: [] });
-    return { error, left, recovered, expected: expected(last) };
+    return { error, left, recovered, expected: expected(last), shortened: window.__rowsShortened };
   };
 
   window.__positiveControl = () => {
