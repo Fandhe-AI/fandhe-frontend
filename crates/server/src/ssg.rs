@@ -224,17 +224,58 @@ where
     Ok(written)
 }
 
-/// `out_dir` に存在しない [`HYDRATE_DEPENDENCY_PATHS`] のファイルパスを返す（空なら配置済み）。
+/// `out_dir` に存在しない WASM 一式のファイルパスを返す（空なら配置済み）。
 ///
-/// SSG は WASM 一式を生成しないため、`hydrate.js` が 404 の import で止まる配置を
-/// デプロイ前に検出するための確認用。ファイルシステムの存在のみを見る読み取り専用の関数。
+/// - 対象: [`HYDRATE_DEPENDENCY_PATHS`] の 2 件（先頭）と、glue が出力先にあるときはその静的 import
+///   `./snippets/...`（wasm-bindgen の `inline_js` 出力。名前に内容のハッシュを含む）
+/// - 安全性: snippet のパスは `normalize_asset_path` を通ったものだけを見る（`..`・絶対パス・不正な文字は
+///   読まず、不足にも数えない）。ファイルシステムの存在確認と glue の読み取りのみの読み取り専用関数
+///
+/// SSG は WASM 一式を生成しないため、`hydrate.js` が 404 の import で止まる配置をデプロイ前に検出する。
 pub fn missing_hydrate_dependencies(out_dir: &Path) -> Vec<PathBuf> {
-    HYDRATE_DEPENDENCY_PATHS
+    let mut required: Vec<String> = HYDRATE_DEPENDENCY_PATHS
         .iter()
         .filter_map(|p| normalize_asset_path(p).ok())
+        .collect();
+    if let Some(glue) = required
+        .first()
+        .and_then(|rel| fs::read_to_string(out_dir.join(rel)).ok())
+    {
+        let dir = HYDRATE_DEPENDENCY_PATHS[0]
+            .rsplit_once('/')
+            .map_or("", |(dir, _)| dir);
+        for relative in glue_snippet_imports(&glue) {
+            if let Ok(rel) = normalize_asset_path(&format!("{dir}/{relative}")) {
+                if !required.contains(&rel) {
+                    required.push(rel);
+                }
+            }
+        }
+    }
+    required
+        .into_iter()
         .map(|rel| out_dir.join(rel))
         .filter(|path| !path.is_file())
         .collect()
+}
+
+/// glue が引用符付きで相対 import する `snippets/...`（glue からの相対パス）を出現順に返す。
+fn glue_snippet_imports(glue_js: &str) -> Vec<&str> {
+    const MARKER: &str = "./snippets/";
+    let mut out = Vec::new();
+    let mut rest = glue_js;
+    while let Some(start) = rest.find(MARKER) {
+        let quoted = rest[..start].ends_with(['"', '\'']);
+        let tail = &rest[start + 2..];
+        let end = tail
+            .find(|c: char| matches!(c, '"' | '\'' | '`' | ';') || c.is_whitespace())
+            .unwrap_or(tail.len());
+        if quoted {
+            out.push(&tail[..end]);
+        }
+        rest = &tail[end..];
+    }
+    out
 }
 
 /// 1 ルート分を解決して `out_dir/relative_path` へ書き出す共通処理。
