@@ -63,7 +63,8 @@ name = "fandhe-frontend-dist-server"
 # イシュー #4438: 配布 wasm の feature 集合から廃止した `owned-dom` を除く（公開 API は不変、配布物の中身は同じ、main の 0.10.7 から 0.10.8）。
 # イシュー #4519: 配布 wasm の feature 集合へ `headless-wiring` を加え配布物の挙動を保つ（公開 API は不変、main の 0.10.9 から 0.10.10）。
 # イシュー #4527: 配布 wasm のネストビルドへ `--remap-path-prefix` を渡しビルド機の絶対パスを残さない（公開 API は不変、main の 0.10.10 から 0.10.11）。
-version = "0.10.11"
+# イシュー #4582: wasm-client の `inline_js` で `snippets/<crate>-<hash>/inline0.js` が出るため、配布 wasm のステージが前回の snippets を残さないようにし、glue が import する snippets の実在を成果物の完全性に含める（公開 API は不変、main の 0.10.11 から 0.10.12）。
+version = "0.10.12"
 edition = "2021"
 description = "fandhe-frontend-dist-server: TASK-9.1b。fandhe-frontend-core / fandhe-frontend-app / fandhe-frontend-server を単一実行ファイルへ統合し、コンパイル時埋め込みの静的アセットと fandhe-frontend-app の SSR ページを配信する配布用サーバー。"
 license = "MIT OR Apache-2.0"
