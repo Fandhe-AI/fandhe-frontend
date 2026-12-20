@@ -78,9 +78,20 @@ CI の `unsafe` 走査は受けない。担保は `#![deny(unsafe_code)]` と、
 - **`unsafe` を増やさない**: extern ブロックの束縛は `#[wasm_bindgen]` マクロ展開の自動生成コードだけが
   `unsafe` を含み、`crates/wasm-client/src/` のソーステキストには `unsafe` トークンが現れない。
   自作 `unsafe` は 0 件のまま（`grep -rnE '\bunsafe\s*(fn|impl|trait|\{)' crates/wasm-client/src/` は 0 件）
-- **JS は固定機能の 1 関数**: 雛形の複製・走査・Text ノードの `nodeValue` への書き込みだけを行い、
+- **JS は固定機能の 1 関数**: 雛形の複製（1 行から倍々に増やす）・走査・Text ノードの `nodeValue` への書き込みだけを行い、
   HTML 文字列の解釈（`innerHTML` 等）・属性や URL の書き込み・`eval` 相当は持たない。受け取る値は
   検証済みの `BoundValue` から記録した文字列だけで、既定エスケープ（REQ-1）の迂回経路にならない
+- **戻り値の受け取り（`length` と `node`）**: `fw_build_rows` は、行ごとの `[根, Text...]` を添字で並べた
+  **prototype のない object**（`{ __proto__: null, length }`）を返す。Rust は `length`（`catch` 付き）と
+  `node`（`indexing_getter`、`catch` なし・`Option` なしで `Node` を返す）の 2 つだけを宣言して 1 ノードずつ読む。
+  - 前提: prototype がないので、JS 側の代入は必ず自分自身の値になり、読み出しは getter・`Proxy`・差し替えられた
+    `Array.prototype` に割り込まれず、例外にならない。`node` に `catch` を付けないのはこの前提による
+  - 理由: `catch` や `Option` を付けると、ハンドルの登録が 1 ノードごとに JS 側へ戻り、一括化の効果が消える。
+    `Vec<Node>` を返す形も、1 ノードごとに表への登録を JS 側で行うため同じ
+  - 範囲外: 添字は `length` 未満しか読まない。個数は `batch_instances` が「行数 × (束縛数 + 1)」と照合し、
+    合わなければ 1 つも取らずに `Err` にして一覧を空へ戻す。各ノードの型は JS が行ごとに確かめてから入れる
+  - 固定: 宣言は `row_batch_ffi_declaration_is_exactly_the_reviewed_one` が全行で、読み出し行は
+    同ファイルが 1 か所で固定する（`crates/wasm-client/tests/template_runtime_boundary.rs`）
 - **配布物に別ファイルが増える**: `inline_js` は `wasm-bindgen` の出力で `snippets/<crate>-<hash>/inline0.js`
   という別ファイルになり、glue がそれを相対 import する。配信・埋め込み・サイズ計測はこのファイルを含めて行う
   （`crates/dist-server/build.rs`、`crates/wasm-full/tests/bundle_size.rs`）
