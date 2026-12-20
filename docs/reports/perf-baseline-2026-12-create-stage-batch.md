@@ -187,23 +187,46 @@
 
 ### 67.2 実施状況（先に結論）
 
-**計測は未実施**。本節は道具と規則だけを固定した。結果の節（§67.5）は計測後に埋める。
+計測した（2026-12-20、3 セッション、n=15）。BASE は `ab1e135bdca3424bab639ecc7e92a49b43f8e1f2`。**結論は §67.1 の表の語で、「どの群も op 差の半分に満たず、単一の段には集中しない」**。数値の全体は [`perf-baseline-2026-12-create-stage-batch-result.md`](perf-baseline-2026-12-create-stage-batch-result.md)（§67.5）に置く。
 
-### 67.3 計測条件（予定）
+読み取りの前提は、すべて成立した。
 
-- BASE は `ab1e135bdca3424bab639ecc7e92a49b43f8e1f2`。環境は §60.3 と同じ計測機を使い、`env.txt` に記録する。`BENCH_SKIP_WASM_OPT`・`BENCH_ALLOC_COUNTER` は立てない
-- 起動（計測機の clone 上。`BENCH_CHROMIUM` と、pin の wasm-bindgen 0.2.127・wasm-opt 116 を PATH の先頭に置く）:
+| 前提 | 値 |
+|---|---|
+| (R0) n ≥ 10 | n = 15 |
+| (R1) op 差が再現する | 0.325 [0.305, 0.333] ms、正 15 / 負 0、p = 0.0001 |
+| (R2) マークが op 差を変えない（±0.03 ms） | -0.019 [-0.028, 0.011] ms |
+| (R3) 寄与の合計が op 差を説明する（±0.04 ms） | 残差 0.000 [-0.000, 0.000] ms |
 
-```bash
-(cd bench/csr && npm ci --ignore-scripts)
-bash bench/create-stage-timing/spike.sh check
-for t in bench/create-stage-timing/*.test.mjs; do node "$t"; done
-SESSION_SET=batch-stage bash bench/create-stage-timing/session.sh <出力ディレクトリ>
-```
+群ごとの割合（ラウンドごとの 寄与 ÷ op 差の [最小, 最大]）は、Rust 側の仕事 [29.4%, 32.1%]、境界 [28.0%, 31.0%]、JS 本体の vanilla の build との差 [13.9%, 20.7%]、状態の生成・固定費・挿入 [21.5%, 24.0%] で、どれも最大が 50% 未満（半分に満たない）。表は結果の節にある。
 
-- 見込み時間（静かな機械で。静かさ待ちは別）: 1 ランあたり約 29 秒（§60 の `events.log` の `RUN` の間隔。`--reps 100` の本体は手元で約 4 秒で、残りは前後の静かさの確認）。ランは 8 × 5 ラウンド × 3 セッション = 120 ラン ≈ 58 分、静かさの待ち（10 回通過）が試行前に 1 回と各セッション前で約 7 分 × 4 ≈ 27 分、セッション間隔 21 分 × 2 = 42 分、ビルド約 5 分で、**合計約 2 時間 10 分**。§60（14 ラン、約 4 時間）より短い
-- 任意の突き合わせ（`SESSION_SET=batch-stage-xcheck`、別の出力ディレクトリ）は 4 ラン × 5 ラウンド × 3 セッション = 60 ラン ≈ 29 分で、同じ固定費を足して約 1 時間 45 分
-- 計測の間、手元からは `events.log` の末尾だけを読み、`raw/` の計測値は開かない
+「差あり」の寄与を大きい順に挙げる（割合は中央値）。
+
+1. 戻り値の変換（配列 → `Vec<Node>`）0.082 ms（26.6%）
+2. 固定費 0.060 ms（19.4%）
+3. JS 本体 − vanilla の build 0.049 ms（16.1%）
+4. 値の記録 0.037 ms（11.9%）
+5. encode 0.023 ms（7.6%）
+6. 行の実体の組み立て 0.021 ms（6.8%）
+
+- 残りの 5 つ（個数の確認と格納 0.011、引数の変換 0.010、状態の生成 0.009、fragment・平坦化 0.003、挿入 0.002 ms）は、中央値が 0.014 ms 未満（しきい値未満）で「差なし」。p は 0.0001（挿入だけ 0.0074）と小さいので、「差が無い」ではなく「小さい」と読む
+- JS 本体の内訳（C）の増幅の傾きは、複製 0.172、追加 0.122、走査と型確認 0.097、書き込み 0.078 ms で、和 0.470 ms は `js_body`（0.513 ms）を上回らず、残りは 0.043 ms。**傾きは上限の目安**で、`js_body` の内訳であり、vanilla の build との差（0.049 ms）の内訳ではない
+- **(X) の突き合わせ（`batch-stage-xcheck`）は走らせていない**。境界（引数の変換・戻り値の変換）は直接のマークだけで読み、増幅では確かめていない（結果の節の §67.5.7）
+- layout の差（参考値）は 0.181 [0.091, 0.262] ms（15/0、p = 0.0001）。本節は判定しない
+- §66 の op +0.301 ms とは別の日・別の計測で、数値の差の理由は調べていない
+- 割合の分母（マーク構成どうしの op 差）の中央値は `batch-stage.md` に出ていない。割合は出力から写した
+- 減らせる候補は §67.10 に別途追記する
+
+### 67.3 計測条件（実績）
+
+- BASE は `ab1e135bdca3424bab639ecc7e92a49b43f8e1f2`。環境は §60.3 と同じ計測機を使い、`env.txt` に記録する（生データの到着後に置く。§67.8）。`BENCH_SKIP_WASM_OPT`・`BENCH_ALLOC_COUNTER` は立てていない
+- 起動は §67.7 の手順どおり（計測機の clone 上。`BENCH_CHROMIUM` と、pin の wasm-bindgen 0.2.127・wasm-opt 116 を PATH の先頭に置く。`SESSION_SET=batch-stage`）
+- 起動ログの抜粋では、計測機の commit が手元と一致し（`REMOTE_SHA_MATCH`）、`layout-cause.test`・`layout-overlap.test`・`profile.test`・`trace-attr.test`・`validate-run` が ok だった。計測の前後の `SHA_OK`（配布物の sha256 の一致）は 3 試行とも通った
+- 経過（`events.log` の時刻。JST）: ビルド 18:24:45〜18:26:22、試行 1 は 18:33:45〜18:50:38、試行 2 は 19:52:49〜20:09:12、試行 3 は 20:36:24〜20:53:02。各試行の間に `GAP wait 1260s`（21 分）。直前の静かさ待ちのログの値（`waited=`）は、ビルド前 780 s、試行 1〜3 が 1210 s・3660 s・4020 s。終了は 20:53:02 の `DRIVE_DONE good=3 attempts=[1 2 3]`・`AGGREGATE rc=0`・`ALL_DONE`
+- 1 セッションの所要は約 16〜17 分（時刻の差からの再計算。16 分 53 秒、16 分 23 秒、16 分 38 秒）。`waited=` はログの値を写したもので、試行ごとの待ちか累積かは確かめていない
+- 3 試行ともすべて有効（`good=3`）で、試行の捨て直しは起きなかった。ラウンド単位の捨て・無効ランのやり直しの件数は、`events.log` と `quiet.log` の全体が届いてから確認し、この節へ追記する（抜粋からは言えない）
+- 計測の間、手元からは `events.log` の末尾だけを読み、`raw/` の計測値は開かなかった
+- 集計の再実行（手元の `agg/` からの `batch-stage.mjs --dir`）と、計測機の `batch-stage.md` との一致の確認は、生データの到着後に行う
 
 ### 67.4 計測前の決定的な確認（BASE `ab1e135bd`、手元）
 
@@ -223,13 +246,9 @@ SESSION_SET=batch-stage bash bench/create-stage-timing/session.sh <出力ディ�
 - 全 8 構成で、create 後の DOM の形（ノード数・テキストの分け方・属性）が `fandhe-base` と同じ（`dom-shape.mjs --diff` が `same`）
 - 既存の増幅は create に効かないことを回数で確かめた: `SPIKE_SET=legacy SPIKE_BASE=ab1e135bd…` で `clone-x8`・`resolve-x8`・`alloc-x8` を BASE `ab1e135bd` に当ててビルドし、`amp-counts.mjs` で数えると、`cloneNode` は 1,000 のまま、他の回数も `fandhe-base` と同じだった（`instantiate` を通らない）。`write-x8`・`call-x8`・`call-noarg-x8`・`create-element*`・`import-node` は 1 行ずつの経路の値の書き込み・複製を変えるが、同じ理由で一括の create に効かない見込みで、**ビルドして数えてはいない（コードの読みによる）**。`create-marks`・`call-x8`・`call-noarg-x8`・`write-x8` は BASE `ab1e135bd` に当たらない。どれも `batch` の世代には含めず、`legacy` の世代で §60 までの再現にだけ使う
 
-### 67.5 結果（計測後に埋める）
+### 67.5 結果
 
-**計測は未実施**。計測後に、`agg/batch-stage.md`（`batch-stage.mjs --dir` の出力）から次を転記する。
-
-- 差の再現（G）・マークの費用（M）・前提 (R0)〜(R3)
-- 区間の表、依頼の段 (a)〜(f)、段の寄与（S）、群ごとの割合、結論
-- JS 本体の内訳（C）、突き合わせ（X。走らせた場合）
+結果の表（差の再現・マークの費用・前提・区間・依頼の段・段の寄与・群ごとの割合・JS 本体の内訳・突き合わせ）は、30,000 バイトの上限のため [`perf-baseline-2026-12-create-stage-batch-result.md`](perf-baseline-2026-12-create-stage-batch-result.md) に置く。結論は §67.2 にある。(X) は走らせていない。
 
 ### 67.6 限界
 
@@ -258,9 +277,15 @@ node bench/create-stage-timing/batch-stage.mjs --dir <出力ディレクトリ>/
 
 §53・§56・§60・§64 の再現は `SPIKE_SET=legacy`（BASE `a0e174ce7`）で行う。`session.sh` は `SESSION_SET` が未指定・`clone-method`・`layout-cause` のとき `legacy` にする。
 
-### 67.8 生データ（計測後）
+### 67.8 生データ（計測機から届き次第置く）
 
-`assets/create-stage-batch-4591/` に、`env.txt`・`build-sha.txt`・`events.log`・`quiet.log`・`agg/`（採った 3 セッションの構成別 JSONL と `batch-stage.md`）・`counters-*.json`・`dom-shape-*.json` を置く。ラン別の JSONL（`raw/`）は `agg/` と重複するので置かない。
+`assets/create-stage-batch-4591/` に、次を置く。この版ではまだ置いていない（届いたら同じコミットで置く）。
+
+- `env.txt`・`build-sha.txt`・`events.log`・`quiet.log`
+- `agg/`（採った 3 セッションの構成別 JSONL と `batch-stage.md`）
+- `counters-*.json`・`dom-shape-*.json`
+
+ラン別の JSONL（`raw/`）は `agg/` と重複するので置かない。
 
 ### 67.9 規則の経過
 
@@ -268,3 +293,7 @@ node bench/create-stage-timing/batch-stage.mjs --dir <出力ディレクトリ>/
 - その試走の後、固定の前に次の 2 点を直した。計測値は見ていない
   - (X) の一致の定義: 最初は「中央値が近い、または範囲が重なる」としたが、範囲の重なりを許すと傾きの雑音が大きいほど一致になるため、3 値（突き合わせ不能・食い違い・一致）に変えた。あわせて `argsx8` を 63 回の `argsx64` にした
   - `appendx8`: 同じ fragment へ続けて足すと近道される可能性があるため、2 つの fragment の間の交互の移動にした
+
+### 67.10 減らせる候補
+
+別途追記。
