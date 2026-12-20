@@ -174,7 +174,8 @@ wasm build complete: /path/to/my-app/static/wasm/fandhe_frontend_wasm_client.js,
 ```
 
 `static/wasm/` に生成物ができたら、`static/` ディレクトリを HTTP サーバーで
-配信します。ES モジュールと WASM は `file://` では動作しないため、必ず
+配信します。glue（`.js`）が `static/wasm/snippets/` を読み込む構成もあるため、別の場所へ
+置くときは `static/wasm/` を丸ごと配置してください。ES モジュールと WASM は `file://` では動作しないため、必ず
 HTTP 経由でアクセスしてください。ローカル確認用サーバーは意図しない公開を
 避けるため `127.0.0.1` にバインドします。
 
