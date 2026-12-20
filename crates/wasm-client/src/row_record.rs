@@ -90,7 +90,7 @@ fn shift(end: u32, old: u32, new: u32) -> Result<u32, RecordError> {
 impl Chunk {
     /// 書きかけの行の `idx` 番目の値の範囲 `(始端, 終端)`。
     /// 書いていなければ、入るべき位置を指す空の範囲と `false`。
-    fn range(&self, idx: usize) -> Result<(Pos, Pos, bool), RecordError> {
+    fn range(&self, idx: usize) -> (Pos, Pos, bool) {
         let first = self.rows.saturating_mul(self.nb);
         let pair = |i: usize| Some((*self.byte_ends.get(i)?, *self.ends.get(i)?));
         let cell = first + idx;
@@ -100,8 +100,8 @@ impl Chunk {
             .find(|(b, _)| *b != UNSET)
             .unwrap_or(self.base);
         match pair(cell) {
-            Some(end) if end.0 != UNSET => Ok((start, end, true)),
-            _ => Ok((start, start, false)),
+            Some(end) if end.0 != UNSET => (start, end, true),
+            _ => (start, start, false),
         }
     }
 
@@ -111,7 +111,7 @@ impl Chunk {
         if self.rows.saturating_mul(self.nb) + idx >= self.ends.len() {
             return Ok(None);
         }
-        let (start, end, set) = self.range(idx)?;
+        let (start, end, set) = self.range(idx);
         if !set {
             return Ok(None);
         }
@@ -136,7 +136,7 @@ impl Chunk {
             self.byte_ends.push(byte_end);
             return Ok(());
         }
-        let (start, end, _) = self.range(idx)?;
+        let (start, end, _) = self.range(idx);
         let (old_bytes, old_units) = (end.0 - start.0, end.1 - start.1);
         // 全体の長さが収まれば、後ろの値の終端も収まる。
         shift(end_of(self.text.len())?, old_bytes, bytes)?;
