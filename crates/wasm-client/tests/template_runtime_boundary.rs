@@ -72,10 +72,10 @@ fn public_surface_is_exactly_the_reviewed_set() {
             "pub struct ParsedTemplate {",
             "impl ParsedTemplate {",
             "pub fn new(document: &Document, template: Template) -> Result<Self, JsValue> {",
-            // 一括作成用の crate 内の口。値は `BoundValue` から記録した `RowRec` だけで、文字列を受けない。
+            // 一括作成用の crate 内の口。値は `BoundValue` から記録した `RowPrev` だけで、文字列を受けない。
             "pub(crate) fn batch_plan(&self) -> Option<Vec<u32>> {",
             "pub(crate) fn proto(&self) -> &Element {",
-            "pub(crate) fn batch_instances( &self, nodes: Vec<Node>, recs: impl ExactSizeIterator<Item = RowRec>, out: &mut Vec<TemplateInstance>, ) -> Result<(), JsValue> {",
+            "pub(crate) fn batch_instances<'a>( &self, mut nodes: impl ExactSizeIterator<Item = Node>, recs: impl ExactSizeIterator<Item = RowPrev<'a>>, out: &mut Vec<TemplateInstance>, ) -> Result<(), JsValue> {",
             "pub fn template(&self) -> Template {",
             "pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {",
             "pub fn adopt( &self, root: &Element, values: &[Option<BoundValue<'_, '_>>], ) -> Result<Option<TemplateInstance>, JsValue> {",
@@ -117,6 +117,8 @@ fn the_only_html_parse_entry_is_the_template_html_line() {
             "use web_sys::{Document, Element, HtmlInputElement as InputField, HtmlTemplateElement, Node};",
             "let tpl: HtmlTemplateElement = el",
             "tpl.set_inner_html(template.html());",
+            // 根が `form` の雛形の判定（定数の読み取りのみ）。
+            ".any(|p| self.template.html().starts_with(p));",
             // 行のテンプレート一致の判定（読み取りの比較のみ）。
             "self.template.html() == other.template.html()",
             "self.template.html() == parsed.template.html()",
@@ -181,7 +183,7 @@ fn row_batch_surface_is_exactly_the_reviewed_set() {
     assert_eq!(
         decls_where("row_batch.rs", is_surface),
         vec![
-            "pub struct RowRecord<'a>(&'a mut RowRec);",
+            "pub struct RowRecord<'a>(&'a mut RunRec);",
             "impl RowRecord<'_> {",
             "pub fn bindings(&self) -> &'static [Binding] {",
             "pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
@@ -197,15 +199,23 @@ fn row_batch_surface_is_exactly_the_reviewed_set() {
             "pub(crate) enum RecordError {",
             "impl RecordError {",
             "pub(crate) fn message(&self) -> &'static str {",
-            "pub(crate) struct RowRec {",
-            "impl RowRec {",
-            "pub(crate) fn new(bindings: &'static [Binding]) -> Self {",
+            "pub(crate) struct Chunk {",
+            "pub(crate) struct RunRec {",
+            "impl Chunk {",
+            // 記録した値を読むだけ。書く口（`put`）はこのモジュールの中だけで使う。
+            "pub(crate) fn text(&self) -> &str {",
+            "pub(crate) fn ends(&self) -> &[u32] {",
+            "pub(crate) fn rows(&self) -> impl ExactSizeIterator<Item = RowPrev<'_>> {",
+            "pub(crate) struct RowPrev<'a> {",
+            "impl<'a> RowPrev<'a> {",
+            "pub(crate) fn into_prev( self, ) -> Result<(String, impl ExactSizeIterator<Item = Option<Span>> + 'a), RecordError> {",
+            "impl RunRec {",
+            "pub(crate) fn new(bindings: &'static [Binding], rows: usize, limit: usize) -> Self {",
             "pub(crate) fn bindings(&self) -> &'static [Binding] {",
-            "pub(crate) fn into_prev(self) -> (String, Vec<Option<Span>>) {",
             "pub(crate) fn set_at( &mut self, index: usize, value: BoundValue<'_, '_>, ) -> Result<bool, RecordError> {",
             "pub(crate) fn clear(&mut self, binding: &Binding) -> Result<(), RecordError> {",
-            "pub(crate) fn chunk_len(recs: &[RowRec], limit: usize) -> usize {",
-            "pub(crate) fn encode(recs: &[RowRec]) -> Result<(String, Vec<u32>), RecordError> {",
+            "pub(crate) fn end_row(&mut self) -> Result<(), RecordError> {",
+            "pub(crate) fn finish(mut self) -> Result<Vec<Chunk>, RecordError> {",
         ],
         "row record surface changed: values must come from BoundValue only"
     );
@@ -299,31 +309,30 @@ const ROW_BATCH_CALLABLE: &[&str] = &[
     "FnMut",
     "Ok",
     "RowRecord",
-    "as_slice",
     "batch_instances",
     "bindings",
     "build_run",
-    "by_ref",
-    "chunk_len",
     "clear",
     "doc",
-    "encode",
+    "end_row",
+    "ends",
     "err",
+    "finish",
     "from_str",
     "fw_build_rows",
-    "get",
-    "into_iter",
     "len",
+    "length",
+    "map",
     "map_err",
     "message",
     "new",
+    "node",
     "proto",
-    "push",
     "record",
+    "rows",
     "set_at",
-    "take",
     "template",
-    "unwrap_or_default",
+    "text",
     "wasm_bindgen",
     "with_capacity",
 ];
@@ -339,53 +348,83 @@ const ROW_RECORD_CALLABLE: &[&str] = &[
     "Text",
     "TooLarge",
     "UnknownBinding",
-    "and_then",
-    "append_prev",
     "as_str",
+    "base",
     "binding",
     "bindings",
-    "buf",
-    "byte_len",
+    "byte_ends",
+    "capacity",
     "cfg",
     "checked_add",
-    "chunk_len",
+    "checked_sub",
+    "chunks_exact",
     "clear",
+    "clone",
+    "copied",
     "count",
+    "cur",
+    "default",
     "derive",
-    "encode",
+    "done",
     "encode_utf16",
+    "end_of",
+    "end_row",
+    "ends",
+    "enumerate",
     "filter",
+    "filter_map",
+    "find",
     "find_slot",
     "find_slot_at",
+    "finish",
     "get",
-    "get_mut",
     "into_prev",
     "is_ascii",
+    "is_char_boundary",
+    "is_none",
     "iter",
+    "iter_mut",
     "kind",
+    "later",
     "len",
+    "limit",
     "map",
-    "map_err",
     "max",
+    "mem",
     "message",
     "min",
+    "nb",
     "needs_clear",
     "needs_write",
     "new",
     "ok",
     "ok_or",
+    "pair",
     "push",
     "push_str",
     "put",
-    "read_prev",
+    "range",
+    "rebase",
+    "replace",
+    "replace_range",
+    "resize",
+    "rev",
+    "rows",
     "saturating_add",
+    "saturating_mul",
+    "saturating_sub",
     "set_at",
-    "spans",
-    "sum",
-    "take_while",
+    "shift",
+    "skip",
+    "split_off",
+    "start",
+    "text",
+    "then",
     "try_from",
+    "units",
+    "units_of",
+    "unwrap_or",
     "value",
-    "vec",
     "with_capacity",
 ];
 
@@ -411,7 +450,7 @@ fn row_batch_and_record_imports_are_exactly_the_reviewed_set() {
     assert_eq!(
         uses("row_batch.rs"),
         vec![
-            "use crate::row_record::{chunk_len, encode, RecordError, RowRec};",
+            "use crate::row_record::{RecordError, RunRec};",
             "use crate::template_dom::{ParsedTemplate, TemplateInstance};",
             "use fandhe_frontend_core::{Binding, BoundValue};",
             "use std::ops::Range;",
@@ -422,7 +461,7 @@ fn row_batch_and_record_imports_are_exactly_the_reviewed_set() {
     assert_eq!(
         uses("row_record.rs"),
         vec![
-            "use crate::template_slot::{",
+            "use crate::template_slot::{find_slot, find_slot_at, needs_clear, needs_write, Span};",
             "use fandhe_frontend_core::{BindKind, Binding, BoundValue};",
         ]
     );
@@ -433,6 +472,8 @@ fn row_batch_and_record_imports_are_exactly_the_reviewed_set() {
 fn row_batch_value_writing_lines_are_exactly_the_reviewed_set() {
     let writes = |l: &str| {
         l.contains(".push_str(")
+            || l.contains(".replace_range(")
+            || l.contains("split_off(")
             || l.contains("append_prev(")
             || l.contains(".put(")
             || l.contains("set_at(")
@@ -449,17 +490,22 @@ fn row_batch_value_writing_lines_are_exactly_the_reviewed_set() {
             "pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
             "self.0.set_at(index, value).map_err(err)",
             "self.0.clear(binding).map_err(err)",
-            "let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;",
+            "let nodes = fw_build_rows(template.proto(), plan, chunk.text(), chunk.ends(), fragment)?;",
         ]
     );
     assert_eq!(
         lines_where("row_record.rs", writes),
         [
-            "*slot = Some(append_prev(&mut self.buf, next).map_err(|_| RecordError::TooLarge)?);",
+            "self.text.push_str(next);",
+            "self.text.replace_range(span, next);",
+            // 記録した文字列から行の前回値を切り出す。
+            "buf.push_str(text);",
             "pub(crate) fn set_at(",
-            "self.put(idx, value.as_str())?;",
-            "self.put(idx, \"\")?;",
-            "text.push_str(v);",
+            "self.cur.put(idx, value.as_str())?;",
+            "self.cur.put(idx, \"\")?;",
+            // 塊の分割。終端の列（数値）と、記録した文字列の後ろ半分を切り出すだけで、値は作らない。
+            "let mut tail = list.split_off(first);",
+            "text: cur.text.split_off(at),",
         ]
     );
 }
@@ -482,6 +528,11 @@ fn row_batch_ffi_declaration_is_exactly_the_reviewed_one() {
             "#[wasm_bindgen(inline_js = r#\"",
             "\"#)]",
             "extern \"C\" {",
+            "type RowNodes;",
+            "#[wasm_bindgen(catch, method, getter)]",
+            "fn length(this: &RowNodes) -> Result<u32, JsValue>;",
+            "#[wasm_bindgen(method, indexing_getter)]",
+            "fn node(this: &RowNodes, index: u32) -> Node;",
             "#[wasm_bindgen(catch)]",
             "fn fw_build_rows(",
             "proto: &Element,",
@@ -489,22 +540,28 @@ fn row_batch_ffi_declaration_is_exactly_the_reviewed_one() {
             "text: &str,",
             "ends: &[u32],",
             "fragment: &DocumentFragment,",
-            ") -> Result<Vec<Node>, JsValue>;",
+            ") -> Result<RowNodes, JsValue>;",
             "}",
         ]
     );
     // 属性・`extern` はこの 1 組だけで、呼び出しは 1 か所だけ。
-    for word in ["#[wasm_bindgen", "extern"] {
+    for (word, want) in [("#[wasm_bindgen", 4), ("extern", 1)] {
         let n = got.iter().filter(|l| l.contains(word)).count();
-        assert_eq!(n, if word == "extern" { 1 } else { 2 }, "{word}");
+        assert_eq!(n, want, "{word}");
     }
+    assert_eq!(
+        got.iter()
+            .filter(|l| l.contains(".node(") || l.contains(".length("))
+            .collect::<Vec<_>>(),
+        ["let nodes = (0..nodes.length()?).map(|i| nodes.node(i));"]
+    );
     assert_eq!(
         got.iter()
             .filter(|l| l.contains("fw_build_rows("))
             .collect::<Vec<_>>(),
         [
             "fn fw_build_rows(",
-            "let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;",
+            "let nodes = fw_build_rows(template.proto(), plan, chunk.text(), chunk.ends(), fragment)?;",
         ]
     );
 }
@@ -554,37 +611,48 @@ fn scanned_files_have_nothing_after_the_test_module() {
 /// 一括作成の JS の全行（前後の空白と空行を除く）。変えるときは、複製・走査・`nodeValue` への
 /// 書き込み以外をしないことを確かめてから更新する。
 const ROW_BATCH_JS: &str = r#"export function fw_build_rows(proto, plan, text, ends, fragment) {
-const nb = plan[0];
+const steps = { __proto__: null };
+for (let i = 0; i < plan.length; i++) steps[i] = plan[i];
+const nb = steps[0];
 if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
 const rows = ends.length / nb;
-const out = new Array(rows * (nb + 1));
-const stack = [];
+// prototype がないので、代入は必ず自分自身の値になり、Rust からの読み出しは例外にも割り込みにもならない。
+const out = { __proto__: null, length: 0 };
+const stack = { __proto__: null };
+// 行は雛形と同じ文書（カスタム要素も画像の読み込みも動かない）で増やし、値を書いてから最後に移す。
+const box = proto.ownerDocument.createDocumentFragment();
+if (rows > 0) box.appendChild(proto.cloneNode(true));
+for (let bit = 30 - Math.clz32(rows); bit >= 0; bit--) {
+box.appendChild(box.cloneNode(true));
+if ((rows >>> bit) & 1) box.appendChild(proto.cloneNode(true));
+}
+let root = box.firstChild;
 let o = 0;
 let s = 0;
 for (let r = 0; r < rows; r++) {
-const root = proto.cloneNode(true);
 if (!(root instanceof Element)) throw new Error("rows: bad clone");
 out[o++] = root;
-stack.length = 0;
-stack.push(root);
+stack[0] = root;
+let top = 0;
 let p = 1;
 for (let b = 0; b < nb; b++) {
-const keep = plan[p++];
-const adv = plan[p++];
-const nd = plan[p++];
-if (stack.length > keep) stack.length = keep;
+const keep = steps[p++];
+const adv = steps[p++];
+const nd = steps[p++];
+if (top >= keep) top = keep - 1;
 if (adv > 0) {
-let n = stack.pop();
+if (top < 1) throw new Error("rows: path out of range");
+let n = stack[top];
 for (let i = 0; i < adv; i++) {
 if (!n) throw new Error("rows: path out of range");
 n = n.nextSibling;
 }
 if (!n) throw new Error("rows: path out of range");
-stack.push(n);
+stack[top] = n;
 }
 for (let d = 0; d < nd; d++) {
-const idx = plan[p++];
-let n = stack[stack.length - 1];
+const idx = steps[p++];
+let n = stack[top];
 if (!n) throw new Error("rows: path out of range");
 n = n.firstChild;
 for (let i = 0; i < idx; i++) {
@@ -592,9 +660,9 @@ if (!n) throw new Error("rows: path out of range");
 n = n.nextSibling;
 }
 if (!n) throw new Error("rows: path out of range");
-stack.push(n);
+stack[++top] = n;
 }
-const t = stack[stack.length - 1];
+const t = stack[top];
 if (!t || t.nodeType !== 3) throw new Error("rows: not a text node");
 const e = ends[r * nb + b];
 if (e !== 4294967295) {
@@ -605,9 +673,12 @@ s = e;
 out[o++] = t;
 }
 if (p !== plan.length) throw new Error("rows: bad plan");
-fragment.appendChild(root);
+root = root.nextSibling;
 }
+if (root !== null) throw new Error("rows: bad count");
 if (s !== text.length) throw new Error("rows: bad length");
+fragment.appendChild(box);
+out.length = o;
 return out;
 }"#;
 
@@ -690,6 +761,8 @@ fn row_batch_is_the_only_js_entry_of_the_crate() {
         ("lib.rs", "#[wasm_bindgen]"),
         ("row_batch.rs", "#[wasm_bindgen(inline_js = r#\""),
         ("row_batch.rs", "extern \"C\" {"),
+        ("row_batch.rs", "#[wasm_bindgen(catch, method, getter)]"),
+        ("row_batch.rs", "#[wasm_bindgen(method, indexing_getter)]"),
         ("row_batch.rs", "#[wasm_bindgen(catch)]"),
     ];
     let mut got = js_entry_lines(&src);

@@ -65,17 +65,20 @@ export function wait_pwned(ms) {
 export function tick() {
   return new Promise(function (resolve) { setTimeout(resolve, 0); });
 }
-// `f` の実行中だけ `li` の複製のうち一括の経路から呼ばれた回数を数え、`broken` 番目はテキストをコメントへ替える。
+// `f` の実行中だけ、複製で作られた `li` のうち一括の経路の行数を数え、`broken` 番目はテキストをコメントへ替える。
+// 行は `li` の複製か、`li` を並べた fragment の複製で作られる。
 // `f` が失敗しても必ず元へ戻す。
 export function watching(broken, f) {
   batched = 0;
   let n = 0;
   Node.prototype.cloneNode = function (deep) {
-    const row = real.clone.call(this, deep);
-    if (this.localName !== "li") return row;
-    if (new Error().stack.includes("fw_build_rows")) batched += 1;
-    if (n++ === broken) row.lastChild.firstChild.replaceWith(document.createComment("x"));
-    return row;
+    const out = real.clone.call(this, deep);
+    const made = out.nodeType === 11 ? [...out.childNodes] : [out];
+    for (const row of made.filter(function (r) { return r.localName === "li"; })) {
+      if (new Error().stack.includes("fw_build_rows")) batched += 1;
+      if (n++ === broken) row.lastChild.firstChild.replaceWith(document.createComment("x"));
+    }
+    return out;
   };
   try {
     f();
@@ -553,8 +556,8 @@ fn batch_and_one_by_one_paths_agree_on_failure() {
         assert_eq!(e1, e2);
         assert_eq!((empty1, empty2), (0, 0));
         assert_eq!(html1, html2);
-        // 一括は壊れた 2 行目まで複製し、1 行ずつは 1 行目で止まる。復旧後は書き込みが無い。
-        assert_eq!((tail1.as_str(), tail2.as_str()), ("2[]", "0[]"));
+        // 一括は 3 行を複製してから壊れた 2 行目で止まり、1 行ずつは 1 行目で止まる。復旧後は書き込みが無い。
+        assert_eq!((tail1.as_str(), tail2.as_str()), ("3[]", "0[]"));
     }
 }
 
@@ -566,7 +569,7 @@ fn wrong_node_type_empties_the_list_and_recovers() {
 
     let mut failed = None;
     let n = watching(1, &mut || failed = Some(rt.dispatch_action("add", "")));
-    assert_eq!(n, 2);
+    assert_eq!(n, 3);
     assert!(failed.unwrap().is_err());
     assert_eq!(list.child_nodes().length(), 0);
 
