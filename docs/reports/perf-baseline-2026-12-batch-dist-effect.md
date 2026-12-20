@@ -23,7 +23,7 @@
 | release 設定・wasm-opt | `templates/app/wasm`・`examples/interactive-view-transitions/wasm` と同じ（opt-level s・LTO・codegen-units 1・panic abort・strip debuginfo）。wasm-opt 116 |
 | wasm-full の feature | dist-server が配布する集合（`WASM_DIST_FEATURES`、`wasm-bindgen-exports` を含む）。公開名は `bench_` / `side_` で始め、wasm-full の参照用の `mount`・`hydrate` とぶつけない |
 | 計測する一覧 | `#bench-table`（`Bench`）。`bench/csr/fandhe` と同じ 1,000 行・同じ DOM の形・同じ操作（create・update・clear）。束縛はテキストだけで、一括の対象 |
-| 更新箇所 | 別の型 `Side`（テキストだけの一覧・属性束縛つきの一覧・単一領域）を足す。`OwnedRuntime` は型ごとに単相化されるため、反映と新規行の挿入の経路が wasm に 2 組入る。関数名つきの wasm で、`Bench`・`Side` それぞれの `apply_with`・`insert_new_run` が別の関数であることを確かめる（`wasm-funcs.mjs`） |
+| 更新箇所 | 別の型 `Side`（テキストだけの一覧・属性束縛つきの一覧・単一領域）を足す。`OwnedRuntime` は型ごとに単相化されるため、反映と新規行の挿入の経路が計測アプリの 2 型で 2 組入る（wasm-full の参照用エントリの `AppState` がもう 1 組持つ）。関数名つきの wasm で、`Bench`・`Side`（と `AppState`）それぞれの `apply_with`・`insert_new_run` が別の関数であることを確かめる（`wasm-funcs.mjs`） |
 | 配線・ハイドレーション | 両方の型で `wire`（イベントのルート委譲）が実際に呼ばれる。`#side` は起動のたびに `hydrate` する。`hydrated.html` は `Bench` も SSR 済みの 1,000 行を `hydrate` で引き継ぐ。配布する wasm に公開名・`addEventListener` の import・一括の JS の import が残ることを確かめる（`wasm-surface.mjs`） |
 | 計測する操作 | `window.__bench` の create・update・clear（`bench/stage-timing/run.mjs` がそのまま呼ぶ）。引き継いだ行は `reset` → `update`（`run-hydrated.mjs`） |
 
@@ -158,21 +158,21 @@
 
 **安全面（69.3。計測の前にビルド直後の確認を 1 回通した）**
 
-- 配布する wasm: `bench_*`・`side_hydrate` の公開名が 7 件、`addEventListener` の import が 2 件、`fw_build_rows` の import が 1 件残る（公開 25・import 140）。3 構成とも同じ。関数名つきの wasm に `apply_with` が `Bench` 7・`Side` 4（ほかに `AppState` 8）、`insert_new_run` が `Bench`・`Side` に 1 つずつある
+- 配布する wasm: `bench_*`・`side_hydrate` の公開名が 7 件、`addEventListener` の import が 2 件、`fw_build_rows` の import が 1 件残る（公開 25・import 140）。3 構成とも同じ。関数名つきの wasm（`funcs-batch.json`・`funcs-rowwise.json` は同じ値）に、`apply_with` が計 19 関数（`Bench` 7・`Side` 4・wasm-full の参照用の `AppState` 8）、`insert_new_run` が計 3 関数（3 型に 1 つずつ）ある
 - Chrome 155.0.8059.80 で `problems` が空。一括の呼び出しは batch が create 1 回・`#side` の fill 1 回・引き継ぎページの clear → create 1 回、rowwise は各 0 回（引き継いだ行の `update`・`reset` は両方 0 回）。create 後・fill 後・引き継ぎ後・clear → create 後の DOM の sha256 が 2 構成で同じ。配線の実クリック、ノードが作り直されないこと、ラベルが文字として入ることも通った。短いラン（reps 3）の `rows_ok`・`escape_ok` も真。計測の 90 ランも `rows_ok`・`escape_ok` が真で、引き継いだ行の `adopted`（測定の前後）も真だった
 
 **参考値（判定に使わない）**
 
 | 項目 | 値 |
 |---|---|
-| create の layout（`layout_ms`）の rowwise − batch | -0.002 [-0.135, 0.077] ms、p=1.0000。layout には差が出ていない |
+| create の layout（`layout_ms`）の rowwise − batch | -0.002 [-0.135, 0.077] ms、p=1.0000。有意な差は無い（範囲 -0.135〜0.077 ms） |
 | 保持率（§65.6 の値 0.416・0.438 ms に対する比） | create_op 1.04、create 0.98。別の日・別のアプリ・別の対の値と並べただけで、効果の増減は読まない |
 | 15 ラン × 構成の中央値（create の op / op + layout） | batch 0.940 / 6.394 ms、batch-aa 0.939 / 6.388 ms、rowwise 1.371 / 6.841 ms |
 | update の op / total | mount: batch 0.120 / 1.625 ms、rowwise 0.119 / 1.625 ms。引き継いだ行: batch 0.112 / 1.614 ms、rowwise 0.112 / 1.613 ms |
 
 **読み方**
 
-- 規則の読みどおり、ADR-4 の効果は配布物に近い wasm（配線・ハイドレーションの入口・更新箇所 2 型・配布する feature 集合）でも、この計測用アプリでは保たれた。§65.7 の「配布用の wasm は未検証」は、この範囲で解消する。§65 の節は書き換えない
+- 規則の読みどおり、ADR-4 の効果は配布物に近い wasm（配線・ハイドレーションの入口・計測アプリの更新箇所 2 型・配布する feature 集合）でも、この計測用アプリでは保たれた。§65.7 の「配布用の wasm は未検証」は、この範囲で解消する。§65 の節は書き換えない。比較相手は一括のコードを残した rowwise で、一括を持たない main との比較は含まない（69.6）
 - create の差は op の中にあり、op + layout でも同じ大きさだった。layout の窓の差は有意でなかった（参考値）。op と layout の窓の中では、差が layout へ移った形は見えない。窓の外（GC など）は測っていない
 - 効果が出ない・退行する場合の原因の見立てと対応案（受け入れ条件）は、`confirmed` なので該当しない
 - **payload の gzip 113,836 B は、本計測用アプリの大きさである。§66 の fandhe の 39,544 B（`bench/csr/fandhe`）とは別のもので、比べない。** 内訳は次のとおり。
@@ -188,16 +188,17 @@
 
 - batch と rowwise は同じコードを持つ（rowwise は一括のコードを残して実行しないだけ）。差は「一括が実行されたか」に限り、一括のコードが入ったこと自体の影響（配置・インライン化）は、この比較では見えない。一括を持たない main との比較は §65 の inert − main（計測用アプリだけ）にとどまり、配布物に近い形では測らない
 - 一括の対象はテキスト束縛だけの雛形に限る（§65.7）。属性・URL の束縛を含む雛形には効果が無く、`Side` の属性束縛つきの一覧は対象外のまま
-- 計測するのは `Bench` の 1 つの一覧。`Side` は起動時に引き継ぎ、配線とクリックで確かめるが、計測の操作には含めない。更新箇所が 2 つ以上あることの効果は、wasm の中の単相化の有無（`wasm-funcs.mjs`）で担保し、3 つ目以上の型や NestedList は含めない
+- 計測するのは `Bench` の 1 つの一覧。`Side` は起動時に引き継ぎ、配線とクリックで確かめるが、計測の操作には含めない。更新箇所が 2 つ以上あることの効果は、wasm の中の単相化の有無（`wasm-funcs.mjs`）で担保し、計測アプリの 3 つ目の型や NestedList は含めない。関数名つきの wasm にある `AppState` の経路は、計測の操作から呼ばない
 - `index.html` の mount は `Bench` を空の一覧から作る。配布物の実際の画面を再現したものではなく、wasm-full の `default` 全部の feature も含めない（dist-server の集合）
 - 引き継ぎの系列は `hydrated.html` を 1 回開き、`reset` → `update` を繰り返す。ハイドレーション自体の時間、引き継いだ行の clear、引き継いだ行へ重ねる create は測らない（clear → create の後の DOM が同じことだけを 69.3 で確かめる）
 - `#bench-table` の DOM の形が `bench/csr/fandhe` と同じことは、`bench/create-stage-timing/dom-shape.mjs`（形の要約）で手元で 1 回確かめただけで、`precheck.sh` には入れていない。値を含む全木の比較は batch と rowwise の間だけ
 - 計測用アプリの合計 gzip は wasm-full の配布用の feature を含むため、§59・§66 の payload（`bench/csr/fandhe`）と比べない。記録は batch と rowwise の差を見るためのもの
 - 生成コードはビルド先のパスでも変わる（§65.7）。判定は 1 回のビルドに対する結論で、ビルドし直したときに同じ差になるかは測らない
 - 製品の BASE は固定の sha で、本計測の間に main が進んでも測り直さない。`BDE_BASE` で別の sha を指定すると `rowwise.patch` が当たらないことがあり、`variants.sh check` が検出する
-- Chrome 1 種類・Apple Silicon 1 機種の結果で、他の環境への一般化はしない
+- 計測機 1 台・Chrome 1 種類（155.0.8059.80）の結果で、他の環境へ一般化しない。機種は本計測の出力に残っていない（69.5）
 - 「規則 3・4 に当たらない」は、有意かつ閾値（op 0.005 ms・total 0.05 ms）以上の差が無いという意味で、差が 0 という意味ではない。閾値より小さい差は、この計測では読めない（update の total は対の範囲が -0.053〜0.035 ms と広く、符号検定は有意でなかった）
-- 計測したのは、この計測機・この Chrome（155.0.8059.80）・この計測用アプリ・1 回のビルドだけである。保持率 1.04・0.98 は別の日・別のアプリ・別の対との並べ書きで、効果が増えた・減ったとは読まない。他の機種・ブラウザ・利用者の実アプリへ一般化しない
+- 計測したのは、この計測機・この Chrome・この計測用アプリ・1 回のビルドだけである。保持率 1.04・0.98 は別の日・別のアプリ・別の対との並べ書きで、効果が増えた・減ったとは読まない。利用者の実アプリへも一般化しない
+- 静かさの確認はラン直前の標本（3 標本 × 5 秒）だけで、ラン中は見ていない。ラン中に他の負荷が入っても、この計測は検出できない
 - 機種・OS・node の版は本計測の出力に残っていない（69.5）。同日の §68 の記録で補ったが、同じ計測機かどうかは出力からは確かめていない
 
 ### 69.7 再現手順
@@ -216,8 +217,8 @@ bash bench/batch-dist-effect/session.sh <出力ディレクトリ>   # 共有計
 
 ### 69.8 計測の経過
 
-- 規則を固定したコミットは `25305603`（道具は `3b9fa6d0`）。計測の後に 69.4 を変えていない（`25305603` の 69.4 の節と現在の節を切り出して `cmp` し、一致を確かめた）
-- `session.sh` を 1 回起動して終わった（終了コード 0）。流れは、静かさの待ち 14 分 24 秒 → ビルド（約 35 秒）→ ビルド直後の確認に合格 → 試行 1〜3 の順で、`events.log` に `DRIVE_DONE good=3 attempts=[1 2 3]` が残る。各試行の前後でビルドの sha256 が一致した（`SHA_OK` が 6 回）
-- 静かさの確認（`quiet.log`、167 行）は busy が 51 行、quiet が 116 行。busy のうち 8 行はセッション前の待ち（ビルド前 2・試行 1 前 2・試行 2 前 1・試行 3 前 3）、43 行はラン直前の確認である。ラン直前は 45 ラン中 40 ランで 1〜2 回 busy になり、3 標本の確認が静かになるまで待ってから走らせた。ラウンドを捨てたことはない（`ROUND_DISCARD`・`ROUND_RETRY`・`INVALID` が 0）。busy の当たりはすべて CPU のスパイク（`quiet.log` の other-uid が 58 件、same-uid が 7 件）で、原因のプロセスは記録していない
-- 手元（計測機でない開発機）で、`agg/` の JSONL を `judge.mjs` へ渡して判定を作り直し（`--payload 113836:113874 --safety ok`）、計測機の `judge.md` と `diff` で一致を確かめた。純関数の自己テスト 5 本は、計測機でも計測の前に通っている
-- 生データは `assets/batch-dist-effect-4593/` に置く（`agg/` の JSONL が合計約 2 MB）。ラン別の JSONL（`raw/`）・`valid.list`（絶対パスを含む）・ビルドログ・`stderr`・関数名つきの wasm は置かない
+- 規則を固定したコミットは `25305603`（道具は `3b9fa6d0`）。計測の後に 69.4 を変えていない（`25305603` の 69.4 の節と現在の節を `cmp` で比べて一致）
+- `session.sh` を 1 回起動し、終了コード 0 で終わった（`events.log` に `DRIVE_DONE good=3 attempts=[1 2 3]`）。ビルドの sha256 は各試行の前後で一致した
+- 静かさの確認（`quiet.log`）は busy 51 行・quiet 116 行。ラン直前は 45 ラン中 40 ランで 1〜2 回 busy になり、静かになるまで待ってから走らせた。ラウンドの破棄・やり直し・無効ランは 0。当たりはすべて CPU のスパイクで、原因のプロセスは記録していない。内訳は `quiet.log` を見る
+- 手元（計測機でない開発機）で、`agg/` の JSONL を `judge.mjs` へ渡して判定を作り直し（`--payload 113836:113874 --safety ok`）、計測機の `judge.md` と一致を確かめた。純関数の自己テスト 5 本は、計測機でも計測の前に通っている
+- 生データは `assets/batch-dist-effect-4593/` に置く。ラン別の JSONL（`raw/`）・`valid.list`・ビルドログ・`stderr`・関数名つきの wasm は置かない
