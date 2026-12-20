@@ -1,0 +1,12 @@
+{
+  "decision": "adopt",
+  "cause": null,
+  "reason": "規則 1〜6 をすべて満たす",
+  "interim": "continue",
+  "vanilla": "skip",
+  "patches": {
+    "all": "938bfae796fbf8e54e073580f3c984cea00de29b700f55e615d1fa53f07fd8a7"
+  },
+  "n": 15,
+  "fails": []
+}

@@ -193,6 +193,10 @@ assert.match(invalidReason([{ ...validPlain("fandhe-base"), notes: "chrome 159.0
   const few = cli(undefined, [], 1);
   assert.equal(few.status, 0);
   assert.match(few.stderr, /status=undecided n=1/);
+  const many = cli(undefined, [], N + 8);
+  assert.deepEqual([many.status, many.stdout], [1, ""]);
+  assert.match(many.stderr, /more than the fixed 16/);
+  assert.equal(cli(undefined, ["--relaxed"], N + 8).status, 0);
   const relaxed = cli(undefined, ["--relaxed"]);
   assert.match(relaxed.stdout, /^\*\*RELAXED/);
   assert.ok(relaxed.stdout.endsWith(okRun.stdout));

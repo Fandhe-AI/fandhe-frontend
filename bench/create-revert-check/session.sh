@@ -2,13 +2,17 @@
 # bench/create-revert-check/session.sh: #4564・#4565 の効果を測る 5 構成のセッションを、静かさの確認つきで回す計測ドライバー（#4574）。
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/create-revert-check/session.sh <出力ディレクトリ>
-#   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
+#   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S・START_ATTEMPT・LAST_END（無ければ events.log から取る）で上限と間隔を引き継ぐ
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と judge.md）
-# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗
+# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、2 = 確かめたビルドの無い出力での再開・前のセッションの終わりが分からない再開、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、7 = ビルドの sha が採れない・再開の最初に build-sha.txt と合わない、8 = BENCH_SKIP_WASM_OPT が設定されている、10 = 有効なセッションが 2 未満（集計しない）
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
+repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)" || exit 1
+# shellcheck source=../dist-sha.sh
+. "${repo_root}/bench/dist-sha.sh" || exit 1
+# shellcheck source=../session-resume.sh
+. "${repo_root}/bench/session-resume.sh" || exit 1
 OUT="${1:?usage: session.sh <out-dir>}"
 RAW="${OUT}/raw"
 EV="${RAW}/events.log"
@@ -58,17 +62,13 @@ gate() {
   ev "QUIET_OK $1 waited=${waited}s"
 }
 
-sha_of() {
-  local f="${D}/$1/fandhe_bench_bg.wasm"
-  [ -f "${f}" ] || f="${D}/$1/bundle.js"
-  shasum -a 256 "${f}" | awk '{print $1}'
-}
-sha_all() {
-  local v
-  for v in "${RUNS[@]}"; do echo "${v} $(sha_of "${v}")"; done
-}
+# 全構成の成果物一式（wasm・glue・snippets・HTML など）の sha256。
+sha_all() { dist_sha_all "${D}" "${RUNS[@]}"; }
+# 1 つでも sha が採れなければ、何も一致とみなさない。
 sha_ok() {
-  if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
+  local cur
+  if ! cur="$(sha_all)"; then ev "SHA_FAIL $1"; return 1; fi
+  if [ "${cur}" = "$(cat "${OUT}/build-sha.txt")" ]; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
 }
 
@@ -120,15 +120,27 @@ assemble() {
   done
 }
 
+# 最適化を省いたビルドは測らない。
+if [ -n "${BENCH_SKIP_WASM_OPT+x}" ]; then ev "WASM_OPT_SKIP_SET"; exit 8; fi
+# 前のセッションを引き継ぐのは、同じビルドを使い回すときだけ。
+if ! resume_has_build "${OUT}"; then
+  echo "error: no verified build in <out-dir>, but it has earlier sessions (use a new output directory)." >&2
+  ev "RESUME_WITHOUT_BUILD"
+  exit 2
+fi
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"
+  sha_ok reuse || exit 7
 else
 gate pre-build
 ev "BUILD_START"
+# 前の試行のビルドを測らないよう、測る構成の置き場を先に消す。
+for name in "${RUNS[@]}"; do rm -rf "${D:?}/${name:?}"; done
 if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
   ev "BUILD_FAIL"; exit 4
 fi
-sha_all > "${OUT}/build-sha.txt"
+if ! shas="$(sha_all)"; then ev "SHA_FAIL build"; exit 7; fi
+printf '%s\n' "${shas}" > "${OUT}/build-sha.txt"
 ev "BUILD_DONE"
 fi
 
@@ -136,10 +148,15 @@ good=()
 start_attempt="${START_ATTEMPT:-1}"
 # 再開時は、それより前の試行で採ったセッションを events.log の SESSION_OK から引き継ぐ。
 if [ "${start_attempt}" -gt 1 ] && [ -f "${EV}" ]; then
-  while read -r prev; do good+=("${prev}"); done < <(awk -v s="${start_attempt}" '$3=="SESSION_OK" && $4 ~ /^attempt=[0-9]+$/ {n=substr($4, 9)+0; if (n < s) print n}' "${EV}" | sort -un)
+  while read -r prev; do good+=("${prev}"); done < <(resume_good "${EV}" "${start_attempt}")
   ev "RESUME start=${start_attempt} good=[${good[*]:-}]"
 fi
-last_end="${LAST_END:-0}"
+# 前のセッションの終わりが分からないまま、間隔を空けずに続けない。
+if ! last_end="$(resume_last_end "${EV}" "${start_attempt}")"; then
+  echo "error: the end of the previous session is unknown; set LAST_END (epoch seconds)." >&2
+  ev "RESUME_NO_LAST_END"
+  exit 2
+fi
 for ((a = start_attempt; a <= 5; a++)); do
   [ "${#good[@]}" -ge 3 ] && break
   if [ "${last_end}" -ne 0 ]; then
@@ -185,5 +202,8 @@ if [ "${#good[@]}" -ge 2 ]; then
   agg_rc=$?
   ev "AGGREGATE rc=${agg_rc}"
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
+else
+  ev "INSUFFICIENT_SESSIONS good=${#good[@]}"
+  exit 10
 fi
 ev "ALL_DONE"

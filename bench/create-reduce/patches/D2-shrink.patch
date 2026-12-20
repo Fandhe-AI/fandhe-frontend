@@ -1,0 +1,41 @@
+diff --git a/crates/wasm-client/src/template_dom.rs b/crates/wasm-client/src/template_dom.rs
+index 0c9024c7..9e6bab1d 100644
+--- a/crates/wasm-client/src/template_dom.rs
++++ b/crates/wasm-client/src/template_dom.rs
+@@ -301,7 +301,7 @@ impl ParsedTemplate {
+             slots,
+             prev_buf,
+             slot: Some(slot),
+-            child: Some(list),
++            child: Some(Box::new(list)),
+         }))
+     }
+ 
+@@ -473,7 +473,8 @@ pub struct TemplateInstance {
+     /// 子一覧の置き場の要素（雛形が `rows` を持つとき）。
+     slot: Option<Element>,
+     /// 置き場を所有する子一覧。行を並べ替えても付いて動くよう、行の実体が持つ。
+-    child: Option<TemplateList>,
++    /// 子一覧を持たない行の実体を小さくするため、間接参照にする。
++    child: Option<Box<TemplateList>>,
+ }
+ 
+ impl TemplateInstance {
+@@ -489,7 +490,7 @@ impl TemplateInstance {
+ 
+     /// 子一覧（`update_children` の後、または入れ子の採用で作られる）。
+     pub fn child_list(&self) -> Option<&TemplateList> {
+-        self.child.as_ref()
++        self.child.as_deref()
+     }
+ 
+     /// 置き場の子一覧のキー列を揃え、各子の行について `fill(新しい位置, 行)` をちょうど 1 回呼ぶ。
+@@ -519,7 +520,7 @@ impl TemplateInstance {
+         TemplateList::check_keys(keys).map_err(TemplateListError::Key)?;
+         let list = self
+             .child
+-            .get_or_insert_with(|| TemplateList::new(slot, child.clone()));
++            .get_or_insert_with(|| Box::new(TemplateList::new(slot, child.clone())));
+         if !list.uses_template(child) {
+             return Err(TemplateListError::Dom(err(
+                 "template: child template changed",
