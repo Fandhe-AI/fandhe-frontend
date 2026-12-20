@@ -39,8 +39,8 @@ async function check({ script, names, stash, env = {} }) {
     const b = join(root, "repo/bench");
     const D = join(b, ".tmp", stash ?? dir);
     const list = names.split(" ");
-    for (const f of [script, "dist-sha.sh", "session-resume.sh"]) if (existsSync(join(bench, f))) cpSync(join(bench, f), join(b, f));
-    mkdirSync(join(b, "csr"));
+    for (const d of [dir, "csr"]) mkdirSync(join(b, d), { recursive: true });
+    for (const f of [script, "dist-sha.sh", "session-resume.sh"]) cpSync(join(bench, f), join(b, f));
     const spike = `set -e
 mkdir -p "${D}-raw"; echo r > "${D}-raw/x.wasm"
 for n in ${names}; do
