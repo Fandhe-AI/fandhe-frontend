@@ -10,10 +10,12 @@
 #   bash bench/create-reduce/variants.sh build <screen|adopt>    計測用の配布物。adopt は引き継いだ行の計測アプリ（<出力>-hyd/）も作る
 #   bash bench/create-reduce/variants.sh safety <screen|adopt>   安全面の確認用アプリ（<出力>-safety/）
 #   bash bench/create-reduce/variants.sh test <screen|adopt>     パッチごとに fmt・cargo test・clippy（ホスト・wasm32）を回し、合格したパッチの sha256 を patches/TESTED へ書く
+#   bash bench/create-reduce/variants.sh record adopt            all に対して、契約テスト（ホストの全テスト）とブラウザの XSS 回帰テストを手元で走らせ、結果とパッチの sha256 を patches/all.safety.json へ書く
+#                                                                CR_ONLY=base なら無変更の BASE で走らせ、基準の safety-baseline.json を作り直す
 # 出力: bench/.tmp/create-reduce/<段階>/<構成>/
 # 環境: CR_ONLY="<構成> ..." で絞る、CR_PATCH_DIR で別の場所のパッチを使う（どちらも手元の試走専用。session.sh が RELAXED を残す）、CR_TMPDIR でビルドの場所を決める
 # 前提: pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts。adopt は bench/batch-dist-effect/（#4593）が要る
-#   test だけは、bench の lock ではなくルートの Cargo.lock と同じ版の wasm-bindgen（BASE では 0.2.128）を PATH に置く
+#   test・record だけは、bench の lock ではなくルートの Cargo.lock と同じ版の wasm-bindgen（BASE では 0.2.128）を PATH に置く。record は Chrome と、同じ版の chromedriver（環境変数 CHROMEDRIVER）も要る
 set -euo pipefail
 
 BASE="ab1e135bdca3424bab639ecc7e92a49b43f8e1f2"
@@ -23,11 +25,12 @@ patch_dir="${CR_PATCH_DIR:-${script_dir}/patches}"
 tested="${patch_dir}/TESTED"
 hyd_app="bench/batch-dist-effect"
 
-usage() { echo "usage: variants.sh check|build|safety|test screen|adopt" >&2; exit 2; }
+usage() { echo "usage: variants.sh check|build|safety|test screen|adopt, or record adopt" >&2; exit 2; }
 cmd="${1:-}"
 stage="${2:-}"
-case "${cmd}" in check | build | safety | test) ;; *) usage ;; esac
+case "${cmd}" in check | build | safety | test | record) ;; *) usage ;; esac
 case "${stage}" in screen | adopt) ;; *) usage ;; esac
+[ "${cmd}:${stage}" != record:screen ] || usage
 stash_dir="${repo_root}/bench/.tmp/create-reduce/${stage}"
 
 sha() { shasum -a 256 "$1" | awk '{print $1}'; }
@@ -224,5 +227,38 @@ case "${cmd}" in
       mv "${tested}.new" "${tested}"
       echo "tested: ${n}"
     done < <(names "${stage}")
+    ;;
+  record)
+    name=all
+    [ "${CR_ONLY:-}" = base ] && name=base
+    [ -x "${CHROMEDRIVER:-}" ] || { echo "error: set CHROMEDRIVER to a chromedriver that matches the installed Chrome." >&2; exit 1; }
+    command -v wasm-bindgen-test-runner >/dev/null 2>&1 || { echo "error: wasm-bindgen-test-runner not found on PATH." >&2; exit 1; }
+    prepare_work "${name}" "${tmp}" full
+    phases=()
+    # phase <名前> <cargo test の引数...>: 落ちても残りを走らせ、終了コードとログを記録へ渡す。
+    phase() {
+      local n="$1" rc=0
+      shift
+      (cd "${tmp}/work" && cargo test --locked --no-fail-fast "$@") > "${tmp}/${n}.log" 2>&1 </dev/null || rc=$?
+      echo "phase ${n}: rc=${rc}"
+      [ "${rc}" -eq 0 ] || grep -E '^test result: FAILED|^error|^Failed to detect|panicked at' "${tmp}/${n}.log" | head -20 >&2 || true
+      phases+=(--phase "${n}:${rc}:${tmp}/${n}.log")
+    }
+    export CARGO_TARGET_DIR="${tmp}/target" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner
+    wasm=(--target wasm32-unknown-unknown)
+    full=()
+    while IFS= read -r t; do full+=(--test "${t}"); done < <(node "${script_dir}/config.mjs" list browser-full)
+    min=()
+    while IFS= read -r t; do min+=(--test "${t}"); done < <(node "${script_dir}/config.mjs" list browser-min)
+    # wasm-client と wasm-full を 1 回にまとめると公開名がぶつかるので、crate ごとに分ける。
+    phase host -p fandhe-frontend-core -p fandhe-frontend-wasm-client -p fandhe-frontend-wasm-full
+    phase browser-client "${wasm[@]}" -p fandhe-frontend-wasm-client --tests
+    phase browser-full "${wasm[@]}" -p fandhe-frontend-wasm-full "${full[@]}"
+    phase browser-min "${wasm[@]}" -p fandhe-frontend-wasm-full --no-default-features --features wasm-bindgen-exports "${min[@]}"
+    phase browser-nav-xss "${wasm[@]}" -p fandhe-frontend-wasm-full --test nav_browser -- xss_payload_item
+    record="${patch_dir}/all.safety.json"
+    patch="${patch_dir}/all.patch"
+    if [ "${name}" = base ]; then record="${script_dir}/safety-baseline.json"; patch="-"; fi
+    node "${script_dir}/safety-record.mjs" --name "${name}" --base "${BASE}" --patch "${patch}" --chrome "$("${CHROMEDRIVER}" --version | awk '{print $2}')" "${phases[@]}" --out "${record}"
     ;;
 esac

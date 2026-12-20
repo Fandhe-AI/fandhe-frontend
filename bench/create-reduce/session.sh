@@ -7,8 +7,8 @@
 #   CR_PRINT_ORDER=1 なら計測せず、構成の順だけを出す
 # - 再開: 同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
 # - 手元の試走だけ: CR_NO_QUIET=1・CR_ONLY・CR_PATCH_DIR・CR_SESSIONS・CR_ROUNDS・CR_REPS・CR_GAP_S。使うと events.log に RELAXED が残り、判定を出さない
-# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（構成別の JSONL・sizes.json・judge.md・result.json）、precheck/
-# - 終了コード: 0 = 完了、2 = 使い方、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に不合格、7 = ビルドの sha の不一致、8 = all の中身が段階 1 の結果と合わない
+# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、build.json（大きさ・パッチの sha256）、agg/（構成別の JSONL・build.json・judge.md・result.json）、precheck/
+# - 終了コード: 0 = 完了、2 = 使い方、3 = 待ちの上限、4 = パッチや #4593 の道具の不足・ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に不合格、7 = ビルドの sha の不一致、8 = all の中身が段階 1 の結果と合わない
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
@@ -58,6 +58,7 @@ fi
 if [ "${STAGE}" = adopt ] && [ "${#relaxed[@]}" -eq 0 ]; then
   cfg check-all "${CR_KEPT:?set CR_KEPT to the stage 1 result (kept.json)}" "${script_dir}/patches/all.list" || exit 8
 fi
+PATCH_DIR="${CR_PATCH_DIR:-${script_dir}/patches}"
 mkdir -p "${RAW}" "${OUT}/agg"
 ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
 # 途中から緩めた出力も試走として扱う。
@@ -203,12 +204,17 @@ assemble() {
   done
 }
 
+# パッチや #4593 の道具の不足は、静かさを待つ前に見つけて理由を出す（使い回しでも確かめる）。
+bash "${script_dir}/variants.sh" check "${STAGE}" > "${RAW}/check.log" 2>&1 || { cat "${RAW}/check.log" >&2; ev "CHECK_FAIL $(grep -m1 '^error' "${RAW}/check.log")"; exit 4; }
+# 規則 6 の記録は計測の後でも足せる（judge.mjs を回し直す）。無いままなら判定は「未確定」になる。
+if [ "${STAGE}" = adopt ] && [ ! -s "${PATCH_DIR}/all.safety.json" ]; then
+  echo "warning: patches/all.safety.json is missing; the result will be undecided until it is recorded (variants.sh record adopt)." >&2
+  ev "NO_SAFETY_RECORD"
+fi
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"
   require_sha reuse
 else
-  # パッチの不足は、静かさを待つ前に見つける。
-  bash "${script_dir}/variants.sh" check "${STAGE}" > "${RAW}/check.log" 2>&1 || { cat "${RAW}/check.log" >&2; ev "BUILD_FAIL (check)"; exit 4; }
   gate pre-build
   ev "BUILD_START"
   if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${script_dir}/variants.sh" build "${STAGE}"; } > "${RAW}/build.log" 2>&1; then
@@ -217,6 +223,7 @@ else
   ev "BUILD_DONE $(grep -h '^aa: ' "${RAW}/build.log" | tr '\n' ';')"
   bash "${script_dir}/precheck.sh" "${STAGE}" "${OUT}/precheck" > "${RAW}/precheck.log" 2>&1 || { ev "PRECHECK_FAIL"; exit 6; }
   ev "PRECHECK_OK"
+  node "${script_dir}/build-info.mjs" "${D}" "${PATCH_DIR}" "${RUNS[@]}" > "${OUT}/build.json" || { ev "BUILD_FAIL (build info)"; exit 4; }
   # 使い回しの印になる build-sha.txt は、確認に合格したビルドにだけ書く。
   sha_all > "${OUT}/build-sha.txt"
 fi
@@ -278,12 +285,10 @@ ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 # 集計。対の数が足りるかは judge.mjs が判断する。安全面は、ビルド直後の確認に合格したビルドだけがここまで来る。
 G="${OUT}/agg"
 opts=()
-[ "${STAGE}" = adopt ] && opts+=(--safety ok)
+[ "${STAGE}" = adopt ] && opts+=(--precheck ok --record "${PATCH_DIR}/all.safety.json")
 is_relaxed && opts+=(--relaxed)
-sized=()
-for n in "${RUNS[@]}"; do [ "${n}" = vanilla-base ] || sized+=("${n}"); done
-if assemble "${good[@]}" && node "${script_dir}/sizes.mjs" "${D}" "${sized[@]}" > "${G}/sizes.json" 2> "${G}/judge.stderr" &&
-  node "${script_dir}/judge.mjs" "${STAGE}" --dir "${G}" --json "${G}/result.json" ${opts[@]+"${opts[@]}"} > "${G}/judge.md" 2>> "${G}/judge.stderr"; then
+if assemble "${good[@]}" && cp "${OUT}/build.json" "${G}/build.json" &&
+  node "${script_dir}/judge.mjs" "${STAGE}" --dir "${G}" --json "${G}/result.json" ${opts[@]+"${opts[@]}"} > "${G}/judge.md" 2> "${G}/judge.stderr"; then
   ev "ALL_DONE"
 else
   ev "AGGREGATE_FAIL"; exit 5
