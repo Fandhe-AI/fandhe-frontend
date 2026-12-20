@@ -73,6 +73,7 @@ fn public_surface_is_exactly_the_reviewed_set() {
             "impl ParsedTemplate {",
             "pub fn new(document: &Document, template: Template) -> Result<Self, JsValue> {",
             // 一括作成用の crate 内の口。値は `BoundValue` から記録した `RowPrev` だけで、文字列を受けない。
+            "pub(crate) fn has_form(&self) -> bool {",
             "pub(crate) fn batch_plan(&self) -> Option<Vec<u32>> {",
             "pub(crate) fn proto(&self) -> &Element {",
             "pub(crate) fn batch_instances<'a>( &self, mut nodes: impl ExactSizeIterator<Item = Node>, recs: impl ExactSizeIterator<Item = RowPrev<'a>>, out: &mut Vec<TemplateInstance>, ) -> Result<(), JsValue> {",
@@ -155,6 +156,8 @@ fn crate_reexports_are_exactly_the_reviewed_set() {
             || l.starts_with("pub extern")),
         vec![
             "pub use bound_value::BoundValue;",
+            // `form` の部品の名前に隠されない走査（`&Node`・`&Element` だけを受け、文字列を受けない）。
+            "pub mod form_safe;",
             "pub use key_list::{Iter as KeyListIter, KeyList};",
             // `wasm-full` だけが使う。値は `BoundValue` でしか渡せない。
             "pub use row_batch::RowRecord;",

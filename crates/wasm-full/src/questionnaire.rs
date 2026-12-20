@@ -444,7 +444,7 @@ mod wiring {
             if element == *root {
                 break;
             }
-            current = element.parent_element();
+            current = fandhe_frontend_wasm_client::form_safe::parent_element(&element);
         }
         None
     }
@@ -463,7 +463,7 @@ mod wiring {
             if !boundary.contains(Some(&element)) || element == *boundary {
                 break;
             }
-            current = element.parent_element();
+            current = fandhe_frontend_wasm_client::form_safe::parent_element(&element);
         }
         false
     }

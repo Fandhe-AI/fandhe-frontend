@@ -674,14 +674,13 @@ mod runtime {
         Some((keys, child_keys))
     }
 
+    /// `container` の子をすべて要素として返す（要素でない子があれば `None`）。
+    /// 子の `form` の部品の名前が `nextSibling` を隠しても影響を受けないよう、`NodeList` の添字で読む。
     fn all_elements(container: &Element) -> Option<Vec<Element>> {
-        let mut out = Vec::new();
-        let mut node = container.first_child();
-        while let Some(n) = node {
-            out.push(wasm_bindgen::JsCast::dyn_into::<Element>(n.clone()).ok()?);
-            node = n.next_sibling();
-        }
-        Some(out)
+        let nodes = container.child_nodes();
+        (0..nodes.length())
+            .map(|i| wasm_bindgen::JsCast::dyn_into::<Element>(nodes.item(i)?).ok())
+            .collect()
     }
 
     fn build_single(

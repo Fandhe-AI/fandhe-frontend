@@ -373,7 +373,7 @@ mod wiring {
             if !boundary.contains(Some(&element)) || element == *boundary {
                 break;
             }
-            current = element.parent_element();
+            current = fandhe_frontend_wasm_client::form_safe::parent_element(&element);
         }
         false
     }
@@ -802,7 +802,7 @@ mod wiring {
             if element == *content {
                 break;
             }
-            current = element.parent_element();
+            current = fandhe_frontend_wasm_client::form_safe::parent_element(&element);
         }
         if *target_element == conversation {
             Some(TargetRelevance::ConversationList)
@@ -902,12 +902,12 @@ mod wiring {
     /// が古いまま残ることを防ぐための祖先探索専用ヘルパー。
     fn ancestor_instance_roots(root: &Element, instance_root: &Element) -> Vec<Element> {
         let mut result = Vec::new();
-        let mut current = instance_root.parent_element();
+        let mut current = fandhe_frontend_wasm_client::form_safe::parent_element(instance_root);
         while let Some(start) = current {
             let Some(ancestor) = closest_matching(root, &start, PART_ROOT) else {
                 break;
             };
-            current = ancestor.parent_element();
+            current = fandhe_frontend_wasm_client::form_safe::parent_element(&ancestor);
             result.push(ancestor);
         }
         result

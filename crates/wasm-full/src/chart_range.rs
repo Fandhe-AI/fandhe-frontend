@@ -663,7 +663,7 @@ pub(crate) mod wiring {
                     break;
                 }
             }
-            current = element.parent_element();
+            current = fandhe_frontend_wasm_client::form_safe::parent_element(&element);
         }
         false
     }

@@ -167,6 +167,9 @@ use fandhe_frontend_core::Node;
 mod bound_value;
 pub use bound_value::BoundValue;
 
+#[cfg(target_arch = "wasm32")]
+#[doc(hidden)]
+pub mod form_safe;
 #[cfg(any(test, target_arch = "wasm32"))]
 mod key_list;
 #[cfg(target_arch = "wasm32")]
