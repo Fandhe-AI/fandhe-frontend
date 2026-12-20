@@ -35,7 +35,9 @@
 //! 「2. バンドルサイズの実測」節参照）
 //!
 //! `wasm-bindgen --target web` の出力ディレクトリに含まれる全ファイル
-//! （`fandhe_frontend_wasm_full_bg.wasm`・`fandhe_frontend_wasm_full.js`）を**各ファイル個別に
+//! （`fandhe_frontend_wasm_full_bg.wasm`・`fandhe_frontend_wasm_full.js`、および
+//! `#[wasm_bindgen(inline_js = ...)]` があるときの `snippets/<crate>-<hash>/inline<n>.js`）を
+//! サブディレクトリまで再帰して**各ファイル個別に
 //! `gzip -9` した圧縮後バイト数の合算**とする（実配信時は個別ファイルとして
 //! 転送されるため、連結後の圧縮ではなく個別圧縮の合算を採用し、実配信バイト数を
 //! 過小評価しないようにする PoC-5 の方針を踏襲する）。
@@ -452,6 +454,13 @@ fn run_wasm_bindgen_for_bundle_size(wasm_binary_path: &Path, workspace_root: &Pa
         .join("target")
         .join("bundle-size-check")
         .join("wasm-assets");
+    // 前回の出力を残さない。snippets のディレクトリ名は crate 名と版のハッシュで決まるため、
+    // 掃除しないと版上げ後に古い `snippets/` が残り、合計を二重に数える。
+    match fs::remove_dir_all(&out_dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => panic!("failed to clean {}: {e}", out_dir.display()),
+    }
     fs::create_dir_all(&out_dir)
         .unwrap_or_else(|e| panic!("failed to create {}: {e}", out_dir.display()));
 
@@ -582,20 +591,30 @@ pub fn format_wasm_opt_report(wasm_opt_version: Option<&str>) -> String {
     }
 }
 
-/// `dir` 直下のファイル一覧（絶対パス）を返す。サブディレクトリは走査しない
-/// （`wasm-bindgen --target web --no-typescript` の出力は現状フラットな構成。
-/// 将来 `snippets/`（インライン JS スニペット）等のサブディレクトリが
-/// 生成されるようになった場合、本関数はそれらを計測対象から漏らす
-/// ＝合計を過小評価する側にのみ倒れる。過大評価にはならないため
-/// fail-closed の安全側からは外れないが、計測対象を広げる際は本関数を
-/// 再帰走査に変更すること）。
+/// `dir` 配下の全ファイル（絶対パス）を、サブディレクトリまで再帰して返す。
+///
+/// `wasm-bindgen` は `#[wasm_bindgen(inline_js = ...)]` を持つクレートがあると
+/// `snippets/<crate>-<hash>/inline<n>.js` を出し、glue がそれを相対 import する。
+/// このファイルも配信されるため、最上位だけを数えると合計を過小評価して
+/// 上限判定を通してしまう。並びは実行間で揺れないよう整列する。
 fn collect_output_files(dir: &Path) -> Vec<PathBuf> {
-    fs::read_dir(dir)
-        .unwrap_or_else(|e| panic!("failed to read {}: {e}", dir.display()))
-        .filter_map(|entry| entry.ok())
-        .map(|entry| entry.path())
-        .filter(|path| path.is_file())
-        .collect()
+    let mut files = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(current) = pending.pop() {
+        for entry in fs::read_dir(&current)
+            .unwrap_or_else(|e| panic!("failed to read {}: {e}", current.display()))
+            .filter_map(|entry| entry.ok())
+        {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.is_file() {
+                files.push(path);
+            }
+        }
+    }
+    files.sort();
+    files
 }
 
 /// `path` の内容をシステムの `gzip -9 -c` で圧縮し、圧縮後バイト数を返す。
@@ -618,6 +637,43 @@ fn gzip_compressed_size(path: &Path) -> u64 {
         path.display()
     );
     output.stdout.len() as u64
+}
+
+#[cfg(test)]
+mod collect_output_files_tests {
+    use super::*;
+
+    /// `snippets/<crate>-<hash>/inline0.js` のような下位ディレクトリのファイルも数える。
+    #[test]
+    fn collects_files_in_nested_directories() {
+        let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("bundle-size-collect-nested");
+        let _ = fs::remove_dir_all(&root);
+        let snippet_dir = root.join("snippets").join("crate-0123456789abcdef");
+        fs::create_dir_all(&snippet_dir).unwrap();
+        fs::write(root.join("a.js"), "a").unwrap();
+        fs::write(root.join("a_bg.wasm"), "\0asm").unwrap();
+        fs::write(snippet_dir.join("inline0.js"), "s").unwrap();
+
+        let files = collect_output_files(&root);
+        let relative: Vec<String> = files
+            .iter()
+            .map(|p| {
+                p.strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace(std::path::MAIN_SEPARATOR, "/")
+            })
+            .collect();
+        assert_eq!(
+            relative,
+            vec![
+                "a.js".to_string(),
+                "a_bg.wasm".to_string(),
+                "snippets/crate-0123456789abcdef/inline0.js".to_string(),
+            ]
+        );
+        fs::remove_dir_all(&root).unwrap();
+    }
 }
 
 #[cfg(test)]

@@ -204,6 +204,22 @@ fn isolated_wasm_assets_served() {
     let js_response = send_http_request(port, "GET", "/static/wasm/fandhe_frontend_wasm_full.js");
     assert_eq!(status_code(&js_response), 200);
 
+    // glue が相対 import する `snippets/...`（`inline_js` の出力、イシュー #4582）も単体のバイナリが配る。
+    // 欠けると glue のモジュール全体が読み込めない。
+    let snippets =
+        fandhe_frontend_dist_server::wasm_stage_cache::snippet_import_paths(&js_response);
+    assert!(!snippets.is_empty(), "glue imports no snippets/ file");
+    for relative in snippets {
+        let snippet_response = send_http_request(port, "GET", &format!("/static/wasm/{relative}"));
+        assert_eq!(status_code(&snippet_response), 200, "{relative}");
+        assert!(
+            snippet_response
+                .to_ascii_lowercase()
+                .contains("content-type: text/javascript"),
+            "{relative} must be served as JavaScript"
+        );
+    }
+
     let wasm_response = send_http_request_bytes(
         port,
         "GET",

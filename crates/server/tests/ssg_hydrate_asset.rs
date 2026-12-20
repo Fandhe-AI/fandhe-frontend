@@ -65,3 +65,54 @@ fn missing_hydrate_dependencies_reports_unplaced_wasm_assets() {
     }
     assert!(missing_hydrate_dependencies(&dir.0).is_empty());
 }
+
+const GLUE_REL: &str = "static/wasm/fandhe_frontend_wasm_full.js";
+const WASM_REL: &str = "static/wasm/fandhe_frontend_wasm_full_bg.wasm";
+const SNIPPET_REL: &str = "static/wasm/snippets/c-0123456789abcdef/inline0.js";
+
+fn place(dir: &Path, rel: &str, body: &str) {
+    let path = dir.join(rel);
+    fs::create_dir_all(path.parent().expect("親あり")).expect("mkdir");
+    fs::write(path, body).expect("write");
+}
+
+fn place_glue(dir: &Path, glue: &str) {
+    place(dir, GLUE_REL, glue);
+    place(dir, WASM_REL, "x");
+}
+
+#[test]
+fn missing_hydrate_dependencies_includes_snippets_imported_by_glue() {
+    let dir = TempDir::new("ssg-hydrate-snippets");
+    place_glue(
+        &dir.0,
+        "import * as i0 from \"./snippets/c-0123456789abcdef/inline0.js\";\nexport {};\n",
+    );
+    assert_eq!(
+        missing_hydrate_dependencies(&dir.0),
+        [dir.0.join(SNIPPET_REL)]
+    );
+
+    place(&dir.0, SNIPPET_REL, "export {};");
+    assert!(missing_hydrate_dependencies(&dir.0).is_empty());
+}
+
+#[test]
+fn missing_hydrate_dependencies_ignores_unsafe_snippet_imports() {
+    let dir = TempDir::new("ssg-hydrate-snippets-unsafe");
+    // 親ディレクトリへ抜ける import は読みに行かず、不足にも数えない。
+    place(&dir.0, "secret.js", "x");
+    place_glue(
+        &dir.0,
+        "import \"./snippets/../../../secret.js\";\nimport './snippets//x.js';\n\
+         import \"./snippets/a\\\\b/x.js\";\n// ./snippets/not-an-import.js\n",
+    );
+    assert!(missing_hydrate_dependencies(&dir.0).is_empty());
+}
+
+#[test]
+fn missing_hydrate_dependencies_without_glue_reports_only_the_fixed_two() {
+    let dir = TempDir::new("ssg-hydrate-no-glue");
+    place(&dir.0, WASM_REL, "x");
+    assert_eq!(missing_hydrate_dependencies(&dir.0), [dir.0.join(GLUE_REL)]);
+}
