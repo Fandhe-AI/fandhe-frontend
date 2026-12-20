@@ -1,0 +1,36 @@
+diff --git a/bench/csr/apps/vanilla/main.js b/bench/csr/apps/vanilla/main.js
+index 963f460..5425f63 100644
+--- a/bench/csr/apps/vanilla/main.js
++++ b/bench/csr/apps/vanilla/main.js
+@@ -5,6 +5,8 @@
+ import { generateRows, updateRows } from "../../common/rowData.mjs";
+ 
+ let rows = [];
++// 計測専用: 配列の長さだけを残し、確保の削除を防ぐ。
++let sinkN = 0;
+ 
+ function tbodyEl() {
+   return document.querySelector("#bench-table tbody");
+@@ -15,16 +17,22 @@ function tbodyEl() {
+ function render() {
+   const tbody = tbodyEl();
+   const frag = document.createDocumentFragment();
++  const out = new Array(rows.length * 3);
++  let k = 0;
+   for (const row of rows) {
+     const tr = document.createElement("tr");
+     const tdId = document.createElement("td");
+     tdId.textContent = String(row.id);
+     const tdLabel = document.createElement("td");
+     tdLabel.textContent = row.label;
++    out[k++] = tr;
++    out[k++] = tdId;
++    out[k++] = tdLabel;
+     tr.appendChild(tdId);
+     tr.appendChild(tdLabel);
+     frag.appendChild(tr);
+   }
++  sinkN += out.length;
+   tbody.textContent = "";
+   tbody.appendChild(frag);
+ }

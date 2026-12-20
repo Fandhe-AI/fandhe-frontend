@@ -1,0 +1,30 @@
+diff --git a/bench/csr/apps/vanilla/main.js b/bench/csr/apps/vanilla/main.js
+index 963f460..bde44c7 100644
+--- a/bench/csr/apps/vanilla/main.js
++++ b/bench/csr/apps/vanilla/main.js
+@@ -12,15 +12,23 @@ function tbodyEl() {
+ 
+ // rows の内容を tbody へ全再構築する。create は DocumentFragment へ一括構築してから
+ // 1 回の appendChild でコミットし、レイアウトスラッシングを避ける。
++const encoder = new TextEncoder();
++const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
++
+ function render() {
+   const tbody = tbodyEl();
+   const frag = document.createDocumentFragment();
++  // 計測専用: fandhe が境界で渡す形（連結した 1 本の文字列を復号し、値ごとに切り出す）を再現する。
++  const text = decoder.decode(encoder.encode(rows.map((r) => String(r.id) + r.label).join("")));
++  let pos = 0;
+   for (const row of rows) {
+     const tr = document.createElement("tr");
+     const tdId = document.createElement("td");
+-    tdId.textContent = String(row.id);
++    const idEnd = pos + String(row.id).length;
++    tdId.textContent = text.substring(pos, idEnd);
+     const tdLabel = document.createElement("td");
+-    tdLabel.textContent = row.label;
++    pos = idEnd + row.label.length;
++    tdLabel.textContent = text.substring(idEnd, pos);
+     tr.appendChild(tdId);
+     tr.appendChild(tdLabel);
+     frag.appendChild(tr);
