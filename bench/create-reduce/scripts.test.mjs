@@ -54,6 +54,7 @@ try {
   // #4593 の道具が無いツリーでは、理由を出して止まる（道具だけを写した空の repo で確かめる）。
   const repo = join(dir, "repo");
   cpSync(here, join(repo, "bench/create-reduce"), { recursive: true });
+  cpSync(join(here, "../dist-sha.sh"), join(repo, "bench/dist-sha.sh"));
   spawnSync("git", ["init", "-q", repo]);
   writeFileSync(join(repo, "bench/create-reduce/patches/all.patch"), patchOf("crates/wasm-client/src/zz_probe.rs"));
   r = spawnSync("bash", [join(repo, "bench/create-reduce/session.sh"), join(dir, "out2")], { env, encoding: "utf8" });

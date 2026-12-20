@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // 全案を重ねた all の採否の判定（#4594）。規則は docs/reports/perf-baseline-2026-12-create-reduce.md（§70）が正。
 //
-//   node bench/create-reduce/judge.mjs interim --dir <agg> [--rounds n] [--json <file>]    中間判定（action: stop | continue | invalid）
-//   node bench/create-reduce/judge.mjs final   --dir <agg> --precheck ok|fail --record <all.safety.json> [--json <file>] [--relaxed] [--rounds n]
+//   node bench/create-reduce/judge.mjs interim --dir <agg> [--rounds n] [--chrome <env.txt>] [--json <file>]    中間判定（action: stop | continue | invalid）
+//   node bench/create-reduce/judge.mjs final   --dir <agg> --precheck ok|fail --record <all.safety.json> [--json <file>] [--relaxed] [--rounds n] [--chrome <env.txt>]
 //   node bench/create-reduce/judge.mjs next    --result <result.json> --list <all.list> [--previous <同じ構成の前回の result.json>]
 //
 // <agg> の <構成>.jsonl は 1 行 = 1 ラン（セッション, ラウンド順）。差は同じラウンドの対で取り、両側の正確な符号検定をかける。
@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url";
 import { mean, median, readJsonl } from "../stage-timing/aggregate.mjs";
 import { THRESH, fmt, opMean, pairDiffs, signTest, summarize, totalMean } from "../create-batch/rows-judge.mjs";
 import { recordProblem } from "./safety-record.mjs";
-import { ADOPT, ALPHA, DROP_ORDER, HYDRATED, LEPTOS_BROTLI, MAX_DROPS, PAYLOAD_DROP_ORDER, PAYLOAD_LIMIT, PLAN, STOP, VANILLA_CLEAR, VANILLA_SKIP, parseAllList } from "./config.mjs";
+import { ADOPT, ALPHA, DROP_ORDER, HYDRATED, LEPTOS_BROTLI, MAX_DROPS, PAYLOAD_DROP_ORDER, PAYLOAD_LIMIT, PLAN, STOP, VANILLA_CLEAR, VANILLA_SKIP, REPS, parseAllList } from "./config.mjs";
+import { invalidReason } from "./validate-run.mjs";
 
 const layoutMean = (op) => (run) => mean(run.ops[op].layout_ms);
 const diff = (a, b, pick) => summarize(pairDiffs(a, b, pick));
@@ -238,6 +239,32 @@ function readDir(dir, names) {
   }
   return runs;
 }
+const CHROME = /(\d+\.\d+\.\d+\.\d+)/;
+
+/**
+ * 集計に入れてよいデータか。理由を返し、問題が無ければ null。
+ * - どのランも、ファイル名どおりの構成・種類・反復数で、無効の条件に当たらない
+ * - 構成の間でランの数が同じで、ラウンド数の倍数（途中で切れたセッションを混ぜない）
+ * - Chrome の版が全ランで 1 つで、chrome（env.txt の値）を渡したときはそれと同じ
+ */
+export function dataProblem(runs, { rounds = PLAN.rounds, relaxed = false, chrome = null } = {}) {
+  const names = Object.keys(runs);
+  const n = runs[names[0]].length;
+  const reps = relaxed ? runs[names[0]][0]?.reps : REPS;
+  const want = chrome ?? CHROME.exec(runs[names[0]][0]?.notes ?? "")?.[1];
+  for (const key of names) {
+    if (runs[key].length !== n) return `${key} has ${runs[key].length} runs, not ${n}`;
+    const [name, kind] = key.startsWith("h-") ? [key.slice(2), "hydrated"] : [key, "mount"];
+    for (const [i, run] of runs[key].entries()) {
+      const why = invalidReason([run], name, kind, reps);
+      if (why) return `${key} run ${i + 1}: ${why}`;
+      const got = CHROME.exec(run.notes ?? "")?.[1];
+      if (!got || got !== want) return `${key} run ${i + 1}: chrome ${got ?? "unknown"}, not ${want ?? "unknown"}`;
+    }
+  }
+  return n > 0 && n % rounds === 0 ? null : `${n} runs is not a multiple of ${rounds} rounds`;
+}
+
 const readJson = (f) => JSON.parse(readFileSync(f, "utf8"));
 
 export function parse(argv) {
@@ -246,7 +273,7 @@ export function parse(argv) {
   for (let i = 0; i < rest.length; i += 1) {
     const k = rest[i].replace(/^--/, "");
     if (k === "relaxed") o.relaxed = true;
-    else if (["dir", "json", "precheck", "record", "result", "previous", "list", "rounds"].includes(k) && rest[i + 1]) o[k] = rest[(i += 1)];
+    else if (["dir", "json", "precheck", "record", "result", "previous", "list", "rounds", "chrome"].includes(k) && rest[i + 1]) o[k] = rest[(i += 1)];
     else throw new Error(`unknown or incomplete option ${rest[i]}`);
   }
   const need = { interim: ["dir"], final: ["dir", "precheck", "record"], next: ["result", "list"] }[cmd];
@@ -260,13 +287,20 @@ export function parse(argv) {
 
 function main(argv) {
   const o = parse(argv);
+  const load = (names) => {
+    const runs = readDir(o.dir, names);
+    const chrome = o.chrome ? (/^chrome: .*$/m.exec(readFileSync(o.chrome, "utf8"))?.[0].match(CHROME)?.[1] ?? "(not in env.txt)") : null;
+    const why = dataProblem(runs, { rounds: o.rounds, relaxed: o.relaxed, chrome });
+    if (why) throw new Error(`bad data: ${why}`);
+    return runs;
+  };
   if (o.cmd === "next") {
     const r = readJson(o.result);
     console.log(JSON.stringify(afterUnsettled(r, o.previous ? readJson(o.previous) : null) ?? nextStep(r.decision, r.fails, parseAllList(readFileSync(o.list, "utf8")))));
     return;
   }
   if (o.cmd === "interim") {
-    const runs = readDir(o.dir, ADOPT);
+    const runs = load(ADOPT);
     const r = interim(runs, o.rounds);
     if (r.action === "short") throw new Error(`interim needs ${PLAN.interim} sessions: ${r.reason}`);
     const out = { ...r, vanilla: vanillaGate(runs, r.action, o.rounds) };
@@ -276,7 +310,7 @@ function main(argv) {
   }
   const buildFile = join(o.dir, "build.json");
   const { sizes = null, patches = {}, aaIdentical = null } = existsSync(buildFile) ? readJson(buildFile) : {};
-  const runs = readDir(o.dir, [...ADOPT, ...HYDRATED.map((c) => `h-${c}`)]);
+  const runs = load([...ADOPT, ...HYDRATED.map((c) => `h-${c}`)]);
   const r = adopt(runs, { sizes, rounds: o.rounds, ...safetyOf(o.precheck, existsSync(o.record) ? readJson(o.record) : null, patches.all) });
   console.log(renderAdopt(r, { relaxed: o.relaxed, aaIdentical }));
   if (o.json && !o.relaxed) writeFileSync(o.json, `${JSON.stringify({ decision: r.decision, cause: r.cause ?? null, reason: r.reason, interim: r.interim.action, vanilla: r.gate.verdict, patches, n: r.n, fails: [...new Set(r.fails.map((f) => f.kind))] }, null, 2)}\n`);

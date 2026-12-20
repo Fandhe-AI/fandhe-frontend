@@ -1,7 +1,7 @@
 // judge.mjs の自己テスト（素の node 実行）。作ったデータで、中間判定（打ち切り・追加・境目・A/A の無効）と、採用・不合格・未確定のそれぞれを確かめる。
 import assert from "node:assert/strict";
 import { ADOPT, CANDIDATES, PLAN, STOP, VANILLA_CLEAR, VANILLA_SKIP } from "./config.mjs";
-import { adopt, afterUnsettled, interim, lowerBound, nextStep, parse, renderAdopt, safetyOf, sessionMedians, upperBound, vanillaGate } from "./judge.mjs";
+import { adopt, afterUnsettled, dataProblem, interim, lowerBound, nextStep, parse, renderAdopt, safetyOf, sessionMedians, upperBound, vanillaGate } from "./judge.mjs";
 import { readBaseline } from "./safety-record.mjs";
 
 const N = PLAN.sessions * PLAN.rounds;
@@ -159,6 +159,28 @@ assert.equal(afterUnsettled({ ...bad, cause: "input" }).action, "rejudge");
 for (const decision of ["adopt", "stopped", "reject"]) assert.equal(afterUnsettled({ ...bad, decision }, bad), null);
 assert.throws(() => afterUnsettled(bad, { ...bad, patches: { all: "2" } }), /different patches/);
 assert.throws(() => afterUnsettled(bad, { ...bad, decision: "reject" }), /does not count/);
+
+// ---- 集計に入れてよいデータか ----
+const raw = (name, kind, over = {}) => {
+  const s = { op_ms: [1, 1], layout_ms: [1, 1] };
+  const hyd = { profile: "hydrated", adopted: { main: true, side: true }, adopted_after: { main: true, side: true } };
+  return { mode: "plain", version: `0+cr-${name}`, reps: 2, rows_ok: true, escape_ok: true, notes: "chrome 155.0.1.2 (x)", ...(kind === "h" ? { ...hyd, ops: { update: s } } : { ops: { create: s, update: s, clear: s } }), ...over };
+};
+const data = () => Object.fromEntries([...ADOPT.map((c) => [c, Array.from({ length: 10 }, () => raw(c))]), ...["base", "base-aa", "all"].map((c) => [`h-${c}`, Array.from({ length: 10 }, () => raw(c, "h"))])]);
+const problem = (change, o = {}) => { const d = data(); change(d); return dataProblem(d, { relaxed: true, ...o }); };
+assert.equal(problem(() => {}), null);
+assert.equal(problem(() => {}, { chrome: "155.0.1.2" }), null);
+assert.match(problem(() => {}, { relaxed: false }), /reps 2 != 300/);
+assert.match(problem((d) => d.all.pop()), /all has 9 runs, not 10/);
+assert.match(problem((d) => Object.values(d).forEach((v) => v.pop())), /not a multiple of 5 rounds/);
+assert.match(problem((d) => Object.values(d).forEach((v) => (v.length = 0))), /0 runs/);
+assert.match(problem((d) => ([d.base, d.all] = [d.all, d.base])), /base run 1: version/);
+assert.match(problem((d) => (d["h-all"][3] = raw("base", "h"))), /h-all run 4: version/);
+assert.match(problem((d) => (d.all[2].rows_ok = false)), /all run 3: rows_ok/);
+assert.match(problem((d) => (d.all[2].ops.create.op_ms = [1])), /create op_ms is not 2 numbers/);
+assert.match(problem((d) => (d.base[9].notes = "chrome 156.0.0.1")), /base run 10: chrome 156.0.0.1, not 155.0.1.2/);
+assert.match(problem((d) => delete d.base[0].notes), /chrome unknown/);
+assert.match(problem(() => {}, { chrome: "156.0.0.1" }), /not 156.0.0.1/);
 
 // ---- 表示と引数 ----
 const ar = adopt(adoptRuns(good), ok);

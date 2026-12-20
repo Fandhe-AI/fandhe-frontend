@@ -7,13 +7,15 @@
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt（ビルド直後の確認に合格したときだけ書く）のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
 # - 間隔: 前のセッションの終わりから次の開始まで 20 分以上（静かさの確認を間隔の中で行うので、実際は約 20 分）
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL・sizes.md・judge.md）、raw-wasm/（関数名つきの wasm）、precheck/
-# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に失敗、または wasm-opt の版が pin と違う（再開時も確かめる）、7 = ビルドの sha が build-sha.txt と合わない（間隔を待たずに止める）
+# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に失敗、または wasm-opt の版が pin と違う（再開時も確かめる）、7 = ビルドの sha が採れない・build-sha.txt と合わない（間隔を待たずに止める）
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
 # shellcheck source=../wasm-opt-pin.sh
 . "${repo_root}/bench/wasm-opt-pin.sh"
+# shellcheck source=../dist-sha.sh
+. "${repo_root}/bench/dist-sha.sh"
 OUT="${1:?usage: session.sh <out-dir>}"
 RAW="${OUT}/raw"
 EV="${RAW}/events.log"
@@ -81,16 +83,18 @@ gate() {
   ev "QUIET_OK $1 waited=${waited}s"
 }
 
-# 構成の成果物（wasm・glue・bootstrap・html・snippets/ の JS）全体の sha256。
-sha_of() {
-  (cd "${D}/$1" && find . -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.html' \) | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "${f}"; done) | shasum -a 256 | awk '{print $1}'
-}
+# 全構成の成果物一式の sha256。1 つでも採れなければ 1 を返し、何も一致とみなさない。
 sha_all() {
-  local v
-  for v in "${RUNS[@]}"; do echo "${v} $(sha_of "${v}")"; done
+  local v h
+  for v in "${RUNS[@]}"; do
+    h="$(dist_sha "${D}/${v}")" || return 1
+    echo "${v} ${h}"
+  done
 }
 sha_ok() {
-  if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
+  local cur
+  if ! cur="$(sha_all)"; then ev "SHA_FAIL $1"; return 1; fi
+  if [ "${cur}" = "$(cat "${OUT}/build-sha.txt")" ]; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
 }
 # 合わなければ、以後の試行も同じビルドを測れないので止める。
@@ -172,9 +176,10 @@ if ! bash "${script_dir}/precheck.sh" "${D}" "${OUT}/precheck" > "${RAW}/prechec
 fi
 ev "PRECHECK_OK"
 # 使い回しの印になる build-sha.txt は、確認に合格したビルドにだけ書く（不合格の後の再実行はビルドからやり直す）。
-sha_all > "${OUT}/build-sha.txt"
+if ! shas="$(sha_all)"; then ev "SHA_FAIL build"; exit 7; fi
+printf '%s\n' "${shas}" > "${OUT}/build-sha.txt"
 fi
-# build-sha.txt は meta.json を含まないので、再開でも wasm-opt の版を確かめ直す。
+# sha の一致は版の正しさを示さないので、再開でも wasm-opt の版を確かめる。
 if ! node "${script_dir}/check-opt.mjs" "${D}" "${WASM_OPT_EXPECTED_VERSION}" "${RUNS[@]}" > "${RAW}/opt.log" 2>&1; then
   ev "WASM_OPT_ABORT"; exit 6
 fi

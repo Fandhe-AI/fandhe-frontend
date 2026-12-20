@@ -4,10 +4,10 @@
 # - 使い方: bash bench/create-reduce/session.sh <出力ディレクトリ>（CR_PRINT_ORDER=1 なら計測せず、構成の順だけを出す）
 # - 4 構成の create・update・clear と、vanilla 以外の 3 構成の引き継いだ行の update を測る
 # - 最初の 2 セッションの後に judge.mjs interim を呼ぶ。stop・invalid ならそこで計測を終え、continue なら最大のセッション数まで測る
-# - 再開: 同じ出力ディレクトリを渡すと build-sha.txt のビルドと中間判定を使い回す。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
+# - 再開: 同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
 # - 手元の試走だけ: CR_NO_QUIET=1・CR_SESSIONS・CR_ROUNDS・CR_REPS・CR_GAP_S・CR_INTERIM（中間判定の結果を差し替える）。使うと events.log に RELAXED が残り、判定を出さない
 # - 出力: env.txt（OS・CPU・道具と Chrome の版・コミット）、raw/（ランごとの JSONL・events.log・quiet.log）、build.json（大きさ・パッチの sha256）、interim.json、agg/（構成別の JSONL・build.json・judge.md・result.json）、precheck/
-# - 終了コード: 0 = 完了（打ち切りも含む）、2 = 使い方、3 = 待ちの上限、4 = パッチや #4593 の道具の不足・ビルド失敗・監査に合格した版でないパッチ、5 = 集計失敗、6 = ビルド直後の確認に不合格（最適化を省いたビルドを含む。再開でも見る）、7 = ビルドの sha の不一致、8 = all.list が規則に合わない、9 = 作業ツリーに変更がある・環境の値が取れない・再開で環境が前と違う
+# - 終了コード: 0 = 集計まで完了（打ち切り・未確定でも 0。判定は events.log の JUDGE）、2 = 使い方（確かめたビルドの無い出力での再開を含む）、3 = 待ちの上限、4 = パッチや #4593 の道具の不足・ビルド失敗・監査に合格した版でないパッチ、5 = 集計失敗、6 = ビルド直後の確認に不合格（最適化を省いたビルドを含む。再開でも見る）、7 = ビルドの sha が採れない・合わない、8 = all.list が規則に合わない、9 = 作業ツリーに変更がある・環境の値が取れない・環境が途中や再開で変わった、10 = 有効なセッションが足りない
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
@@ -18,6 +18,10 @@ RAW="${OUT}/raw"
 EV="${RAW}/events.log"
 QL="${RAW}/quiet.log"
 D="${repo_root}/bench/.tmp/create-reduce/${STAGE}"
+# shellcheck source=../dist-sha.sh
+. "${repo_root}/bench/dist-sha.sh"
+# 別の場所の依存でビルドさせない。
+unset BENCH_NODE_MODULES
 cfg() { node "${script_dir}/config.mjs" "$@"; }
 
 [ -z "${CR_ONLY:-}" ] || { echo "error: CR_ONLY is for variants.sh; session.sh always measures all four configs." >&2; exit 2; }
@@ -105,16 +109,26 @@ dirs() {
   done
 }
 sha_all() {
-  local d
+  local d h
   while IFS= read -r d; do
-    echo "${d#"${D%/*}/"} $(cd "${d}" && find . -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.html' -o -name meta.json \) | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "${f}"; done | shasum -a 256 | awk '{print $1}')"
+    h="$(dist_sha "${d}")" || return 1
+    echo "${d#"${D%/*}/"} ${h}"
   done < <(dirs)
 }
-# 合わなければ、以後の試行も同じビルドを測れないので止める。
+# 合わない・採れないなら、以後の試行も同じビルドを測れないので止める。
 require_sha() {
-  if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
+  local cur
+  if ! cur="$(sha_all)"; then ev "SHA_FAIL $1"; exit 7; fi
+  if [ "${cur}" = "$(cat "${OUT}/build-sha.txt")" ]; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"
   exit 7
+}
+# 計測の途中で Chrome や道具が変わっていないこと。
+require_env() {
+  local cur
+  if cur="$(node "${script_dir}/env-info.mjs")" && [ "${cur}" = "$(cat "${OUT}/env.txt")" ]; then return 0; fi
+  ev "ENV_MISMATCH $1"
+  exit 9
 }
 
 run_kind() { # <kind> <構成> <出力>
@@ -183,6 +197,14 @@ assemble() {
   done
 }
 
+# 最適化を省いたビルドは計測しない。値によらず、設定されていたら始めない。
+if [ -n "${BENCH_SKIP_WASM_OPT+x}" ]; then ev "WASM_OPT_SKIP_SET"; exit 6; fi
+# 前のセッションを引き継ぐのは、同じビルドを使い回すときだけ。
+if [ ! -s "${OUT}/build-sha.txt" ] && { [ "${START_ATTEMPT:-1}" != 1 ] || [ -e "${RAW}/valid.list" ]; }; then
+  echo "error: no verified build in <out-dir>, but it has earlier sessions (use a new output directory)." >&2
+  ev "RESUME_WITHOUT_BUILD"
+  exit 2
+fi
 # パッチや #4593 の道具の不足は、静かさを待つ前に見つけて理由を出す（使い回しでも確かめる）。
 bash "${script_dir}/variants.sh" check "${STAGE}" > "${RAW}/check.log" 2>&1 || { cat "${RAW}/check.log" >&2; ev "CHECK_FAIL $(grep -m1 '^error' "${RAW}/check.log")"; exit 4; }
 # 規則 6 の記録は計測の後でも足せる（judge.mjs を回し直す）。無いままなら判定は「未確定」になる。
@@ -205,6 +227,8 @@ if [ -s "${OUT}/build-sha.txt" ]; then
 else
   gate pre-build
   ev "BUILD_START"
+  # 前回のビルドを計測しないよう、この道具が作る置き場だけを先に消す。
+  while IFS= read -r d; do rm -rf "${d:?}"; done < <(dirs)
   if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${script_dir}/variants.sh" build "${STAGE}"; } > "${RAW}/build.log" 2>&1; then
     ev "BUILD_FAIL"; exit 4
   fi
@@ -212,7 +236,8 @@ else
   bash "${script_dir}/precheck.sh" "${STAGE}" "${OUT}/precheck" > "${RAW}/precheck.log" 2>&1 || { ev "PRECHECK_FAIL"; exit 6; }
   ev "PRECHECK_OK"
   # 使い回しの印になる build-sha.txt は、確認に合格したビルドにだけ書く。
-  sha_all > "${OUT}/build-sha.txt"
+  if ! shas="$(sha_all)"; then ev "SHA_FAIL build"; exit 7; fi
+  printf '%s\n' "${shas}" > "${OUT}/build-sha.txt"
 fi
 # 最適化を省いたビルドを判定へ通さない。使い回すビルドは precheck.sh を通らないので、再開でも確かめる。
 # shellcheck source=../wasm-opt-pin.sh
@@ -226,12 +251,12 @@ ev "WASM_OPT_OK version=${WASM_OPT_EXPECTED_VERSION}"
 node "${script_dir}/build-info.mjs" "${D}" "${PATCH_DIR}" "${RUNS[@]}" > "${OUT}/build.json" || { ev "PATCH_MISMATCH"; exit 4; }
 ev "PATCH_OK all=$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).patches.all' "${OUT}/build.json")"
 
-# 中間判定。同じ出力で 1 回だけ出し、再開では前の結果を使う。結果は action に入る。
+# 中間判定。採れた最初のセッションだけから決まるので、再開でも計算し直して同じ結果になる。結果は action に入る。
 action=""
 interim_look() {
-  if [ ! -s "${OUT}/interim.json" ]; then
-    assemble "${good[@]}" && node "${script_dir}/judge.mjs" interim --dir "${OUT}/agg" --rounds "${ROUNDS}" --json "${OUT}/interim.json" > /dev/null 2> "${OUT}/agg/judge.stderr" || { rm -f "${OUT}/interim.json"; return 1; }
-  fi
+  local opts=(--rounds "${ROUNDS}" --chrome "${OUT}/env.txt")
+  is_relaxed && opts+=(--relaxed)
+  assemble "${good[@]}" && node "${script_dir}/judge.mjs" interim --dir "${OUT}/agg" --json "${OUT}/interim.json" "${opts[@]}" > /dev/null 2> "${OUT}/agg/judge.stderr" || { rm -f "${OUT}/interim.json"; return 1; }
   action="${CR_INTERIM:-$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).action' "${OUT}/interim.json")}"
   case "${action}" in stop | continue | invalid) ;; *) return 1 ;; esac
   ev "INTERIM after=${INTERIM_AT} action=${action}"
@@ -284,6 +309,7 @@ for ((a = start_attempt; a <= MAX_ATTEMPTS; a++)); do
   fi
   last_end=$(date +%s)
   require_sha "attempt${a}-end"
+  require_env "attempt${a}-end"
   if [ "${fail}" -eq 0 ]; then
     good+=("${a}")
     ev "SESSION_OK attempt=${a} session=${#good[@]}"
@@ -296,14 +322,20 @@ if [ -z "${action}" ] && [ "${#good[@]}" -eq "${INTERIM_AT}" ] && [ "${INTERIM_A
   interim_look || { ev "AGGREGATE_FAIL (interim)"; exit 5; }
 fi
 ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
-[ "${#good[@]}" -ge 1 ] || { ev "NO_JUDGE good=0"; exit 5; }
+[ "${#good[@]}" -ge 1 ] || { ev "INSUFFICIENT_SESSIONS good=0"; exit 10; }
 
 # 集計。対の数が足りるかは judge.mjs が判断する。安全面は、ビルド直後の確認に合格したビルドだけがここまで来る。
 G="${OUT}/agg"
-opts=(--precheck ok --record "${PATCH_DIR}/all.safety.json" --rounds "${ROUNDS}")
+opts=(--precheck ok --record "${PATCH_DIR}/all.safety.json" --rounds "${ROUNDS}" --chrome "${OUT}/env.txt")
 is_relaxed && opts+=(--relaxed)
 if assemble "${good[@]}" && cp "${OUT}/build.json" "${G}/build.json" &&
   node "${script_dir}/judge.mjs" final --dir "${G}" --json "${G}/result.json" "${opts[@]}" > "${G}/judge.md" 2> "${G}/judge.stderr"; then
+  if is_relaxed; then ev "JUDGE relaxed"
+  else
+    state="$(node -p 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); `decision=${r.decision} cause=${r.cause ?? "-"} n=${r.n}`' "${G}/result.json")" || { ev "AGGREGATE_FAIL (no result)"; exit 5; }
+    ev "JUDGE ${state}"
+  fi
+  if [ "${#good[@]}" -lt "${SESSIONS}" ] && [ "${action}" != stop ] && [ "${action}" != invalid ]; then ev "INSUFFICIENT_SESSIONS good=${#good[@]}"; exit 10; fi
   ev "ALL_DONE"
 else
   ev "AGGREGATE_FAIL"; exit 5
