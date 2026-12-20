@@ -4,6 +4,7 @@
 # - 使い方: bash bench/create-stage-timing/session.sh <出力ディレクトリ>
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
 # - SESSION_SET: clone-method（#4557、複製方法の 4 構成）・layout-cause（#4573、layout の差の帰属。trace・relayout は layout-probe.mjs）。未指定は §50 の 14 ラン
+#   batch-stage（#4591、一括生成の経路の段分解。1 ラウンド 8 ラン）・batch-stage-xcheck（同、直接のマークとの突き合わせ。1 ラウンド 4 ラン。任意）。この 2 つは新しい BASE（spike.sh の SPIKE_SET=batch）、他は §60 までの BASE（legacy）でビルドする
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）。SESSION_SET=clone-method では shape-*.json と raw/shape-diff.log も出す
 # - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書き、名前・利用者・ホスト・パスは書かない（規則は bench/quiet/README.md）
@@ -66,6 +67,31 @@ if [ "${SESSION_SET:-}" = "layout-cause" ]; then
   )
 fi
 
+# SESSION_SET=batch-stage / batch-stage-xcheck（#4591）: 一括生成の経路。判定は batch-stage.mjs（§67.1）。
+if [ "${SESSION_SET:-}" = "batch-stage" ]; then
+  RUNS=(
+    "fandhe-base:create:plain"
+    "fandhe-batch-timed:create-batch:marks"
+    "vanilla-base:vanilla-create:plain"
+    "vanilla-timed:vanilla-create:marks"
+    "fandhe-batch-clonex8:create:plain"
+    "fandhe-batch-appendx8:create:plain"
+    "fandhe-batch-walkx8:create:plain"
+    "fandhe-batch-writex8:create:plain"
+  )
+fi
+if [ "${SESSION_SET:-}" = "batch-stage-xcheck" ]; then
+  RUNS=(
+    "fandhe-base:create:plain"
+    "fandhe-batch-timed:create-batch:marks"
+    "fandhe-batch-argsx64:create:plain"
+    "fandhe-batch-handlex8:create:plain"
+  )
+fi
+is_batch() { case "${SESSION_SET:-}" in batch-stage | batch-stage-xcheck) return 0 ;; *) return 1 ;; esac; }
+# spike.sh の世代。batch 系は新しい BASE、他は §60 までの BASE。
+if is_batch; then export SPIKE_SET=batch; else export SPIKE_SET=legacy; fi
+
 ev() { echo "$(date '+%F %T') $*" >> "${EV}"; }
 
 # 静かさの確認（3 標本 × 5 秒）。規則・ログ書式は bench/quiet/README.md を正とする。0 以外は静かでない（fail-closed）。
@@ -107,8 +133,18 @@ sha_of() {
   [ -f "${f}" ] || f="${D}/$1/bundle.js"
   shasum -a 256 "${f}" | awk '{print $1}'
 }
+# batch 系は、wasm が同じで inline_js（snippets/）だけが違う構成を区別するため、配布物の全ファイルの内容で識別する。
+sha_dir() { (cd "${D}/$1" && find . -type f | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | awk '{print $1}'); }
+run_names() {
+  local s n
+  for s in "${RUNS[@]}"; do IFS=: read -r n _ <<<"${s}"; echo "${n}"; done | awk '!seen[$0]++'
+}
 sha_all() {
   local v
+  if is_batch; then
+    for v in $(run_names); do echo "${v} $(sha_dir "${v}")"; done
+    return 0
+  fi
   if [ "${SESSION_SET:-}" = "layout-cause" ]; then
     for v in fandhe-base vanilla-base vanilla-page vanilla-clone; do echo "${v} $(sha_of "${v}")"; done
     return 0
@@ -204,6 +240,8 @@ if [ "${SESSION_SET:-}" = "clone-method" ]; then
   spike_only="fandhe-base fandhe-createel fandhe-createel-direct fandhe-importnode"
 elif [ "${SESSION_SET:-}" = "layout-cause" ]; then
   spike_only="fandhe-base vanilla-base vanilla-page vanilla-clone"
+elif is_batch; then
+  spike_only="$(run_names | tr '\n' ' ')"
 fi
 if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && SPIKE_ONLY="${SPIKE_ONLY:-${spike_only}}" bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
   ev "BUILD_FAIL"; exit 4
@@ -260,7 +298,9 @@ ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 if [ "${#good[@]}" -ge 2 ]; then
   assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
   G="${OUT}/agg"
-  if [ "${SESSION_SET:-}" = "layout-cause" ]; then
+  if is_batch; then
+    node "${script_dir}/batch-stage.mjs" --dir "${G}" > "${G}/batch-stage.md" 2> "${G}/aggregate.stderr"
+  elif [ "${SESSION_SET:-}" = "layout-cause" ]; then
     node "${script_dir}/layout-cause.mjs" --dir "${G}" > "${G}/layout-cause.md" 2> "${G}/aggregate.stderr"
   elif [ "${SESSION_SET:-}" = "clone-method" ]; then
     # 決定的な前提（§56.1）: dom-shape が fandhe-base と same の構成だけを --shape-same で渡す。取得・比較に失敗した構成は除外する。

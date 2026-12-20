@@ -1,0 +1,54 @@
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+index 0b1e472..0b444a3 100644
+--- a/crates/wasm-client/src/row_batch.rs
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -19,6 +19,7 @@ fn err(e: RecordError) -> JsValue {
+ 
+ // `ends` は Rust が文字列全体の長さを足して作るので、文字の途中を指さない（JS では値ごとの費用になるため確かめない）。
+ #[wasm_bindgen(inline_js = r#"
++let fw_sink;
+ export function fw_build_rows(proto, plan, text, ends, fragment) {
+   const nb = plan[0];
+   if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
+@@ -31,6 +32,41 @@ export function fw_build_rows(proto, plan, text, ends, fragment) {
+     const root = proto.cloneNode(true);
+     if (!(root instanceof Element)) throw new Error("rows: bad clone");
+     out[o++] = root;
++    for (let k = 0; k < 7; k++) {
++      stack.length = 0;
++      stack.push(root);
++      let q = 1;
++      for (let b = 0; b < nb; b++) {
++        const keep = plan[q++];
++        const adv = plan[q++];
++        const nd = plan[q++];
++        if (stack.length > keep) stack.length = keep;
++        if (adv > 0) {
++          let n = stack.pop();
++          for (let i = 0; i < adv; i++) {
++            if (!n) throw new Error("rows: path out of range");
++            n = n.nextSibling;
++          }
++          if (!n) throw new Error("rows: path out of range");
++          stack.push(n);
++        }
++        for (let d = 0; d < nd; d++) {
++          const idx = plan[q++];
++          let n = stack[stack.length - 1];
++          if (!n) throw new Error("rows: path out of range");
++          n = n.firstChild;
++          for (let i = 0; i < idx; i++) {
++            if (!n) throw new Error("rows: path out of range");
++            n = n.nextSibling;
++          }
++          if (!n) throw new Error("rows: path out of range");
++          stack.push(n);
++        }
++        const t = stack[stack.length - 1];
++        if (!t || t.nodeType !== 3) throw new Error("rows: not a text node");
++        fw_sink = t;
++      }
++    }
+     stack.length = 0;
+     stack.push(root);
+     let p = 1;

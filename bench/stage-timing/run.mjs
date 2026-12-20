@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CSR の create/update/clear を段階別に測るランナー（#4366、診断用。手順は README.md）。
 //
-//   node bench/stage-timing/run.mjs --mode plain|marks|full --dist <dir> [--reps 100] [--ops create,update,clear] [--out <file>]
+//   node bench/stage-timing/run.mjs --mode plain|marks|full --dist <dir> [--reps 100] [--out <file>]
 //
 // plain: 区間マークなしの base ビルドで op_ms だけを測る（負荷の基準）。
 // marks: timed ビルドの区間マークだけを記録する（import は包まない）。
@@ -25,6 +25,7 @@ import { CATEGORIES as LEGACY_CATEGORIES, IGNORED as LEGACY_IGNORED, RULES as LE
 import * as owned from "../owned-stage-timing/profile.mjs";
 import * as clear from "../clear-stage-timing/profile.mjs";
 import * as create from "../create-stage-timing/profile.mjs";
+import * as createBatch from "../create-stage-timing/batch-profile.mjs";
 import * as update from "../update-stage-timing/profile.mjs";
 
 // playwright-core は bench/csr の node_modules（npm ci --ignore-scripts 済み）から解決する。
@@ -56,13 +57,15 @@ const PROFILES = {
   "vanilla-clear": { sections: clear.VANILLA_SECTIONS, categories: clear.CATEGORIES, rules: clear.RULES, ignored: clear.IGNORED, timedMark: clear.VANILLA_TIMED_MARK },
   // create の内訳（bench/create-stage-timing）。
   create: { sections: create.SECTIONS, categories: create.CATEGORIES, rules: create.RULES, ignored: create.IGNORED, timedMark: create.TIMED_MARK },
+  // 行の一括生成の経路（#4591）。vanilla 側は `vanilla-create` を使う。
+  "create-batch": { sections: createBatch.BATCH_SECTIONS, categories: createBatch.CATEGORIES, rules: createBatch.RULES, ignored: createBatch.IGNORED, timedMark: createBatch.BATCH_TIMED_MARK },
   "vanilla-create": { sections: create.VANILLA_SECTIONS, categories: create.CATEGORIES, rules: create.RULES, ignored: create.IGNORED, timedMark: create.VANILLA_TIMED_MARK },
   // update の Rust のみの部分の内訳（bench/update-stage-timing）。
   update: { sections: update.SECTIONS, categories: update.CATEGORIES, rules: update.RULES, ignored: update.IGNORED, timedMark: update.TIMED_MARK },
 };
 
 function parseArgs(argv) {
-  const out = { reps: 100, mode: null, dist: null, out: null, profile: "legacy", ops: ["create", "update", "clear"] };
+  const out = { reps: 100, mode: null, dist: null, out: null, profile: "legacy" };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
     const v = argv[i + 1];
@@ -71,13 +74,11 @@ function parseArgs(argv) {
     else if (k === "--dist") out.dist = v;
     else if (k === "--reps") out.reps = Number.parseInt(v, 10);
     else if (k === "--out") out.out = v;
-    else if (k === "--ops") out.ops = v.split(",");
     else if (k === "--profile") out.profile = v;
     else throw new Error(`unknown argument: ${k}`);
   }
   if (!["plain", "marks", "full"].includes(out.mode)) throw new Error("--mode must be plain|marks|full");
-  if (!Object.hasOwn(PROFILES, out.profile)) throw new Error("--profile must be legacy|owned|clear|vanilla-clear|create|vanilla-create|update");
-  if (!out.ops.every((op) => ["create", "update", "clear"].includes(op))) throw new Error("--ops must be a comma-separated list of create|update|clear");
+  if (!Object.hasOwn(PROFILES, out.profile)) throw new Error("--profile must be legacy|owned|clear|vanilla-clear|create|create-batch|vanilla-create|update");
   if (!out.dist) throw new Error("--dist is required");
   if (!Number.isInteger(out.reps) || out.reps < 1) throw new Error("--reps must be a positive integer");
   return out;
@@ -323,7 +324,6 @@ async function main() {
       ["update", "create"],
       ["clear", "create"],
     ]) {
-      if (!args.ops.includes(op)) continue;
       const series = { op_ms: [], layout_ms: [], t: [], ct: [], cn: [] };
       for (let i = 0; i < args.reps; i += 1) {
         await settleOp(page, before);
