@@ -256,7 +256,7 @@ action=""
 interim_look() {
   local opts=(--rounds "${ROUNDS}" --chrome "${OUT}/env.txt")
   is_relaxed && opts+=(--relaxed)
-  assemble "${good[@]}" && node "${script_dir}/judge.mjs" interim --dir "${OUT}/agg" --json "${OUT}/interim.json" "${opts[@]}" > /dev/null 2> "${OUT}/agg/judge.stderr" || { rm -f "${OUT}/interim.json"; return 1; }
+  if ! { assemble "${good[@]}" && node "${script_dir}/judge.mjs" interim --dir "${OUT}/agg" --json "${OUT}/interim.json" "${opts[@]}" > /dev/null 2> "${OUT}/agg/judge.stderr"; }; then rm -f "${OUT}/interim.json"; return 1; fi
   action="${CR_INTERIM:-$(node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).action' "${OUT}/interim.json")}"
   case "${action}" in stop | continue | invalid) ;; *) return 1 ;; esac
   ev "INTERIM after=${INTERIM_AT} action=${action}"

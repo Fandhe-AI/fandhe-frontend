@@ -65,7 +65,8 @@ if [ "${stage}" = adopt ]; then
     node "${repo_root}/bench/batch-dist-effect/run-hydrated.mjs" --dist "${D}-hyd/${n}" --reps 3 --out "${O}/quick-h-${n}.jsonl" || fail "quick hydrated run ${n}"
     node "${script_dir}/validate-run.mjs" "${O}/quick-h-${n}.jsonl" "${n}" hydrated 3 || fail "quick hydrated run ${n} is invalid"
   done < <(names hydrated)
-  check_opt "${D}-hyd" ${hyd//,/ }
+  IFS=, read -ra hyd_names <<<"${hyd}"
+  check_opt "${D}-hyd" "${hyd_names[@]}"
   node "${repo_root}/bench/batch-dist-effect/check.mjs" "${D}-hyd" --configs "${hyd}" || fail "check.mjs"
 fi
 echo "precheck rc=${rc}"
