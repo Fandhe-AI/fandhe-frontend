@@ -1,0 +1,143 @@
+2026-12-20 18:24:45 QUIET_OK pre-build waited=780s
+2026-12-20 18:24:45 BUILD_START
+2026-12-20 18:26:22 BUILD_DONE
+2026-12-20 18:33:45 QUIET_OK attempt1-pre waited=1210s
+2026-12-20 18:33:45 SHA_OK attempt1-start
+2026-12-20 18:33:45 SESSION_START attempt=1
+2026-12-20 18:33:58 RUN t1 r1 fandhe-base-plain rc=0
+2026-12-20 18:34:41 RUN t1 r1 fandhe-batch-timed-marks rc=0
+2026-12-20 18:34:56 RUN t1 r1 vanilla-base-plain rc=0
+2026-12-20 18:35:25 RUN t1 r1 vanilla-timed-marks rc=0
+2026-12-20 18:35:39 RUN t1 r1 fandhe-batch-clonex8-plain rc=0
+2026-12-20 18:36:07 RUN t1 r1 fandhe-batch-appendx8-plain rc=0
+2026-12-20 18:36:36 RUN t1 r1 fandhe-batch-walkx8-plain rc=0
+2026-12-20 18:37:04 RUN t1 r1 fandhe-batch-writex8-plain rc=0
+2026-12-20 18:37:33 RUN t1 r2 fandhe-batch-timed-marks rc=0
+2026-12-20 18:38:02 RUN t1 r2 vanilla-base-plain rc=0
+2026-12-20 18:38:32 RUN t1 r2 vanilla-timed-marks rc=0
+2026-12-20 18:39:00 RUN t1 r2 fandhe-batch-clonex8-plain rc=0
+2026-12-20 18:39:44 RUN t1 r2 fandhe-batch-appendx8-plain rc=0
+2026-12-20 18:39:57 RUN t1 r2 fandhe-batch-walkx8-plain rc=0
+2026-12-20 18:40:11 RUN t1 r2 fandhe-batch-writex8-plain rc=0
+2026-12-20 18:40:39 RUN t1 r2 fandhe-base-plain rc=0
+2026-12-20 18:41:08 RUN t1 r3 vanilla-base-plain rc=0
+2026-12-20 18:41:23 RUN t1 r3 vanilla-timed-marks rc=0
+2026-12-20 18:41:51 RUN t1 r3 fandhe-batch-clonex8-plain rc=0
+2026-12-20 18:42:05 RUN t1 r3 fandhe-batch-appendx8-plain rc=0
+2026-12-20 18:42:33 RUN t1 r3 fandhe-batch-walkx8-plain rc=0
+2026-12-20 18:43:02 RUN t1 r3 fandhe-batch-writex8-plain rc=0
+2026-12-20 18:43:30 RUN t1 r3 fandhe-base-plain rc=0
+2026-12-20 18:44:14 RUN t1 r3 fandhe-batch-timed-marks rc=0
+2026-12-20 18:44:43 RUN t1 r4 vanilla-timed-marks rc=0
+2026-12-20 18:45:12 RUN t1 r4 fandhe-batch-clonex8-plain rc=0
+2026-12-20 18:45:41 RUN t1 r4 fandhe-batch-appendx8-plain rc=0
+2026-12-20 18:46:09 RUN t1 r4 fandhe-batch-walkx8-plain rc=0
+2026-12-20 18:46:38 RUN t1 r4 fandhe-batch-writex8-plain rc=0
+2026-12-20 18:46:51 RUN t1 r4 fandhe-base-plain rc=0
+2026-12-20 18:47:04 RUN t1 r4 fandhe-batch-timed-marks rc=0
+2026-12-20 18:47:33 RUN t1 r4 vanilla-base-plain rc=0
+2026-12-20 18:48:02 RUN t1 r5 fandhe-batch-clonex8-plain rc=0
+2026-12-20 18:48:31 RUN t1 r5 fandhe-batch-appendx8-plain rc=0
+2026-12-20 18:48:44 RUN t1 r5 fandhe-batch-walkx8-plain rc=0
+2026-12-20 18:49:13 RUN t1 r5 fandhe-batch-writex8-plain rc=0
+2026-12-20 18:49:41 RUN t1 r5 fandhe-base-plain rc=0
+2026-12-20 18:50:09 RUN t1 r5 fandhe-batch-timed-marks rc=0
+2026-12-20 18:50:24 RUN t1 r5 vanilla-base-plain rc=0
+2026-12-20 18:50:38 RUN t1 r5 vanilla-timed-marks rc=0
+2026-12-20 18:50:38 SHA_OK attempt1-end
+2026-12-20 18:50:38 SESSION_OK attempt=1 session=1
+2026-12-20 18:50:38 GAP wait 1260s
+2026-12-20 19:52:49 QUIET_OK attempt2-pre waited=3660s
+2026-12-20 19:52:49 SHA_OK attempt2-start
+2026-12-20 19:52:49 SESSION_START attempt=2
+2026-12-20 19:53:03 RUN t2 r1 fandhe-base-plain rc=0
+2026-12-20 19:53:31 RUN t2 r1 fandhe-batch-timed-marks rc=0
+2026-12-20 19:54:00 RUN t2 r1 vanilla-base-plain rc=0
+2026-12-20 19:54:15 RUN t2 r1 vanilla-timed-marks rc=0
+2026-12-20 19:54:43 RUN t2 r1 fandhe-batch-clonex8-plain rc=0
+2026-12-20 19:55:12 RUN t2 r1 fandhe-batch-appendx8-plain rc=0
+2026-12-20 19:55:25 RUN t2 r1 fandhe-batch-walkx8-plain rc=0
+2026-12-20 19:56:09 RUN t2 r1 fandhe-batch-writex8-plain rc=0
+2026-12-20 19:56:37 RUN t2 r2 fandhe-batch-timed-marks rc=0
+2026-12-20 19:57:07 RUN t2 r2 vanilla-base-plain rc=0
+2026-12-20 19:57:21 RUN t2 r2 vanilla-timed-marks rc=0
+2026-12-20 19:57:34 RUN t2 r2 fandhe-batch-clonex8-plain rc=0
+2026-12-20 19:58:03 RUN t2 r2 fandhe-batch-appendx8-plain rc=0
+2026-12-20 19:58:16 RUN t2 r2 fandhe-batch-walkx8-plain rc=0
+2026-12-20 19:58:45 RUN t2 r2 fandhe-batch-writex8-plain rc=0
+2026-12-20 19:59:13 RUN t2 r2 fandhe-base-plain rc=0
+2026-12-20 19:59:43 RUN t2 r3 vanilla-base-plain rc=0
+2026-12-20 20:00:12 RUN t2 r3 vanilla-timed-marks rc=0
+2026-12-20 20:00:56 RUN t2 r3 fandhe-batch-clonex8-plain rc=0
+2026-12-20 20:01:09 RUN t2 r3 fandhe-batch-appendx8-plain rc=0
+2026-12-20 20:01:23 RUN t2 r3 fandhe-batch-walkx8-plain rc=0
+2026-12-20 20:01:51 RUN t2 r3 fandhe-batch-writex8-plain rc=0
+2026-12-20 20:02:04 RUN t2 r3 fandhe-base-plain rc=0
+2026-12-20 20:02:33 RUN t2 r3 fandhe-batch-timed-marks rc=0
+2026-12-20 20:03:02 RUN t2 r4 vanilla-timed-marks rc=0
+2026-12-20 20:03:31 RUN t2 r4 fandhe-batch-clonex8-plain rc=0
+2026-12-20 20:03:59 RUN t2 r4 fandhe-batch-appendx8-plain rc=0
+2026-12-20 20:04:13 RUN t2 r4 fandhe-batch-walkx8-plain rc=0
+2026-12-20 20:04:41 RUN t2 r4 fandhe-batch-writex8-plain rc=0
+2026-12-20 20:05:10 RUN t2 r4 fandhe-base-plain rc=0
+2026-12-20 20:05:38 RUN t2 r4 fandhe-batch-timed-marks rc=0
+2026-12-20 20:05:52 RUN t2 r4 vanilla-base-plain rc=0
+2026-12-20 20:06:21 RUN t2 r5 fandhe-batch-clonex8-plain rc=0
+2026-12-20 20:06:34 RUN t2 r5 fandhe-batch-appendx8-plain rc=0
+2026-12-20 20:06:47 RUN t2 r5 fandhe-batch-walkx8-plain rc=0
+2026-12-20 20:07:16 RUN t2 r5 fandhe-batch-writex8-plain rc=0
+2026-12-20 20:07:44 RUN t2 r5 fandhe-base-plain rc=0
+2026-12-20 20:08:13 RUN t2 r5 fandhe-batch-timed-marks rc=0
+2026-12-20 20:08:42 RUN t2 r5 vanilla-base-plain rc=0
+2026-12-20 20:09:12 RUN t2 r5 vanilla-timed-marks rc=0
+2026-12-20 20:09:12 SHA_OK attempt2-end
+2026-12-20 20:09:12 SESSION_OK attempt=2 session=2
+2026-12-20 20:09:12 GAP wait 1260s
+2026-12-20 20:36:24 QUIET_OK attempt3-pre waited=4020s
+2026-12-20 20:36:24 SHA_OK attempt3-start
+2026-12-20 20:36:24 SESSION_START attempt=3
+2026-12-20 20:36:37 RUN t3 r1 fandhe-base-plain rc=0
+2026-12-20 20:37:06 RUN t3 r1 fandhe-batch-timed-marks rc=0
+2026-12-20 20:37:35 RUN t3 r1 vanilla-base-plain rc=0
+2026-12-20 20:37:49 RUN t3 r1 vanilla-timed-marks rc=0
+2026-12-20 20:38:03 RUN t3 r1 fandhe-batch-clonex8-plain rc=0
+2026-12-20 20:38:31 RUN t3 r1 fandhe-batch-appendx8-plain rc=0
+2026-12-20 20:38:45 RUN t3 r1 fandhe-batch-walkx8-plain rc=0
+2026-12-20 20:39:13 RUN t3 r1 fandhe-batch-writex8-plain rc=0
+2026-12-20 20:39:41 RUN t3 r2 fandhe-batch-timed-marks rc=0
+2026-12-20 20:40:11 RUN t3 r2 vanilla-base-plain rc=0
+2026-12-20 20:40:25 RUN t3 r2 vanilla-timed-marks rc=0
+2026-12-20 20:40:54 RUN t3 r2 fandhe-batch-clonex8-plain rc=0
+2026-12-20 20:41:22 RUN t3 r2 fandhe-batch-appendx8-plain rc=0
+2026-12-20 20:41:51 RUN t3 r2 fandhe-batch-walkx8-plain rc=0
+2026-12-20 20:42:04 RUN t3 r2 fandhe-batch-writex8-plain rc=0
+2026-12-20 20:42:17 RUN t3 r2 fandhe-base-plain rc=0
+2026-12-20 20:42:47 RUN t3 r3 vanilla-base-plain rc=0
+2026-12-20 20:43:16 RUN t3 r3 vanilla-timed-marks rc=0
+2026-12-20 20:43:45 RUN t3 r3 fandhe-batch-clonex8-plain rc=0
+2026-12-20 20:44:13 RUN t3 r3 fandhe-batch-appendx8-plain rc=0
+2026-12-20 20:44:42 RUN t3 r3 fandhe-batch-walkx8-plain rc=0
+2026-12-20 20:45:11 RUN t3 r3 fandhe-batch-writex8-plain rc=0
+2026-12-20 20:45:39 RUN t3 r3 fandhe-base-plain rc=0
+2026-12-20 20:46:07 RUN t3 r3 fandhe-batch-timed-marks rc=0
+2026-12-20 20:46:37 RUN t3 r4 vanilla-timed-marks rc=0
+2026-12-20 20:47:06 RUN t3 r4 fandhe-batch-clonex8-plain rc=0
+2026-12-20 20:47:49 RUN t3 r4 fandhe-batch-appendx8-plain rc=0
+2026-12-20 20:48:18 RUN t3 r4 fandhe-batch-walkx8-plain rc=0
+2026-12-20 20:48:31 RUN t3 r4 fandhe-batch-writex8-plain rc=0
+2026-12-20 20:49:00 RUN t3 r4 fandhe-base-plain rc=0
+2026-12-20 20:49:28 RUN t3 r4 fandhe-batch-timed-marks rc=0
+2026-12-20 20:49:58 RUN t3 r4 vanilla-base-plain rc=0
+2026-12-20 20:50:26 RUN t3 r5 fandhe-batch-clonex8-plain rc=0
+2026-12-20 20:50:55 RUN t3 r5 fandhe-batch-appendx8-plain rc=0
+2026-12-20 20:51:23 RUN t3 r5 fandhe-batch-walkx8-plain rc=0
+2026-12-20 20:51:52 RUN t3 r5 fandhe-batch-writex8-plain rc=0
+2026-12-20 20:52:05 RUN t3 r5 fandhe-base-plain rc=0
+2026-12-20 20:52:33 RUN t3 r5 fandhe-batch-timed-marks rc=0
+2026-12-20 20:52:48 RUN t3 r5 vanilla-base-plain rc=0
+2026-12-20 20:53:02 RUN t3 r5 vanilla-timed-marks rc=0
+2026-12-20 20:53:02 SHA_OK attempt3-end
+2026-12-20 20:53:02 SESSION_OK attempt=3 session=3
+2026-12-20 20:53:02 DRIVE_DONE good=3 attempts=[1 2 3]
+2026-12-20 20:53:02 AGGREGATE rc=0
+2026-12-20 20:53:02 ALL_DONE

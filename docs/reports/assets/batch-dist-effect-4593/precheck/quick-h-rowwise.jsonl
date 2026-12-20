@@ -1,0 +1,1 @@
+{"mode":"plain","profile":"hydrated","version":"0.15.0+bde-rowwise","reps":3,"ops":{"update":{"op_ms":[0.11500072479248047,0.125,0.13000011444091797],"layout_ms":[1.7299995422363281,1.7200002670288086,1.6750001907348633]}},"adopted":{"main":true,"side":true},"adopted_after":{"main":true,"side":true},"rows_ok":true,"escape_ok":true,"notes":"chrome 155.0.8059.80 (Google Chrome)"}

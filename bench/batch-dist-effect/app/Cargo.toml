@@ -1,0 +1,43 @@
+[package]
+name = "fandhe-bench-dist-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "行の一括生成（ADR-4）の効果を、配布物に近い wasm（イベント配線・ハイドレーション入口・複数の一覧の更新箇所を含む）で確かめる計測専用アプリ（bench/batch-dist-effect）。"
+
+# 独立ワークスペース（bench/csr/fandhe と同じ方針）。root の依存グラフ・`fw gate` の対象へ波及させない。
+[workspace]
+members = ["."]
+
+# path 依存で workspace の現行コードを直接計測する。依存は bench/csr/fandhe と同じ 4 件だけ（Cargo.lock も同じ解決を種にする）。
+[dependencies]
+fandhe-frontend-core = { path = "../../../crates/core" }
+fandhe-frontend-interactive = { path = "../../../crates/interactive" }
+wasm-bindgen = "0.2"
+
+# feature の集合は dist-server が配布する集合（crates/dist-server/src/wasm_dist_features.rs の WASM_DIST_FEATURES）と同じ。
+# `wasm-bindgen-exports` が参照用の mount / hydrate / start_router を公開するため、本アプリの公開名は `bench_` / `side_` で始める。
+[dependencies.fandhe-frontend-wasm-full]
+path = "../../../crates/wasm-full"
+default-features = false
+features = [
+  "wasm-bindgen-exports",
+  "headless-wiring",
+  "collapsible",
+  "dialog",
+  "popover",
+  "tooltip",
+  "position",
+  "action-keydown",
+]
+
+[lib]
+crate-type = ["cdylib"]
+
+# templates/app/wasm・examples/interactive-view-transitions/wasm と同じ配布プロファイル。
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
