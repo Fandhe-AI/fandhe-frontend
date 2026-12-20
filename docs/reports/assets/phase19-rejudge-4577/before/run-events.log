@@ -1,0 +1,72 @@
+2026-12-20 10:47:13 QUIET_OK pre-build waited=733s
+2026-12-20 10:47:13 BUILD_START
+2026-12-20 10:47:59 BUILD_DONE sha=bce767e5ab60b630ef53dd28373569535693818114bfcd37d66eb99a6563b677
+2026-12-20 10:47:59 SCOPE leaders
+2026-12-20 10:47:59 SHA_OK payload-end
+2026-12-20 10:47:59 PAYLOAD rc=0
+2026-12-20 10:47:59 GAP wait 420s
+2026-12-20 11:09:24 QUIET_OK attempt1-pre waited=1587s
+2026-12-20 11:09:24 SHA_OK attempt1-start
+2026-12-20 11:09:24 SESSION_START attempt=1
+2026-12-20 11:09:37 RUN s1 r1 fandhe rc=0
+2026-12-20 11:10:06 RUN s1 r1 vanilla rc=0
+2026-12-20 11:12:43 RUN s1 r1 lit rc=0
+2026-12-20 11:13:12 RUN s1 r2 vanilla rc=0
+2026-12-20 11:15:58 RUN s1 r2 lit rc=0
+2026-12-20 11:16:12 RUN s1 r2 fandhe rc=0
+2026-12-20 11:18:57 RUN s1 r3 lit rc=0
+2026-12-20 11:19:10 RUN s1 r3 fandhe rc=0
+2026-12-20 11:19:24 RUN s1 r3 vanilla rc=0
+2026-12-20 11:19:52 RUN s1 r4 fandhe rc=0
+2026-12-20 11:20:07 RUN s1 r4 vanilla rc=0
+2026-12-20 11:22:47 RUN s1 r4 lit rc=0
+2026-12-20 11:23:16 RUN s1 r5 vanilla rc=0
+2026-12-20 11:25:47 RUN s1 r5 lit rc=0
+2026-12-20 11:26:15 RUN s1 r5 fandhe rc=0
+2026-12-20 11:26:15 SHA_OK attempt1-end
+2026-12-20 11:26:15 SESSION_OK attempt=1 session=1
+2026-12-20 11:26:15 GAP wait 1200s
+2026-12-20 11:53:38 QUIET_OK attempt2-pre waited=2245s
+2026-12-20 11:53:38 SHA_OK attempt2-start
+2026-12-20 11:53:38 SESSION_START attempt=2
+2026-12-20 11:56:16 RUN s2 r1 lit rc=0
+2026-12-20 11:56:30 RUN s2 r1 vanilla rc=0
+2026-12-20 11:57:29 RUN s2 r1 fandhe rc=0
+2026-12-20 11:57:57 RUN s2 r2 fandhe rc=0
+2026-12-20 12:00:35 RUN s2 r2 lit rc=0
+2026-12-20 12:01:04 RUN s2 r2 vanilla rc=0
+2026-12-20 12:01:34 RUN s2 r3 vanilla rc=0
+2026-12-20 12:02:02 RUN s2 r3 fandhe rc=0
+2026-12-20 12:04:21 RUN s2 r3 lit rc=0
+2026-12-20 12:08:04 RUN s2 r4 lit rc=0
+2026-12-20 12:08:19 RUN s2 r4 vanilla rc=0
+2026-12-20 12:08:47 RUN s2 r4 fandhe rc=0
+2026-12-20 12:09:16 RUN s2 r5 fandhe rc=0
+2026-12-20 12:11:58 RUN s2 r5 lit rc=0
+2026-12-20 12:12:28 RUN s2 r5 vanilla rc=0
+2026-12-20 12:12:28 SHA_OK attempt2-end
+2026-12-20 12:12:28 SESSION_OK attempt=2 session=2
+2026-12-20 12:12:28 GAP wait 1200s
+2026-12-20 12:38:40 QUIET_OK attempt3-pre waited=2952s
+2026-12-20 12:38:40 SHA_OK attempt3-start
+2026-12-20 12:38:40 SESSION_START attempt=3
+2026-12-20 12:39:09 RUN s3 r1 fandhe rc=0
+2026-12-20 12:39:23 RUN s3 r1 vanilla rc=0
+2026-12-20 12:42:06 RUN s3 r1 lit rc=0
+2026-12-20 12:42:35 RUN s3 r2 vanilla rc=0
+2026-12-20 12:45:28 RUN s3 r2 lit rc=0
+2026-12-20 12:45:56 RUN s3 r2 fandhe rc=0
+2026-12-20 12:48:33 RUN s3 r3 lit rc=0
+2026-12-20 12:49:01 RUN s3 r3 fandhe rc=0
+2026-12-20 12:49:31 RUN s3 r3 vanilla rc=0
+2026-12-20 12:49:59 RUN s3 r4 fandhe rc=0
+2026-12-20 12:50:13 RUN s3 r4 vanilla rc=0
+2026-12-20 12:53:04 RUN s3 r4 lit rc=0
+2026-12-20 12:53:33 RUN s3 r5 vanilla rc=0
+2026-12-20 12:56:10 RUN s3 r5 lit rc=0
+2026-12-20 12:56:39 RUN s3 r5 fandhe rc=0
+2026-12-20 12:56:39 SHA_OK attempt3-end
+2026-12-20 12:56:39 SESSION_OK attempt=3 session=3
+2026-12-20 12:56:39 DRIVE_DONE good=3 attempts=[1 2 3]
+2026-12-20 12:56:39 AGGREGATE rc=0 payload_baseline=s59
+2026-12-20 12:56:39 ALL_DONE
