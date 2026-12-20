@@ -137,11 +137,14 @@ C9 の「なし」は、中央値が G2 の基準（0.05 ms 以上）に届か�
 
 ### 68.24.1 wasm-opt の適用の裏付け
 
-計測したビルドに wasm-opt が適用されたことは、**保存物からは証明できない**。版を記録する `meta.json` を回収しておらず、`build.log` にも版の行が無い。間接の裏付けは次のとおり。
+計測した fandhe の 7 構成すべてに、wasm-opt 116 が適用されていた。計測時のビルドが計測機に残っていたので、計測の後に次を確かめた。
 
-- 計測した `fandhe-base` の sha256 は、環境の記録に wasm-opt 116 を残した段階 1（`assets/create-marking-cause-4592/`）と同じ
-- `build.sh` は、最適化を省くと標準エラーへ警告を出し、版が 116 と違えば止まる。標準エラーも受けている `build.log` と `prep.out` に、この警告は無い（どちらも保存対象外で、手元の回収データで確かめた）
-- ほかの fandhe の 6 構成は、同じ `session.sh` のビルドで続けて作った。sha256 を突き合わせる相手は無い
+- fandhe の 7 構成すべての `meta.json` が、`wasm_opt` を 116 と記録している
+- 全 12 構成の wasm・glue・snippet・bundle の sha256 が、`build.log` に残るビルド時の値と一致する。ビルドの後に書き換わっていない
+- 成果物の更新時刻は、すべてビルド中（22:51〜22:53）で、計測の開始（23:12）より前である
+- `index.html` は、fandhe の 7 構成どうし、vanilla の 5 構成どうしで同一である。ビルド時の sha256 の記録は無いので、HTML が変わっていないことの裏付けは更新時刻だけになる
+
+`meta.json` と `build.log` は保存していない（`build.log` は絶対パスを含む）。このため、上の確認を `assets/` の保存物だけからやり直すことはできない。
 
 ### 68.24.2 計測の後に直した道具
 
@@ -149,10 +152,10 @@ C9 の「なし」は、中央値が G2 の基準（0.05 ms 以上）に届か�
 
 | 直した点 | 本計測に影響しない根拠 |
 |---|---|
-| wasm-opt の版の照合（新規・再利用）、`BENCH_SKIP_WASM_OPT` が設定されていれば止める、`env.txt` に版を残す | 68.24.1（間接の裏付けまで） |
+| wasm-opt の版の照合（新規・再利用）、`BENCH_SKIP_WASM_OPT` が設定されていれば止める、`env.txt` に版を残す | 68.24.1（全 7 構成が 116） |
 | `SPIKE_ONLY` を無視し、前回のビルドを先に消す。`build-sha.txt` の全行を確かめる | `build.log` に全 12 構成のビルドの記録があり、sha256 は `build-sha.txt` の全行と一致する |
 | `build-sha.txt` を DOM の一致の後に書く | `events.log` は新規ビルド（`BUILD_START`）で、`SHAPE_OK` の後に計測へ進んでいる。再利用はしていない |
 | 有効なセッションが 2 未満なら終了コード 10、判定の状態を `events.log` に残す | 有効なセッションは 2 つ |
 | ラン数の違い・構成の取り違え・無効なラン・Chrome の版を集計でも検査する | 直した後の `judge.mjs` は保存した `agg/` の全 224 ランを受け入れ、出力は計測機の `marking-stage2.md` とバイト単位で同じ |
-| `build-sha.txt` の照合を、wasm（vanilla は `bundle.js`）だけから、glue・snippets・HTML を含む成果物一式へ広げる | 本計測の前後の照合は wasm・`bundle.js` だけで、fandhe の JS と HTML が途中で変わっていないことは記録からは示せない。計測の間に成果物を書き換える処理は `session.sh` に無い |
+| `build-sha.txt` の照合を、wasm（vanilla は `bundle.js`）だけから、glue・snippets・HTML を含む成果物一式へ広げる | 本計測の前後の照合は wasm・`bundle.js` だけだった。計測の後に、glue・snippet もビルド時の sha256 と一致すること、HTML を含む全成果物の更新時刻が計測の開始より前であることを確かめた（68.24.1） |
 | 緩めた実行（`RELAXED`）の印を結果に出す | `events.log` に `RELAXED` は無い |
