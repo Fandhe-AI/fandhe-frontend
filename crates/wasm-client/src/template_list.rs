@@ -97,7 +97,7 @@ impl TemplateList {
         if keys.len() != rows.len() || !rows.iter().all(|r| r.is_from(&template)) {
             return Err(TemplateListError::Dom(err("template list: adopt mismatch")));
         }
-        // `form` を含む雛形は、部品の名前が `nextSibling` などを隠し得るので `TreeWalker` で辿る。
+        // `form` を含む雛形は、部品の名前が `nextSibling` などを隠し得るので `prototype` の getter で辿る。
         let form = template.has_form();
         let mut node = step(form, &container, Dir::FirstChild);
         for row in &rows {

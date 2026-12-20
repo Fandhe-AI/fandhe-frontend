@@ -42,7 +42,7 @@ pub struct ParsedTemplate {
     template: Template,
     root: Element,
     plan: Rc<[WalkStep]>,
-    /// 雛形のどこかに `<form>` がある（一括作成の対象外。走査は部品の名前に隠されない `TreeWalker` で行う）。
+    /// 雛形のどこかに `<form>` がある（一括作成の対象外。走査は部品の名前に隠されない `prototype` の getter で行う）。
     has_form: bool,
 }
 
@@ -72,7 +72,7 @@ impl ParsedTemplate {
             .first_child()
             .ok_or_else(|| err("template: empty content"))?;
         let has_form = has_form_tag(template.html());
-        // `form` を含む雛形は、部品の名前が `nextSibling` を隠し得るので `TreeWalker` で辿る。
+        // `form` を含む雛形は、部品の名前が `nextSibling` を隠し得るので `prototype` の getter で辿る。
         if step(has_form, &first, Dir::NextSibling).is_some() {
             return Err(err("template: multiple roots"));
         }
@@ -184,7 +184,7 @@ impl ParsedTemplate {
 
     /// 全束縛点を走査手順で解決し、`Slot` を直接組み立てる。束縛ごとに型を確かめ、位置か型が合わなければ `Err`。
     /// 型確認は走査と交互に行うが、どちらの失敗でも DOM には触れず `Err` になる。
-    /// `form` を含む雛形は `TreeWalker` で辿り、含まない雛形の走査は変えない。
+    /// `form` を含む雛形は `prototype` の getter で辿り、含まない雛形の走査は変えない。
     fn resolve_all(&self, root: &Element) -> Result<Vec<Slot>, JsValue> {
         let form = self.has_form;
         self.resolve_with(
