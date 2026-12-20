@@ -4,7 +4,7 @@
 #
 # 役割: bench/csr/fandhe/（独立ワークスペース、glue クレート fandhe-bench-csr-wasm）を
 # wasm32-unknown-unknown へビルドし、wasm-bindgen CLI で bench/csr/dist/fandhe/ へ index.html +
-# glue JS・bootstrap.js（いずれも esbuild minify 済み）+ .wasm（wasm-opt 済み）+ meta.json を配置する。
+# glue JS・bootstrap.js・`snippets/` の JS（いずれも esbuild minify 済み）+ .wasm（wasm-opt 済み）+ meta.json を配置する。
 # ツール整合性検証は templates/app/tools/wasm/build.sh と同一方式（.claude/rules/ci.md「ツール前提の明示」）。
 #
 # 前提（正しさに関わる前提は fail-closed。黙示的にスキップしない）:
@@ -236,6 +236,31 @@ else
   echo "error: esbuild failed while minifying ${glue_js}" >&2
   exit 1
 fi
+
+# wasm-bindgen は `#[wasm_bindgen(inline_js = ...)]` を持つクレート（wasm-client の
+# `fw_build_rows`）があると `snippets/<crate>-<hash>/inline<n>.js` を出し、glue が
+# 相対 import する。glue と同じ条件で比較するため、同じ esbuild で minify する。
+# `snippets/` はサブディレクトリなので、再帰で探す。
+# glue が import する snippet が実在することも確かめる（欠けると glue 全体が読み込めない）。
+if [ -d "${out_dir}/snippets" ]; then
+  while IFS= read -r snippet_js; do
+    snippet_min_tmp="${work_dir}/snippet.min.js"
+    if "${esbuild_bin}" "${snippet_js}" --minify --format=esm --outfile="${snippet_min_tmp}" --allow-overwrite --log-level=warning; then
+      chmod 644 "${snippet_min_tmp}"
+      mv "${snippet_min_tmp}" "${snippet_js}"
+    else
+      rm -f "${snippet_min_tmp}"
+      echo "error: esbuild failed while minifying ${snippet_js}" >&2
+      exit 1
+    fi
+  done < <(find "${out_dir}/snippets" -type f -name '*.js' | sort)
+fi
+while IFS= read -r snippet_ref; do
+  if [ ! -f "${out_dir}/${snippet_ref#./}" ]; then
+    echo "error: ${glue_js} imports ${snippet_ref}, but the file is missing under ${out_dir}." >&2
+    exit 1
+  fi
+done < <(grep -o '\./snippets/[A-Za-z0-9._/-]*' "${glue_js}" | sort -u)
 
 # bootstrap.js: __WASM_GLUE__ プレースホルダを wasm-bindgen --out-name
 # （fandhe_bench.js）へ置換してから minify して配置する。
