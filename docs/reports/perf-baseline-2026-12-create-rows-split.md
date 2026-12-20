@@ -174,7 +174,7 @@ split は規則 4 の上限 41,572 B より小さい。値は一時ディレク�
 
 - ランの中央値（ms。資産の jsonl の反復平均の 15 ランの中央値）: create_op は main 1.331・split 0.916、create は main 6.847・split 6.407、update_op は main 0.113・split 0.112
 - 規則 4（payload）: 合計 gzip は split 39,466 B で、leptos の 41,572 B（§59.5）未満。main は 35,860 B なので増分は +3,606 B（wasm +2,825、glue +242、`snippets/…/inline0.js` +539）。Brotli は main 30,454 B、split 33,596 B。ファイル別は `sizes.md`。65.5 の表の値は手元のビルドのもので、判定に使っていない
-- 規則 5（安全面）: 計測機の Chrome での `rows-safety.mjs` の合格（上記）と 65.2 の制約が根拠。契約テストの範囲は 65.2 のとおりで、Rust 側の `extern "C"` ブロックは固定していない（製品化の条件）
+- 規則 5（安全面）: 計測機での `rows-safety.mjs` の合格（`events.log` の `PRECHECK_OK`）と 65.2 の制約が根拠。契約テストの範囲は 65.2 のとおりで、Rust 側の `extern "C"` ブロックは固定していない（製品化の条件）
 - 判定: **adopt**（規則 0 に当たらず、1〜5 をすべて満たす）
 
 **BOM の確認範囲**: `batch:` の手順（`safety/cases.mjs`）・単体テスト・ブラウザテストに、chunk 全体が U+FEFF で始まるものは無い。唯一の例外は故障の復旧（`safety/page.mjs` の `__fault`）で、`appended` の 2 つ目（`shift` 5、先頭の値が `VALUES[5]` = `"\uFEFFBOM"`）を空の一覧へ流し直す場面である。`rows-safety.mjs` が確かめるのは復旧後の DOM が期待値と一致することだけで、この復旧が一括の経路を通り chunk が U+FEFF で始まることは、コードを読んだ上での推定である（`__fault` は復旧時に一括の行数を確かめない）。専用の手順ではない。glue は `TextDecoder` を `ignoreBOM: true` で作る（wasm-bindgen 0.2.127 のソースを読んだ限り。実行して確かめていない）。
