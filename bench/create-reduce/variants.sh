@@ -23,6 +23,8 @@ script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
 patch_dir="${CR_PATCH_DIR:-${script_dir}/patches}"
 tested="${patch_dir}/TESTED"
+# shellcheck source=patch-record.sh
+. "${script_dir}/patch-record.sh"
 hyd_app="bench/batch-dist-effect"
 
 usage() { echo "usage: variants.sh check|build|safety|test parts|adopt, or record adopt" >&2; exit 2; }
@@ -59,7 +61,7 @@ require_patches() {
 }
 # all は、セキュリティ監査に合格した版（patches/AUDITED の sha256）だけを計測に使う。
 require_audited() { # <パッチのファイル>
-  grep -qxF "$(sha "$1")  all" "${patch_dir}/AUDITED" 2>/dev/null || { echo "error: all.patch ($(sha "$1")) is not the audited version in patches/AUDITED." >&2; exit 1; }
+  patch_recorded "$1" all "${patch_dir}/AUDITED" || { echo "error: all.patch ($(sha "$1")) is not the audited version in patches/AUDITED." >&2; exit 1; }
 }
 require_hyd() {
   [ -f "${repo_root}/${hyd_app}/app/build.sh" ] && [ -f "${repo_root}/${hyd_app}/run-hydrated.mjs" ] && [ -f "${repo_root}/${hyd_app}/check-opt.mjs" ] ||
@@ -197,7 +199,7 @@ case "${cmd}" in
     while IFS= read -r n; do
       if ! has_patch "${n}"; then echo "ok: ${n} (no patch)"; continue; fi
       prepare_work "${n}" "${tmp}" csr
-      if grep -qF "$(sha "${patch_dir}/${n}.patch")  ${n}" "${tested}" 2>/dev/null; then t="tested"; else t="NOT tested"; fi
+      if patch_recorded "${patch_dir}/${n}.patch" "${n}" "${tested}"; then t="tested"; else t="NOT tested"; fi
       echo "ok: ${n} applies to ${BASE:0:9} (${t})"
     done < <(names "${stage}")
     ;;

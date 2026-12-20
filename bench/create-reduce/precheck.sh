@@ -28,6 +28,8 @@ built=()
 while IFS= read -r n; do built+=("${n}"); done < <(names "${stage}")
 [ "${#built[@]}" -gt 0 ] || { echo "FAIL: no config selected" >&2; exit 1; }
 
+# shellcheck source=patch-record.sh
+. "${script_dir}/patch-record.sh"
 # shellcheck source=../wasm-opt-pin.sh
 . "${repo_root}/bench/wasm-opt-pin.sh"
 check_opt() { node "${repo_root}/bench/batch-dist-effect/check-opt.mjs" "$1" "${WASM_OPT_EXPECTED_VERSION}" "${@:2}" || fail "wasm_opt is not the pinned version in $1"; }
@@ -40,7 +42,7 @@ batch=()
 for n in "${built[@]}"; do
   case "${n}" in
     base | base-aa | vanilla-base) ;;
-    *) grep -qF "$(shasum -a 256 "${patch_dir}/${n}.patch" | awk '{print $1}')  ${n}" "${patch_dir}/TESTED" 2>/dev/null || fail "${n}.patch is not recorded in patches/TESTED (run variants.sh test)" ;;
+    *) patch_recorded "${patch_dir}/${n}.patch" "${n}" "${patch_dir}/TESTED" || fail "${n}.patch is not recorded in patches/TESTED (run variants.sh test)" ;;
   esac
   node "${repo_root}/bench/stage-timing/run.mjs" --profile create --mode plain --reps 3 --dist "${D}/${n}" --out "${O}/quick-${n}.jsonl" || fail "quick run ${n}"
   node "${script_dir}/validate-run.mjs" "${O}/quick-${n}.jsonl" "${n}" mount 3 || fail "quick run ${n} is invalid"
