@@ -45,6 +45,16 @@ pub struct ParsedTemplate {
     has_form: bool,
 }
 
+/// 雛形の HTML に `<form>`・`<form ` がある。
+///
+/// `str::contains` は検索器のコードを持ち込み配布物が増えるので、バイト列の窓で調べる。
+fn has_form_tag(markup: &str) -> bool {
+    markup
+        .as_bytes()
+        .windows(6)
+        .any(|w| w.starts_with(b"<form") && matches!(w.last(), Some(b'>' | b' ')))
+}
+
 impl ParsedTemplate {
     /// `template.html()` を `<template>` へ 1 回だけパースする。ルートが単一要素でなければ `Err`。
     ///
@@ -67,8 +77,7 @@ impl ParsedTemplate {
             .map_err(|_| err("template: root is not an element"))?;
         let plan = walk_plan(template.bindings()).into();
         // 前提: `html()` は `<` を本文・属性値ではエスケープし、タグ名は小文字なので、`<form>`・`<form ` はタグの開始だけに現れる。
-        let html = template.html();
-        let has_form = html.contains("<form>") || html.contains("<form ");
+        let has_form = has_form_tag(template.html());
         Ok(Self {
             template,
             root,

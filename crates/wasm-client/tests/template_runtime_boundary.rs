@@ -118,8 +118,7 @@ fn the_only_html_parse_entry_is_the_template_html_line() {
             "let tpl: HtmlTemplateElement = el",
             "tpl.set_inner_html(template.html());",
             // `form` を含む雛形の判定（定数の読み取りのみ）。
-            "let html = template.html();",
-            "let has_form = html.contains(\"<form>\") || html.contains(\"<form \");",
+            "let has_form = has_form_tag(template.html());",
             // 行のテンプレート一致の判定（読み取りの比較のみ）。
             "self.template.html() == other.template.html()",
             "self.template.html() == parsed.template.html()",
