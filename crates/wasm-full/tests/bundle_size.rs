@@ -454,7 +454,7 @@ fn run_wasm_bindgen_for_bundle_size(wasm_binary_path: &Path, workspace_root: &Pa
         .join("target")
         .join("bundle-size-check")
         .join("wasm-assets");
-    // 前回の出力を残さない。snippets のディレクトリ名は内容のハッシュで決まるため、
+    // 前回の出力を残さない。snippets のディレクトリ名は crate 名と版のハッシュで決まるため、
     // 掃除しないと版上げ後に古い `snippets/` が残り、合計を二重に数える。
     match fs::remove_dir_all(&out_dir) {
         Ok(()) => {}

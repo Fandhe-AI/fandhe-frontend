@@ -729,8 +729,8 @@ const WASM_BINDGEN_ARGS: &[&str] = &[
 /// キャッシュ HIT 時（TASK-10.2c）は呼び出されない。呼び出し元が
 /// `wasm_stage_cache::wasm_stage_cache_hit` で再利用可否を判定する。
 fn run_wasm_bindgen(wasm_binary_path: &Path, wasm_assets_dir: &Path) -> Result<(), String> {
-    // 前回の出力を残さない。`snippets/<crate>-<hash>/` の名前は JS の内容で決まるため、掃除しないと
-    // 内容が変わった後も古い snippet が残り、`collect_files` がそれまで埋め込んで配信する。
+    // 前回の出力を残さない。`snippets/<crate>-<hash>/` の名前は crate 名と版で決まるため、掃除しないと
+    // 版上げの後も古い snippet が残り、`collect_files` がそれまで埋め込んで配信する。
     // `wasm-opt` の一時ファイルは `wasm-assets` の外に置く（`run_wasm_opt` 参照）ため巻き込まない。
     match fs::remove_dir_all(wasm_assets_dir) {
         Ok(()) => {}

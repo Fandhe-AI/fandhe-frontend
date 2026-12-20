@@ -49,7 +49,7 @@ pub fn looks_like_wasm(bytes: &[u8]) -> bool {
 ///
 /// `#[wasm_bindgen(inline_js = ...)]` を持つクレートがあると、`wasm-bindgen` は
 /// `snippets/<crate>-<hash>/inline<n>.js` を出し、glue の先頭で `./snippets/...` を import する。
-/// `<hash>` は JS の内容で変わるため、固定の名前では参照できない。
+/// `<hash>` は crate 名と版で変わるため、固定の名前では参照できない。
 pub fn snippet_import_paths(glue_js: &str) -> Vec<String> {
     const MARKER: &str = "./snippets/";
     let mut paths: Vec<String> = Vec::new();

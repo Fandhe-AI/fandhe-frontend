@@ -227,7 +227,7 @@ where
 /// `out_dir` に存在しない WASM 一式のファイルパスを返す（空なら配置済み）。
 ///
 /// - 対象: [`HYDRATE_DEPENDENCY_PATHS`] の 2 件（先頭）と、glue が出力先にあるときはその静的 import
-///   `./snippets/...`（wasm-bindgen の `inline_js` 出力。名前に内容のハッシュを含む）
+///   `./snippets/...`（wasm-bindgen の `inline_js` 出力。名前に crate 名と版のハッシュを含む）
 /// - 安全性: snippet のパスは `normalize_asset_path` を通ったものだけを見る（`..`・絶対パス・不正な文字は
 ///   読まず、不足にも数えない）。ファイルシステムの存在確認と glue の読み取りのみの読み取り専用関数
 ///

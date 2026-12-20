@@ -1,7 +1,7 @@
 //! glue が import する `snippets/...` の `Link: rel=modulepreload` 断片を作る純粋関数
 //! （`build.rs` と `#[path]` で共有。`wasm_stage_cache` と同型）。
 //!
-//! `<crate>-<hash>` は JS の内容で変わるため固定文字列では書けず、ビルド時に glue の import から作る。
+//! `<crate>-<hash>` は crate の版で変わるため固定文字列では書けず、ビルド時に glue の import から作る。
 //! 値はビルド時定数で、リクエスト由来の文字列を含まない。
 
 use crate::asset_hash::is_rewritable_url_path;
