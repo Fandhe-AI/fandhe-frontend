@@ -68,7 +68,8 @@ export function interim(allRuns, rounds = PLAN.rounds) {
 /**
  * #4595（公式の条件での再判定）を省けるか。all の create の合計を vanilla と比べる。採否とは独立で、「最速になった」とは決して書かない。
  * - slower: §66.1 の (C) と同じ「実差（遅い）」。§66 は遅い側の許容差を持たないので、p50 の合算で単独 1 位でない限り create は不合格になる
- * - 中間では、さらに差の下端が VANILLA_CLEAR を超えるときだけ決める。決まったら最後まで変えない
+ * - 中間では、さらに差の 95% 信頼区間の下端が VANILLA_CLEAR を超えるときだけ決める。決まったら最後まで変えない
+ * - 最後では、さらに下端が 0 より大きいときだけ省く
  * verdict: skip（省ける）| rejudge（#4595 で測る）| open（この計測では決めない）。
  */
 export function vanillaGate(allRuns, action, rounds = PLAN.rounds) {
@@ -83,7 +84,8 @@ export function vanillaGate(allRuns, action, rounds = PLAN.rounds) {
   if (action === "stop") return { verdict: "open", at: "中間", reason: "境目のまま打ち切ったので、決めない" };
   if (shortest(allRuns, ADOPT) < PLAN.sessions * rounds) return { verdict: "open", at: "-", reason: "最大のセッション数まで測れていないので、決めない" };
   if (aaMoved(allRuns)) return { verdict: "open", at: "最後", reason: "A/A が動いたので、決めない" };
-  return look(allRuns).slower
+  const last = look(allRuns);
+  return last.slower && last.low > 0
     ? { verdict: "skip", at: "最後", reason: "create はまだ最速ではない。#4595 の再判定は省ける" }
     : { verdict: "rejudge", at: "最後", reason: "vanilla より遅いとは言えない。#4595 で公式の条件により測る（最速になったとは書かない）" };
 }
