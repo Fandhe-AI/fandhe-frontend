@@ -3,8 +3,9 @@
 //! 差分は `template_keyed::reconcile` が決め、ここはその操作を DOM の書き込みへ写す。
 //! 一覧更新の経路では、コンテナ・接続済みの行・その子孫に対する読み出し API
 //! （`firstChild`・`nextSibling`・`childNodes`・`textContent`・`getAttribute`・`querySelector*` 等）を呼ばない。
-//! 例外は新規行の実体化（`ParsedTemplate::instantiate`）が、複製直後の未接続ノードを辿ることだけ。
-//! 行の値は `TemplateInstance::set(BoundValue)` 経由でのみ書く（`&str` を DOM へ直接書く口は持たない）。
+//! 例外は新規行の実体化（`ParsedTemplate::instantiate`、一括作成では JS 1 関数）が、複製直後の未接続ノードを辿ることだけ。
+//! 行の値の書き込み口は `TemplateInstance`（`set`・`set_at`・`clear`）と一括作成の `RowRecord` の 2 つで、
+//! どちらも検証済みの `BoundValue` だけを受ける（`&str` を DOM へ直接書く口は持たない）。
 
 use crate::key_list::KeyList;
 use crate::row_batch::{build_run, RowRecord};

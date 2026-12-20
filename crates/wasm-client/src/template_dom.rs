@@ -2,7 +2,8 @@
 //!
 //! HTML のパース入口は [`ParsedTemplate::new`] の 1 か所で、入力は core の
 //! [`Template`]（コンパイル時定数）だけ。動的な値は [`BoundValue`] を受ける
-//! [`TemplateInstance::set`] からのみ、テキストは `nodeValue`、属性は `setAttribute` で書く。
+//! [`TemplateInstance`] の `set`・`set_at`・`clear` からのみ、テキストは `nodeValue`、属性は `setAttribute` で書く。
+//! 一括作成（`row_batch`）の値は `RowRecord` が記録し、JS 1 関数が Text の `nodeValue` へだけ書く。
 //! DOM は読み戻さない（前回値は Rust 側が持つ）。判定は `template_slot` を使う。
 //! 実行時の文字列を HTML や静的部分として受ける経路は無い（根拠は crate doc「テンプレート経路の
 //! 入力境界」の doctest と `tests/template_runtime_boundary.rs`）。
