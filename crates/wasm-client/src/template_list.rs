@@ -246,15 +246,21 @@ impl TemplateList {
         if old_keys.len() != old_rows.len() {
             return Err(err("template list: state mismatch"));
         }
+        // 空からの作成は、作った行の `Vec` をそのまま一覧にする（位置ごとの置き場を経由しない）。
+        let direct = old_rows.is_empty() && !keys.is_empty();
+        let slots = if direct { 0 } else { keys.len() };
         let mut host = DomHost {
             container: &self.container,
             document,
             template: &self.template,
             old: &old_rows,
-            fresh: (0..keys.len()).map(|_| None).collect(),
+            fresh: (0..slots).map(|_| None).collect(),
             fill,
             batch,
         };
+        if direct {
+            return host.insert_rows(0..keys.len(), None);
+        }
         let mapping = reconcile(&mut host, old_keys, keys)?;
         let mut fresh = host.fresh;
         let mut old_slots: Vec<Option<TemplateInstance>> = old_rows.into_iter().map(Some).collect();
@@ -336,6 +342,7 @@ struct DomHost<'a, F, B> {
 impl<F, B> DomHost<'_, F, B>
 where
     F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+    B: RunBuilder,
 {
     fn node(&self, r: Ref) -> Result<&Node, JsValue> {
         let row = match r {
@@ -350,6 +357,39 @@ where
         let mut row = self.template.instantiate()?;
         (self.fill)(i, &mut row)?;
         Ok(row)
+    }
+
+    /// `run` の行を未接続で作り、`anchor` の直前へ 1 回で挿入して、`run` と同順・同数で返す。
+    fn insert_rows(
+        &mut self,
+        run: Range<usize>,
+        anchor: Option<&Node>,
+    ) -> Result<Vec<TemplateInstance>, JsValue> {
+        let container: &Node = self.container.as_ref();
+        if run.len() == 1 {
+            let row = self.create(run.start)?;
+            container.insert_before(row.root(), anchor)?;
+            return Ok(vec![row]);
+        }
+        let fragment = self.document.create_document_fragment();
+        let rows = match self.batch.build(self.template, run.clone(), &fragment)? {
+            // 呼び出し側の `zip` は短い側で黙って止まるので、先に個数を確かめて fail-closed にする。
+            Some(rows) if rows.len() != run.len() => {
+                return Err(err("template list: batch row count mismatch"));
+            }
+            Some(rows) => rows,
+            None => {
+                let mut rows = Vec::with_capacity(run.len());
+                for i in run {
+                    let row = self.create(i)?;
+                    fragment.append_child(row.root())?;
+                    rows.push(row);
+                }
+                rows
+            }
+        };
+        container.insert_before(&fragment, anchor)?;
+        Ok(rows)
     }
 
     fn store(&mut self, i: usize, row: TemplateInstance) -> Result<(), JsValue> {
@@ -387,29 +427,17 @@ where
             Some(a) => Some(self.node(a)?.clone()),
             None => None,
         };
-        let container: &Node = self.container.as_ref();
+        // 1 件の追加は多いので、行を受け渡す `Vec` を作らない。
         if run.len() == 1 {
             let row = self.create(run.start)?;
+            let container: &Node = self.container.as_ref();
             container.insert_before(row.root(), anchor_node.as_ref())?;
             return self.store(run.start, row);
         }
-        let fragment = self.document.create_document_fragment();
-        if let Some(rows) = self.batch.build(self.template, run.clone(), &fragment)? {
-            // `zip` は短い側で黙って止まるので、先に個数を確かめて fail-closed にする。
-            if rows.len() != run.len() {
-                return Err(err("template list: batch row count mismatch"));
-            }
-            for (i, row) in run.zip(rows) {
-                self.store(i, row)?;
-            }
-        } else {
-            for i in run {
-                let row = self.create(i)?;
-                fragment.append_child(row.root())?;
-                self.store(i, row)?;
-            }
+        let rows = self.insert_rows(run.clone(), anchor_node.as_ref())?;
+        for (i, row) in run.zip(rows) {
+            self.store(i, row)?;
         }
-        container.insert_before(&fragment, anchor_node.as_ref())?;
         Ok(())
     }
 

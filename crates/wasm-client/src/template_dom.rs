@@ -8,7 +8,7 @@
 //! 実行時の文字列を HTML や静的部分として受ける経路は無い（根拠は crate doc「テンプレート経路の
 //! 入力境界」の doctest と `tests/template_runtime_boundary.rs`）。
 
-use crate::row_record::RowRec;
+use crate::row_record::RowPrev;
 use crate::template_list::{TemplateList, TemplateListError};
 use crate::template_slot::{
     drop_prev, find_slot, find_slot_at, flatten_plan, is_rcdata_tag, needs_clear, needs_write,
@@ -41,6 +41,18 @@ pub struct ParsedTemplate {
     template: Template,
     root: Element,
     plan: Rc<[WalkStep]>,
+    /// 雛形のどこかに `<form>` がある（一括作成の対象外）。
+    has_form: bool,
+}
+
+/// 雛形の HTML に `<form>`・`<form ` がある。
+///
+/// `str::contains` は検索器のコードを持ち込み配布物が増えるので、バイト列の窓で調べる。
+fn has_form_tag(markup: &str) -> bool {
+    markup
+        .as_bytes()
+        .windows(6)
+        .any(|w| w.starts_with(b"<form") && matches!(w.last(), Some(b'>' | b' ')))
 }
 
 impl ParsedTemplate {
@@ -64,14 +76,17 @@ impl ParsedTemplate {
             .dyn_into::<Element>()
             .map_err(|_| err("template: root is not an element"))?;
         let plan = walk_plan(template.bindings()).into();
+        // 前提: `html()` は `<` を本文・属性値ではエスケープし、タグ名は小文字なので、`<form>`・`<form ` はタグの開始だけに現れる。
+        let has_form = has_form_tag(template.html());
         Ok(Self {
             template,
             root,
             plan,
+            has_form,
         })
     }
 
-    /// 一括作成できる雛形（束縛がすべて Text・置き場なし）なら、平坦化した走査手順。
+    /// 一括作成できる雛形（束縛がすべて Text・置き場なし・どこにも `form` がない）なら、平坦化した走査手順。
     /// 呼ぶたびに作る。行の実体の大きさを変えないため、ここには保持しない。
     pub(crate) fn batch_plan(&self) -> Option<Vec<u32>> {
         let text_only = self
@@ -79,7 +94,8 @@ impl ParsedTemplate {
             .bindings()
             .iter()
             .all(|b| b.kind() == BindKind::Text);
-        if text_only && self.template.rows_path().is_none() {
+        // `form` は中の部品の `name`・`id` が自分の `ownerDocument`・`nextSibling` などを隠し、複製とたどりが壊れる。
+        if text_only && !self.has_form && self.template.rows_path().is_none() {
             flatten_plan(&self.plan)
         } else {
             None
@@ -91,22 +107,21 @@ impl ParsedTemplate {
         &self.root
     }
 
-    /// JS が型を確かめて返した `[根, Text...]` の並びと記録から、`recs` と同数の実体を組み立てる。
-    /// 個数が合わなければ `Err`。
-    pub(crate) fn batch_instances(
+    /// JS が型を確かめて返した `[根, Text...]` の並びと前回値から、`recs` と同数の実体を組み立てる。
+    /// 個数か前回値の範囲が合わなければ `Err`。
+    pub(crate) fn batch_instances<'a>(
         &self,
-        nodes: Vec<Node>,
-        recs: impl ExactSizeIterator<Item = RowRec>,
+        mut nodes: impl ExactSizeIterator<Item = Node>,
+        recs: impl ExactSizeIterator<Item = RowPrev<'a>>,
         out: &mut Vec<TemplateInstance>,
     ) -> Result<(), JsValue> {
         let count = || err("template: batch node count mismatch");
         if nodes.len() != recs.len() * (self.template.bindings().len() + 1) {
             return Err(count());
         }
-        let mut nodes = nodes.into_iter();
         for rec in recs {
             let root = nodes.next().ok_or_else(count)?.unchecked_into::<Element>();
-            let (prev_buf, spans) = rec.into_prev();
+            let (prev_buf, spans) = rec.into_prev().map_err(|_| mismatch())?;
             let mut slots = Vec::with_capacity(spans.len());
             for prev in spans {
                 slots.push(Slot {
@@ -301,7 +316,7 @@ impl ParsedTemplate {
             slots,
             prev_buf,
             slot: Some(slot),
-            child: Some(list),
+            child: Some(Box::new(list)),
         }))
     }
 
@@ -473,7 +488,8 @@ pub struct TemplateInstance {
     /// 子一覧の置き場の要素（雛形が `rows` を持つとき）。
     slot: Option<Element>,
     /// 置き場を所有する子一覧。行を並べ替えても付いて動くよう、行の実体が持つ。
-    child: Option<TemplateList>,
+    /// 子一覧を持たない行の実体を小さくするため、間接参照にする。
+    child: Option<Box<TemplateList>>,
 }
 
 impl TemplateInstance {
@@ -489,7 +505,7 @@ impl TemplateInstance {
 
     /// 子一覧（`update_children` の後、または入れ子の採用で作られる）。
     pub fn child_list(&self) -> Option<&TemplateList> {
-        self.child.as_ref()
+        self.child.as_deref()
     }
 
     /// 置き場の子一覧のキー列を揃え、各子の行について `fill(新しい位置, 行)` をちょうど 1 回呼ぶ。
@@ -519,7 +535,7 @@ impl TemplateInstance {
         TemplateList::check_keys(keys).map_err(TemplateListError::Key)?;
         let list = self
             .child
-            .get_or_insert_with(|| TemplateList::new(slot, child.clone()));
+            .get_or_insert_with(|| Box::new(TemplateList::new(slot, child.clone())));
         if !list.uses_template(child) {
             return Err(TemplateListError::Dom(err(
                 "template: child template changed",
@@ -638,6 +654,7 @@ fn sync_input_value(el: &web_sys::Element, name: &str, value: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::{is_attr_write_rejected, ParsedTemplate};
+    use crate::row_record::RunRec;
     use fandhe_frontend_core::{template, Template};
     use wasm_bindgen_test::*;
 
@@ -675,6 +692,33 @@ mod tests {
             assert!(p.resolve_all(&root).is_err(), "{html}");
         }
         assert!(p.resolve_all(&el(&doc, "<p>x</p><a>y</a>")).is_ok());
+    }
+
+    #[wasm_bindgen_test]
+    fn batch_instances_rejects_wrong_node_counts_before_taking_any() {
+        const ROW: Template = template!("li"[("b"[text])("i"[text])]);
+        let doc = web_sys::window().unwrap().document().unwrap();
+        let p = ParsedTemplate::new(&doc, ROW).unwrap();
+        let mut rec = RunRec::new(p.template().bindings(), 2, 1024);
+        rec.end_row().unwrap();
+        rec.end_row().unwrap();
+        let chunks = rec.finish().unwrap();
+        assert_eq!((chunks.len(), chunks[0].rows().len()), (1, 2));
+        for (count, ok) in [(0, false), (5, false), (6, true), (7, false), (9, false)] {
+            let mut taken = 0;
+            let mut out = Vec::new();
+            let nodes = (0..count).map(|_| {
+                taken += 1;
+                doc.create_text_node("").into()
+            });
+            assert_eq!(
+                p.batch_instances(nodes, chunks[0].rows(), &mut out).is_ok(),
+                ok,
+                "{count}"
+            );
+            let want = if ok { (6, 2) } else { (0, 0) };
+            assert_eq!((taken, out.len()), want, "{count}");
+        }
     }
 
     #[wasm_bindgen_test]

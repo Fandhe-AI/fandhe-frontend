@@ -6,6 +6,7 @@
 
 use crate::key_list::KeyList;
 use fandhe_frontend_core::keyed::{KeyedListError, MAX_KEYED_LIST_ITEMS, MAX_KEYED_LIST_KEY_BYTES};
+use std::cmp::Ordering;
 use std::ops::Range;
 
 /// 行ハンドル。`Old(j)` は前回の j 番目、`New(i)` は今回の i 番目に作った行。
@@ -43,10 +44,29 @@ fn total_key_bytes(lens: impl IntoIterator<Item = usize>) -> usize {
     lens.into_iter().fold(0usize, usize::saturating_add)
 }
 
+/// 空でないキーが「長さ → バイト列」の順で厳密に増加していれば `true`（空列も `true`）。
+///
+/// 先頭は空文字と比べる。厳密な増加なら空キーも同じキーの 2 度目も現れないので、`true` は空キーなし・重複なしを意味する。
+/// `false` は「この走査では決められない」だけを意味し、不正とは限らない。
+fn is_strictly_increasing<K: AsRef<str>>(keys: &[K]) -> bool {
+    let mut prev = "";
+    keys.iter().all(|k| {
+        let key = k.as_ref();
+        let up = match prev.len().cmp(&key.len()) {
+            Ordering::Less => true,
+            Ordering::Equal => prev < key,
+            Ordering::Greater => false,
+        };
+        prev = key;
+        up
+    })
+}
+
 /// 新しいキー列の件数・総バイト数・空キー・重複を検証する。
 ///
 /// 上限 → 空キー → 重複キーの順で `Err` を返す。
 /// 走査順で最初に該当した位置が対象で、同じ位置なら空キーが先。
+/// 連番のように増加する列は 1 回の走査で合格にし、それ以外は整列して重複を探す（結果は同じ）。
 pub(crate) fn validate_keys<K: AsRef<str>>(keys: &[K]) -> Result<(), KeyedListError> {
     if keys.len() > MAX_KEYED_LIST_ITEMS {
         return Err(KeyedListError::TooManyItems { count: keys.len() });
@@ -54,6 +74,9 @@ pub(crate) fn validate_keys<K: AsRef<str>>(keys: &[K]) -> Result<(), KeyedListEr
     let total_bytes = total_key_bytes(keys.iter().map(|k| k.as_ref().len()));
     if total_bytes > MAX_KEYED_LIST_KEY_BYTES {
         return Err(KeyedListError::KeyBytesExceeded { total_bytes });
+    }
+    if is_strictly_increasing(keys) {
+        return Ok(());
     }
     let empty = keys.iter().position(|k| k.as_ref().is_empty());
     let mut sorted: Vec<(&str, usize)> = keys
@@ -557,6 +580,189 @@ mod tests {
                 .collect();
             assert_eq!(validate_keys(&ks), oracle(&ks), "{ks:?}");
         }
+    }
+
+    /// 近道を持たない検証（整列だけで判定する版）。近道を足しても結果が変わらないことの比較相手。
+    fn sorted_only(keys: &[String]) -> Result<(), KeyedListError> {
+        if keys.len() > MAX_KEYED_LIST_ITEMS {
+            return Err(KeyedListError::TooManyItems { count: keys.len() });
+        }
+        let total_bytes = total_key_bytes(keys.iter().map(String::len));
+        if total_bytes > MAX_KEYED_LIST_KEY_BYTES {
+            return Err(KeyedListError::KeyBytesExceeded { total_bytes });
+        }
+        let empty = keys.iter().position(String::is_empty);
+        let mut sorted: Vec<(&str, usize)> = keys
+            .iter()
+            .enumerate()
+            .filter(|(_, k)| !k.is_empty())
+            .map(|(i, k)| (k.as_str(), i))
+            .collect();
+        sorted.sort_unstable();
+        let duplicate = sorted
+            .windows(2)
+            .filter(|w| w[0].0 == w[1].0)
+            .map(|w| (w[0].1, w[1].1))
+            .min_by_key(|&(_, second)| second);
+        match (empty, duplicate) {
+            (Some(index), Some((_, second))) if index <= second => {
+                Err(KeyedListError::EmptyKey { index })
+            }
+            (_, Some((first_index, duplicate_index))) => Err(KeyedListError::DuplicateKey {
+                first_index,
+                duplicate_index,
+            }),
+            (Some(index), None) => Err(KeyedListError::EmptyKey { index }),
+            (None, None) => Ok(()),
+        }
+    }
+
+    fn owned(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// 検証・整列だけの版・仕様の参照実装が同じ結果になることを確かめ、その結果を返す。
+    fn check(ks: &[String]) -> Result<(), KeyedListError> {
+        let got = validate_keys(ks);
+        assert_eq!(got, sorted_only(ks), "{ks:?}");
+        assert_eq!(got, oracle(ks), "{ks:?}");
+        got
+    }
+
+    #[test]
+    fn increasing_keys_take_the_shortcut() {
+        let seq: Vec<String> = (0..1000).map(|i| i.to_string()).collect();
+        assert!(is_strictly_increasing(&seq));
+        assert_eq!(check(&seq), Ok(()));
+        for ks in [
+            &[][..],
+            &["a"],
+            &["9", "10"],
+            &["b", "aa", "ab", "aaa"],
+            &["z", "é", "日", "\u{1F600}"],
+        ] {
+            assert!(is_strictly_increasing(&owned(ks)), "{ks:?}");
+            assert_eq!(check(&owned(ks)), Ok(()), "{ks:?}");
+        }
+    }
+
+    #[test]
+    fn keys_off_the_shortcut_keep_the_sorted_result() {
+        let dup = |first_index, duplicate_index| {
+            Err(KeyedListError::DuplicateKey {
+                first_index,
+                duplicate_index,
+            })
+        };
+        let empty = |index| Err(KeyedListError::EmptyKey { index });
+        for (ks, want) in [
+            // 重複: 隣接・離れた位置・末尾・3 回。
+            (&["1", "2", "2", "3"][..], dup(1, 2)),
+            (&["1", "2", "3", "10", "2"], dup(1, 4)),
+            (&["1", "1"], dup(0, 1)),
+            (&["5", "5", "5"], dup(0, 1)),
+            // 2 組ある重複は、2 つ目の出現が早い組。
+            (&["a", "b", "b", "a"], dup(1, 2)),
+            // 空キー: 先頭・途中・末尾・空キーだけ・空キーどうし。
+            (&["", "1", "2"], empty(0)),
+            (&["1", "", "2"], empty(1)),
+            (&["1", "2", ""], empty(2)),
+            (&[""], empty(0)),
+            (&["", ""], empty(0)),
+            // 空キーと重複は、先に該当した方。
+            (&["1", "1", ""], dup(0, 1)),
+            (&["1", "", "1"], empty(1)),
+            // 重複なしで増加していない列: 逆順・長さだけ減る・同じ長さで減る。
+            (&["3", "2", "1"], Ok(())),
+            (&["aaa", "aa", "a"], Ok(())),
+            (&["10", "9"], Ok(())),
+            (&["ab", "aa"], Ok(())),
+        ] {
+            let ks = owned(ks);
+            assert!(!is_strictly_increasing(&ks), "{ks:?}");
+            assert_eq!(check(&ks), want, "{ks:?}");
+        }
+        // 長さだけ違うキーの増加と逆順。
+        let mut lens: Vec<String> = (1..200).map(|n| "a".repeat(n)).collect();
+        assert!(is_strictly_increasing(&lens));
+        assert_eq!(check(&lens), Ok(()));
+        lens.reverse();
+        assert!(!is_strictly_increasing(&lens));
+        assert_eq!(check(&lens), Ok(()));
+    }
+
+    #[test]
+    fn limits_come_before_the_shortcut() {
+        // どちらも厳密に増加する列だが、上限の検査が先に落とす。
+        let many: Vec<String> = (0..MAX_KEYED_LIST_ITEMS + 1)
+            .map(|i| i.to_string())
+            .collect();
+        assert!(is_strictly_increasing(&many));
+        assert_eq!(
+            check(&many),
+            Err(KeyedListError::TooManyItems { count: many.len() })
+        );
+        assert_eq!(check(&many[..MAX_KEYED_LIST_ITEMS]), Ok(()));
+        let half = MAX_KEYED_LIST_KEY_BYTES / 2;
+        let exact = vec![
+            "x".repeat(half),
+            "y".repeat(MAX_KEYED_LIST_KEY_BYTES - half),
+        ];
+        assert_eq!(validate_keys(&exact), Ok(()));
+        let over = vec![
+            "x".repeat(half),
+            "y".repeat(MAX_KEYED_LIST_KEY_BYTES - half + 1),
+        ];
+        assert!(is_strictly_increasing(&over));
+        assert_eq!(
+            validate_keys(&over),
+            Err(KeyedListError::KeyBytesExceeded {
+                total_bytes: MAX_KEYED_LIST_KEY_BYTES + 1
+            })
+        );
+    }
+
+    #[test]
+    fn random_sequences_match_the_sorted_only_validation() {
+        let mut rng = Rng(0xd1b5_4a32_d192_ed03);
+        let mut at = |n: usize| (rng.next() % n.max(1) as u64) as usize;
+        let (mut fast, mut slow, mut failed) = (0, 0, 0);
+        for case in 0..20_000 {
+            // 増加列を作り、0〜2 か所だけ崩す。
+            let start = at(120);
+            let mut ks: Vec<String> = (start..start + at(24))
+                .map(|i| match case % 3 {
+                    0 => i.to_string(),
+                    1 => format!("日{i}"),
+                    _ => "k".repeat(i % 40 + 1),
+                })
+                .collect();
+            for _ in 0..at(3) {
+                let (i, j) = (at(ks.len()), at(ks.len()));
+                match at(6) {
+                    _ if ks.is_empty() => {}
+                    0 => ks.swap(i, j),
+                    1 => ks[i] = String::new(),
+                    2 => ks[i] = ks[j].clone(),
+                    3 => ks.insert(i, ks[j].clone()),
+                    4 => ks.reverse(),
+                    _ => ks[i].push('0'),
+                }
+            }
+            let result = check(&ks);
+            if is_strictly_increasing(&ks) {
+                assert_eq!(result, Ok(()), "{ks:?}");
+                fast += 1;
+            } else {
+                slow += 1;
+            }
+            failed += usize::from(result.is_err());
+        }
+        // 近道・整列・失敗のどれも十分な回数を通っていること。
+        assert!(
+            fast > 1000 && slow > 1000 && failed > 1000,
+            "{fast} {slow} {failed}"
+        );
     }
 
     #[test]

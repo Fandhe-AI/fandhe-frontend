@@ -6,7 +6,9 @@
 #![cfg(target_arch = "wasm32")]
 
 use fandhe_frontend_core::{template, Template};
-use fandhe_frontend_wasm_client::{ParsedTemplate, RowRecord, TemplateInstance, TemplateList};
+use fandhe_frontend_wasm_client::{
+    ParsedTemplate, RowRecord, TemplateInstance, TemplateList, TemplateListError,
+};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
@@ -17,14 +19,17 @@ wasm_bindgen_test_configure!(run_in_browser);
 
 const ROW: Template = template!("li"[("b"[text])("i"[text])]);
 
-// 一括の経路（`fw_build_rows` から呼ばれた複製）の行数だけを数える。失敗しても必ず元へ戻す。
+// 一括の経路（`fw_build_rows` から呼ばれた複製）の行数だけを数える。行は `li` の複製か、`li` を並べた
+// fragment の複製で作られる。失敗しても必ず元へ戻す。
 #[wasm_bindgen(inline_js = r#"
 const real = Node.prototype.cloneNode;
 export function count_batched(f) {
   let n = 0;
   Node.prototype.cloneNode = function (deep) {
-    if (this.localName === "li" && new Error().stack.includes("fw_build_rows")) n += 1;
-    return real.call(this, deep);
+    const out = real.call(this, deep);
+    const made = out.nodeType === 11 ? [...out.childNodes] : [out];
+    if (new Error().stack.includes("fw_build_rows")) n += made.filter((r) => r.localName === "li").length;
+    return out;
   };
   try {
     f();
@@ -196,5 +201,57 @@ fn batched_and_one_by_one_updates_agree_on_dom_and_prev_values() {
         assert_eq!(a.dom, b.dom, "step {i}");
         assert_eq!(a.writes, b.writes, "step {i}");
         assert_eq!((a.steady, b.steady), (0, 0), "step {i}");
+    }
+}
+
+/// 空からの作成の途中で値の書き込みが失敗したら、一覧もコンテナも空のままで、次の更新で作り直せる。
+#[wasm_bindgen_test]
+fn failure_while_creating_from_empty_leaves_nothing_and_recovers() {
+    let document = doc();
+    // 1 行だけ（直接挿入）と 3 行（fragment・一括）。失敗は最後の行で起こす。
+    for keys in [&["a"][..], &["a", "b", "c"]] {
+        for batched in [false, true] {
+            let container = document.create_element("ul").unwrap();
+            let parsed = ParsedTemplate::new(&document, ROW).unwrap();
+            let mut list = TemplateList::new(container.clone(), parsed);
+            let last = keys.len() - 1;
+            let boom = || Err(JsValue::from_str("boom"));
+            let (mut fill, mut rec) = (filler(keys, 0), recorder(keys, 0));
+            let fail_fill = |i: usize, row: &mut TemplateInstance| {
+                fill(i, row)?;
+                if i == last {
+                    boom()
+                } else {
+                    Ok(())
+                }
+            };
+            let result = if batched {
+                list.update_batched(&document, keys, fail_fill, |i, row| {
+                    rec(i, row)?;
+                    if i == last {
+                        boom()
+                    } else {
+                        Ok(())
+                    }
+                })
+            } else {
+                list.update(&document, keys, fail_fill)
+            };
+            assert!(matches!(result, Err(TemplateListError::Dom(_))));
+            assert_eq!((list.len(), list.keys().len()), (0, 0));
+            assert_eq!(container.child_nodes().length(), 0);
+
+            list.update_batched(&document, keys, filler(keys, 0), recorder(keys, 0))
+                .unwrap();
+            let want: Vec<(String, String)> = keys
+                .iter()
+                .map(|k| (val(k, 0, 0).unwrap(), val(k, 1, 0).unwrap()))
+                .collect();
+            assert_eq!(dom(&container), want);
+            assert!(list.rows().iter().zip(keys).enumerate().all(|(i, (r, k))| {
+                list.keys().get(i) == Some(*k)
+                    && container.children().item(i as u32).as_ref() == Some(r.root())
+            }));
+        }
     }
 }

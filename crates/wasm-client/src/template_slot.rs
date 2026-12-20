@@ -52,6 +52,13 @@ pub(crate) struct Span {
     len: u32,
 }
 
+impl Span {
+    /// `start` から `len` バイトの範囲。指す先が正しいかは、読むときに確かめる。
+    pub(crate) fn new(start: u32, len: u32) -> Self {
+        Self { start, len }
+    }
+}
+
 /// 前回値バッファの不整合（範囲外・文字境界違反・`u32` 超過）。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct PrevMismatch;
@@ -158,15 +165,6 @@ pub(crate) fn set_prev<S: SpanSlot>(
         }
     }
     Ok(())
-}
-
-/// `next` を末尾へ足し、その範囲を返す。行の値をまとめて記録するときの前回値の作成に使う。
-pub(crate) fn append_prev(buf: &mut String, next: &str) -> Result<Span, PrevMismatch> {
-    let start = u32::try_from(buf.len()).map_err(|_| PrevMismatch)?;
-    let len = u32::try_from(next.len()).map_err(|_| PrevMismatch)?;
-    start.checked_add(len).ok_or(PrevMismatch)?;
-    buf.push_str(next);
-    Ok(Span { start, len })
 }
 
 /// `idx` の前回値を取り除く（`None` にする）。
