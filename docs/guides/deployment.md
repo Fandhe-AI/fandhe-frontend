@@ -15,8 +15,9 @@ fandhe-frontend の配布形態は主に 2 通りです。
 
 ## wasm の preload（dist-server、自動）
 
-`fandhe-frontend-dist-server` 0.10.0 以降は、wasm を出荷しているビルドで hydrate script を参照する 200 の HTML ページに `Link` ヘッダを付けます。glue JS の `modulepreload` と wasm の `preload`（`crossorigin` 付き）で、wasm の取得を JS の評価と並行に始めます。設定は不要で、本文は変わりません。
+`fandhe-frontend-dist-server` 0.10.0 以降は、wasm を出荷しているビルドで hydrate script を参照する 200 の HTML ページに `Link` ヘッダを付けます。glue JS の `modulepreload`、glue が import する `snippets/<crate>-<hash>/inline<n>.js` の `modulepreload`（ビルド時に glue の import から作る固定値。無いビルドでは出ない）、wasm の `preload`（`crossorigin` 付き）で、wasm と snippet の取得を JS の評価と並行に始めます。設定は不要で、本文は変わりません。
 
+- 静的ホスティングへ置くときは、`static/wasm/` を `snippets/` を含めて出力先ごと丸ごと配置します（`ssg::missing_hydrate_dependencies` が glue の import 先の不足も検出します）
 - URL は `/static/wasm/...` の論理パスのままです（ハッシュ付き URL にすると glue の取得と一致せず二重取得になります）
 - 同一オリジンのみのため、`default-src 'self'` 等の CSP でも許可されます
 - wasm を出荷しないビルド（`FANDHE_FRONTEND_WASM_BUILD=0` 等）や hydrate script のないページには付きません

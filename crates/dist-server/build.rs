@@ -42,6 +42,10 @@ mod wasm_stage_cache;
 #[path = "src/asset_hash.rs"]
 mod asset_hash;
 
+// glue が import する snippet の `Link` 先読み断片（ランタイムと同一ソース）。
+#[path = "src/snippet_preload.rs"]
+mod snippet_preload;
+
 // 強い ETag の生成規則（ランタイムと同一ソース）。判定側の関数は build.rs では使わない。
 #[allow(dead_code)]
 #[path = "src/etag.rs"]
@@ -157,6 +161,9 @@ fn main() {
              (/static/wasm/* will not be embedded or served)"
         );
     }
+
+    // `Link` ヘッダへ足す snippet の先読み断片。wasm を出荷しない・snippet が 0 件のビルドでも空で必ず書く。
+    write_snippet_preload_fragment(&entries, &out_dir);
 
     // 生成物の並び順を実行間で安定させる（テーブルの diff が無意味に揺れない
     // ようにするため。lookup 自体は線形走査で順不同でも正しく動く）。
@@ -547,6 +554,23 @@ fn run_wasm_stage(workspace_root: &Path, out_dir: &Path) -> Result<Vec<(String, 
         })
         .collect();
     Ok(entries)
+}
+
+/// glue の `snippets/...` import から `Link` 先読みの断片を作り `OUT_DIR/snippet_preload_fragment.txt` へ書く。
+/// 埋め込み対象（`entries`）に実在する snippet だけを入れる。glue が無い・読めない場合は空。
+fn write_snippet_preload_fragment(entries: &[(String, PathBuf)], out_dir: &Path) {
+    const GLUE_URL: &str = "/static/wasm/fandhe_frontend_wasm_full.js";
+    let glue = entries
+        .iter()
+        .find(|(url, _)| url == GLUE_URL)
+        .and_then(|(_, path)| fs::read_to_string(path).ok())
+        .unwrap_or_default();
+    let urls = snippet_preload::snippet_urls(&glue, |url| entries.iter().any(|(u, _)| u == url));
+    fs::write(
+        out_dir.join("snippet_preload_fragment.txt"),
+        snippet_preload::link_fragment(&urls),
+    )
+    .expect("write OUT_DIR/snippet_preload_fragment.txt");
 }
 
 /// ワークスペースの `Cargo.lock` を std の文字列処理でパースし、解決済みの
