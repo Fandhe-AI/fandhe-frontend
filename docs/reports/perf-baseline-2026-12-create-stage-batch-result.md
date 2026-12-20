@@ -134,6 +134,7 @@ op 差（マーク構成どうし）への寄与（fandhe − vanilla）。「�
 - 静かさ: `quiet.log` は 298 行（busy 112、quiet 186）。ビルド前は busy 2・quiet 17、試行前は試行 1 が busy 1・quiet 10、試行 2 が busy 19・quiet 29、試行 3 が busy 0・quiet 10。ラン直前の確認（最大 120 秒、静かになるまで再確認）は busy 90・quiet 120 で、どのランも静かに戻ってから採った。busy の当たりは `other-uid` の spike、`same-uid` の spike、load の 3 種
 - 無効ラン・捨てたラウンドは 0 件。`events.log` の 143 行のうち `RUN` は 120 行（8 構成 × 5 ラウンド × 3 セッション）で、すべて `rc=0`。それ以外の 23 行に `INVALID`・`ROUND_DISCARD`・`ROUND_RETRY`・`SESSION_DISCARD`・`SESSION_ABORT`・`UNVERIFIED`・`GATE_ABORT` は無い（grep で確かめた）。`agg/` の構成別 JSONL は各 15 行
 - 手元で `batch-stage.mjs --dir` を `agg/` に再実行し、計測機の `batch-stage.md`（6,066 バイト）と差が無いことを確かめた
+- 計測の後に `batch-stage.mjs` の `readiness` を 1 か所直した（4 構成のラン数が揃わない入力で例外になるのを防ぎ、最小の件数で計算する。PR #4597 のレビュー指摘）。判定の式と定数は変えていない。本計測は 4 構成とも 15 件で、直した後の出力も計測機の `batch-stage.md` とバイト単位で同じ
 
 ## 67.10 減らせる候補（#4591）
 

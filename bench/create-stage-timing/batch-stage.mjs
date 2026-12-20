@@ -113,7 +113,7 @@ export function readiness({ fb, fm, vb, vm }) {
   if (n < MIN_N) reasons.push(`n = ${n} が規則の最小（${MIN_N}）に届かない`);
   const g = gap(fb, vb, opMean, MIN_OP_GAP_MS);
   if (!g.reproduced) reasons.push("op 差（fandhe-base − vanilla-base）が再現しない");
-  const eff = pairDiffs(fm, vm, opMean).map((x, k) => x - (opMean(fb[k]) - opMean(vb[k])));
+  const eff = pairDiffs(fm.slice(0, n), vm, opMean).map((x, k) => x - (opMean(fb[k]) - opMean(vb[k])));
   const marks = { effect: summarize(eff), tol: MARK_GAP_TOL_MS };
   if (eff.length > 0 && Math.abs(marks.effect.median) > MARK_GAP_TOL_MS) reasons.push(`マークが op 差を ${fmt(marks.effect.median)} ms 変える（許容 ${MARK_GAP_TOL_MS}）`);
   return { ok: reasons.length === 0, reasons, n, gap: g, marks };

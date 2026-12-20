@@ -59,6 +59,13 @@ const good = () => ({ fb: rep(plain(0.91)), fm: rep(fandhe()), vb: rep(plain(0.5
 assert.ok(readiness(good()).ok);
 assert.ok(!readiness({ ...good(), fb: rep(plain(0.91), 9), fm: rep(fandhe(), 9), vb: rep(plain(0.56), 9), vm: rep(vanilla(), 9) }).ok);
 assert.ok(!readiness({ ...good(), fb: rep(plain(0.56)) }).ok, "差が再現しない");
+for (const key of ["fb", "fm", "vb", "vm"]) {
+  const uneven = good();
+  uneven[key] = uneven[key].slice(0, -1);
+  const r = readiness(uneven);
+  assert.equal(r.n, good()[key].length - 1, `${key} だけ短い入力は最小長で判定する`);
+  assert.ok(Number.isFinite(r.marks.effect.median));
+}
 const shifted = readiness({ ...good(), fb: rep(plain(0.91 + 2 * MARK_GAP_TOL_MS)) });
 assert.ok(shifted.reasons.some((x) => x.includes("マーク")), "マークが op 差を許容より変える");
 
