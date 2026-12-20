@@ -30,6 +30,9 @@ use std::fs;
 ///   アプリ側 JS グルー参照実装（REQ-11 受け入れ基準 3、イシュー #156）
 /// - `static/hydrate.js`: `page_shell` が参照する `wire_hydrate` 起動グルー（イシュー #4260）
 ///
+/// 数えるのはアプリ側のグルーだけで、フレームワークが `#[wasm_bindgen(inline_js = ...)]` で
+/// 持つ JS（`wasm-client` の `fw_build_rows`、イシュー #4582）は対象に含めない（オーナー判断）。
+///
 /// 将来的に他のグルー JS へ対象を広げる場合は、勝手に追加せず別イシューとして
 /// 提案すること（`out-of-scope-tracking.md`）。
 pub const LOC_CHECK_TARGETS: &[&str] = &[
