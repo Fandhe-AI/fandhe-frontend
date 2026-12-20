@@ -58,6 +58,7 @@
 | §66 導入〜§66.6 | Phase 19 の後の main での create・update・clear・payload の再判定と #4181 全体の判定（#4577。create 6.3 対 vanilla 5.8 ms と clear は不合格、update は合格（同率）、payload 39,544 B は合格（増加あり）。#4181 は未達） | [`perf-baseline-2026-12-phase19-rejudge.md`](perf-baseline-2026-12-phase19-rejudge.md) |
 | §66.7〜§66.9 | 同・残る差・環境と再現手順・限界 | [`perf-baseline-2026-12-phase19-rejudge-limits.md`](perf-baseline-2026-12-phase19-rejudge-limits.md) |
 | §68 | create の後の GC の重なりが続いているかの確認（#4592 の段階 1。layout の差 0.169 ms と GC が重なる反復の割合の差 29.0 pt が残り、続いている。原因の確保の特定〔段階 2〕は未実施） | [`perf-baseline-2026-12-create-marking-cause.md`](perf-baseline-2026-12-create-marking-cause.md) |
+| §68.10〜§68.19 | 同・段階 2 の規則（確保の棚卸し、外す・足す構成、検出力と計測時間、対比 8 つと Holm、結論の表。計測前に固定） | [`perf-baseline-2026-12-create-marking-stage2.md`](perf-baseline-2026-12-create-marking-stage2.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 

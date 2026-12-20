@@ -117,3 +117,4 @@ bash bench/create-marking/session.sh <出力ディレクトリ>
 - 2 構成のビルドの sha256 は各セッションの前後で一致した。`vanilla-base` は §64 と同じ値である
 - 手元機で `agg/` から集計し直し、計測機の `marking-cause.md` と一致した
 - 生データは `docs/reports/assets/create-marking-cause-4592/` に置く（trace 本体と `raw/` は置かない）
+- 段階 2 の詳細は計測の前に別ファイルで固定した（[`perf-baseline-2026-12-create-marking-stage2.md`](perf-baseline-2026-12-create-marking-stage2.md)、§68.10 以降）。§68.5 の骨子は変えていない
