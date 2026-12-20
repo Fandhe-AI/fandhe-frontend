@@ -2,7 +2,7 @@
 
 本ファイルは [`perf-baseline-2026-12.md`](perf-baseline-2026-12.md) の分割先で、§69 を収める。他の節の所在は同ファイルの索引で引く。
 
-**状態: 計測は未実施。この版は判定規則（69.4）を計測の前に固定したもので、結果（69.5）は空の骨組みである。** 規則を固定したコミットより後に、規則を変えない。
+**状態: 計測済み（2026-12-20、3 セッション、n=15）。判定は `confirmed`（69.5）。** 判定規則（69.4）は計測の前に固定したもので、固定したコミット（`25305603`）より後に変えていない。
 
 ## 69. 行の一括生成の効果を、配布物に近い wasm で確かめる（#4593）
 
@@ -122,30 +122,67 @@
 
 ### 69.5 結果
 
-**計測は未実施。** 計測機で `session.sh` を 1 回起動して採る（69.7）。結果はこの節へ追記し、69.4 は変えない。
+**判定は `confirmed`（規則 1・2 を満たし、規則 3・4 に当たらない）。** 3 セッション、n=15。出典は `assets/batch-dist-effect-4593/agg/judge.md`（手元で `judge.mjs` を回し直して一致を確かめた。69.8）。規則は 69.4 のまま変えていない。
 
 | 項目 | 値 |
 |---|---|
-| 計測コミット・BASE の sha | 未実施 |
-| 環境（機種・Chrome・rustc・node・wasm-bindgen・wasm-opt） | 未実施 |
-| セッションの時刻・間隔・無効ラン | 未実施 |
-| ビルドの sha256（セッションの前後の一致） | 未実施 |
+| 計測コミット・BASE の sha | 計測コミット `25305603`（道具と判定規則）。BASE `ab1e135bdca3424bab639ecc7e92a49b43f8e1f2`（wasm-client 0.15.0・wasm-full 0.62.0） |
+| 環境 | Chrome 155.0.8059.80、wasm-bindgen 0.2.127、wasm-opt 116（規則で固定）。rustc はコミット `0ef1bc386`（wasm に残ったパスより。§68 の記録の `rustc 1.100.0 (0ef1bc386 …)` と同じ）。機種・OS・node の版は本計測の出力に残っていない（`assets/batch-dist-effect-4593/env.txt`。同日の §68 の記録は Apple M4・macOS 27.0.1・node v24.21.0） |
+| セッション | 試行 1〜3 がすべて有効（2026-12-20 21:22〜21:30、21:56〜22:05、22:32〜22:40）。間隔は終わりから次の開始まで 25 分 44 秒と 26 分 44 秒 |
+| 無効ラン | 0。45 ラン（3 セッション × 5 ラウンド × 3 構成）× 2 系列の 90 件がすべて有効で、やり直し・ラウンドの破棄も 0 |
+| ビルドの sha256 | 各セッションの前後 6 回とも一致。batch と batch-aa は同じ値（`af7686fe2c43`…。版数の印は `meta.json` にあり、sha の対象外）、rowwise だけ違う（`a53094a819a6`…）。全値は `build-sha.txt` |
 
-| 比較（差 d = rowwise − batch、正なら batch が速い） | 中央値 [範囲] ms | 正/負 | p | 規則 |
-|---|---|---|---|---|
-| create_op | 未実施 | | | 1 |
-| create（op + layout） | 未実施 | | | 2（セッション中央値の符号を含む） |
-| A/A create_op・create（batch-aa − batch） | 未実施 | | | 0 |
+**判定に使う値（create、d = rowwise − batch。正なら batch が速い）**
 
-| 非退行（batch − rowwise、正なら batch が遅い） | op 中央値 [範囲] ms | op p | total 中央値 [範囲] ms | total p | A/A の読み | 規則 |
+| 比較 | 中央値 [範囲] ms | 正/負 | p | 閾値 | 規則 |
+|---|---|---|---|---|---|
+| create_op | 0.434 [0.411, 0.451] | 15/0 | 0.0001 | 0.014 | 1 を満たす |
+| create（op + layout） | 0.427 [0.276, 0.528] | 15/0 | 0.0001 | 0.05 | 2 を満たす。セッションごとの中央値は 0.465・0.464・0.422 で、すべて正 |
+| A/A create_op（batch-aa − batch） | -0.002 [-0.026, 0.008] | 5/10 | 0.3018 | 0.014 | 0: 有意でない |
+| A/A create（batch-aa − batch） | 0.003 [-0.114, 0.067] | 8/7 | 1.0000 | 0.05 | 0: 有意でない |
+
+**非退行（batch − rowwise。正なら batch が遅い）**
+
+| 操作 | op 中央値 [範囲] ms | op p | total 中央値 [範囲] ms | total p | A/A（batch-aa − batch） | 規則 |
 |---|---|---|---|---|---|---|
-| update（mount） | 未実施 | | | | | 3 |
-| clear（mount） | 未実施 | | | | | 3 |
-| update（引き継いだ行） | 未実施 | | | | | 4 |
+| update（mount） | 0.001 [-0.003, 0.003] | 0.1185 | 0.007 [-0.053, 0.035] | 0.3018 | 当たらない（op -0.000、total -0.013） | 3: 当たらない |
+| clear（mount） | -0.002 [-0.013, 0.002] | 0.3018 | -0.003 [-0.014, 0.002] | 0.3018 | 当たらない（op 0.000、total 0.001） | 3: 当たらない |
+| update（引き継いだ行） | 0.000 [-0.015, 0.002] | 1.0000 | 0.002 [-0.012, 0.021] | 1.0000 | 当たらない（op 0.000、total 0.003） | 4: 変わらない |
 
-- payload（gzip B、batch / rowwise）: 未実施（規則 5）
-- 安全面（69.3）: 未実施（規則 6）
-- 判定: 未実施
+どの操作も、遅い向きにも速い向きにも、有意かつ閾値以上の差は無い。A/A も当たらないので、「判定なし」にした操作は無い。
+
+| 規則 | 結果 |
+|---|---|
+| 5 payload（記録だけ。gzip B） | 3 構成の合計は batch 113,836・batch-aa 113,836・rowwise 113,874（差 -38）。wasm の gzip は 107,252 と 107,290。raw は 242,269 と 242,334 |
+| 6 安全面 | 合格（69.3 の確認がすべて通った。下） |
+
+**安全面（69.3。計測の前にビルド直後の確認を 1 回通した）**
+
+- 配布する wasm: `bench_*`・`side_hydrate` の公開名が 7 件、`addEventListener` の import が 2 件、`fw_build_rows` の import が 1 件残る（公開 25・import 140）。3 構成とも同じ。関数名つきの wasm に `apply_with` が `Bench` 7・`Side` 4（ほかに `AppState` 8）、`insert_new_run` が `Bench`・`Side` に 1 つずつある
+- Chrome 155.0.8059.80 で `problems` が空。一括の呼び出しは batch が create 1 回・`#side` の fill 1 回・引き継ぎページの clear → create 1 回、rowwise は各 0 回（引き継いだ行の `update`・`reset` は両方 0 回）。create 後・fill 後・引き継ぎ後・clear → create 後の DOM の sha256 が 2 構成で同じ。配線の実クリック、ノードが作り直されないこと、ラベルが文字として入ることも通った。短いラン（reps 3）の `rows_ok`・`escape_ok` も真。計測の 90 ランも `rows_ok`・`escape_ok` が真で、引き継いだ行の `adopted`（測定の前後）も真だった
+
+**参考値（判定に使わない）**
+
+| 項目 | 値 |
+|---|---|
+| create の layout（`layout_ms`）の rowwise − batch | -0.002 [-0.135, 0.077] ms、p=1.0000。layout には差が出ていない |
+| 保持率（§65.6 の値 0.416・0.438 ms に対する比） | create_op 1.04、create 0.98。別の日・別のアプリ・別の対の値と並べただけで、効果の増減は読まない |
+| 15 ラン × 構成の中央値（create の op / op + layout） | batch 0.940 / 6.394 ms、batch-aa 0.939 / 6.388 ms、rowwise 1.371 / 6.841 ms |
+| update の op / total | mount: batch 0.120 / 1.625 ms、rowwise 0.119 / 1.625 ms。引き継いだ行: batch 0.112 / 1.614 ms、rowwise 0.112 / 1.613 ms |
+
+**読み方**
+
+- 規則の読みどおり、ADR-4 の効果は配布物に近い wasm（配線・ハイドレーションの入口・更新箇所 2 型・配布する feature 集合）でも、この計測用アプリでは保たれた。§65.7 の「配布用の wasm は未検証」は、この範囲で解消する。§65 の節は書き換えない
+- create の差は op の中にあり、op + layout でも同じ大きさだった。layout の窓の差は有意でなかった（参考値）。op と layout の窓の中では、差が layout へ移った形は見えない。窓の外（GC など）は測っていない
+- 効果が出ない・退行する場合の原因の見立てと対応案（受け入れ条件）は、`confirmed` なので該当しない
+- **payload の gzip 113,836 B は、本計測用アプリの大きさである。§66 の fandhe の 39,544 B（`bench/csr/fandhe`）とは別のもので、比べない。** 内訳は次のとおり。
+
+| gzip B | bootstrap | glue | wasm | snippet | 合計 |
+|---|---|---|---|---|---|
+| 本アプリ（batch。`agg/sizes.md`） | 405 | 5,640 | 107,252 | 539 | 113,836 |
+| §66 の fandhe | 204 | 3,663 | 35,138 | 539 | 39,544 |
+
+  release 設定（opt-level s・LTO・codegen-units 1・panic abort・strip debuginfo）と、wasm-opt（pin の 116、`-Os --strip-debug --strip-producers`）は、両アプリの `Cargo.toml`・`build.sh` を読んで同じことを確かめた。違いは次の 3 点である。(1) `bench/csr/fandhe` は wasm-full を `default-features = false` で feature なしに使う。本アプリは dist-server が配布する `WASM_DIST_FEATURES` の 8 件（`wasm-bindgen-exports`・`headless-wiring`・`collapsible`・`dialog`・`popover`・`tooltip`・`position`・`action-keydown`）を有効にする。(2) 一覧の型を `Bench`・`Side` の 2 つ持つ。(3) `wire`・`hydrate` を実際に呼ぶ。配布する wasm の公開面は 25 の export と 140 の import である。**どの違いが何バイト増やしたかは測っていない。** 本計測の payload は batch と rowwise の差（-38 B）を見るためだけの記録である
 
 ### 69.6 限界
 
@@ -159,6 +196,9 @@
 - 生成コードはビルド先のパスでも変わる（§65.7）。判定は 1 回のビルドに対する結論で、ビルドし直したときに同じ差になるかは測らない
 - 製品の BASE は固定の sha で、本計測の間に main が進んでも測り直さない。`BDE_BASE` で別の sha を指定すると `rowwise.patch` が当たらないことがあり、`variants.sh check` が検出する
 - Chrome 1 種類・Apple Silicon 1 機種の結果で、他の環境への一般化はしない
+- 「規則 3・4 に当たらない」は、有意かつ閾値（op 0.005 ms・total 0.05 ms）以上の差が無いという意味で、差が 0 という意味ではない。閾値より小さい差は、この計測では読めない（update の total は対の範囲が -0.053〜0.035 ms と広く、符号検定は有意でなかった）
+- 計測したのは、この計測機・この Chrome（155.0.8059.80）・この計測用アプリ・1 回のビルドだけである。保持率 1.04・0.98 は別の日・別のアプリ・別の対との並べ書きで、効果が増えた・減ったとは読まない。他の機種・ブラウザ・利用者の実アプリへ一般化しない
+- 機種・OS・node の版は本計測の出力に残っていない（69.5）。同日の §68 の記録で補ったが、同じ計測機かどうかは出力からは確かめていない
 
 ### 69.7 再現手順
 
@@ -173,3 +213,11 @@ bash bench/batch-dist-effect/session.sh <出力ディレクトリ>   # 共有計
 
 3 セッションの構成の順は `BDE_PRINT_ORDER=1 bash bench/batch-dist-effect/session.sh <出力ディレクトリ>` で、計測せずに確かめられる。
 生データから判定を再現する場合は、`agg/` の JSONL を `judge.mjs` へ渡す（`--batch`・`--batch-aa`・`--rowwise`・`--h-batch`・`--h-batch-aa`・`--h-rowwise`・`--payload <batch>:<rowwise>`・`--safety ok`）。
+
+### 69.8 計測の経過
+
+- 規則を固定したコミットは `25305603`（道具は `3b9fa6d0`）。計測の後に 69.4 を変えていない（`25305603` の 69.4 の節と現在の節を切り出して `cmp` し、一致を確かめた）
+- `session.sh` を 1 回起動して終わった（終了コード 0）。流れは、静かさの待ち 14 分 24 秒 → ビルド（約 35 秒）→ ビルド直後の確認に合格 → 試行 1〜3 の順で、`events.log` に `DRIVE_DONE good=3 attempts=[1 2 3]` が残る。各試行の前後でビルドの sha256 が一致した（`SHA_OK` が 6 回）
+- 静かさの確認（`quiet.log`、167 行）は busy が 51 行、quiet が 116 行。busy のうち 8 行はセッション前の待ち（ビルド前 2・試行 1 前 2・試行 2 前 1・試行 3 前 3）、43 行はラン直前の確認である。ラン直前は 45 ラン中 40 ランで 1〜2 回 busy になり、3 標本の確認が静かになるまで待ってから走らせた。ラウンドを捨てたことはない（`ROUND_DISCARD`・`ROUND_RETRY`・`INVALID` が 0）。busy の当たりはすべて CPU のスパイク（`quiet.log` の other-uid が 58 件、same-uid が 7 件）で、原因のプロセスは記録していない
+- 手元（計測機でない開発機）で、`agg/` の JSONL を `judge.mjs` へ渡して判定を作り直し（`--payload 113836:113874 --safety ok`）、計測機の `judge.md` と `diff` で一致を確かめた。純関数の自己テスト 5 本は、計測機でも計測の前に通っている
+- 生データは `assets/batch-dist-effect-4593/` に置く（`agg/` の JSONL が合計約 2 MB）。ラン別の JSONL（`raw/`）・`valid.list`（絶対パスを含む）・ビルドログ・`stderr`・関数名つきの wasm は置かない
