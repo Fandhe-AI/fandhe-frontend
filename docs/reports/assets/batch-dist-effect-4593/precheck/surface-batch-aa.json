@@ -1,0 +1,1 @@
+{"exports":25,"imports":140,"bench_exports":["bench_clear","bench_create","bench_hydrate","bench_mount","bench_reset","bench_update","side_hydrate"],"add_event_listener":2,"fw_build_rows":1,"reference_exports":["hydrate","mount","start_router","wire_hydrate"]}
