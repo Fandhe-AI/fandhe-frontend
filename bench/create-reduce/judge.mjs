@@ -206,12 +206,14 @@ const aaNote = (identical) =>
   identical === null ? [] : ["", identical ? "- base-aa は base と同一バイト。A/A は、測り方と順番のばらつきの確認になる" : "- base-aa は base とバイト列が違う。A/A には、ビルドの違いによる差も含まれる"];
 
 export function renderAdopt(r, { relaxed = false, aaIdentical = null } = {}) {
+  // 非退行の読みは採否の一部なので、最大まで測ったときだけ出す。
+  const judged = !relaxed && r.interim.action === "continue";
   const L = [`n（ラウンドの対）= ${r.n}`, "", "| 比較（差 base − all、正なら all が速い） | 中央値 [範囲] ms（正/負、p） | 閾値 |", "|---|---|---|"];
   L.push(`| create_op | ${cell(r.op)} | ${THRESH.createOp} |`, `| create 合計 | ${cell(r.total)} | ${THRESH.create} |`);
   L.push(`| A/A create_op（base-aa − base） | ${cell(r.aaOp)} | ${THRESH.createOp} |`, `| A/A create 合計（base-aa − base） | ${cell(r.aaTotal)} | ${THRESH.create} |`, `| 参考: layout_ms | ${cell(r.layout)} | - |`, ...aaNote(aaIdentical));
   L.push("", `- create 合計のセッションごとの中央値: ${r.perSession.map((m) => fmt(m)).join(", ")}`);
   L.push("", "| 非退行（all − base、正なら all が遅い） | op ms / 参考: 上端（閾値 0.005） | 合計 ms / 参考: 上端（閾値 0.05） | A/A の op / 合計 | 結果 |", "|---|---|---|---|---|");
-  for (const x of r.nonregs) L.push(`| ${x.label} | ${cell(x.o.s)} / ${fmt(x.o.ub)} | ${cell(x.t.s)} / ${fmt(x.t.ub)} | ${cell(x.o.a)} / ${cell(x.t.a)} | ${relaxed ? "-" : VERDICT[x.verdict]}${!relaxed && x.why ? `（${x.why}）` : ""} |`);
+  for (const x of r.nonregs) L.push(`| ${x.label} | ${cell(x.o.s)} / ${fmt(x.o.ub)} | ${cell(x.t.s)} / ${fmt(x.t.ub)} | ${cell(x.o.a)} / ${cell(x.t.a)} | ${judged ? VERDICT[x.verdict] : "-"}${judged && x.why ? `（${x.why}）` : ""} |`);
   L.push("", `- 中間判定（最初の ${PLAN.interim} セッション）: ${relaxed ? "出さない（試走）" : `${r.interim.action}（${r.interim.reason}）`}`);
   L.push("", "| vanilla との残りの差（正なら vanilla が速い。採否に使わない） | op ms | 合計 ms | 参考: base の op / 合計 |", "|---|---|---|---|");
   for (const x of r.vanilla) L.push(`| ${x.name} | ${cell(x.all.op)} | ${cell(x.all.total)} | ${cell(x.base.op)} / ${cell(x.base.total)} |`);

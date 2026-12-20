@@ -289,6 +289,10 @@ for ((a = start_attempt; a <= MAX_ATTEMPTS; a++)); do
     ev "SESSION_DISCARD attempt=${a}"
   fi
 done
+# 最後の試行で 2 つ目のセッションが採れたときも、中間判定を残す。
+if [ -z "${action}" ] && [ "${#good[@]}" -eq "${INTERIM_AT}" ] && [ "${INTERIM_AT}" -lt "${SESSIONS}" ]; then
+  interim_look || { ev "AGGREGATE_FAIL (interim)"; exit 5; }
+fi
 ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 [ "${#good[@]}" -ge 1 ] || { ev "NO_JUDGE good=0"; exit 5; }
 
