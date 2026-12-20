@@ -162,7 +162,7 @@ mod runtime {
     use crate::events::{wire_events, ActionRef};
     use crate::DispatchOutcome;
     use fandhe_frontend_core::{Binding, BoundValue};
-    use fandhe_frontend_wasm_client::{ParsedTemplate, TemplateInstance, TemplateList};
+    use fandhe_frontend_wasm_client::{ParsedTemplate, RowRecord, TemplateInstance, TemplateList};
     use std::borrow::Cow;
     use std::cell::{Ref, RefCell};
     use std::rc::Rc;
@@ -396,6 +396,20 @@ mod runtime {
         }
     }
 
+    /// [`write`] と同じ検証を通した値を、まとめて作る行の記録へ書く。
+    fn record(
+        rec: &mut RowRecord<'_>,
+        idx: usize,
+        b: &Binding,
+        v: Option<&str>,
+    ) -> Result<(), JsValue> {
+        let checked = v.and_then(|s| b.checked(s));
+        match (write_op(b.kind(), checked.map(|c| c.as_str())), checked) {
+            (WriteOp::Set(_), Some(bv)) => rec.set_at(idx, bv).map(|_| ()),
+            _ => rec.clear(b),
+        }
+    }
+
     /// 領域のコンテナ要素を解決し、ルート配下・非重複・非入れ子を確かめる（DOM は変えない）。
     fn resolve_containers(
         document: &Document,
@@ -507,13 +521,21 @@ mod runtime {
                     State::List(list) => {
                         let n = comp.row_count(i);
                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
-                        let result = list.update(&self.document, &keys, |pos, row| {
+                        let fill = |pos: usize, row: &mut TemplateInstance| {
                             for (b, binding) in row.bindings().iter().enumerate() {
                                 let v = comp.row_value(i, pos, b);
                                 write(row, b, binding, v.as_deref())?;
                             }
                             Ok(())
-                        });
+                        };
+                        let result =
+                            list.update_batched(&self.document, &keys, fill, |pos, rec| {
+                                for (b, binding) in rec.bindings().iter().enumerate() {
+                                    let v = comp.row_value(i, pos, b);
+                                    record(rec, b, binding, v.as_deref())?;
+                                }
+                                Ok(())
+                            });
                         region_ok = result.is_ok();
                         pass.record(Some(region_ok));
                         let updated = result.map_err(|_| err("owned-dom: list update failed"));

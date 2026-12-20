@@ -17,6 +17,7 @@ pub(crate) fn find_slot(bindings: &[Binding], target: &Binding) -> Option<usize>
 /// `hint` の束縛が `target` と値で等しければ `hint`、違えば（範囲外を含む）[`find_slot`] の結果を返す。
 ///
 /// 戻り値は常に `find_slot(bindings, target)` と同じで、別テンプレートの束縛は拒否のまま。
+#[inline(always)]
 pub(crate) fn find_slot_at(bindings: &[Binding], hint: usize, target: &Binding) -> Option<usize> {
     match bindings.get(hint) {
         Some(b) if b == target => Some(hint),
@@ -159,6 +160,15 @@ pub(crate) fn set_prev<S: SpanSlot>(
     Ok(())
 }
 
+/// `next` を末尾へ足し、その範囲を返す。行の値をまとめて記録するときの前回値の作成に使う。
+pub(crate) fn append_prev(buf: &mut String, next: &str) -> Result<Span, PrevMismatch> {
+    let start = u32::try_from(buf.len()).map_err(|_| PrevMismatch)?;
+    let len = u32::try_from(next.len()).map_err(|_| PrevMismatch)?;
+    start.checked_add(len).ok_or(PrevMismatch)?;
+    buf.push_str(next);
+    Ok(Span { start, len })
+}
+
 /// `idx` の前回値を取り除く（`None` にする）。
 pub(crate) fn drop_prev<S: SpanSlot>(
     buf: &mut String,
@@ -242,6 +252,24 @@ fn plan_paths<'a>(paths: impl IntoIterator<Item = &'a [u16]>) -> Vec<WalkStep> {
         plan.push(step);
     }
     plan
+}
+
+/// 走査手順を `[束縛数, (keep, advance, 降りる数, 添字...)*]` の 1 本の列へ平坦化する。
+/// 束縛が無い、または値が `u32` に収まらなければ `None`。
+pub(crate) fn flatten_plan(plan: &[WalkStep]) -> Option<Vec<u32>> {
+    if plan.is_empty() {
+        return None;
+    }
+    let mut out = vec![u32::try_from(plan.len()).ok()?];
+    for s in plan {
+        for v in [s.keep, s.advance, s.descend.len()]
+            .iter()
+            .chain(&s.descend)
+        {
+            out.push(u32::try_from(*v).ok()?);
+        }
+    }
+    Some(out)
 }
 
 /// 走査スタックの最大の深さ（先に確保する容量の見積もり）。
@@ -585,6 +613,17 @@ mod tests {
         .unwrap();
         // td0, text0, td1 (nextSibling), text1。旧方式は 2 + 3 = 5 回。
         assert_eq!(calls.get(), 4);
+    }
+
+    #[test]
+    fn flatten_plan_layout() {
+        const ROW: Template = template!("tr"[("td"[text])("td"[text])]);
+        let plan = walk_plan(ROW.bindings());
+        assert_eq!(
+            flatten_plan(&plan),
+            Some(vec![2, 1, 0, 2, 0, 0, 2, 1, 1, 0])
+        );
+        assert_eq!(flatten_plan(&[]), None);
     }
 
     #[test]

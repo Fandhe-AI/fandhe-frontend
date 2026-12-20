@@ -7,10 +7,11 @@
 //! 実行時の文字列を HTML や静的部分として受ける経路は無い（根拠は crate doc「テンプレート経路の
 //! 入力境界」の doctest と `tests/template_runtime_boundary.rs`）。
 
+use crate::row_record::RowRec;
 use crate::template_list::{TemplateList, TemplateListError};
 use crate::template_slot::{
-    drop_prev, find_slot, find_slot_at, is_rcdata_tag, needs_clear, needs_write, read_prev,
-    set_prev, walk_plan, walk_visit, Span, SpanSlot, WalkStep,
+    drop_prev, find_slot, find_slot_at, flatten_plan, is_rcdata_tag, needs_clear, needs_write,
+    read_prev, set_prev, walk_plan, walk_visit, Span, SpanSlot, WalkStep,
 };
 use fandhe_frontend_core::{BindKind, Binding, BoundValue, Template};
 use std::rc::Rc;
@@ -67,6 +68,61 @@ impl ParsedTemplate {
             root,
             plan,
         })
+    }
+
+    /// 一括作成できる雛形（束縛がすべて Text・置き場なし）なら、平坦化した走査手順。
+    /// 呼ぶたびに作る。行の実体の大きさを変えないため、ここには保持しない。
+    pub(crate) fn batch_plan(&self) -> Option<Vec<u32>> {
+        let text_only = self
+            .template
+            .bindings()
+            .iter()
+            .all(|b| b.kind() == BindKind::Text);
+        if text_only && self.template.rows_path().is_none() {
+            flatten_plan(&self.plan)
+        } else {
+            None
+        }
+    }
+
+    /// 複製元の根。
+    pub(crate) fn proto(&self) -> &Element {
+        &self.root
+    }
+
+    /// JS が型を確かめて返した `[根, Text...]` の並びと記録から、`recs` と同数の実体を組み立てる。
+    /// 個数が合わなければ `Err`。
+    pub(crate) fn batch_instances(
+        &self,
+        nodes: Vec<Node>,
+        recs: impl ExactSizeIterator<Item = RowRec>,
+        out: &mut Vec<TemplateInstance>,
+    ) -> Result<(), JsValue> {
+        let count = || err("template: batch node count mismatch");
+        if nodes.len() != recs.len() * (self.template.bindings().len() + 1) {
+            return Err(count());
+        }
+        let mut nodes = nodes.into_iter();
+        for rec in recs {
+            let root = nodes.next().ok_or_else(count)?.unchecked_into::<Element>();
+            let (prev_buf, spans) = rec.into_prev();
+            let mut slots = Vec::with_capacity(spans.len());
+            for prev in spans {
+                slots.push(Slot {
+                    target: SlotTarget::Text(nodes.next().ok_or_else(count)?),
+                    prev,
+                });
+            }
+            out.push(TemplateInstance {
+                template: self.template,
+                root,
+                slots,
+                prev_buf,
+                slot: None,
+                child: None,
+            });
+        }
+        Ok(())
     }
 
     /// 元の雛形。

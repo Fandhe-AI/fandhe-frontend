@@ -7,12 +7,13 @@
 //! 行の値は `TemplateInstance::set(BoundValue)` 経由でのみ書く（`&str` を DOM へ直接書く口は持たない）。
 
 use crate::key_list::KeyList;
+use crate::row_batch::{build_run, RowRecord};
 use crate::template_dom::{ParsedTemplate, TemplateInstance};
 use crate::template_keyed::{reconcile, validate_keys, Host, Ref};
 use fandhe_frontend_core::keyed::KeyedListError;
 use std::ops::Range;
 use wasm_bindgen::JsValue;
-use web_sys::{Document, Element, Node};
+use web_sys::{Document, DocumentFragment, Element, Node};
 
 /// [`TemplateList::update`] のエラー。メッセージにキー値を含めない。
 #[derive(Debug)]
@@ -160,11 +161,47 @@ impl TemplateList {
         &mut self,
         document: &Document,
         keys: &[K],
-        mut fill: F,
+        fill: F,
     ) -> Result<(), TemplateListError>
     where
         K: AsRef<str>,
         F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+    {
+        self.update_with(document, keys, fill, OneByOne)
+    }
+
+    /// [`update`](Self::update) と同じ契約で、連続する新規行（2 件以上）だけをまとめて作る。
+    ///
+    /// - 各行は `fill`（残る行・1 件だけの新規行）か `record`（まとめて作る行）のどちらかで 1 回だけ値を受ける
+    /// - 前提: `fill` と `record` は同じ位置に同じ値を書く。違えば、行の表示がどちらで作られたかに左右される
+    /// - 雛形に Text 以外の束縛か置き場があれば `update` と同じ動作になる
+    #[doc(hidden)]
+    pub fn update_batched<K, F, R>(
+        &mut self,
+        document: &Document,
+        keys: &[K],
+        fill: F,
+        record: R,
+    ) -> Result<(), TemplateListError>
+    where
+        K: AsRef<str>,
+        F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+        R: FnMut(usize, &mut RowRecord<'_>) -> Result<(), JsValue>,
+    {
+        self.update_with(document, keys, fill, Batched(record))
+    }
+
+    fn update_with<K, F, B>(
+        &mut self,
+        document: &Document,
+        keys: &[K],
+        mut fill: F,
+        mut batch: B,
+    ) -> Result<(), TemplateListError>
+    where
+        K: AsRef<str>,
+        F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+        B: RunBuilder,
     {
         // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
         // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
@@ -174,7 +211,7 @@ impl TemplateList {
         }
         let old_keys = std::mem::take(&mut self.keys);
         let old_rows = std::mem::take(&mut self.rows);
-        match self.apply(document, &old_keys, old_rows, keys, &mut fill) {
+        match self.apply(document, &old_keys, old_rows, keys, &mut fill, &mut batch) {
             Ok(rows) => {
                 self.keys = if same {
                     old_keys
@@ -191,17 +228,19 @@ impl TemplateList {
         }
     }
 
-    fn apply<K, F>(
+    fn apply<K, F, B>(
         &self,
         document: &Document,
         old_keys: &KeyList,
         old_rows: Vec<TemplateInstance>,
         keys: &[K],
         fill: &mut F,
+        batch: &mut B,
     ) -> Result<Vec<TemplateInstance>, JsValue>
     where
         K: AsRef<str>,
         F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+        B: RunBuilder,
     {
         if old_keys.len() != old_rows.len() {
             return Err(err("template list: state mismatch"));
@@ -213,6 +252,7 @@ impl TemplateList {
             old: &old_rows,
             fresh: (0..keys.len()).map(|_| None).collect(),
             fill,
+            batch,
         };
         let mapping = reconcile(&mut host, old_keys, keys)?;
         let mut fresh = host.fresh;
@@ -239,16 +279,60 @@ impl TemplateList {
     }
 }
 
-struct DomHost<'a, F> {
+/// 連続する新規行をまとめて作る手段。
+trait RunBuilder {
+    /// `run` の行を作って `fragment` へ追加する。`Ok(None)` なら何もせず、呼び出し側が 1 行ずつ作る。
+    fn build(
+        &mut self,
+        template: &ParsedTemplate,
+        run: Range<usize>,
+        fragment: &DocumentFragment,
+    ) -> Result<Option<Vec<TemplateInstance>>, JsValue>;
+}
+
+struct OneByOne;
+
+impl RunBuilder for OneByOne {
+    fn build(
+        &mut self,
+        _: &ParsedTemplate,
+        _: Range<usize>,
+        _: &DocumentFragment,
+    ) -> Result<Option<Vec<TemplateInstance>>, JsValue> {
+        Ok(None)
+    }
+}
+
+struct Batched<R>(R);
+
+impl<R> RunBuilder for Batched<R>
+where
+    R: FnMut(usize, &mut RowRecord<'_>) -> Result<(), JsValue>,
+{
+    fn build(
+        &mut self,
+        template: &ParsedTemplate,
+        run: Range<usize>,
+        fragment: &DocumentFragment,
+    ) -> Result<Option<Vec<TemplateInstance>>, JsValue> {
+        let Some(plan) = template.batch_plan() else {
+            return Ok(None);
+        };
+        build_run(template, &plan, run, fragment, &mut self.0).map(Some)
+    }
+}
+
+struct DomHost<'a, F, B> {
     container: &'a Element,
     document: &'a Document,
     template: &'a ParsedTemplate,
     old: &'a [TemplateInstance],
     fresh: Vec<Option<TemplateInstance>>,
     fill: &'a mut F,
+    batch: &'a mut B,
 }
 
-impl<F> DomHost<'_, F>
+impl<F, B> DomHost<'_, F, B>
 where
     F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
 {
@@ -276,9 +360,10 @@ where
     }
 }
 
-impl<F> Host for DomHost<'_, F>
+impl<F, B> Host for DomHost<'_, F, B>
 where
     F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
+    B: RunBuilder,
 {
     type Error = JsValue;
 
@@ -308,10 +393,16 @@ where
             return self.store(run.start, row);
         }
         let fragment = self.document.create_document_fragment();
-        for i in run {
-            let row = self.create(i)?;
-            fragment.append_child(row.root())?;
-            self.store(i, row)?;
+        if let Some(rows) = self.batch.build(self.template, run.clone(), &fragment)? {
+            for (i, row) in run.zip(rows) {
+                self.store(i, row)?;
+            }
+        } else {
+            for i in run {
+                let row = self.create(i)?;
+                fragment.append_child(row.root())?;
+                self.store(i, row)?;
+            }
         }
         container.insert_before(&fragment, anchor_node.as_ref())?;
         Ok(())

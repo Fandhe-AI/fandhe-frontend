@@ -72,6 +72,10 @@ fn public_surface_is_exactly_the_reviewed_set() {
             "pub struct ParsedTemplate {",
             "impl ParsedTemplate {",
             "pub fn new(document: &Document, template: Template) -> Result<Self, JsValue> {",
+            // 一括作成用の crate 内の口。値は `BoundValue` から記録した `RowRec` だけで、文字列を受けない。
+            "pub(crate) fn batch_plan(&self) -> Option<Vec<u32>> {",
+            "pub(crate) fn proto(&self) -> &Element {",
+            "pub(crate) fn batch_instances( &self, nodes: Vec<Node>, recs: impl ExactSizeIterator<Item = RowRec>, out: &mut Vec<TemplateInstance>, ) -> Result<(), JsValue> {",
             "pub fn template(&self) -> Template {",
             "pub fn instantiate(&self) -> Result<TemplateInstance, JsValue> {",
             "pub fn adopt( &self, root: &Element, values: &[Option<BoundValue<'_, '_>>], ) -> Result<Option<TemplateInstance>, JsValue> {",
@@ -142,10 +146,211 @@ fn write_sinks_are_exactly_the_reviewed_set() {
 }
 
 #[test]
-fn crate_reexports_only_the_two_template_types() {
-    let got = lines_where("lib.rs", |l| l.starts_with("pub use template_dom::"));
+fn crate_reexports_are_exactly_the_reviewed_set() {
     assert_eq!(
-        got,
-        vec!["pub use template_dom::{ParsedTemplate, TemplateInstance};"]
+        decls_where("lib.rs", |l| l.starts_with("pub use")
+            || l.starts_with("pub mod")
+            || l.starts_with("pub extern")),
+        vec![
+            "pub use bound_value::BoundValue;",
+            "pub use key_list::{Iter as KeyListIter, KeyList};",
+            // `wasm-full` だけが使う。値は `BoundValue` でしか渡せない。
+            "pub use row_batch::RowRecord;",
+            "pub use template_dom::{ParsedTemplate, TemplateInstance};",
+            "pub use template_list::{TemplateList, TemplateListError};",
+            "pub use dom_build::build_dom_node;",
+            "pub use subtree::replace_subtree;",
+            "pub use timer::{clear_timeout_once, set_timeout_once};",
+            "pub use hydrate_dom::wire_hydrate_targets;",
+            "pub use wiring::{hydrate, mount_csr};",
+        ]
     );
+}
+
+/// `l` が公開面（`pub`・`pub(..)`・`impl`）の行なら `true`。
+fn is_surface(l: &str) -> bool {
+    l.starts_with("pub ")
+        || l.starts_with("pub(")
+        || l.starts_with("impl ")
+        || l.starts_with("impl<")
+        || l.starts_with("unsafe impl")
+}
+
+#[test]
+fn row_batch_surface_is_exactly_the_reviewed_set() {
+    assert_eq!(
+        decls_where("row_batch.rs", is_surface),
+        vec![
+            "pub struct RowRecord<'a>(&'a mut RowRec);",
+            "impl RowRecord<'_> {",
+            "pub fn bindings(&self) -> &'static [Binding] {",
+            "pub fn set_at(&mut self, index: usize, value: BoundValue<'_, '_>) -> Result<bool, JsValue> {",
+            "pub fn clear(&mut self, binding: &Binding) -> Result<(), JsValue> {",
+            "pub(crate) fn build_run( template: &ParsedTemplate, plan: &[u32], run: Range<usize>, fragment: &DocumentFragment, record: &mut dyn FnMut(usize, &mut RowRecord<'_>) -> Result<(), JsValue>, ) -> Result<Vec<TemplateInstance>, JsValue> {",
+        ],
+        "row batch surface changed: no item may accept a runtime string"
+    );
+    assert_eq!(
+        decls_where("row_record.rs", is_surface),
+        vec![
+            "pub(crate) const UNSET: u32 = u32::MAX;",
+            "pub(crate) enum RecordError {",
+            "impl RecordError {",
+            "pub(crate) fn message(&self) -> &'static str {",
+            "pub(crate) struct RowRec {",
+            "impl RowRec {",
+            "pub(crate) fn new(bindings: &'static [Binding]) -> Self {",
+            "pub(crate) fn bindings(&self) -> &'static [Binding] {",
+            "pub(crate) fn into_prev(self) -> (String, Vec<Option<Span>>) {",
+            "pub(crate) fn set_at( &mut self, index: usize, value: BoundValue<'_, '_>, ) -> Result<bool, RecordError> {",
+            "pub(crate) fn clear(&mut self, binding: &Binding) -> Result<(), RecordError> {",
+            "pub(crate) fn chunk_len(recs: &[RowRec], limit: usize) -> usize {",
+            "pub(crate) fn encode(recs: &[RowRec]) -> Result<(String, Vec<u32>), RecordError> {",
+        ],
+        "row record surface changed: values must come from BoundValue only"
+    );
+}
+
+#[test]
+fn row_batch_write_sinks_are_exactly_the_reviewed_set() {
+    let sink = |l: &str| {
+        let lower = l.to_ascii_lowercase();
+        l.contains(".set_")
+            || l.contains("Reflect::")
+            || l.contains("_ns(")
+            || l.contains("js_sys")
+            || lower.contains("html")
+            || lower.contains("attribute")
+            || lower.contains("contextual_fragment")
+            || l.contains("fw_build_rows(")
+            || l.contains(".push_str(")
+            || l.contains("append_prev(")
+    };
+    assert_eq!(
+        lines_where("row_batch.rs", sink),
+        vec![
+            "export function fw_build_rows(proto, plan, text, ends, fragment) {",
+            "fn fw_build_rows(",
+            "self.0.set_at(index, value).map_err(err)",
+            "let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;",
+        ],
+        "row batch write sink set changed"
+    );
+    assert_eq!(
+        lines_where("row_record.rs", sink),
+        vec![
+            "*slot = Some(append_prev(&mut self.buf, next).map_err(|_| RecordError::TooLarge)?);",
+            "text.push_str(v);",
+        ],
+        "row record write sink set changed"
+    );
+}
+
+/// 一括作成の JS の全行（前後の空白と空行を除く）。変えるときは、複製・走査・`nodeValue` への
+/// 書き込み以外をしないことを確かめてから更新する。
+const ROW_BATCH_JS: &str = r#"export function fw_build_rows(proto, plan, text, ends, fragment) {
+const nb = plan[0];
+if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
+const rows = ends.length / nb;
+const out = new Array(rows * (nb + 1));
+const stack = [];
+let o = 0;
+let s = 0;
+for (let r = 0; r < rows; r++) {
+const root = proto.cloneNode(true);
+if (!(root instanceof Element)) throw new Error("rows: bad clone");
+out[o++] = root;
+stack.length = 0;
+stack.push(root);
+let p = 1;
+for (let b = 0; b < nb; b++) {
+const keep = plan[p++];
+const adv = plan[p++];
+const nd = plan[p++];
+if (stack.length > keep) stack.length = keep;
+if (adv > 0) {
+let n = stack.pop();
+for (let i = 0; i < adv; i++) {
+if (!n) throw new Error("rows: path out of range");
+n = n.nextSibling;
+}
+if (!n) throw new Error("rows: path out of range");
+stack.push(n);
+}
+for (let d = 0; d < nd; d++) {
+const idx = plan[p++];
+let n = stack[stack.length - 1];
+if (!n) throw new Error("rows: path out of range");
+n = n.firstChild;
+for (let i = 0; i < idx; i++) {
+if (!n) throw new Error("rows: path out of range");
+n = n.nextSibling;
+}
+if (!n) throw new Error("rows: path out of range");
+stack.push(n);
+}
+const t = stack[stack.length - 1];
+if (!t || t.nodeType !== 3) throw new Error("rows: not a text node");
+const e = ends[r * nb + b];
+if (e !== 4294967295) {
+if (e < s || e > text.length) throw new Error("rows: bad length");
+t.nodeValue = text.substring(s, e);
+s = e;
+}
+out[o++] = t;
+}
+if (p !== plan.length) throw new Error("rows: bad plan");
+fragment.appendChild(root);
+}
+if (s !== text.length) throw new Error("rows: bad length");
+return out;
+}"#;
+
+#[test]
+fn row_batch_js_is_exactly_the_reviewed_body() {
+    let src =
+        std::fs::read_to_string(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/row_batch.rs"))
+            .unwrap();
+    let body = src
+        .split_once("inline_js = r#\"")
+        .and_then(|(_, rest)| rest.split_once("\"#)]"))
+        .map(|(body, _)| body)
+        .unwrap();
+    let got: Vec<&str> = body
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    assert_eq!(got, ROW_BATCH_JS.lines().collect::<Vec<_>>());
+}
+
+#[test]
+fn row_batch_is_the_only_js_entry_of_the_crate() {
+    fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p = e.unwrap().path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                out.push((name, std::fs::read_to_string(&p).unwrap()));
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
+    // `inline_js`・外部モジュールの取り込み・JS 関数の宣言は、どれも JS を呼ぶ入口になる。
+    for word in ["inline_js", "extern \"C\""] {
+        let hits: Vec<&str> = files
+            .iter()
+            .flat_map(|(name, src)| src.matches(word).map(move |_| name.as_str()))
+            .collect();
+        assert_eq!(hits, ["row_batch.rs"], "{word}");
+    }
+    for word in ["module = ", "raw_module", "js_namespace", "js_sys"] {
+        assert!(!files.iter().any(|(_, src)| src.contains(word)), "{word}");
+    }
 }
