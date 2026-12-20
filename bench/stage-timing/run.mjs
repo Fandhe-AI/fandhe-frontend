@@ -25,6 +25,7 @@ import { CATEGORIES as LEGACY_CATEGORIES, IGNORED as LEGACY_IGNORED, RULES as LE
 import * as owned from "../owned-stage-timing/profile.mjs";
 import * as clear from "../clear-stage-timing/profile.mjs";
 import * as create from "../create-stage-timing/profile.mjs";
+import * as createBatch from "../create-stage-timing/batch-profile.mjs";
 import * as update from "../update-stage-timing/profile.mjs";
 
 // playwright-core は bench/csr の node_modules（npm ci --ignore-scripts 済み）から解決する。
@@ -56,6 +57,8 @@ const PROFILES = {
   "vanilla-clear": { sections: clear.VANILLA_SECTIONS, categories: clear.CATEGORIES, rules: clear.RULES, ignored: clear.IGNORED, timedMark: clear.VANILLA_TIMED_MARK },
   // create の内訳（bench/create-stage-timing）。
   create: { sections: create.SECTIONS, categories: create.CATEGORIES, rules: create.RULES, ignored: create.IGNORED, timedMark: create.TIMED_MARK },
+  // 行の一括生成の経路（#4591）。vanilla 側は `vanilla-create` を使う。
+  "create-batch": { sections: createBatch.BATCH_SECTIONS, categories: createBatch.CATEGORIES, rules: createBatch.RULES, ignored: createBatch.IGNORED, timedMark: createBatch.BATCH_TIMED_MARK },
   "vanilla-create": { sections: create.VANILLA_SECTIONS, categories: create.CATEGORIES, rules: create.RULES, ignored: create.IGNORED, timedMark: create.VANILLA_TIMED_MARK },
   // update の Rust のみの部分の内訳（bench/update-stage-timing）。
   update: { sections: update.SECTIONS, categories: update.CATEGORIES, rules: update.RULES, ignored: update.IGNORED, timedMark: update.TIMED_MARK },
@@ -75,7 +78,7 @@ function parseArgs(argv) {
     else throw new Error(`unknown argument: ${k}`);
   }
   if (!["plain", "marks", "full"].includes(out.mode)) throw new Error("--mode must be plain|marks|full");
-  if (!Object.hasOwn(PROFILES, out.profile)) throw new Error("--profile must be legacy|owned|clear|vanilla-clear|create|vanilla-create|update");
+  if (!Object.hasOwn(PROFILES, out.profile)) throw new Error("--profile must be legacy|owned|clear|vanilla-clear|create|create-batch|vanilla-create|update");
   if (!out.dist) throw new Error("--dist is required");
   if (!Number.isInteger(out.reps) || out.reps < 1) throw new Error("--reps must be a positive integer");
   return out;

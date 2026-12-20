@@ -1,0 +1,20 @@
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+index 0b1e472..be6f785 100644
+--- a/crates/wasm-client/src/row_batch.rs
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -19,6 +19,7 @@ fn err(e: RecordError) -> JsValue {
+ 
+ // `ends` は Rust が文字列全体の長さを足して作るので、文字の途中を指さない（JS では値ごとの費用になるため確かめない）。
+ #[wasm_bindgen(inline_js = r#"
++let fw_sink;
+ export function fw_build_rows(proto, plan, text, ends, fragment) {
+   const nb = plan[0];
+   if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
+@@ -28,6 +29,7 @@ export function fw_build_rows(proto, plan, text, ends, fragment) {
+   let o = 0;
+   let s = 0;
+   for (let r = 0; r < rows; r++) {
++    for (let k = 0; k < 7; k++) fw_sink = proto.cloneNode(true);
+     const root = proto.cloneNode(true);
+     if (!(root instanceof Element)) throw new Error("rows: bad clone");
+     out[o++] = root;

@@ -7,12 +7,15 @@
 # 使い方:
 #   bash bench/create-stage-timing/spike.sh check   # ビルドせず、全パッチが BASE に当たり、印が付くかだけ確かめる
 #   bash bench/create-stage-timing/spike.sh build   # 全構成をビルドし sha256 を表示（SPIKE_ONLY="<構成> ..." で空白区切りの構成だけ）
+# 世代: SPIKE_SET=batch（既定。行の一括生成を入れた main、#4591・§67）か legacy（§60 までの BASE と構成。§53・§56・§60・§64 の再現用）。
+#   SPIKE_BASE で BASE のコミットだけを差し替えられる。一括の経路は `instantiate` を通らないので、1 行ずつの経路を増幅する legacy の構成は batch に含めない。
 # 前提: bench/owned-stage-timing/spike.sh と同じ（pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts）。
 set -euo pipefail
 
-BASE="a0e174ce75f28e77f83f51f2190abda030edbd7f"
+LEGACY_BASE="a0e174ce75f28e77f83f51f2190abda030edbd7f"
+BATCH_BASE="ab1e135bdca3424bab639ecc7e92a49b43f8e1f2"
 # 構成名:種別:パッチ。種別は fandhe（wasm）か vanilla（esbuild）。パッチ無しは -。
-VARIANTS=(
+LEGACY_VARIANTS=(
   "fandhe-base:fandhe:-"
   "fandhe-timed:fandhe:create-marks"
   "fandhe-clonex8:fandhe:clone-x8"
@@ -30,6 +33,26 @@ VARIANTS=(
   "vanilla-shape:vanilla:vanilla-shape"
   "vanilla-page:vanilla:vanilla-page"
 )
+
+# 一括生成の経路（SPIKE_SET=batch）。`*-timed` は区間マーク入り、他は 1 回の create を増幅する plain 用。
+BATCH_VARIANTS=(
+  "fandhe-base:fandhe:-"
+  "fandhe-batch-timed:fandhe:batch-marks"
+  "fandhe-batch-clonex8:fandhe:batch-clone-x8"
+  "fandhe-batch-appendx8:fandhe:batch-append-x8"
+  "fandhe-batch-walkx8:fandhe:batch-walk-x8"
+  "fandhe-batch-writex8:fandhe:batch-write-x8"
+  "fandhe-batch-argsx64:fandhe:batch-args-x64"
+  "fandhe-batch-handlex8:fandhe:batch-handle-x8"
+  "vanilla-base:vanilla:-"
+  "vanilla-timed:vanilla:vanilla-marks"
+)
+
+case "${SPIKE_SET:-batch}" in
+  legacy) BASE="${SPIKE_BASE:-${LEGACY_BASE}}"; VARIANTS=("${LEGACY_VARIANTS[@]}") ;;
+  batch) BASE="${SPIKE_BASE:-${BATCH_BASE}}"; VARIANTS=("${BATCH_VARIANTS[@]}") ;;
+  *) echo "error: SPIKE_SET must be batch or legacy (got: ${SPIKE_SET})." >&2; exit 2 ;;
+esac
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
@@ -81,7 +104,15 @@ prepare_work() {
 verify_applied() {
   local name="$1" w="$2/work"
   local t=crates/wasm-client/src/template_dom.rs
+  local rb=crates/wasm-client/src/row_batch.rs
   case "${name}" in
+    fandhe-batch-timed) [ -f "${w}/crates/wasm-client/src/stage_mark.rs" ] && grep -q '__fwStage.mark(11)' "${w}/${rb}" && grep -q 'stage_mark::mark(15)' "${w}/crates/wasm-client/src/template_list.rs" ;;
+    fandhe-batch-clonex8) grep -q 'fw_sink = proto.cloneNode' "${w}/${rb}" ;;
+    fandhe-batch-appendx8) grep -q 'scratch\[k & 1\].appendChild(root)' "${w}/${rb}" ;;
+    fandhe-batch-walkx8) grep -q 'let q = 1;' "${w}/${rb}" ;;
+    fandhe-batch-writex8) grep -q 'fw_scratch\[k\].nodeValue' "${w}/${rb}" ;;
+    fandhe-batch-argsx64) grep -q 'fw_noop_args(template.proto()' "${w}/${rb}" ;;
+    fandhe-batch-handlex8) grep -q 'fw_last_rows()' "${w}/${rb}" && grep -q 'fw_clear_last();' "${w}/${rb}" ;;
     fandhe-timed) [ -f "${w}/crates/wasm-client/src/stage_mark.rs" ] ;;
     fandhe-clonex8) grep -q 'for _ in 0..7' "${w}/${t}" && grep -q 'clone_node_with_deep' "${w}/${t}" ;;
     fandhe-resolvex8) grep -q 'self.resolve_all(&root)?);' "${w}/${t}" ;;
@@ -151,6 +182,12 @@ case "${1:-}" in
       trap 'rm -rf "${tmp:?}"' EXIT
     fi
     mkdir -p "${stash_dir}"
+    # 現在の世代に無い構成名は、黙って何も作らず終わらないようにエラーにする。
+    for w in ${SPIKE_ONLY:-}; do
+      known=0
+      for v in "${VARIANTS[@]}"; do [ "${v%%:*}" = "${w}" ] && known=1; done
+      [ "${known}" -eq 1 ] || { echo "error: ${w} is not a variant of SPIKE_SET=${SPIKE_SET:-batch}." >&2; exit 1; }
+    done
     for v in "${VARIANTS[@]}"; do
       IFS=: read -r name kind patch <<<"${v}"
       [ -z "${SPIKE_ONLY:-}" ] || case " ${SPIKE_ONLY} " in *" ${name} "*) true ;; *) false ;; esac || continue

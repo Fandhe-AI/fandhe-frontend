@@ -1,0 +1,20 @@
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+index 0b1e472..ef1d3fd 100644
+--- a/crates/wasm-client/src/row_batch.rs
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -19,6 +19,7 @@ fn err(e: RecordError) -> JsValue {
+ 
+ // `ends` は Rust が文字列全体の長さを足して作るので、文字の途中を指さない（JS では値ごとの費用になるため確かめない）。
+ #[wasm_bindgen(inline_js = r#"
++const fw_scratch = Array.from({ length: 7 }, () => document.createTextNode(""));
+ export function fw_build_rows(proto, plan, text, ends, fragment) {
+   const nb = plan[0];
+   if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
+@@ -65,6 +66,7 @@ export function fw_build_rows(proto, plan, text, ends, fragment) {
+       const e = ends[r * nb + b];
+       if (e !== 4294967295) {
+         if (e < s || e > text.length) throw new Error("rows: bad length");
++        for (let k = 0; k < 7; k++) fw_scratch[k].nodeValue = text.substring(s, e);
+         t.nodeValue = text.substring(s, e);
+         s = e;
+       }

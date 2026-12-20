@@ -1,0 +1,194 @@
+diff --git a/bench/csr/fandhe/src/owned.rs b/bench/csr/fandhe/src/owned.rs
+index be73e9d..8a0a77a 100644
+--- a/bench/csr/fandhe/src/owned.rs
++++ b/bench/csr/fandhe/src/owned.rs
+@@ -98,7 +98,8 @@ thread_local! {
+ 
+ /// 初回だけ mount し、`name` の action を dispatch する。`Dispatched` 以外は `Err`（fail-closed）。
+ fn run(name: &str) -> Result<(), JsValue> {
+-    RUNTIME.with(|cell| {
++    fandhe_frontend_wasm_full::stage_mark::mark(1);
++    let r = RUNTIME.with(|cell| {
+         let mut slot = cell.borrow_mut();
+         if slot.is_none() {
+             *slot = Some(OwnedRuntime::mount(
+@@ -111,7 +112,9 @@ fn run(name: &str) -> Result<(), JsValue> {
+             Some(Err(e)) => Err(e),
+             _ => Err(JsValue::from_str("bench: action not dispatched")),
+         }
+-    })
++    });
++    fandhe_frontend_wasm_full::stage_mark::mark(18);
++    r
+ }
+ 
+ /// create: 1,000 行を描画する。
+diff --git a/crates/wasm-client/src/lib.rs b/crates/wasm-client/src/lib.rs
+index 341f918..c30be3a 100644
+--- a/crates/wasm-client/src/lib.rs
++++ b/crates/wasm-client/src/lib.rs
+@@ -167,6 +167,9 @@ use fandhe_frontend_core::Node;
+ mod bound_value;
+ pub use bound_value::BoundValue;
+ 
++#[cfg(target_arch = "wasm32")]
++#[doc(hidden)]
++pub mod stage_mark;
+ #[cfg(any(test, target_arch = "wasm32"))]
+ mod key_list;
+ #[cfg(target_arch = "wasm32")]
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+index 0b1e472..0e38f67 100644
+--- a/crates/wasm-client/src/row_batch.rs
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -20,6 +20,7 @@ fn err(e: RecordError) -> JsValue {
+ // `ends` は Rust が文字列全体の長さを足して作るので、文字の途中を指さない（JS では値ごとの費用になるため確かめない）。
+ #[wasm_bindgen(inline_js = r#"
+ export function fw_build_rows(proto, plan, text, ends, fragment) {
++  globalThis.__fwStage.mark(11);
+   const nb = plan[0];
+   if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
+   const rows = ends.length / nb;
+@@ -74,6 +75,7 @@ export function fw_build_rows(proto, plan, text, ends, fragment) {
+     fragment.appendChild(root);
+   }
+   if (s !== text.length) throw new Error("rows: bad length");
++  globalThis.__fwStage.mark(12);
+   return out;
+ }
+ "#)]
+@@ -119,6 +121,7 @@ pub(crate) fn build_run(
+     fragment: &DocumentFragment,
+     record: &mut dyn FnMut(usize, &mut RowRecord<'_>) -> Result<(), JsValue>,
+ ) -> Result<Vec<TemplateInstance>, JsValue> {
++    crate::stage_mark::mark(8);
+     let bindings = template.template().bindings();
+     let mut recs = Vec::with_capacity(run.len());
+     for i in run {
+@@ -129,9 +132,12 @@ pub(crate) fn build_run(
+     let mut out = Vec::with_capacity(recs.len());
+     let mut rest = recs.into_iter();
+     while rest.len() > 0 {
++        crate::stage_mark::mark(9);
+         let n = chunk_len(rest.as_slice(), CHUNK_BYTES);
+         let (text, ends) = encode(rest.as_slice().get(..n).unwrap_or_default()).map_err(err)?;
++        crate::stage_mark::mark(10);
+         let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;
++        crate::stage_mark::mark(13);
+         template.batch_instances(nodes, rest.by_ref().take(n), &mut out)?;
+     }
+     Ok(out)
+diff --git a/crates/wasm-client/src/stage_mark.rs b/crates/wasm-client/src/stage_mark.rs
+new file mode 100644
+index 0000000..e19b065
+--- /dev/null
++++ b/crates/wasm-client/src/stage_mark.rs
+@@ -0,0 +1,15 @@
++//! 計測専用: 区間マークを JS の `__fwStage.mark` へ通知する（スパイクのみ。製品には入れない）。
++
++use wasm_bindgen::prelude::wasm_bindgen;
++
++#[wasm_bindgen]
++extern "C" {
++    #[wasm_bindgen(js_namespace = __fwStage, js_name = mark)]
++    fn mark_raw(id: u32);
++}
++
++/// 区間 `id` の開始を通知する。`__fwStage` が未定義なら JS 例外になる（fail-closed）。
++#[doc(hidden)]
++pub fn mark(id: u32) {
++    mark_raw(id);
++}
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index 815f2ed..5f43500 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -206,10 +206,12 @@ impl TemplateList {
+     {
+         // 検証済みの現在のキー列と完全一致なら検証結果も同じなので、検証と再確保を省く。
+         // 空列は省かず必ず検証する（fail-closed 後の `self.keys` も空）。
++        crate::stage_mark::mark(5);
+         let same = !keys.is_empty() && self.keys.eq_keys(keys);
+         if !same {
+             validate_keys(keys)?;
+         }
++        crate::stage_mark::mark(6);
+         let old_keys = std::mem::take(&mut self.keys);
+         let old_rows = std::mem::take(&mut self.rows);
+         match self.apply(document, &old_keys, old_rows, keys, &mut fill, &mut batch) {
+@@ -383,6 +385,7 @@ where
+     }
+ 
+     fn insert_new_run(&mut self, run: Range<usize>, anchor: Option<Ref>) -> Result<(), JsValue> {
++        crate::stage_mark::mark(7);
+         let anchor_node = match anchor {
+             Some(a) => Some(self.node(a)?.clone()),
+             None => None,
+@@ -394,7 +397,9 @@ where
+             return self.store(run.start, row);
+         }
+         let fragment = self.document.create_document_fragment();
+-        if let Some(rows) = self.batch.build(self.template, run.clone(), &fragment)? {
++        let built = self.batch.build(self.template, run.clone(), &fragment)?;
++        crate::stage_mark::mark(14);
++        if let Some(rows) = built {
+             // `zip` は短い側で黙って止まるので、先に個数を確かめて fail-closed にする。
+             if rows.len() != run.len() {
+                 return Err(err("template list: batch row count mismatch"));
+@@ -409,7 +414,9 @@ where
+                 self.store(i, row)?;
+             }
+         }
++        crate::stage_mark::mark(15);
+         container.insert_before(&fragment, anchor_node.as_ref())?;
++        crate::stage_mark::mark(16);
+         Ok(())
+     }
+ 
+diff --git a/crates/wasm-full/src/lib.rs b/crates/wasm-full/src/lib.rs
+index dc81645..edab919 100644
+--- a/crates/wasm-full/src/lib.rs
++++ b/crates/wasm-full/src/lib.rs
+@@ -489,6 +489,9 @@ pub mod number_input;
+ pub mod overlay;
+ pub mod owned_app_state;
+ pub mod owned_dom;
++#[cfg(target_arch = "wasm32")]
++#[doc(hidden)]
++pub use fandhe_frontend_wasm_client::stage_mark;
+ #[cfg(any(
+     feature = "layout-animation",
+     feature = "presence",
+diff --git a/crates/wasm-full/src/owned_dom.rs b/crates/wasm-full/src/owned_dom.rs
+index 5848332..21fe486 100644
+--- a/crates/wasm-full/src/owned_dom.rs
++++ b/crates/wasm-full/src/owned_dom.rs
+@@ -364,10 +364,12 @@ mod runtime {
+                 let Ok(mut c) = self.inner.component.try_borrow_mut() else {
+                     return Ok(DispatchOutcome::Reentrant);
+                 };
++                crate::stage_mark::mark(2);
+                 if !fandhe_frontend_interactive::dispatch(&mut *c, name, payload) {
+                     return Ok(DispatchOutcome::UnknownAction);
+                 }
+             }
++            crate::stage_mark::mark(3);
+             self.inner
+                 .refresh_shared(false)
+                 .map(|_| DispatchOutcome::Dispatched)
+@@ -519,6 +521,7 @@ mod runtime {
+                     }
+                     State::NestedList { .. } => pass.record(Some(true)),
+                     State::List(list) => {
++                        crate::stage_mark::mark(4);
+                         let n = comp.row_count(i);
+                         let keys: Vec<Cow<'_, str>> = (0..n).map(|r| comp.row_key(i, r)).collect();
+                         let fill = |pos: usize, row: &mut TemplateInstance| {
+@@ -536,6 +539,7 @@ mod runtime {
+                                 }
+                                 Ok(())
+                             });
++                        crate::stage_mark::mark(17);
+                         region_ok = result.is_ok();
+                         pass.record(Some(region_ok));
+                         let updated = result.map_err(|_| err("owned-dom: list update failed"));
