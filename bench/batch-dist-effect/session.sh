@@ -4,18 +4,20 @@
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/batch-dist-effect/session.sh <出力ディレクトリ>
 #   BDE_PRINT_ORDER=1 なら計測せず、3 セッション × 5 ラウンドの構成の順だけを出す
-#   再開時は同じ出力ディレクトリを渡すと build-sha.txt（ビルド直後の確認に合格したときだけ書く）のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
+#   再開時は同じ出力ディレクトリを渡すと build-sha.txt（ビルド直後の確認に合格したときだけ書く）のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ（LAST_END が無ければ events.log から取る）
 # - 間隔: 前のセッションの終わりから次の開始まで 20 分以上（静かさの確認を間隔の中で行うので、実際は約 20 分）
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL・sizes.md・judge.md）、raw-wasm/（関数名つきの wasm）、precheck/
-# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に失敗、または wasm-opt の版が pin と違う（再開時も確かめる）、7 = ビルドの sha が採れない・build-sha.txt と合わない（間隔を待たずに止める）
+# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、2 = 確かめたビルドの無い出力での再開・前のセッションの終わりが分からない再開、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = ビルド直後の確認に失敗、または wasm-opt の版が pin と違う（再開時も確かめる）、7 = ビルドの sha が採れない・build-sha.txt と合わない（間隔を待たずに止める）、10 = 有効なセッションが 2 未満（未検証）
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
+repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)" || exit 1
 # shellcheck source=../wasm-opt-pin.sh
 . "${repo_root}/bench/wasm-opt-pin.sh"
 # shellcheck source=../dist-sha.sh
 . "${repo_root}/bench/dist-sha.sh"
+# shellcheck source=../session-resume.sh
+. "${repo_root}/bench/session-resume.sh" || exit 1
 OUT="${1:?usage: session.sh <out-dir>}"
 RAW="${OUT}/raw"
 EV="${RAW}/events.log"
@@ -159,6 +161,12 @@ assemble() {
   done
 }
 
+# 前のセッションを引き継ぐのは、同じビルドを使い回すときだけ。
+if [ ! -s "${OUT}/build-sha.txt" ] && { [ "${START_ATTEMPT:-1}" != 1 ] || [ -e "${RAW}/valid.list" ]; }; then
+  echo "error: no verified build in <out-dir>, but it has earlier sessions (use a new output directory)." >&2
+  ev "RESUME_WITHOUT_BUILD"
+  exit 2
+fi
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"
   require_sha reuse
@@ -192,7 +200,12 @@ if [ "${start_attempt}" -gt 1 ] && [ -f "${EV}" ]; then
   while read -r prev; do good+=("${prev}"); done < <(awk -v s="${start_attempt}" '$3=="SESSION_OK" && $4 ~ /^attempt=[0-9]+$/ {n=substr($4, 9)+0; if (n < s) print n}' "${EV}" | sort -un)
   ev "RESUME start=${start_attempt} good=[${good[*]:-}]"
 fi
-last_end="${LAST_END:-0}"
+# 前のセッションの終わりが分からないまま、間隔を空けずに続けない。
+if ! last_end="$(resume_last_end "${EV}" "${start_attempt}")"; then
+  echo "error: the end of the previous session is unknown; set LAST_END (epoch seconds)." >&2
+  ev "RESUME_NO_LAST_END"
+  exit 2
+fi
 for ((a = start_attempt; a <= 5; a++)); do
   [ "${#good[@]}" -ge 3 ] && break
   # 間隔は前のセッションの終わりから数える。静かさの確認（最短 GATE_MIN_S）は間隔の中で行い、足りなければ後で埋める。
@@ -251,6 +264,7 @@ if [ "${#good[@]}" -ge 2 ]; then
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
 else
   echo "- 判定: undecided（有効なセッションが ${#good[@]} で 2 未満。未検証）" > "${OUT}/agg/judge.md"
-  ev "NO_JUDGE good=${#good[@]}"
+  ev "INSUFFICIENT_SESSIONS good=${#good[@]}"
+  exit 10
 fi
 ev "ALL_DONE"

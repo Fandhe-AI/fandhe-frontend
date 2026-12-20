@@ -8,7 +8,9 @@
 // 各ファイルは 1 行 = 1 ラン（セッション, ラウンド順。1 セッション 5 ラウンド）。差は同じラウンドの対で取り、両側の正確な符号検定をかける。
 // rows-judge.mjs（§63・§65）の道具（符号検定・しきい値・集計）だけを借り、構成名と A/A の取り方はここで決める。
 import { fileURLToPath } from "node:url";
+import { runsProblem } from "../run-data.mjs";
 import { readJsonl } from "../stage-timing/aggregate.mjs";
+import { invalidReason } from "./validate-run.mjs";
 import { MIN_N, THRESH, fmt, opMean, pairDiffs, sessionMedians, summarize, totalMean } from "../create-batch/rows-judge.mjs";
 
 export const CONFIGS = ["batch", "batch-aa", "rowwise", "h-batch", "h-batch-aa", "h-rowwise"];
@@ -132,9 +134,15 @@ export function parse(argv) {
   return [runs, ext];
 }
 
+/** 集計に入れてよいデータか（bench/run-data.mjs）。理由を返し、問題が無ければ null。 */
+export const dataProblem = (runs) => runsProblem(runs, { rounds: 5, invalid: (run, name, kind) => invalidReason([run], name, kind) });
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    console.log(render(...parse(process.argv.slice(2))));
+    const [runs, ext] = parse(process.argv.slice(2));
+    const why = dataProblem(runs);
+    if (why) throw new Error(`bad data: ${why}`);
+    console.log(render(runs, ext));
   } catch (e) {
     console.error(`[batch-dist-effect-judge] ${e.message}`);
     process.exitCode = 1;

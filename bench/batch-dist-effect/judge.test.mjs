@@ -1,6 +1,6 @@
 // judge.mjs の純関数テスト（素の node 実行）。合成データで規則 0〜6 の分岐を固定する。
 import assert from "node:assert/strict";
-import { CONFIGS, decide, parse, render, status } from "./judge.mjs";
+import { CONFIGS, dataProblem, decide, parse, render, status } from "./judge.mjs";
 
 const N = 15;
 const wiggle = (i) => ((i * 7) % 5 - 2) * 0.0002; // 対ごとに符号が混ざる小さな揺れ
@@ -90,6 +90,24 @@ assert.equal(status(s(-0.005, 0.01), s(0, 1)), "faster");
 assert.equal(status(s(0.01, 0.01), s(-0.06, 0.01)), "slower", "slower が優先");
 
 // parse: すべての入力が要る
+// 集計の前の検査: 保存済みの形は通し、欠け・取り違え・無効・Chrome の版違いは止める。
+const valid = () => {
+  const runs = build({ over: effect });
+  for (const c of CONFIGS) {
+    const hyd = c.startsWith("h-");
+    for (const run of runs[c]) Object.assign(run, { mode: "plain", reps: 300, rows_ok: true, escape_ok: true, version: `0+bde-${hyd ? c.slice(2) : c}`, notes: "chrome 155.0.1.2" }, hyd && { profile: "hydrated", adopted: { main: true, side: true }, adopted_after: { main: true, side: true } });
+  }
+  return runs;
+};
+const problem = (change) => { const runs = valid(); change(runs); return dataProblem(runs); };
+assert.equal(problem(() => {}), null);
+assert.match(problem((r) => r.rowwise.pop()), /rowwise has 14 runs, not 15/);
+assert.match(problem((r) => CONFIGS.forEach((c) => r[c].pop())), /14 runs is not a multiple of 5/);
+assert.match(problem((r) => { r.batch = r["batch-aa"]; }), /batch run 1: version/);
+assert.match(problem((r) => { r["h-rowwise"][3].rows_ok = false; }), /h-rowwise run 4: rows_ok/);
+assert.match(problem((r) => { r["h-batch"][2].notes = "chrome 156.0.0.1"; }), /h-batch run 3: chrome 156/);
+assert.match(problem((r) => { delete r.batch[0].notes; }), /chrome unknown/);
+
 assert.throws(() => parse(["--batch", "x"]), /ENOENT|required|no such/i);
 assert.throws(() => parse(["--payload", "1:0"]), /payload/);
 assert.throws(() => parse(["--safety", "maybe"]), /safety/);

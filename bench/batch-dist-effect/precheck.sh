@@ -10,7 +10,7 @@
 # - 終了コード: 0 = 合格、1 = 不合格
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
+repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)" || exit 1
 D="${1:?usage: precheck.sh <build-dir> <out-dir>}"
 O="${2:?usage: precheck.sh <build-dir> <out-dir>}"
 mkdir -p "${O}"

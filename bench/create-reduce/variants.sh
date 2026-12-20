@@ -13,7 +13,7 @@
 #   bash bench/create-reduce/variants.sh record adopt            all に対して、契約テスト（ホストの全テスト）とブラウザの XSS 回帰テストを手元で走らせ、結果とパッチの sha256 を patches/all.safety.json へ書く
 #                                                                CR_ONLY=base なら無変更の BASE で走らせ、基準の safety-baseline.json を作り直す
 # 出力: bench/.tmp/create-reduce/<組>/<構成>/
-# 環境: CR_ONLY="<構成> ..." で絞る、CR_PATCH_DIR で別の場所のパッチを使う（どちらも手元の試走専用。session.sh が RELAXED を残す）、CR_TMPDIR でビルドの場所を決める
+# 環境: CR_ONLY="<構成> ..." で絞る、CR_PATCH_DIR で別の場所のパッチを使う（どちらも手元の試走専用。session.sh が RELAXED を残す）、CR_TMPDIR でビルドの場所を決める（空の専用ディレクトリを指す）
 # 前提: pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts。adopt は bench/batch-dist-effect/（#4593）が要る
 #   test・record だけは、bench の lock ではなくルートの Cargo.lock と同じ版の wasm-bindgen（BASE では 0.2.128）を PATH に置く。record は Chrome と、同じ版の chromedriver（環境変数 CHROMEDRIVER）も要る
 set -euo pipefail

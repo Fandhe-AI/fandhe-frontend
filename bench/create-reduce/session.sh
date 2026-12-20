@@ -4,13 +4,13 @@
 # - 使い方: bash bench/create-reduce/session.sh <出力ディレクトリ>（CR_PRINT_ORDER=1 なら計測せず、構成の順だけを出す）
 # - 4 構成の create・update・clear と、vanilla 以外の 3 構成の引き継いだ行の update を測る
 # - 最初の 2 セッションの後に judge.mjs interim を呼ぶ。stop・invalid ならそこで計測を終え、continue なら最大のセッション数まで測る
-# - 再開: 同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ
+# - 再開: 同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す。WAITED_S・START_ATTEMPT・LAST_END で上限と間隔を引き継ぐ（LAST_END が無ければ events.log から取る）
 # - 手元の試走だけ: CR_NO_QUIET=1・CR_SESSIONS・CR_ROUNDS・CR_REPS・CR_GAP_S・CR_INTERIM（中間判定の結果を差し替える）。使うと events.log に RELAXED が残り、判定を出さない
 # - 出力: env.txt（OS・CPU・道具と Chrome の版・コミット）、raw/（ランごとの JSONL・events.log・quiet.log）、build.json（大きさ・パッチの sha256）、interim.json、agg/（構成別の JSONL・build.json・judge.md・result.json）、precheck/
-# - 終了コード: 0 = 集計まで完了（打ち切り・未確定でも 0。判定は events.log の JUDGE）、2 = 使い方（確かめたビルドの無い出力での再開を含む）、3 = 待ちの上限、4 = パッチや #4593 の道具の不足・ビルド失敗・監査に合格した版でないパッチ、5 = 集計失敗、6 = ビルド直後の確認に不合格（最適化を省いたビルドを含む。再開でも見る）、7 = ビルドの sha が採れない・合わない、8 = all.list が規則に合わない、9 = 作業ツリーに変更がある・環境の値が取れない・環境が途中や再開で変わった、10 = 有効なセッションが足りない
+# - 終了コード: 0 = 集計まで完了（打ち切り・未確定でも 0。判定は events.log の JUDGE）、2 = 使い方（確かめたビルドの無い出力での再開・前のセッションの終わりが分からない再開を含む）、3 = 待ちの上限、4 = パッチや #4593 の道具の不足・ビルド失敗・監査に合格した版でないパッチ、5 = 集計失敗、6 = ビルド直後の確認に不合格（最適化を省いたビルドを含む。再開でも見る）、7 = ビルドの sha が採れない・合わない、8 = all.list が規則に合わない、9 = 作業ツリーに変更がある・環境の値が取れない・環境が途中や再開で変わった、10 = 有効なセッションが足りない
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
+repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)" || exit 1
 STAGE=adopt
 OUT="${1:-}"
 [ "$#" -eq 1 ] && [ -n "${OUT}" ] || { echo "usage: session.sh <out-dir>" >&2; exit 2; }
@@ -20,6 +20,8 @@ QL="${RAW}/quiet.log"
 D="${repo_root}/bench/.tmp/create-reduce/${STAGE}"
 # shellcheck source=../dist-sha.sh
 . "${repo_root}/bench/dist-sha.sh"
+# shellcheck source=../session-resume.sh
+. "${repo_root}/bench/session-resume.sh" || exit 1
 # 別の場所の依存でビルドさせない。
 unset BENCH_NODE_MODULES
 cfg() { node "${script_dir}/config.mjs" "$@"; }
@@ -269,7 +271,12 @@ if [ "${start_attempt}" -gt 1 ]; then
   while read -r prev; do good+=("${prev}"); done < <(awk -v s="${start_attempt}" '$3=="SESSION_OK" && $4 ~ /^attempt=[0-9]+$/ {n=substr($4, 9)+0; if (n < s) print n}' "${EV}" | sort -un)
   ev "RESUME start=${start_attempt} good=[${good[*]:-}]"
 fi
-last_end="${LAST_END:-0}"
+# 前のセッションの終わりが分からないまま、間隔を空けずに続けない。
+if ! last_end="$(resume_last_end "${EV}" "${start_attempt}")"; then
+  echo "error: the end of the previous session is unknown; set LAST_END (epoch seconds)." >&2
+  ev "RESUME_NO_LAST_END"
+  exit 2
+fi
 for ((a = start_attempt; a <= MAX_ATTEMPTS; a++)); do
   if [ "${#good[@]}" -eq "${INTERIM_AT}" ] && [ "${INTERIM_AT}" -lt "${SESSIONS}" ]; then
     interim_look || { ev "AGGREGATE_FAIL (interim)"; exit 5; }

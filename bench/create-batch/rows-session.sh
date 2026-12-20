@@ -10,7 +10,7 @@
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書く（規則は bench/quiet/README.md）
 set -uo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
-repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
+repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)" || exit 1
 OUT="${1:?usage: rows-session.sh <out-dir>}"
 RAW="${OUT}/raw"
 EV="${RAW}/events.log"

@@ -16,6 +16,7 @@ import { THRESH, fmt, opMean, pairDiffs, signTest, summarize, totalMean } from "
 import { recordProblem } from "./safety-record.mjs";
 import { ADOPT, ALPHA, DROP_ORDER, HYDRATED, LEPTOS_BROTLI, MAX_DROPS, PAYLOAD_DROP_ORDER, PAYLOAD_LIMIT, PLAN, STOP, VANILLA_CLEAR, VANILLA_SKIP, REPS, parseAllList } from "./config.mjs";
 import { invalidReason } from "./validate-run.mjs";
+import { CHROME, runsProblem } from "../run-data.mjs";
 
 const layoutMean = (op) => (run) => mean(run.ops[op].layout_ms);
 const diff = (a, b, pick) => summarize(pairDiffs(a, b, pick));
@@ -239,30 +240,10 @@ function readDir(dir, names) {
   }
   return runs;
 }
-const CHROME = /(\d+\.\d+\.\d+\.\d+)/;
-
-/**
- * 集計に入れてよいデータか。理由を返し、問題が無ければ null。
- * - どのランも、ファイル名どおりの構成・種類・反復数で、無効の条件に当たらない
- * - 構成の間でランの数が同じで、ラウンド数の倍数（途中で切れたセッションを混ぜない）
- * - Chrome の版が全ランで 1 つで、chrome（env.txt の値）を渡したときはそれと同じ
- */
+/** 集計に入れてよいデータか（bench/run-data.mjs）。試走（relaxed）だけは、反復数を先頭のランに合わせる。 */
 export function dataProblem(runs, { rounds = PLAN.rounds, relaxed = false, chrome = null } = {}) {
-  const names = Object.keys(runs);
-  const n = runs[names[0]].length;
-  const reps = relaxed ? runs[names[0]][0]?.reps : REPS;
-  const want = chrome ?? CHROME.exec(runs[names[0]][0]?.notes ?? "")?.[1];
-  for (const key of names) {
-    if (runs[key].length !== n) return `${key} has ${runs[key].length} runs, not ${n}`;
-    const [name, kind] = key.startsWith("h-") ? [key.slice(2), "hydrated"] : [key, "mount"];
-    for (const [i, run] of runs[key].entries()) {
-      const why = invalidReason([run], name, kind, reps);
-      if (why) return `${key} run ${i + 1}: ${why}`;
-      const got = CHROME.exec(run.notes ?? "")?.[1];
-      if (!got || got !== want) return `${key} run ${i + 1}: chrome ${got ?? "unknown"}, not ${want ?? "unknown"}`;
-    }
-  }
-  return n > 0 && n % rounds === 0 ? null : `${n} runs is not a multiple of ${rounds} rounds`;
+  const reps = relaxed ? Object.values(runs)[0][0]?.reps : REPS;
+  return runsProblem(runs, { rounds, chrome, invalid: (run, name, kind) => invalidReason([run], name, kind, reps) });
 }
 
 const readJson = (f) => JSON.parse(readFileSync(f, "utf8"));

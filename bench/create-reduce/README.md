@@ -18,6 +18,7 @@ create の操作時間を縮める 7 案を 1 つに重ねた `all` の採否を
 | `safety-record.mjs`・`safety-baseline.json` | 契約テストとブラウザの XSS 回帰テストの記録（規則 6）と、無変更の BASE での基準 |
 | `power.mjs` | 打ち切る境と回数の模擬計算（§70.5）。計測はしない |
 | `patches/` | `<構成>.patch`、`all.list`（`all` の中身）、`AUDITED`（セキュリティ監査に合格した `all.patch` の sha256。監査の後に手で書く。違う版は計測に使えない）、`TESTED`（`variants.sh test` に合格したパッチの sha256）、`all.safety.json`（規則 6 の記録）。後の 2 つは自動で書く |
+| `../session-resume.sh`・`../run-data.mjs` | 再開のときの前のセッションの終わり、集計の前の検査（どちらも `batch-dist-effect/` と共用） |
 | `../dist-sha.sh` | ビルドの成果物一式の sha256（`batch-dist-effect/` と共用。自己テストは `../dist-sha.test.mjs`） |
 | `*.test.mjs` | 自己テスト（ビルド・ブラウザ不要）。`session.test.mjs` は、代役のビルドとランで止まる条件と終了コードを確かめる |
 
@@ -54,6 +55,7 @@ node bench/create-reduce/judge.mjs final --dir <出力>/agg --precheck ok --reco
 - 中間判定は `<出力>/interim.json` と `events.log` の `INTERIM` に、採否は `events.log` の `JUDGE` に残る
 - 有効なセッションが足りないまま終わると、終了コードは 10 になる（打ち切り・A/A の無効は 0）
 - `BENCH_SKIP_WASM_OPT=1` のビルドは計測へ進まない。ビルド直後と再開のときに、`meta.json` の `wasm_opt` を `bench/wasm-opt-pin.sh` の版と照合する
+- `variants.sh` の `CR_TMPDIR` は、ビルドの場所を決める。空の専用ディレクトリを指す（中の `work/` などを作り直す）
 - `TESTED` は、パッチを当てた後のテストに通ったことだけを示す。パッチがテスト自体を変えていれば、契約テスト・XSS 回帰テストを弱めていないかを別にレビューする
 - 記録（`all.safety.json`）が無い・計測したパッチと sha256 が違うときは、判定が「未確定」になる
 

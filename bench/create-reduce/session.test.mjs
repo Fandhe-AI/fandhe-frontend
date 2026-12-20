@@ -43,7 +43,7 @@ try {
   for (const d of [...readdirSync(bench).filter((x) => x.endsWith("stage-timing")), "create-reduce", "create-batch", "batch-dist-effect", "payload/lib", "csr/lib"]) {
     cpSync(join(bench, d), join(b, d), { recursive: true, filter: (p) => !/\/(node_modules|target|dist)$/.test(p) });
   }
-  for (const f of ["wasm-opt-pin.sh", "dist-sha.sh"]) cpSync(join(bench, f), join(b, f));
+  for (const f of ["wasm-opt-pin.sh", "dist-sha.sh", "session-resume.sh", "run-data.mjs"]) cpSync(join(bench, f), join(b, f));
   writeFileSync(join(repo, ".gitignore"), "bench/.tmp/\n");
   writeFileSync(join(b, "create-reduce/variants.sh"), VARIANTS);
   writeFileSync(join(b, "create-reduce/precheck.sh"), "exit 0\n");
@@ -90,6 +90,18 @@ try {
   r = run("full", { START_ATTEMPT: "7", CR_SESSIONS: "4" });
   assert.equal(r.rc, 10);
   assert.match(r.ev, /INSUFFICIENT_SESSIONS good=3/);
+
+  // 前のセッションの終わりが分からない再開は、間隔を空けずに続けず止める。分かれば events.log から間隔を数える。
+  const log = join(out("full"), "raw/events.log");
+  const all = readFileSync(log, "utf8");
+  writeFileSync(log, "");
+  r = run("full", { START_ATTEMPT: "3" });
+  assert.deepEqual([r.rc, /RESUME_NO_LAST_END/.test(r.ev), /SESSION_START/.test(r.ev)], [2, true, false]);
+  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 19).replace("T", " ");
+  writeFileSync(log, `${now} SESSION_OK attempt=1 session=1\n`);
+  r = run("full", { START_ATTEMPT: "4", CR_SESSIONS: "2", CR_INTERIM: "stop", CR_GAP_S: "5" });
+  assert.match(r.ev, /RESUME start=4 good=\[1\][^]*GAP wait[^]*SESSION_START attempt=4/);
+  writeFileSync(log, all);
 
   // (c) 最適化を省く指定・前回の残り・別の場所の依存。
   for (const v of ["1", "0", ""]) assert.equal(run(`skip${v}`, { BENCH_SKIP_WASM_OPT: v }).rc, 6);
