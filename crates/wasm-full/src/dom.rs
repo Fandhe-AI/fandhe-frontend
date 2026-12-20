@@ -111,32 +111,36 @@ mod tests {
 
     wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 
-    /// `form` の部品の名前が `parentElement` を隠しても、祖先の探索は部品へ飛んで巡り続けず、そこで止まる。
+    /// `form` の部品の名前が `parentElement` を隠しても、祖先の探索は正しい親を辿り、`root` に届く。
     #[wasm_bindgen_test]
-    fn ancestor_walks_stop_at_a_form_whose_control_hides_parent_element() {
+    fn ancestor_walks_reach_the_root_through_a_form_whose_control_hides_parent_element() {
         let document = web_sys::window().unwrap().document().unwrap();
         let host = document.create_element("div").unwrap();
         document.body().unwrap().append_child(&host).unwrap();
-        let html = |name: &str| {
-            format!(
-                r#"<div id="r" data-scope="s" data-part="root" data-disabled="">
-                     <form><input name="{name}"><button id="b">x</button></form>
+        let probe = |controls: &str| {
+            host.set_inner_html(&format!(
+                r#"<div id="dom-r" data-scope="s" data-part="root" data-disabled="">
+                     <form>{controls}<button id="dom-b">x</button></form>
                    </div>"#
-            )
-        };
-        let probe = |name: &str| {
-            host.set_inner_html(&html(name));
-            let root = document.get_element_by_id("r").unwrap();
-            let start = document.get_element_by_id("b").unwrap();
+            ));
+            let root = document.get_element_by_id("dom-r").unwrap();
+            let start = document.get_element_by_id("dom-b").unwrap();
             (
                 closest_matching(&root, &start, "s", "root").is_some(),
                 has_disabled_ancestor(&root, &start),
             )
         };
-        // 名前が無関係なら、`root` まで届く。
-        assert_eq!(probe("other"), (true, true));
-        // 隠されたら、部品へ飛ばず（飛ぶと `form` と部品の間を巡り続ける）、`root` へは届かずに終わる。
-        assert_eq!(probe("parentElement"), (false, false));
+        // 部品が 1 つ・2 つ（`RadioNodeList`）・`contains` も隠す場合のどれも、`root` に届く。
+        let failed: Vec<_> = [
+            r#"<input name="other">"#,
+            r#"<input name="parentElement">"#,
+            r#"<input name="parentElement"><input name="parentElement">"#,
+            r#"<input name="parentElement"><input name="contains">"#,
+        ]
+        .into_iter()
+        .filter(|controls| probe(controls) != (true, true))
+        .collect();
         host.remove();
+        assert!(failed.is_empty(), "walk did not reach the root: {failed:?}");
     }
 }

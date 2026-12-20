@@ -110,6 +110,9 @@ fandhe-frontend-server = { path = "../server" }
 # `MutationObserver`・`MutationObserverInit` は `template_list_browser.rs`・
 # `template_runtime_browser.rs`・`template_runtime_xss_browser.rs` が DOM の変更記録を
 # 取って、書き込みの有無を確かめるために使う。
+#
+# `ShadowRoot`・`ShadowRootInit`・`ShadowRootMode` は `template_form_clobbering_browser.rs` が、
+# `shadow root` 直下の `form` の親が `Element.parentElement` と同じく `None` になることを確かめるために使う。
 [dev-dependencies.web-sys]
 version = "0.3"
 features = [
@@ -118,4 +121,7 @@ features = [
   "HtmlCollection",
   "MutationObserver",
   "MutationObserverInit",
+  "ShadowRoot",
+  "ShadowRootInit",
+  "ShadowRootMode",
 ]

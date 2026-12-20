@@ -209,13 +209,14 @@ mod wiring {
             let Ok(element) = wasm_bindgen::JsCast::dyn_into::<Element>(node) else {
                 continue;
             };
-            let is_shallowest = match element.parent_element() {
-                None => true,
-                Some(parent) => match parent.closest(ROOT_SELECTOR) {
-                    Ok(Some(ancestor_match)) => !root.contains(Some(&ancestor_match)),
-                    _ => true,
-                },
-            };
+            let is_shallowest =
+                match fandhe_frontend_wasm_client::form_safe::parent_element(&element) {
+                    None => true,
+                    Some(parent) => match parent.closest(ROOT_SELECTOR) {
+                        Ok(Some(ancestor_match)) => !root.contains(Some(&ancestor_match)),
+                        _ => true,
+                    },
+                };
             if is_shallowest {
                 return Some(element);
             }

@@ -423,8 +423,7 @@ mod wiring {
             if !scan_root.contains(Some(&matched)) {
                 break;
             }
-            cursor = matched
-                .parent_element()
+            cursor = fandhe_frontend_wasm_client::form_safe::parent_element(&matched)
                 .and_then(|parent| parent.closest(TICKER_SELECTOR).ok().flatten());
             targets.push(matched);
         }

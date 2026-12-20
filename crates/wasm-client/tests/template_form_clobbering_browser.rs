@@ -234,37 +234,97 @@ fn hydration_adopts_form_rows_and_keeps_writing_to_the_right_nodes() {
     });
 }
 
+/// `form` の親要素を部品が隠す 4 つのやり方。返る親は、どれも `#p`。
+fn form_parent_cases() -> [(&'static str, String); 4] {
+    let make = |body: &str| {
+        format!(r#"<div id="host"><div id="p"><form id="f">{body}</form></div></div>"#)
+    };
+    [
+        // 1 つの部品が `parentElement` を隠す。
+        ("hidden", make(r#"<input name="parentElement">"#)),
+        // 部品が 2 つで、`parentElement` が `RadioNodeList` を返す。
+        (
+            "radio-node-list",
+            make(r#"<input name="parentElement"><input name="parentElement">"#),
+        ),
+        // 部品が `contains` も隠す（親が `form` を含むかを `contains` で確かめる実装を壊す）。
+        (
+            "contains",
+            make(r#"<input name="parentElement"><input name="contains">"#),
+        ),
+        // `form=` 属性つきの `fieldset` が `form` の部品になり、`form` を含まない別の要素を返す。
+        (
+            "fieldset",
+            r#"<div id="host"><fieldset id="fs" name="parentElement" form="f"></fieldset><div id="p"><form id="f"></form></div></div>"#
+                .to_string(),
+        ),
+    ]
+}
+
 #[wasm_bindgen_test]
-fn parent_element_never_returns_a_form_control() {
+fn parent_element_returns_the_built_in_parent_of_a_form() {
     use fandhe_frontend_wasm_client::form_safe;
-    for name in NAMES {
+    let mut failed = Vec::new();
+    for (case, markup) in form_parent_cases() {
         let host = Host::new();
-        host.0.set_inner_html(&format!(
-            r#"<form id="f"><i id="i"></i><input name="{name}"></form><u id="after"></u>"#
-        ));
+        host.0.set_inner_html(&markup);
         let form = doc().get_element_by_id("f").unwrap();
-        let i = doc().get_element_by_id("i").unwrap();
-        let after = doc().get_element_by_id("after").unwrap();
-        // `form` の部品の名前が `parentElement` でなければ、組み込みの親を返す。
-        let parent = form_safe::parent_element(&form);
-        if name == "parentElement" {
-            // 部品を返さず、探索はそこで止まる。
-            assert!(parent.is_none());
-        } else {
-            assert!(parent.unwrap().is_same_node(Some(&host.0)));
+        let p = doc().get_element_by_id("p").unwrap();
+        // 前提: 通常の `parentElement` は部品に隠され、`#p` ではない（隠されないなら試験にならない）。
+        // 戻り値は `RadioNodeList` かもしれないので、メソッドを呼ばずに同一性だけを比べる。
+        let raw = js_sys::Reflect::get(&form, &"parentElement".into()).unwrap();
+        assert!(
+            raw != wasm_bindgen::JsValue::from(p.clone()),
+            "{case}: not clobbered"
+        );
+        match form_safe::parent_element(&form) {
+            Some(got) if got.is_same_node(Some(&p)) => {}
+            _ => failed.push(case),
         }
-        // `form` でない要素の親はいつも組み込みの値。
-        assert!(
-            form_safe::parent_element(&i)
-                .unwrap()
-                .is_same_node(Some(&form)),
-            "{name}"
-        );
-        assert!(
-            form_safe::parent_element(&after)
-                .unwrap()
-                .is_same_node(Some(&host.0)),
-            "{name}"
-        );
     }
+    assert!(failed.is_empty(), "wrong parent: {failed:?}");
+}
+
+#[wasm_bindgen_test]
+fn parent_element_matches_the_getter_for_detached_and_shadow_nodes() {
+    use fandhe_frontend_wasm_client::form_safe;
+    // 切り離された `form` と、その中の `form`。
+    let detached = doc().create_element("form").unwrap();
+    let input = doc().create_element("input").unwrap();
+    input.set_attribute("name", "parentElement").unwrap();
+    detached.append_child(&input).unwrap();
+    assert!(form_safe::parent_element(&detached).is_none());
+    // `shadow root` の直下の `form` は、`parentElement` と同じく `None`。
+    let host = doc().create_element("div").unwrap();
+    let shadow = host
+        .attach_shadow(&web_sys::ShadowRootInit::new(web_sys::ShadowRootMode::Open))
+        .unwrap();
+    let form = doc().create_element("form").unwrap();
+    shadow.append_child(&form).unwrap();
+    assert!(form_safe::parent_element(&form).is_none());
+    // `html` の親は文書で、要素ではないので `None`。
+    assert!(form_safe::parent_element(&doc().document_element().unwrap()).is_none());
+    // `form` でない要素は、通常の親。
+    let after = doc().create_element("u").unwrap();
+    let wrap = doc().create_element("div").unwrap();
+    wrap.append_child(&after).unwrap();
+    assert!(form_safe::parent_element(&after)
+        .unwrap()
+        .is_same_node(Some(&wrap)));
+}
+
+/// 文書に `<form name="createTreeWalker">` があっても、`form` の親を辿れる。
+#[wasm_bindgen_test]
+fn parent_element_works_when_the_document_methods_are_hidden() {
+    use fandhe_frontend_wasm_client::form_safe;
+    let host = Host::new();
+    host.0.set_inner_html(
+        r#"<form name="createTreeWalker"></form>
+           <div id="p"><form id="f"><input name="parentElement"></form></div>"#,
+    );
+    let form = doc().get_element_by_id("f").unwrap();
+    let p = doc().get_element_by_id("p").unwrap();
+    assert!(form_safe::parent_element(&form)
+        .unwrap()
+        .is_same_node(Some(&p)));
 }
