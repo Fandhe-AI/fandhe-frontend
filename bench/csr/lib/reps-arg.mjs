@@ -1,5 +1,5 @@
 // run_csr.mjs の `--reps <n>`・`--clear-reps <n>` の前置き解析。
-// `--reps` の既定は 25（bench/PROTOCOL.md §2.2）、`--clear-reps`（最後に測る clear だけの反復数）の既定は `--reps` と同じ値。
+// `--reps` の既定は 25（bench/PROTOCOL.md §2.2）、`--clear-reps`（clear だけの反復数）の既定は `--reps` と同じ値。
 // どちらも 1〜1000 の整数のみ受理し、欠落・非整数・重複は error を返す。
 // `--framework` の直後の要素は値として rest へ残し、その検証は parseFrameworkCliArgs に任せる。
 export const DEFAULT_REPS = 25;

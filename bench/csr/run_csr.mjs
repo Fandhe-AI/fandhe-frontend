@@ -20,7 +20,7 @@
 // （XSS 回帰の代理指標）、fail-closed で不合格を検知する。
 //
 // `--reps <n>` で create/update/clear の反復数を変えられる（既定 25。結果 JSON の iters で確かめる）。
-// `--clear-reps <n>` で、最後に測る clear だけの反復数を変えられる（既定は --reps と同じ。--reps と違う値には --framework の指定が必須）。
+// `--clear-reps <n>` で、create・update の後に測る clear だけの反復数を変えられる（既定は --reps と同じ。--reps と違う値には --framework の指定が必須）。
 //
 // 統計（mean/p50/p95/min）は crates/xtask/src/bench_ssr.rs の percentile()（floor(p*(n-1)) 番目）と
 // 同一アルゴリズムで揃える。
