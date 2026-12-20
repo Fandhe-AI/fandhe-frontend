@@ -444,7 +444,7 @@ mod wiring {
             if is_own_root {
                 break;
             }
-            current = element.parent_element();
+            current = crate::form_safe::parent_element(&element);
         }
         false
     }
@@ -590,7 +590,7 @@ mod wiring {
             if !root.contains(Some(&element)) || element == *root {
                 break;
             }
-            current = element.parent_element();
+            current = crate::form_safe::parent_element(&element);
         }
         None
     }
@@ -635,7 +635,7 @@ mod wiring {
             if !nearest_root.contains(Some(&element)) || element == nearest_root {
                 break;
             }
-            current = element.parent_element();
+            current = crate::form_safe::parent_element(&element);
         }
         let container = container?;
         // `container` が Control を省略した外側 Root そのものの場合、その
@@ -686,7 +686,7 @@ mod wiring {
             if !root.contains(Some(&element)) || element == *root {
                 break;
             }
-            current = element.parent_element();
+            current = crate::form_safe::parent_element(&element);
         }
         None
     }

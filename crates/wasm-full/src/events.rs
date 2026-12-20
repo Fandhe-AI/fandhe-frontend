@@ -1039,7 +1039,7 @@ mod wiring {
                     return true;
                 }
             }
-            current = el.parent_element();
+            current = crate::form_safe::parent_element(&el);
         }
         false
     }
@@ -1114,7 +1114,7 @@ mod wiring {
             if el.is_same_node(Some(click_root)) {
                 break;
             }
-            current = el.parent_element();
+            current = crate::form_safe::parent_element(&el);
         }
         false
     }
@@ -1575,6 +1575,42 @@ mod wiring {
         root.add_event_listener_with_callback("keydown", closure.as_ref().unchecked_ref())?;
         closure.forget();
         Ok(())
+    }
+
+    #[cfg(test)]
+    mod form_tests {
+        use super::holder_instance_is_readonly;
+        use wasm_bindgen_test::wasm_bindgen_test;
+
+        wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
+
+        /// `form` の部品の名前が `parentElement` を隠しても、readonly な祖先を見つける（見逃さない）。
+        #[wasm_bindgen_test]
+        fn readonly_is_found_through_a_form_whose_control_hides_parent_element() {
+            let document = web_sys::window().unwrap().document().unwrap();
+            let host = document.create_element("div").unwrap();
+            document.body().unwrap().append_child(&host).unwrap();
+            let mut failed = Vec::new();
+            for controls in [
+                r#"<input name="other">"#,
+                r#"<input name="parentElement">"#,
+                r#"<input name="parentElement"><input name="parentElement">"#,
+                r#"<input name="parentElement"><input name="contains">"#,
+            ] {
+                host.set_inner_html(&format!(
+                    r#"<div id="ev-r" data-scope="radio-group" data-part="root" data-readonly="">
+                         <form>{controls}<button id="ev-h" data-scope="radio-group" data-part="item">x</button></form>
+                       </div>"#
+                ));
+                let root = document.get_element_by_id("ev-r").unwrap();
+                let holder = document.get_element_by_id("ev-h").unwrap();
+                if !holder_instance_is_readonly(&holder, &root) {
+                    failed.push(controls);
+                }
+            }
+            host.remove();
+            assert!(failed.is_empty(), "readonly was missed: {failed:?}");
+        }
     }
 }
 

@@ -8,6 +8,7 @@
 //! 実行時の文字列を HTML や静的部分として受ける経路は無い（根拠は crate doc「テンプレート経路の
 //! 入力境界」の doctest と `tests/template_runtime_boundary.rs`）。
 
+use crate::form_safe::{is_equal_node, step, tag_name, Dir};
 use crate::row_record::RowPrev;
 use crate::template_list::{TemplateList, TemplateListError};
 use crate::template_slot::{
@@ -41,12 +42,13 @@ pub struct ParsedTemplate {
     template: Template,
     root: Element,
     plan: Rc<[WalkStep]>,
-    /// 雛形のどこかに `<form>` がある（一括作成の対象外）。
+    /// 雛形のどこかに `<form>` がある（一括作成の対象外。走査は部品の名前に隠されない `prototype` の getter で行う）。
     has_form: bool,
 }
 
 /// 雛形の HTML に `<form>`・`<form ` がある。
 ///
+/// 前提: `html()` は `<` を本文・属性値ではエスケープし、タグ名は小文字なので、この 2 つはタグの開始だけに現れる。
 /// `str::contains` は検索器のコードを持ち込み配布物が増えるので、バイト列の窓で調べる。
 fn has_form_tag(markup: &str) -> bool {
     markup
@@ -69,21 +71,26 @@ impl ParsedTemplate {
         let first = content
             .first_child()
             .ok_or_else(|| err("template: empty content"))?;
-        if first.next_sibling().is_some() {
+        let has_form = has_form_tag(template.html());
+        // `form` を含む雛形は、部品の名前が `nextSibling` を隠し得るので `prototype` の getter で辿る。
+        if step(has_form, &first, Dir::NextSibling).is_some() {
             return Err(err("template: multiple roots"));
         }
         let root = first
             .dyn_into::<Element>()
             .map_err(|_| err("template: root is not an element"))?;
         let plan = walk_plan(template.bindings()).into();
-        // 前提: `html()` は `<` を本文・属性値ではエスケープし、タグ名は小文字なので、`<form>`・`<form ` はタグの開始だけに現れる。
-        let has_form = has_form_tag(template.html());
         Ok(Self {
             template,
             root,
             plan,
             has_form,
         })
+    }
+
+    /// 雛形のどこかに `<form>` がある。
+    pub(crate) fn has_form(&self) -> bool {
+        self.has_form
     }
 
     /// 一括作成できる雛形（束縛がすべて Text・置き場なし・どこにも `form` がない）なら、平坦化した走査手順。
@@ -154,7 +161,7 @@ impl ParsedTemplate {
             .dyn_into::<Element>()
             .map_err(|_| err("template: clone is not an element"))?;
         let slots = self.resolve_all(&root)?;
-        let slot = resolve_rows_slot(&self.template, &root)?;
+        let slot = resolve_rows_slot(&self.template, &root, self.has_form)?;
         Ok(TemplateInstance {
             template: self.template,
             root,
@@ -165,16 +172,41 @@ impl ParsedTemplate {
         })
     }
 
+    /// `root` の文書。`form` を含む雛形では、`root` の `ownerDocument` が部品に隠され得るので、ウィンドウの文書を使う。
+    fn owner_document(&self, root: &Element) -> Result<Document, JsValue> {
+        let document = if self.has_form {
+            web_sys::window().and_then(|w| w.document())
+        } else {
+            root.owner_document()
+        };
+        document.ok_or_else(|| err("template: no owner document"))
+    }
+
     /// 全束縛点を走査手順で解決し、`Slot` を直接組み立てる。束縛ごとに型を確かめ、位置か型が合わなければ `Err`。
     /// 型確認は走査と交互に行うが、どちらの失敗でも DOM には触れず `Err` になる。
+    /// `form` を含む雛形は `prototype` の getter で辿り、含まない雛形の走査は変えない。
     fn resolve_all(&self, root: &Element) -> Result<Vec<Slot>, JsValue> {
+        let form = self.has_form;
+        self.resolve_with(
+            root,
+            |n| step(form, n, Dir::FirstChild),
+            |n| step(form, n, Dir::NextSibling),
+        )
+    }
+
+    fn resolve_with(
+        &self,
+        root: &Element,
+        first_child: impl Fn(&Node) -> Option<Node>,
+        next_sibling: impl Fn(&Node) -> Option<Node>,
+    ) -> Result<Vec<Slot>, JsValue> {
         let bindings = self.template.bindings();
         let mut slots = Vec::with_capacity(bindings.len());
         walk_visit(
             &self.plan,
             Node::from(root.clone()),
-            Node::first_child,
-            Node::next_sibling,
+            first_child,
+            next_sibling,
             |i, n| {
                 let b = bindings
                     .get(i)
@@ -203,15 +235,15 @@ impl ParsedTemplate {
     ) -> Result<Option<TemplateInstance>, JsValue> {
         let bindings = self.template.bindings();
         let expected = self.expected_with(values)?;
-        let document = root
-            .owner_document()
-            .ok_or_else(|| err("template: no owner document"))?;
+        let document = self.owner_document(root)?;
         for b in bindings {
-            if b.kind() == BindKind::Text && !normalize_empty_text(&document, root, b)? {
+            if b.kind() == BindKind::Text
+                && !normalize_empty_text(&document, root, b, self.has_form)?
+            {
                 return Ok(None);
             }
         }
-        if !root.is_equal_node(Some(expected.root())) {
+        if !is_equal_node(self.has_form, root, expected.root()) {
             return Ok(None);
         }
         let (slots, prev_buf) = self.adopted_slots(root, values)?;
@@ -220,7 +252,7 @@ impl ParsedTemplate {
             root: root.clone(),
             slots,
             prev_buf,
-            slot: resolve_rows_slot(&self.template, root)?,
+            slot: resolve_rows_slot(&self.template, root, self.has_form)?,
             child: None,
         }))
     }
@@ -253,25 +285,26 @@ impl ParsedTemplate {
         TemplateList::check_keys(keys).map_err(|e| err(&e.to_string()))?;
         let bindings = self.template.bindings();
         let expected = self.expected_with(values)?;
-        let document = root
-            .owner_document()
-            .ok_or_else(|| err("template: no owner document"))?;
+        let document = self.owner_document(root)?;
         for b in bindings {
-            if b.kind() == BindKind::Text && !normalize_empty_text(&document, root, b)? {
+            if b.kind() == BindKind::Text
+                && !normalize_empty_text(&document, root, b, self.has_form)?
+            {
                 return Ok(None);
             }
         }
-        let Ok(Some(slot)) = resolve_rows_slot(&self.template, root) else {
+        let Ok(Some(slot)) = resolve_rows_slot(&self.template, root, self.has_form) else {
             return Ok(None);
         };
         let mut row_roots = Vec::with_capacity(rows.len());
-        let mut node = slot.first_child();
+        let form = self.has_form || child.has_form;
+        let mut node = step(form, &slot, Dir::FirstChild);
         while let Some(n) = node {
             let Ok(el) = n.clone().dyn_into::<Element>() else {
                 return Ok(None);
             };
             row_roots.push(el);
-            node = n.next_sibling();
+            node = step(form, &n, Dir::NextSibling);
         }
         if row_roots.len() != rows.len() {
             return Ok(None);
@@ -282,14 +315,16 @@ impl ParsedTemplate {
             .ok_or_else(|| err("template: no rows slot"))?;
         for (el, r) in row_roots.iter().zip(rows) {
             for b in child.template.bindings() {
-                if b.kind() == BindKind::Text && !normalize_empty_text(&document, el, b)? {
+                if b.kind() == BindKind::Text
+                    && !normalize_empty_text(&document, el, b, child.has_form)?
+                {
                     return Ok(None);
                 }
             }
             let row = child.expected_with(r.as_ref())?;
             expected_slot.append_child(row.root())?;
         }
-        if !root.is_equal_node(Some(expected.root())) {
+        if !is_equal_node(form, root, expected.root()) {
             return Ok(None);
         }
         let (slots, prev_buf) = self.adopted_slots(root, values)?;
@@ -380,15 +415,19 @@ impl ParsedTemplate {
 
 /// 置き場へルートからの子インデックス列で降りる。置き場が無い雛形は `None`、
 /// 辿れない・要素でないなら `Err`（fail-closed）。
-fn resolve_rows_slot(template: &Template, root: &Element) -> Result<Option<Element>, JsValue> {
+fn resolve_rows_slot(
+    template: &Template,
+    root: &Element,
+    form: bool,
+) -> Result<Option<Element>, JsValue> {
     let Some(path) = template.rows_path() else {
         return Ok(None);
     };
     let mut node: Node = root.clone().into();
     for &idx in path {
-        let mut c = node.first_child();
+        let mut c = step(form, &node, Dir::FirstChild);
         for _ in 0..idx {
-            c = c.and_then(|x| x.next_sibling());
+            c = c.and_then(|x| step(form, &x, Dir::NextSibling));
         }
         node = c.ok_or_else(|| err("template: rows slot path out of range"))?;
     }
@@ -403,6 +442,7 @@ fn normalize_empty_text(
     document: &Document,
     root: &Element,
     binding: &Binding,
+    form: bool,
 ) -> Result<bool, JsValue> {
     let path = binding.path();
     let Some((&last, parents)) = path.split_last() else {
@@ -410,18 +450,18 @@ fn normalize_empty_text(
     };
     let mut parent: Node = root.clone().into();
     for &idx in parents {
-        let mut child = parent.first_child();
+        let mut child = step(form, &parent, Dir::FirstChild);
         for _ in 0..idx {
-            child = child.and_then(|c| c.next_sibling());
+            child = child.and_then(|c| step(form, &c, Dir::NextSibling));
         }
         match child {
             Some(c) => parent = c,
             None => return Ok(false),
         }
     }
-    let mut child = parent.first_child();
+    let mut child = step(form, &parent, Dir::FirstChild);
     for _ in 0..last {
-        child = child.and_then(|c| c.next_sibling());
+        child = child.and_then(|c| step(form, &c, Dir::NextSibling));
     }
     match child {
         Some(c) => {
@@ -432,7 +472,7 @@ fn normalize_empty_text(
         None => {
             let rcdata = parent
                 .dyn_ref::<Element>()
-                .is_some_and(|e| is_rcdata_tag(&e.tag_name()));
+                .is_some_and(|e| is_rcdata_tag(&tag_name(form, e)));
             if rcdata && last == 0 {
                 parent.append_child(&document.create_text_node(""))?;
             }

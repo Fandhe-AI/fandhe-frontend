@@ -626,7 +626,7 @@ mod wiring {
             if is_part(&element, ROOT_PART) {
                 return Some(element);
             }
-            current = element.parent_element();
+            current = crate::form_safe::parent_element(&element);
         }
         None
     }
@@ -641,7 +641,7 @@ mod wiring {
             if is_part(&element, ROOT_PART) {
                 break;
             }
-            current = element.parent_element();
+            current = crate::form_safe::parent_element(&element);
         }
         false
     }

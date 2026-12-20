@@ -73,6 +73,7 @@ fn public_surface_is_exactly_the_reviewed_set() {
             "impl ParsedTemplate {",
             "pub fn new(document: &Document, template: Template) -> Result<Self, JsValue> {",
             // 一括作成用の crate 内の口。値は `BoundValue` から記録した `RowPrev` だけで、文字列を受けない。
+            "pub(crate) fn has_form(&self) -> bool {",
             "pub(crate) fn batch_plan(&self) -> Option<Vec<u32>> {",
             "pub(crate) fn proto(&self) -> &Element {",
             "pub(crate) fn batch_instances<'a>( &self, mut nodes: impl ExactSizeIterator<Item = Node>, recs: impl ExactSizeIterator<Item = RowPrev<'a>>, out: &mut Vec<TemplateInstance>, ) -> Result<(), JsValue> {",
@@ -764,6 +765,30 @@ fn row_batch_is_the_only_js_entry_of_the_crate() {
         ("row_batch.rs", "#[wasm_bindgen(catch, method, getter)]"),
         ("row_batch.rs", "#[wasm_bindgen(method, indexing_getter)]"),
         ("row_batch.rs", "#[wasm_bindgen(catch)]"),
+        // `form` の部品の名前に隠されない `prototype` の getter・メソッドの束縛（JS ソースは持たない）。
+        ("form_safe.rs", "#[wasm_bindgen]"),
+        ("form_safe.rs", "extern \"C\" {"),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, getter, final, js_name = firstChild)]",
+        ),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, getter, final, js_name = nextSibling)]",
+        ),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, final, js_name = isSameNode)]",
+        ),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, final, js_name = isEqualNode)]",
+        ),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, getter, final, js_name = tagName)]",
+        ),
+        ("form_safe.rs", "#[wasm_bindgen(method, final)]"),
     ];
     let mut got = js_entry_lines(&src);
     got.sort();

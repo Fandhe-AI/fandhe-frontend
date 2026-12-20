@@ -209,7 +209,7 @@ mod wiring {
             let Ok(element) = wasm_bindgen::JsCast::dyn_into::<Element>(node) else {
                 continue;
             };
-            let is_shallowest = match element.parent_element() {
+            let is_shallowest = match crate::form_safe::parent_element(&element) {
                 None => true,
                 Some(parent) => match parent.closest(ROOT_SELECTOR) {
                     Ok(Some(ancestor_match)) => !root.contains(Some(&ancestor_match)),

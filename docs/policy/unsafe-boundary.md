@@ -34,7 +34,7 @@ PoC-2 の脅威モデルの結論は次のとおりです。コア（`fandhe-fro
 
 `wasm-full` のアプリロジック層（自作コード、`crates/wasm-full/src/`）に対して CI が強制する
 forbid(unsafe_code) 相当の制約下で、なお解消されず許容される `unsafe` の境界は
-以下の 3 点に限定される。これら以外に `crates/wasm-full/src/` 自作コードで `unsafe` が
+以下の 4 点に限定される。これら以外に `crates/wasm-full/src/` 自作コードで `unsafe` が
 現れることは CI（`crates/core/tests/unsafe_boundary.rs` の `DENY_UNSAFE_FFI_MEMBERS` チェック）
 が拒否する。
 
@@ -61,8 +61,13 @@ forbid(unsafe_code) 相当の制約下で、なお解消されず許容される
    上記 2 点目と同区分（`#[wasm_bindgen]` マクロ展開の自動生成コードのみが
    `unsafe` を含み、`nav.rs` のソーステキスト自体には `unsafe` トークンが
    現れない）であり、CI 走査（ソーステキスト走査）の対象にはならない
+4. **`form_safe.rs` の `#[wasm_bindgen] extern "C"` ブロック（イシュー #4602）**:
+   `crates/wasm-full/src/form_safe.rs` は、祖先の探索で `form` の部品の名前（`parentElement`）に隠されないよう、
+   `Node.prototype` の `parentElement` getter を `final` で束縛する（`mod proto`、getter 1 つ）。
+   上記 2 点目と同区分で、ソーステキストに `unsafe` は現れず、CI 走査の対象にもならない。
+   JS ソースは持たない（`inline_js` ではなく、`wasm-client` の `inline_js` 入口は増えない）
 
-上記 3 点はいずれも `wasm-full` の自作コード（`owned_dom`/`events`/`dom`/`entry`/
+上記 4 点はいずれも `wasm-full` の自作コード（`owned_dom`/`events`/`dom`/`entry`/
 `hydration`/`nav` 各モジュール）が直接 `unsafe` ブロックを書くことを意味しない。
 自作コード側の `unsafe` 使用箇所は本ドキュメント作成時点・CI 強制時点のいずれも
 0 件である（第 3 節）。
@@ -71,6 +76,11 @@ forbid(unsafe_code) 相当の制約下で、なお解消されず許容される
 
 `wasm-client` は連続する新規行を 1 回の JS 呼び出しで作るため、`#[wasm_bindgen(inline_js = ...)]` 付きの
 `extern "C"` ブロックを 1 つ持つ（`crates/wasm-client/src/row_batch.rs`、関数 `fw_build_rows`）。
+これとは別に、`form` を含む雛形の走査で部品の名前に隠されないよう、`Node.prototype`・`Element.prototype` の
+getter・メソッド（`firstChild`・`nextSibling`・`tagName`・`isSameNode`・`isEqualNode`・`remove`）を `final` で束縛する
+`extern "C"` ブロックを持つ（`crates/wasm-client/src/form_safe.rs`、イシュー #4602）。JS ソースは持たず、
+`inline_js` の入口は増えない。同じ契約テスト（`template_runtime_boundary.rs` の `row_batch_is_the_only_js_entry_of_the_crate`）が
+束縛の行を固定する。
 次の性質を満たす限りで許容する。`wasm-client` は `UNSAFE_ALLOWED_MEMBERS` に入っていて、`wasm-full` のような
 CI の `unsafe` 走査は受けない。担保は `#![deny(unsafe_code)]` と、extern ブロック・JS 本体・JS の入口を固定する契約テスト
 （`crates/wasm-client/tests/template_runtime_boundary.rs`、`crates/xtask/tests/inline_js_single_entry.rs`）による。
