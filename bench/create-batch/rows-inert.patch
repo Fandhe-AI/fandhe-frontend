@@ -1,0 +1,15 @@
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index 713a192..9aea14a 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -315,6 +315,10 @@ where
+         run: Range<usize>,
+         fragment: &DocumentFragment,
+     ) -> Result<Option<Vec<TemplateInstance>>, JsValue> {
++        // 一括のコードを wasm に残したまま実行しない対照。
++        if !std::hint::black_box(false) {
++            return Ok(None);
++        }
+         let Some(plan) = template.batch_plan() else {
+             return Ok(None);
+         };
