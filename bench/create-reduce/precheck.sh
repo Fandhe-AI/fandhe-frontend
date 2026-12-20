@@ -2,6 +2,7 @@
 # bench/create-reduce/precheck.sh: ビルド直後の決定的な確認（#4594、§70）。時間は測らない。1 つでも落ちれば計測へ進まない。
 # - 使うパッチが variants.sh test に合格した版であること（patches/TESTED の sha256 と一致）
 # - create 後の DOM の形が base と同じこと、短いラン（reps 3）で rows_ok・escape_ok が真であること
+# - 計測アプリの create が、1,000 行すべてを一括の経路で作ること（batch-path.mjs）
 # - rows-safety.mjs（XSS ペイロード・非 ASCII・壊した複製・壊れた引数）が、一括の経路で全構成とも通り、base と同じ結果になること
 # - adopt では、引き継いだ行の計測アプリも check.mjs（DOM の一致・配線・ハイドレーション・既定エスケープ）と短いランに通すこと
 # - 使い方: bash bench/create-reduce/precheck.sh <screen|adopt> <出力ディレクトリ>（CR_ONLY・CR_PATCH_DIR は variants.sh と同じ）
@@ -27,6 +28,7 @@ while IFS= read -r n; do built+=("${n}"); done < <(names "${stage}")
 [ "${#built[@]}" -gt 0 ] || { echo "FAIL: no config selected" >&2; exit 1; }
 
 safety=""
+batch=()
 for n in "${built[@]}"; do
   case "${n}" in
     base | base-aa | vanilla-base) ;;
@@ -38,8 +40,10 @@ for n in "${built[@]}"; do
   [ "${n}" = vanilla-base ] && continue
   node "${repo_root}/bench/create-stage-timing/dom-shape.mjs" "${D}/${n}" --out "${O}/shape-${n}.json" || fail "shape ${n}"
   node "${repo_root}/bench/create-stage-timing/dom-shape.mjs" --diff "${O}/shape-base.json" "${O}/shape-${n}.json" || fail "shape of ${n} differs from base"
+  batch+=("${D}/${n}")
   [ "${n}" = base-aa ] || safety="${safety:+${safety},}${n}"
 done
+node "${script_dir}/batch-path.mjs" "${batch[@]}" || fail "batch-path.mjs"
 if bash "${script_dir}/variants.sh" safety "${stage}"; then
   node "${repo_root}/bench/create-batch/rows-safety.mjs" "${D}-safety" --batched "${safety}" || fail "rows-safety.mjs"
 else

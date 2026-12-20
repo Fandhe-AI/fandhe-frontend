@@ -84,6 +84,7 @@ export function installPage() {
     const last = steps[steps.length - 1];
     for (const s of steps.slice(0, -1)) set(s);
     let n = 0;
+    window.__rowsShortened = false;
     if (kind === "short") window.__rowsShort = true;
     else {
       Node.prototype.cloneNode = function (deep) {
@@ -112,7 +113,7 @@ export function installPage() {
     const recoverError = set(last);
     const recovered = recoverError ?? actual(last.region);
     set({ region: last.region, keys: [], values: [] });
-    return { error, left, recovered, expected: expected(last) };
+    return { error, left, recovered, expected: expected(last), shortened: window.__rowsShortened };
   };
 
   window.__positiveControl = () => {

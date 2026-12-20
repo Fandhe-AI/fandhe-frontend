@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { resolveChromiumPath, startStaticServer } from "../csr/lib/harness.mjs";
 import { listAssets } from "./rows-sizes.mjs";
 import { FAULTS, SCENARIO } from "./safety/cases.mjs";
@@ -33,7 +34,13 @@ export function wrapSnippet(body) {
 export function fw_build_rows(proto, plan, text, ends, fragment) {
   const nodes = __orig(proto, plan, text, ends, fragment);
   window.__batchRows.push(ends.length / plan[0]);
-  return window.__rowsShort ? nodes.slice(0, -1) : nodes;
+  // 配列でも、prototype の無い object（#4594 の案 B）でも、個数だけを 1 減らす。
+  if (window.__rowsShort) {
+    const n = nodes.length;
+    nodes.length = n - 1;
+    window.__rowsShortened = nodes.length === n - 1;
+  }
+  return nodes;
 }
 `;
 }
@@ -130,6 +137,8 @@ async function runConfig(browser, root, name) {
       const hit = !fault.batchOnly || isBatched(name);
       assert.equal(r.error !== null, hit, `${label}: error=${r.error}`);
       if (hit) assert.equal(r.left, 0, `${label}: the list must be empty after a failure`);
+      // JS の中で落ちたのではなく、個数の足りない戻り値が Rust へ渡ってから止まったこと。
+      if (hit && fault.kind === "short") assert.equal(r.shortened, true, `${label}: the short result did not reach Rust`);
       assert.equal(r.recovered, r.expected, `${label}: did not recover`);
       if (!fault.batchOnly) steps.push({ name: label.slice(name.length), error: r.error, left: r.left, recovered: r.recovered });
     }
@@ -168,7 +177,9 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  console.error(`[rows-safety] ${e.message ?? e}`);
-  process.exitCode = 1;
-});
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((e) => {
+    console.error(`[rows-safety] ${e.message ?? e}`);
+    process.exitCode = 1;
+  });
+}

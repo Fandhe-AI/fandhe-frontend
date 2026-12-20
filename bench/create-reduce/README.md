@@ -11,8 +11,9 @@ create の操作時間を縮める案を、計測機で選別し、採否を決�
 |---|---|
 | `config.mjs` | 構成の一覧・回数・しきい値・外す順の唯一の定義。`all` の中身と段階 1 の結果の照合 |
 | `variants.sh` | `check`・`build`・`safety`・`test`・`record`。パッチや #4593 の道具が無ければ、無いものを表示して止まる |
-| `precheck.sh` | ビルド直後の確認（DOM の形・`rows-safety.mjs`・短いラン・段階 2 は `check.mjs`） |
+| `precheck.sh` | ビルド直後の確認（DOM の形・`batch-path.mjs`・`rows-safety.mjs`・短いラン・段階 2 は `check.mjs`） |
 | `session.sh` | 静かさの確認からビルド・確認・計測・判定まで。終了コードは冒頭を参照 |
+| `batch-path.mjs` | 計測アプリの create が、1,000 行すべてを一括の経路で作ることの確認 |
 | `validate-run.mjs`・`judge.mjs`・`build-info.mjs` | 無効ランの判定、規則の実装、計測したビルドの控え（大きさ・パッチの sha256・base-aa が同一バイトか） |
 | `safety-record.mjs`・`safety-baseline.json` | 契約テストとブラウザの XSS 回帰テストの記録（規則 6）と、無変更の BASE での基準 |
 | `power.mjs` | 検出できる差の見積もり（§70.5）。計測はしない |

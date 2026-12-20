@@ -94,9 +94,12 @@ prepare_work() {
   esac
   # 展開先を独立した repo にする（親の作業ツリー配下だと git apply が対象外パスを黙って飛ばす）。
   git -C "${w}" init -q
-  has_patch "${name}" || return 0
-  verify_patch_paths "${name}"
-  git -C "${w}" apply "${patch_dir}/${name}.patch"
+  if has_patch "${name}"; then
+    verify_patch_paths "${name}"
+    git -C "${w}" apply "${patch_dir}/${name}.patch"
+  fi
+  # test・record は target を使い回す。展開したファイルはコミット時刻のままなので、今の時刻にしないと cargo が前の構成のビルドを使ってしまう。
+  [ "${tree}" != full ] || find "${w}/crates" -type f -exec touch {} +
 }
 
 stamp_meta() {
