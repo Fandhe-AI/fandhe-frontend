@@ -1,0 +1,133 @@
+2026-12-21 01:13:29 ENV_OK
+2026-12-21 01:19:41 QUIET_OK pre-build waited=360s
+2026-12-21 01:19:41 BUILD_START
+2026-12-21 01:21:21 BUILD_DONE aa: base-aa is byte-identical to base;aa: base-aa is byte-identical to base;
+2026-12-21 01:22:11 PRECHECK_OK
+2026-12-21 01:22:12 WASM_OPT_OK version=116
+2026-12-21 01:22:12 PATCH_OK all=938bfae796fbf8e54e073580f3c984cea00de29b700f55e615d1fa53f07fd8a7
+2026-12-21 01:28:24 QUIET_OK attempt1-pre waited=720s
+2026-12-21 01:28:25 SHA_OK attempt1-start
+2026-12-21 01:28:25 SESSION_START attempt=1
+2026-12-21 01:28:42 RUN t1-r1-base.jsonl rc=0
+2026-12-21 01:28:44 RUN t1-r1-base-h.jsonl rc=0
+2026-12-21 01:29:16 RUN t1-r1-base-aa.jsonl rc=0
+2026-12-21 01:29:18 RUN t1-r1-base-aa-h.jsonl rc=0
+2026-12-21 01:30:06 RUN t1-r1-all.jsonl rc=0
+2026-12-21 01:30:08 RUN t1-r1-all-h.jsonl rc=0
+2026-12-21 01:30:43 RUN t1-r1-vanilla-base.jsonl rc=0
+2026-12-21 01:31:16 RUN t1-r2-base-aa.jsonl rc=0
+2026-12-21 01:31:18 RUN t1-r2-base-aa-h.jsonl rc=0
+2026-12-21 01:31:35 RUN t1-r2-all.jsonl rc=0
+2026-12-21 01:31:37 RUN t1-r2-all-h.jsonl rc=0
+2026-12-21 01:31:57 RUN t1-r2-vanilla-base.jsonl rc=0
+2026-12-21 01:32:14 RUN t1-r2-base.jsonl rc=0
+2026-12-21 01:32:16 RUN t1-r2-base-h.jsonl rc=0
+2026-12-21 01:32:49 RUN t1-r3-all.jsonl rc=0
+2026-12-21 01:32:51 RUN t1-r3-all-h.jsonl rc=0
+2026-12-21 01:33:26 RUN t1-r3-vanilla-base.jsonl rc=0
+2026-12-21 01:33:59 RUN t1-r3-base.jsonl rc=0
+2026-12-21 01:34:01 RUN t1-r3-base-h.jsonl rc=0
+2026-12-21 01:35:04 RUN t1-r3-base-aa.jsonl rc=0
+2026-12-21 01:35:06 RUN t1-r3-base-aa-h.jsonl rc=0
+2026-12-21 01:35:57 RUN t1-r4-vanilla-base.jsonl rc=0
+2026-12-21 01:36:29 RUN t1-r4-base.jsonl rc=0
+2026-12-21 01:36:31 RUN t1-r4-base-h.jsonl rc=0
+2026-12-21 01:37:03 RUN t1-r4-base-aa.jsonl rc=0
+2026-12-21 01:37:05 RUN t1-r4-base-aa-h.jsonl rc=0
+2026-12-21 01:37:53 RUN t1-r4-all.jsonl rc=0
+2026-12-21 01:37:55 RUN t1-r4-all-h.jsonl rc=0
+2026-12-21 01:38:12 RUN t1-r5-base.jsonl rc=0
+2026-12-21 01:38:14 RUN t1-r5-base-h.jsonl rc=0
+2026-12-21 01:38:31 RUN t1-r5-base-aa.jsonl rc=0
+2026-12-21 01:38:33 RUN t1-r5-base-aa-h.jsonl rc=0
+2026-12-21 01:39:06 RUN t1-r5-all.jsonl rc=0
+2026-12-21 01:39:08 RUN t1-r5-all-h.jsonl rc=0
+2026-12-21 01:39:43 RUN t1-r5-vanilla-base.jsonl rc=0
+2026-12-21 01:39:44 SHA_OK attempt1-end
+2026-12-21 01:39:44 SESSION_OK attempt=1 session=1
+2026-12-21 01:39:44 GAP wait 779s
+2026-12-21 01:58:55 QUIET_OK attempt2-pre waited=1080s
+2026-12-21 01:58:55 GAP wait (rest) 48s
+2026-12-21 01:59:43 SHA_OK attempt2-start
+2026-12-21 01:59:43 SESSION_START attempt=2
+2026-12-21 02:00:01 RUN t2-r1-base-aa.jsonl rc=0
+2026-12-21 02:00:03 RUN t2-r1-base-aa-h.jsonl rc=0
+2026-12-21 02:00:35 RUN t2-r1-all.jsonl rc=0
+2026-12-21 02:00:37 RUN t2-r1-all-h.jsonl rc=0
+2026-12-21 02:00:57 RUN t2-r1-vanilla-base.jsonl rc=0
+2026-12-21 02:01:14 RUN t2-r1-base.jsonl rc=0
+2026-12-21 02:01:16 RUN t2-r1-base-h.jsonl rc=0
+2026-12-21 02:01:49 RUN t2-r2-all.jsonl rc=0
+2026-12-21 02:01:51 RUN t2-r2-all-h.jsonl rc=0
+2026-12-21 02:02:26 RUN t2-r2-vanilla-base.jsonl rc=0
+2026-12-21 02:02:59 RUN t2-r2-base.jsonl rc=0
+2026-12-21 02:03:01 RUN t2-r2-base-h.jsonl rc=0
+2026-12-21 02:03:48 RUN t2-r2-base-aa.jsonl rc=0
+2026-12-21 02:03:50 RUN t2-r2-base-aa-h.jsonl rc=0
+2026-12-21 02:04:11 RUN t2-r3-vanilla-base.jsonl rc=0
+2026-12-21 02:04:43 RUN t2-r3-base.jsonl rc=0
+2026-12-21 02:04:45 RUN t2-r3-base-h.jsonl rc=0
+2026-12-21 02:05:18 RUN t2-r3-base-aa.jsonl rc=0
+2026-12-21 02:05:20 RUN t2-r3-base-aa-h.jsonl rc=0
+2026-12-21 02:05:52 RUN t2-r3-all.jsonl rc=0
+2026-12-21 02:05:54 RUN t2-r3-all-h.jsonl rc=0
+2026-12-21 02:06:26 RUN t2-r4-base.jsonl rc=0
+2026-12-21 02:06:28 RUN t2-r4-base-h.jsonl rc=0
+2026-12-21 02:07:01 RUN t2-r4-base-aa.jsonl rc=0
+2026-12-21 02:07:03 RUN t2-r4-base-aa-h.jsonl rc=0
+2026-12-21 02:07:20 RUN t2-r4-all.jsonl rc=0
+2026-12-21 02:07:22 RUN t2-r4-all-h.jsonl rc=0
+2026-12-21 02:07:42 RUN t2-r4-vanilla-base.jsonl rc=0
+2026-12-21 02:08:15 RUN t2-r5-base-aa.jsonl rc=0
+2026-12-21 02:08:17 RUN t2-r5-base-aa-h.jsonl rc=0
+2026-12-21 02:08:49 RUN t2-r5-all.jsonl rc=0
+2026-12-21 02:08:51 RUN t2-r5-all-h.jsonl rc=0
+2026-12-21 02:09:11 RUN t2-r5-vanilla-base.jsonl rc=0
+2026-12-21 02:09:44 RUN t2-r5-base.jsonl rc=0
+2026-12-21 02:09:46 RUN t2-r5-base-h.jsonl rc=0
+2026-12-21 02:09:46 SHA_OK attempt2-end
+2026-12-21 02:09:46 SESSION_OK attempt=2 session=2
+2026-12-21 02:09:47 INTERIM after=2 action=continue
+2026-12-21 02:09:47 GAP wait 779s
+2026-12-21 02:30:08 QUIET_OK attempt3-pre waited=1510s
+2026-12-21 02:30:08 SHA_OK attempt3-start
+2026-12-21 02:30:08 SESSION_START attempt=3
+2026-12-21 02:30:26 RUN t3-r1-all.jsonl rc=0
+2026-12-21 02:30:27 RUN t3-r1-all-h.jsonl rc=0
+2026-12-21 02:30:48 RUN t3-r1-vanilla-base.jsonl rc=0
+2026-12-21 02:31:05 RUN t3-r1-base.jsonl rc=0
+2026-12-21 02:31:07 RUN t3-r1-base-h.jsonl rc=0
+2026-12-21 02:31:39 RUN t3-r1-base-aa.jsonl rc=0
+2026-12-21 02:31:41 RUN t3-r1-base-aa-h.jsonl rc=0
+2026-12-21 02:32:17 RUN t3-r2-vanilla-base.jsonl rc=0
+2026-12-21 02:32:49 RUN t3-r2-base.jsonl rc=0
+2026-12-21 02:32:51 RUN t3-r2-base-h.jsonl rc=0
+2026-12-21 02:33:09 RUN t3-r2-base-aa.jsonl rc=0
+2026-12-21 02:33:11 RUN t3-r2-base-aa-h.jsonl rc=0
+2026-12-21 02:33:43 RUN t3-r2-all.jsonl rc=0
+2026-12-21 02:33:45 RUN t3-r2-all-h.jsonl rc=0
+2026-12-21 02:34:17 RUN t3-r3-base.jsonl rc=0
+2026-12-21 02:34:19 RUN t3-r3-base-h.jsonl rc=0
+2026-12-21 02:34:37 RUN t3-r3-base-aa.jsonl rc=0
+2026-12-21 02:34:38 RUN t3-r3-base-aa-h.jsonl rc=0
+2026-12-21 02:35:11 RUN t3-r3-all.jsonl rc=0
+2026-12-21 02:35:13 RUN t3-r3-all-h.jsonl rc=0
+2026-12-21 02:35:33 RUN t3-r3-vanilla-base.jsonl rc=0
+2026-12-21 02:36:06 RUN t3-r4-base-aa.jsonl rc=0
+2026-12-21 02:36:08 RUN t3-r4-base-aa-h.jsonl rc=0
+2026-12-21 02:36:40 RUN t3-r4-all.jsonl rc=0
+2026-12-21 02:36:42 RUN t3-r4-all-h.jsonl rc=0
+2026-12-21 02:37:02 RUN t3-r4-vanilla-base.jsonl rc=0
+2026-12-21 02:37:35 RUN t3-r4-base.jsonl rc=0
+2026-12-21 02:37:37 RUN t3-r4-base-h.jsonl rc=0
+2026-12-21 02:38:09 RUN t3-r5-all.jsonl rc=0
+2026-12-21 02:38:11 RUN t3-r5-all-h.jsonl rc=0
+2026-12-21 02:38:47 RUN t3-r5-vanilla-base.jsonl rc=0
+2026-12-21 02:39:20 RUN t3-r5-base.jsonl rc=0
+2026-12-21 02:39:21 RUN t3-r5-base-h.jsonl rc=0
+2026-12-21 02:39:54 RUN t3-r5-base-aa.jsonl rc=0
+2026-12-21 02:39:56 RUN t3-r5-base-aa-h.jsonl rc=0
+2026-12-21 02:39:56 SHA_OK attempt3-end
+2026-12-21 02:39:56 SESSION_OK attempt=3 session=3
+2026-12-21 02:39:56 DRIVE_DONE good=3 attempts=[1 2 3]
+2026-12-21 02:39:57 ALL_DONE
