@@ -31,6 +31,11 @@ try {
   fails(() => writeFileSync(join(d, "fandhe_bench_bg.wasm"), ""));
   fails(() => symlinkSync("index.html", join(d, "link.html")));
   if (process.getuid?.() !== 0) fails(() => chmodSync(join(d, "bootstrap.js"), 0o000));
+  // 複数の構成: 1 つでも採れない・構成が無いときは失敗する。
+  fill(d);
+  const all = (...names) => spawnSync("bash", ["-c", '. "$1"; shift; dist_sha_all "$@"', "_", join(here, "dist-sha.sh"), root, ...names], { encoding: "utf8" });
+  assert.deepEqual([all("app").status, all("app").stdout], [0, `app ${base}`]);
+  for (const names of [["app", "none"], ["none", "app"], []]) assert.equal(all(...names).status, 1);
   const bin = join(root, "bin");
   mkdirSync(bin);
   const exe = (name, body) => writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });

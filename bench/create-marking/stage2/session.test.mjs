@@ -193,6 +193,15 @@ const cases = {
     assert.match(r.ev, /RESUME_NO_LAST_END/);
     assert.doesNotMatch(r.ev, /SESSION_START attempt=2/);
   },
+  "確かめたビルドの無い出力では、前のセッションを引き継がない": (s) => {
+    let r = s.run({ START_ATTEMPT: "2", LAST_END: "1", MARKING_ATTEMPTS: "2" });
+    assert.equal(r.rc, 2);
+    assert.match(r.ev, /RESUME_WITHOUT_BUILD/);
+    assert.doesNotMatch(r.ev, /BUILD_START/);
+    writeFileSync(join(s.out, "raw/valid.list"), "t1-r1-x /nonexistent\n");
+    r = s.run();
+    assert.deepEqual([r.rc, /BUILD_START/.test(r.ev)], [2, false]);
+  },
   "判定の状態を events.log に、緩めた実行の印を結果に残す": (s) => {
     const r = s.run({ MARKING_ATTEMPTS: "2" });
     assert.equal(r.rc, 0, r.ev + r.stderr);
