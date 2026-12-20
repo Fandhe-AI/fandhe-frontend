@@ -213,3 +213,4 @@ bash bench/create-marking/stage2/session.sh <出力ディレクトリ>
 ## 68.19 計測の経過
 
 - 段階 2 の規則（68.10〜68.17）を固定した。計測の開始前
+- 結果: `perf-baseline-2026-12-create-marking-stage2-result.md`
