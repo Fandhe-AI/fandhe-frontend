@@ -18,15 +18,15 @@ use web_sys::{Document, Element};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
-// 差し替えは `watching` の `finally` と `arm`（各テストの冒頭）の両方で元へ戻す。
+// `cloneNode` の差し替えは `watching` の `finally` と `arm`（各テストの冒頭）の両方で元へ戻す。
+// `alert` はネイティブへ戻さない。遅れて走ったハンドラがダイアログを開いてページを止めないため。
 // wasm の panic は巻き戻らず Rust の `Drop` が走らないので、戻す処理は JS 側に置く。
 #[wasm_bindgen(inline_js = r#"
-const real = { clone: Node.prototype.cloneNode, alert: window.alert };
+const real = { clone: Node.prototype.cloneNode };
 let batched = 0;
 let observer = null;
 function restore() {
   Node.prototype.cloneNode = real.clone;
-  window.alert = real.alert;
 }
 // スクリプト実行の検知を初期化する。`alert` と `window.__pwned`・`window.__x` への書き込みを実行の印とする。
 export function arm() {
@@ -37,9 +37,30 @@ export function arm() {
 }
 export function disarm() {
   restore();
+  window.alert = function () { window.__late = 1; };
 }
 export function pwned() {
   return window.__pwned !== undefined || window.__x !== undefined;
+}
+// 画像の読み込み失敗（`onerror`）が 1 回処理されるまで待つ。`ok` は処理されたら true、時間切れなら false。
+export function canary() {
+  return new Promise(function (resolve) {
+    const img = new Image();
+    img.onerror = function () { resolve(true); };
+    img.src = "data:,";
+    setTimeout(function () { resolve(false); }, 5000);
+  });
+}
+// 実行の印が立つまで `ms` ミリ秒を上限に待つ。
+export function wait_pwned(ms) {
+  return new Promise(function (resolve) {
+    const t0 = Date.now();
+    (function poll() {
+      if (pwned()) return resolve(true);
+      if (Date.now() - t0 > ms) return resolve(false);
+      setTimeout(poll, 5);
+    })();
+  });
 }
 export function tick() {
   return new Promise(function (resolve) { setTimeout(resolve, 0); });
@@ -66,8 +87,8 @@ export function watching(broken, f) {
 export function clone_is_native() {
   return Node.prototype.cloneNode === real.clone;
 }
-export function alert_is_native() {
-  return window.alert === real.alert;
+export function alert_is_stubbed() {
+  return !String(window.alert).includes("[native code]");
 }
 // `watching` の中で失敗しても元へ戻ること。
 export function watching_throws() {
@@ -101,9 +122,11 @@ extern "C" {
     fn disarm();
     fn pwned() -> bool;
     fn tick() -> Promise;
+    fn canary() -> Promise;
+    fn wait_pwned(ms: u32) -> Promise;
     fn watching(broken: i32, f: &mut dyn FnMut()) -> u32;
     fn clone_is_native() -> bool;
-    fn alert_is_native() -> bool;
+    fn alert_is_stubbed() -> bool;
     fn watching_throws() -> bool;
     fn inject_html(host: &Element, html: &str);
     fn inject_script(host: &Element, html: &str);
@@ -111,9 +134,18 @@ extern "C" {
     fn take_summary() -> String;
 }
 
-/// 実行の有無を見る前に 1 tick 待つ（`onerror` などは非同期に走る）。
+/// 実行の有無を見る前の待ち。画像の `onerror` が実際に 1 回処理されるまで待ち（時間切れは失敗）、さらに 1 tick 待つ。
+/// 固定の待ち時間だけでは、遅いときに「まだ実行されていない」だけで陰性が通ってしまう。
 async fn settle() {
+    let seen = JsFuture::from(canary()).await.unwrap();
+    assert_eq!(seen.as_bool(), Some(true), "onerror was never processed");
     JsFuture::from(tick()).await.unwrap();
+}
+
+/// 実行の印が立つまで待つ（陽性対照用。時間切れなら `false`）。
+async fn wait_for_pwned() -> bool {
+    let seen = JsFuture::from(wait_pwned(5000)).await.unwrap();
+    seen.as_bool() == Some(true)
 }
 
 /// 検知器を初期化し、書き込みの種類ごとの件数を返す。
@@ -136,7 +168,7 @@ const PAYLOADS: [&str; 8] = [
     "\u{FEFF}\0\r\n",
 ];
 
-/// `owned_dom_xss_browser.rs` の `PAYLOADS` と同じ並び（`owned_dom_row_batch_payloads.rs` が一致を確かめる）。
+/// `owned_dom_xss_browser.rs` の `PAYLOADS` と同じ並び（`owned_dom_row_batch_contract.rs` が一致を確かめる）。
 const XSS_PAYLOADS: [&str; 6] = [
     "<script>window.__x=1</script>",
     "<img src=x onerror=alert(1)>",
@@ -372,8 +404,8 @@ async fn detector_sees_executed_payloads() {
         } else {
             inject_html(&host, html);
         }
-        settle().await;
-        assert!(pwned(), "{html}");
+        // ハンドラが走り終えるまで待つ。走り終えた後は、遅れて動くものが残らない。
+        assert!(wait_for_pwned().await, "{html}");
         host.set_text_content(Some(""));
     }
 
@@ -393,9 +425,9 @@ fn patched_prototypes_are_restored_even_when_the_callback_fails() {
     // 戻し忘れがあっても、次のテストの冒頭（`page`）が戻す。
     watching(-1, &mut || ());
     assert!(clone_is_native());
-    assert!(!alert_is_native());
+    assert!(alert_is_stubbed());
     disarm();
-    assert!(alert_is_native());
+    assert!(alert_is_stubbed());
 }
 
 #[wasm_bindgen_test]
