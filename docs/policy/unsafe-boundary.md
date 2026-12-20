@@ -71,7 +71,9 @@ forbid(unsafe_code) 相当の制約下で、なお解消されず許容される
 
 `wasm-client` は連続する新規行を 1 回の JS 呼び出しで作るため、`#[wasm_bindgen(inline_js = ...)]` 付きの
 `extern "C"` ブロックを 1 つ持つ（`crates/wasm-client/src/row_batch.rs`、関数 `fw_build_rows`）。
-`wasm-full` の許容 FFI 境界（上記）と同じく、次の性質を満たす限りで許容する。
+次の性質を満たす限りで許容する。`wasm-client` は `UNSAFE_ALLOWED_MEMBERS` に入っていて、`wasm-full` のような
+CI の `unsafe` 走査は受けない。担保は `#![deny(unsafe_code)]` と、extern ブロック・JS 本体・JS の入口を固定する契約テスト
+（`crates/wasm-client/tests/template_runtime_boundary.rs`、`crates/xtask/tests/inline_js_single_entry.rs`）による。
 
 - **`unsafe` を増やさない**: extern ブロックの束縛は `#[wasm_bindgen]` マクロ展開の自動生成コードだけが
   `unsafe` を含み、`crates/wasm-client/src/` のソーステキストには `unsafe` トークンが現れない。

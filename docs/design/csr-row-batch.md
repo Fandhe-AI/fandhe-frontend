@@ -13,7 +13,7 @@ CSR の create は、行ごとに `cloneNode`・走査・`nodeValue` の書き�
 
 ## 2. 決定
 
-- 2 件以上続く新規行で、行の雛形の束縛がすべて `Text`・置き場なしの場合だけ、`fw_build_rows`（`crates/wasm-client/src/row_batch.rs` の `inline_js`）で一括して作ります。それ以外の行、既存行の更新、ハイドレーションは、今までの経路のまま変えません
+- 2 件以上続く新規行で、行の雛形の束縛がすべて `Text`・置き場なしの場合だけ、`fw_build_rows`（`crates/wasm-client/src/row_batch.rs` の `inline_js`）で一括して作ります。それ以外の行、既存行の更新、ハイドレーションで引き継いだ行は、今までの経路のまま変えません。ハイドレーションで引き継げず作り直す行は、新規行として扱います
 - `fw_build_rows` は汎用の命令列を実行しません。できるのは、検証済みの雛形の複製、あらかじめ計算した道順の走査、`Text` の `nodeValue` への書き込み、fragment への追加だけです。命令の種類を増やすこと、属性・URL・HTML を書く機能を足すことは、この ADR の範囲に含みません
 - 利用者向けの設定や API は増やしません
 
@@ -27,7 +27,7 @@ CSR の create は、行ごとに `cloneNode`・走査・`nodeValue` の書き�
 | 失敗時 | 雛形の形・道順・長さ・個数が合わなければ例外にし、一覧を空へ戻す（今までと同じ fail-closed） |
 | 自作 `unsafe` | 0 件のまま。`extern` ブロックの展開だけが `unsafe` を含む（`nav.rs` と同じ区分） |
 
-型検査が届かない分は、契約テスト（`crates/wasm-client/tests/template_runtime_boundary.rs`）で補います。JS 本体と `extern` ブロックを全行の完全一致で固定し、DOM への書き込みと JS の入口を許可リストで 1 か所に限ります。一括の経路を通る XSS のブラウザテストは CI で常に実行します。
+型検査が届かない分は、契約テスト（`crates/wasm-client/tests/template_runtime_boundary.rs`）で補います。JS 本体と `extern` ブロックを全行の完全一致で固定し、DOM への書き込みを許可リストで限ります。JS の入口が全クレートで 1 か所だけであることは `crates/xtask/tests/inline_js_single_entry.rs` が固定します。一括の経路を通る XSS のブラウザテストは CI で常に実行します。
 
 ## 4. 仕様の読み方
 
