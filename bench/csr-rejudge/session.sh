@@ -29,6 +29,7 @@ GAP_S="${GAP_S:-1200}"
 MIN_BUILD_GAP_S=420
 SESSIONS_WANTED="${SESSIONS_WANTED:-3}"
 MAX_ATTEMPTS=6
+LIT_CLEAR_REPS=5
 F_RUNS="${F_RUNS:-5}"
 ROUNDS_N="${ROUNDS_N:-5}"
 GATE_PASSES="${GATE_PASSES:-10}"
@@ -210,11 +211,13 @@ run_key() { echo "s$1-r$2-$3"; }
 # one_run <試行> <ラウンド> <fw> <sfx>: 0 = 有効、1 = 静かさに当たった、2 = 無効
 one_run() {
   local a="$1" k="$2" fw="$3" sfx="$4" f rc
-  local extra=()
+  local extra=() reps=(--reps 100)
+  # lit の clear だけ LIT_CLEAR_REPS 回（§66.1 の 3）。clear は最後に測るため create・update の手順は同じ。
+  [ "${fw}" = "lit" ] && reps+=(--clear-reps "${LIT_CLEAR_REPS}")
   f="${RAW}/s${a}-r${k}-${fw}${sfx}.jsonl"
   settle "s${a} r${k} ${fw}${sfx}" || return 1
   rm -f "${f}"
-  node "${CSR}/run_csr.mjs" --framework "${fw}" --reps 100 > "${f}" 2> "${f%.jsonl}.stderr"
+  node "${CSR}/run_csr.mjs" --framework "${fw}" "${reps[@]}" > "${f}" 2> "${f%.jsonl}.stderr"
   rc=$?
   ev "RUN s${a} r${k} ${fw}${sfx} rc=${rc}"
   [ "${fw}" = "fandhe" ] && extra=("${meta_args[@]}")

@@ -1,14 +1,14 @@
 # bench/csr-rejudge
 
 削減後の main で、CSR の create・update・clear と payload を同一ビルドで測り、#4181 の受入基準を再判定する計測ドライバーと集計。
-製品コード（`crates/*`）・`templates/`・`bench/csr` は変えない。
+製品コード（`crates/*`）・`templates/` は変えない。
 
 | 回 | 判定規則と結果 | payload の基準（`--payload-baseline`） | 当時のコミット |
 |----|----------------|----------------------------------------|----------------|
 | Phase 18 の後（#4560） | `docs/reports/perf-baseline-2026-12-phase18-rejudge.md`（§59） | `s52`（§52 の 35,925 B） | `2af6fbc41`（組 F の layout 行の表示の修正は §59.1 別記 1 のとおり後から入れた） |
 | Phase 19 の後（#4577） | `docs/reports/perf-baseline-2026-12-phase19-rejudge.md`（§66。規則のみ、計測は未実施） | `s59`（§59.5 の 36,240 B） | 計測コミット（§66.2 に記す） |
 
-規則は同じで、違いは payload の基準・含まれる PR・期待する版だけである（差分は §66.1 末尾の表）。版は計測コミットの `Cargo.toml` から読み、固定値を持たない。新しい回で基準を足すときは `aggregate.mjs` の `BASELINES` に追記し、既存の値は変えない（§59 の出力を再現できなくなるため）。
+合否の規則は同じで、違いは payload の基準・含まれる PR・期待する版・組 S の lit の clear の反復数（100 → 5。`run_csr.mjs --clear-reps`）だけである（差分は §66.1 末尾の表）。版は計測コミットの `Cargo.toml` から読み、固定値を持たない。新しい回で基準を足すときは `aggregate.mjs` の `BASELINES` に追記し、既存の値は変えない（§59 の出力を再現できなくなるため）。
 
 ## 構成
 

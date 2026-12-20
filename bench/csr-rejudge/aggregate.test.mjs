@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { additivityViolations, checkComplete, fStats, fVerdict, loadRuns, locate, midMedian, outliers, passFail, pairs, payloadVerdict, pickX, rank, render, renderS, round1, standing, testPairs, PAYLOAD, baselineOf } from "./aggregate.mjs";
+import { additivityViolations, checkComplete, fStats, fVerdict, litClearUndecided, loadRuns, locate, midMedian, outliers, passFail, pairs, payloadVerdict, pickX, rank, render, renderS, round1, standing, testPairs, PAYLOAD, baselineOf } from "./aggregate.mjs";
 import { before, FRAMEWORKS, order, ROUNDS } from "./order.mjs";
 
 const st = (mean_ms, p50_ms = mean_ms) => ({ iters: 100, mean_ms, p50_ms, p95_ms: mean_ms + 0.2, min_ms: 0 });
@@ -74,6 +74,17 @@ const litOut = full((fw, s, k) => ({ total: fw === "lit" ? 800 : 0.5 + 0.001 * k
 const rk = rank(litOut, "clear");
 assert.deepEqual(rk.outliers.map((o) => o.fw), ["lit"]);
 assert.ok(!rk.ranking.some((r) => r.fw === "lit"));
+
+// lit の clear だけ反復数を減らしたとき: 順位から外れれば通常の判定、順位に残れば clear だけ未完
+const reduceLit = (runs) => runs.map((r) => (r.fw === "lit" ? { ...r, run: { ...r.run, create_ms: { ...r.run.create_ms, iters: 100 }, clear_ms: { ...r.run.clear_ms, iters: 5 } } } : r));
+const ranked = (runs, s) => rank(runs, s).ranking.map((r) => r.fw);
+const litOutReduced = reduceLit(litOut);
+assert.equal(litClearUndecided(litOutReduced, "clear", ranked(litOutReduced, "clear")), null);
+const litInReduced = reduceLit(sole);
+assert.match(litClearUndecided(litInReduced, "clear", ranked(litInReduced, "clear")).label, /未完/);
+assert.equal(litClearUndecided(litInReduced, "create", ranked(litInReduced, "create")), null);
+assert.equal(litClearUndecided(sole, "clear", ranked(sole, "clear")), null); // 反復数が同じなら従来どおり
+assert.match(renderS(litInReduced), /未完（lit の clear/);
 
 // 符号検定のしきい値: n=15 は 12 件が同符号で p<0.05、11 件では揺れ
 const diffs = (positive) => full((fw, s, k) => {

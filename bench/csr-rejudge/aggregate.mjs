@@ -160,6 +160,13 @@ export function passFail(stand, verdict) {
   return { pass: false, label: "不合格" };
 }
 
+/** lit の clear を少ない反復数で測ったのに順位へ残った（10 倍を超えない）なら、条件がそろわないので clear は未完とする（§66.1 の 3）。 */
+export function litClearUndecided(runs, s, rankedFws) {
+  if (s !== "clear" || !rankedFws.includes("lit")) return null;
+  const reduced = runs.some((r) => r.fw === "lit" && r.run.clear_ms.iters !== r.run.create_ms.iters);
+  return reduced ? { pass: false, label: "未完（lit の clear が 10 倍を超えず、反復数が違う）" } : null;
+}
+
 /** 各対で d_total と d_op + d_layout が許容内か。外れた対を返す。 */
 export function additivityViolations(runs, other, s) {
   const t = pairs(runs, other, s, "total");
@@ -220,7 +227,7 @@ export function renderSeries(runs, s) {
   const op = testPairs(pairs(runs, x, s, "op"));
   const layout = testPairs(pairs(runs, x, s, "layout"));
   L.push("", `(C) 対の符号検定（d = fandhe − ${x} の mean_ms、n = ${total.n}）`, "", ...PAIR_HEAD, pairLine(`${s}（total）`, total));
-  const pf = passFail(stand, total.verdict);
+  const pf = litClearUndecided(runs, s, fws) ?? passFail(stand, total.verdict);
   L.push("", `判定: ${VERDICT_TEXT[total.verdict]}。合否: ${pf.label}。`);
   const f = ranking.find((r) => r.fw === "fandhe");
   const adr = adrTie(f, ranking.find((r) => r.fw === x));
