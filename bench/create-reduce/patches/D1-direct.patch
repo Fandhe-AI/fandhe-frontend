@@ -1,0 +1,181 @@
+diff --git a/crates/wasm-client/src/template_list.rs b/crates/wasm-client/src/template_list.rs
+index 815f2ed5..103a15e5 100644
+--- a/crates/wasm-client/src/template_list.rs
++++ b/crates/wasm-client/src/template_list.rs
+@@ -246,15 +246,21 @@ impl TemplateList {
+         if old_keys.len() != old_rows.len() {
+             return Err(err("template list: state mismatch"));
+         }
++        // 空からの作成は、作った行の `Vec` をそのまま一覧にする（位置ごとの置き場を経由しない）。
++        let direct = old_rows.is_empty() && !keys.is_empty();
++        let slots = if direct { 0 } else { keys.len() };
+         let mut host = DomHost {
+             container: &self.container,
+             document,
+             template: &self.template,
+             old: &old_rows,
+-            fresh: (0..keys.len()).map(|_| None).collect(),
++            fresh: (0..slots).map(|_| None).collect(),
+             fill,
+             batch,
+         };
++        if direct {
++            return host.insert_rows(0..keys.len(), None);
++        }
+         let mapping = reconcile(&mut host, old_keys, keys)?;
+         let mut fresh = host.fresh;
+         let mut old_slots: Vec<Option<TemplateInstance>> = old_rows.into_iter().map(Some).collect();
+@@ -336,6 +342,7 @@ struct DomHost<'a, F, B> {
+ impl<F, B> DomHost<'_, F, B>
+ where
+     F: FnMut(usize, &mut TemplateInstance) -> Result<(), JsValue>,
++    B: RunBuilder,
+ {
+     fn node(&self, r: Ref) -> Result<&Node, JsValue> {
+         let row = match r {
+@@ -352,6 +359,39 @@ where
+         Ok(row)
+     }
+ 
++    /// `run` の行を未接続で作り、`anchor` の直前へ 1 回で挿入して、`run` と同順・同数で返す。
++    fn insert_rows(
++        &mut self,
++        run: Range<usize>,
++        anchor: Option<&Node>,
++    ) -> Result<Vec<TemplateInstance>, JsValue> {
++        let container: &Node = self.container.as_ref();
++        if run.len() == 1 {
++            let row = self.create(run.start)?;
++            container.insert_before(row.root(), anchor)?;
++            return Ok(vec![row]);
++        }
++        let fragment = self.document.create_document_fragment();
++        let rows = match self.batch.build(self.template, run.clone(), &fragment)? {
++            // 呼び出し側の `zip` は短い側で黙って止まるので、先に個数を確かめて fail-closed にする。
++            Some(rows) if rows.len() != run.len() => {
++                return Err(err("template list: batch row count mismatch"));
++            }
++            Some(rows) => rows,
++            None => {
++                let mut rows = Vec::with_capacity(run.len());
++                for i in run {
++                    let row = self.create(i)?;
++                    fragment.append_child(row.root())?;
++                    rows.push(row);
++                }
++                rows
++            }
++        };
++        container.insert_before(&fragment, anchor)?;
++        Ok(rows)
++    }
++
+     fn store(&mut self, i: usize, row: TemplateInstance) -> Result<(), JsValue> {
+         *self
+             .fresh
+@@ -387,29 +427,17 @@ where
+             Some(a) => Some(self.node(a)?.clone()),
+             None => None,
+         };
+-        let container: &Node = self.container.as_ref();
++        // 1 件の追加は多いので、行を受け渡す `Vec` を作らない。
+         if run.len() == 1 {
+             let row = self.create(run.start)?;
++            let container: &Node = self.container.as_ref();
+             container.insert_before(row.root(), anchor_node.as_ref())?;
+             return self.store(run.start, row);
+         }
+-        let fragment = self.document.create_document_fragment();
+-        if let Some(rows) = self.batch.build(self.template, run.clone(), &fragment)? {
+-            // `zip` は短い側で黙って止まるので、先に個数を確かめて fail-closed にする。
+-            if rows.len() != run.len() {
+-                return Err(err("template list: batch row count mismatch"));
+-            }
+-            for (i, row) in run.zip(rows) {
+-                self.store(i, row)?;
+-            }
+-        } else {
+-            for i in run {
+-                let row = self.create(i)?;
+-                fragment.append_child(row.root())?;
+-                self.store(i, row)?;
+-            }
++        let rows = self.insert_rows(run.clone(), anchor_node.as_ref())?;
++        for (i, row) in run.zip(rows) {
++            self.store(i, row)?;
+         }
+-        container.insert_before(&fragment, anchor_node.as_ref())?;
+         Ok(())
+     }
+ 
+diff --git a/crates/wasm-client/tests/template_list_batch_browser.rs b/crates/wasm-client/tests/template_list_batch_browser.rs
+index 81389989..758d8ec3 100644
+--- a/crates/wasm-client/tests/template_list_batch_browser.rs
++++ b/crates/wasm-client/tests/template_list_batch_browser.rs
+@@ -6,7 +6,9 @@
+ #![cfg(target_arch = "wasm32")]
+ 
+ use fandhe_frontend_core::{template, Template};
+-use fandhe_frontend_wasm_client::{ParsedTemplate, RowRecord, TemplateInstance, TemplateList};
++use fandhe_frontend_wasm_client::{
++    ParsedTemplate, RowRecord, TemplateInstance, TemplateList, TemplateListError,
++};
+ use wasm_bindgen::closure::Closure;
+ use wasm_bindgen::prelude::wasm_bindgen;
+ use wasm_bindgen::{JsCast, JsValue};
+@@ -198,3 +200,55 @@ fn batched_and_one_by_one_updates_agree_on_dom_and_prev_values() {
+         assert_eq!((a.steady, b.steady), (0, 0), "step {i}");
+     }
+ }
++
++/// 空からの作成の途中で値の書き込みが失敗したら、一覧もコンテナも空のままで、次の更新で作り直せる。
++#[wasm_bindgen_test]
++fn failure_while_creating_from_empty_leaves_nothing_and_recovers() {
++    let document = doc();
++    // 1 行だけ（直接挿入）と 3 行（fragment・一括）。失敗は最後の行で起こす。
++    for keys in [&["a"][..], &["a", "b", "c"]] {
++        for batched in [false, true] {
++            let container = document.create_element("ul").unwrap();
++            let parsed = ParsedTemplate::new(&document, ROW).unwrap();
++            let mut list = TemplateList::new(container.clone(), parsed);
++            let last = keys.len() - 1;
++            let boom = || Err(JsValue::from_str("boom"));
++            let (mut fill, mut rec) = (filler(keys, 0), recorder(keys, 0));
++            let fail_fill = |i: usize, row: &mut TemplateInstance| {
++                fill(i, row)?;
++                if i == last {
++                    boom()
++                } else {
++                    Ok(())
++                }
++            };
++            let result = if batched {
++                list.update_batched(&document, keys, fail_fill, |i, row| {
++                    rec(i, row)?;
++                    if i == last {
++                        boom()
++                    } else {
++                        Ok(())
++                    }
++                })
++            } else {
++                list.update(&document, keys, fail_fill)
++            };
++            assert!(matches!(result, Err(TemplateListError::Dom(_))));
++            assert_eq!((list.len(), list.keys().len()), (0, 0));
++            assert_eq!(container.child_nodes().length(), 0);
++
++            list.update_batched(&document, keys, filler(keys, 0), recorder(keys, 0))
++                .unwrap();
++            let want: Vec<(String, String)> = keys
++                .iter()
++                .map(|k| (val(k, 0, 0).unwrap(), val(k, 1, 0).unwrap()))
++                .collect();
++            assert_eq!(dom(&container), want);
++            assert!(list.rows().iter().zip(keys).enumerate().all(|(i, (r, k))| {
++                list.keys().get(i) == Some(*k)
++                    && container.children().item(i as u32).as_ref() == Some(r.root())
++            }));
++        }
++    }
++}
