@@ -20,6 +20,7 @@
 // （XSS 回帰の代理指標）、fail-closed で不合格を検知する。
 //
 // `--reps <n>` で create/update/clear の反復数を変えられる（既定 25。結果 JSON の iters で確かめる）。
+// `--clear-reps <n>` で、create・update の後に測る clear だけの反復数を変えられる（既定は --reps と同じ。--reps と違う値には --framework の指定が必須）。
 //
 // 統計（mean/p50/p95/min）は crates/xtask/src/bench_ssr.rs の percentile()（floor(p*(n-1)) 番目）と
 // 同一アルゴリズムで揃える。
@@ -101,7 +102,7 @@ async function timedRuns(page, op, reps, before) {
 // 追加操作（swap / remove / select。#4367 のスパイクだけが持つ）。3 つ揃ったときだけ検証・計測する。
 const EXTRA_OPS = ["swap", "remove", "select"];
 
-async function runFramework(browser, name, chromiumNote, extraOps, reps) {
+async function runFramework(browser, name, chromiumNote, extraOps, reps, clearReps) {
   const distDir = frameworkDistDir(name);
   if (!existsSync(join(distDir, "index.html"))) {
     console.error(`[run] ${name}: skip (not built)`);
@@ -168,7 +169,7 @@ async function runFramework(browser, name, chromiumNote, extraOps, reps) {
     // create がフル初期状態を再構築するためこのハーネス側の変更のみで
     // 全フレームワークに一律で効く。
     const updateDurations = await timedRuns(page, "update", REPS, "create");
-    const clearDurations = await timedRuns(page, "clear", REPS, "create");
+    const clearDurations = await timedRuns(page, "clear", clearReps, "create");
     // --extra-ops 指定時のみ。各操作は 1,000 行の create 直後から測る。
     const extraStats = {};
     if (extraOps) {
@@ -234,6 +235,12 @@ async function main() {
     return;
   }
   const only = parsed.only;
+  // 既定実行（7 種の比較）で clear の条件がそろわなくなるのを防ぐため、対象を 1 つに絞ったときだけ受理する。
+  if (!only && repsArg.clearReps !== repsArg.reps) {
+    console.error("[run] --clear-reps requires --framework <name>");
+    process.exitCode = 1;
+    return;
+  }
   const targets = only ? [only] : ALL_FRAMEWORKS;
 
   const chromiumPath = resolveChromiumPath();
@@ -262,7 +269,7 @@ async function main() {
     for (const name of targets) {
       let result;
       try {
-        result = await runFramework(browser, name, chromiumNote, parsed.flags.has("--extra-ops"), repsArg.reps);
+        result = await runFramework(browser, name, chromiumNote, parsed.flags.has("--extra-ops"), repsArg.reps, repsArg.clearReps);
       } catch (err) {
         // 1 フレームワークの実行時エラー（壊れた dist・meta.json 契約違反・
         // ページ内例外等）で残りの計測結果まで失わないよう、該当
