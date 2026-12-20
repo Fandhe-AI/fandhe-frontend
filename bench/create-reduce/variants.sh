@@ -59,7 +59,7 @@ require_patches() {
 }
 require_hyd() {
   [ -f "${repo_root}/${hyd_app}/app/build.sh" ] && [ -f "${repo_root}/${hyd_app}/run-hydrated.mjs" ] && [ -f "${repo_root}/${hyd_app}/check-opt.mjs" ] ||
-    { echo "error: ${hyd_app}/ (#4593) is not in this tree. Merge it first (PR #4598)." >&2; exit 1; }
+    { echo "error: ${hyd_app}/ (#4593) is not in this tree. Merge main first." >&2; exit 1; }
 }
 
 # パッチが触ってよいのは crates/ の中だけ。計測アプリ・依存・build.rs は変えさせない（構成の差を製品コードだけに保つ）。

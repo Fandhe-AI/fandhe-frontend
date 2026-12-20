@@ -20,7 +20,7 @@ create の操作時間を縮める 7 案を 1 つに重ねた `all` の採否を
 | `patches/` | `<構成>.patch`、`all.list`（`all` の中身）、`TESTED`（`variants.sh test` に合格したパッチの sha256）、`all.safety.json`（規則 6 の記録）。後の 2 つは自動で書く |
 | `*.test.mjs` | 自己テスト（ビルド・ブラウザ不要） |
 
-計測・統計・安全面の道具は `stage-timing/`・`create-batch/`・`create-stage-timing/`・`quiet/` のものを使う。`bench/batch-dist-effect/`（#4593、PR #4598）も要る。無ければ止まる。
+計測・統計・安全面の道具は `stage-timing/`・`create-batch/`・`create-stage-timing/`・`quiet/` のものを使う。`bench/batch-dist-effect/`（#4593）も使う。
 
 ## パッチの決まり
 

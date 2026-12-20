@@ -14,7 +14,7 @@
 
 ### 70.2 構成
 
-固定 BASE は `ab1e135bdca3424bab639ecc7e92a49b43f8e1f2`。道具は [`bench/create-reduce/`](../../bench/create-reduce/README.md)。
+固定 BASE は `ab1e135bdca3424bab639ecc7e92a49b43f8e1f2`。この後の main（`f9f6af53` まで）に `crates/` の変更は無い。道具は [`bench/create-reduce/`](../../bench/create-reduce/README.md)。
 
 | 構成 | 中身 |
 |---|---|
@@ -231,7 +231,6 @@
 
 - **`all` のセキュリティ監査。** 直しが入ったら、70.2 の確認とテストをやり直し、sha256 と大きさを書き直す
 - 契約テストとブラウザテストの期待値の変更（`all.safety.json` の `changedTests`）が、検査を弱めていないかのレビュー
-- #4593 の道具（PR #4598）を main から取り込む。無いと計測は始まらない
 
 ### 70.8 結果
 
