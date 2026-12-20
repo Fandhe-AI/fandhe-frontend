@@ -1,60 +1,23 @@
-// judge.mjs の自己テスト（素の node 実行）。作ったデータで、合格・不合格・未確定・A/A の無効のそれぞれを確かめる。
+// judge.mjs の自己テスト（素の node 実行）。作ったデータで、中間判定（打ち切り・追加・境目・A/A の無効）と、採用・不合格・未確定のそれぞれを確かめる。
 import assert from "node:assert/strict";
-import { ADOPT, CANDIDATES, PLAN, SCREEN } from "./config.mjs";
-import { adopt, afterUnsettled, gcReference, holm, nextStep, parse, renderAdopt, renderScreen, safetyOf, screen, upperBound } from "./judge.mjs";
+import { ADOPT, CANDIDATES, PLAN, STOP, VANILLA_CLEAR } from "./config.mjs";
+import { adopt, afterUnsettled, interim, lowerBound, nextStep, parse, renderAdopt, safetyOf, sessionMedians, upperBound, vanillaGate } from "./judge.mjs";
 import { readBaseline } from "./safety-record.mjs";
 
-const N = 15;
-/** 段階 1 の対の数（3 セッション × 6 ラウンド）。 */
-const M = PLAN.screen.sessions * PLAN.screen.rounds;
-assert.equal(M, 18);
+const N = PLAN.sessions * PLAN.rounds;
+const MID = PLAN.interim * PLAN.rounds;
+assert.deepEqual([N, MID], [15, 10]);
 const mk = (op, layout) => ({ op_ms: [op], layout_ms: [layout] });
-/** 正の個数が pos の差の列（大きさ d、残りは −small）。 */
-const signs = (pos, d, small = 0.001, n = N) => Array.from({ length: n }, (_, k) => (k < pos ? d : -small));
 
 // ---- 統計 ----
-assert.deepEqual(holm([0.01, 0.04, 0.03]).map((p) => +p.toFixed(4)), [0.03, 0.06, 0.06]);
-assert.deepEqual(holm([0.9, 0.8]), [1, 1]);
 const seq = Array.from({ length: 15 }, (_, i) => i + 1);
 assert.equal(upperBound(seq), 12, "n=15 は大きい方から 4 番目");
+assert.equal(lowerBound(seq), 4);
 assert.equal(upperBound(seq.slice(0, 10)), 9, "n=10 は大きい方から 2 番目");
 assert.equal(upperBound([1, 2, 3, 4, 5]), Infinity, "n が足りない");
+assert.deepEqual(sessionMedians(seq), [3, 8, 13]);
 
-// ---- 段階 1 ----
-/** gain[c] = ラウンドごとの短縮（op）、lay[c] = 同（layout）。 */
-function screenRuns({ gain = {}, lay = {}, n = M } = {}) {
-  const runs = {};
-  for (const c of SCREEN) runs[c] = Array.from({ length: n }, (_, k) => ({ ops: { create: mk(1 + 0.01 * (k % 3) - (gain[c]?.[k] ?? 0), 0.5 - (lay[c]?.[k] ?? 0)) } }));
-  return runs;
-}
-const all = (v) => Array(M).fill(v);
-const some = (pos, d) => signs(pos, d, 0.001, M);
-
-let s = screen(screenRuns({ gain: { "B-handles": all(0.04), "F-keys": all(0.012), "E-walk": all(0.009), "A-doubling": all(-0.05) } }));
-assert.equal(s.status, "selected");
-assert.deepEqual(s.kept, ["B-handles", "F-keys"], "閾値未満（0.009）と遅い案は残さない");
-assert.equal(screen(screenRuns()).status, "none");
-// Holm の境界: 案が 7 つなら、最も小さい p は 16/18 が要り、15/18（p=0.0075）では足りない。
-assert.deepEqual(screen(screenRuns({ gain: { "C-record": some(16, 0.03) } })).kept, ["C-record"]);
-assert.deepEqual(screen(screenRuns({ gain: { "C-record": some(15, 0.03) } })).kept, []);
-// 他の案が先に通れば、残りの補正は軽くなる（7 案のうち 6 案が 18/18 なら、15/18 も通る）。
-const six = Object.fromEntries(CANDIDATES.slice(1).map((c) => [c, all(0.03)]));
-assert.equal(screen(screenRuns({ gain: { ...six, "A-doubling": some(15, 0.03) } })).kept.length, 7);
-// create の合計が 0.05 ms 以上悪化した案は、op が速くても残さない。0.05 未満なら残す。
-s = screen(screenRuns({ gain: { "B-handles": all(0.04), "F-keys": all(0.04) }, lay: { "B-handles": all(-0.1), "F-keys": all(-0.08) } }));
-assert.deepEqual(s.kept, ["F-keys"]);
-assert.equal(s.rows.find((r) => r.name === "B-handles").worse, true);
-// A/A の無効。どちらの向きでも、op だけでも合計だけでも無効にし、残す案を出さない。
-for (const aa of [{ gain: { "base-aa": all(0.011) } }, { gain: { "base-aa": all(-0.011) } }, { lay: { "base-aa": all(0.06) } }, { gain: { "base-aa": some(14, 0.011) } }]) {
-  const r = screen(screenRuns({ ...aa, gain: { "B-handles": all(0.04), ...aa.gain } }));
-  assert.equal(r.status, "invalid");
-  assert.equal(r.cause, "aa");
-  assert.deepEqual(r.kept, []);
-}
-assert.equal(screen(screenRuns({ gain: { "base-aa": all(0.009), "B-handles": all(0.04) } })).status, "selected", "A/A が閾値未満なら有効");
-assert.equal(screen(screenRuns({ n: 15, gain: { "B-handles": all(0.04) } })).status, "undecided");
-
-// ---- 段階 2 ----
+// ---- 採否 ----
 const HY = ["h-base", "h-base-aa", "h-all"];
 /** add[構成][操作] = [op の加算, layout の加算]（正は遅い。関数ならラウンドごと）。 */
 function adoptRuns(add = {}, n = N) {
@@ -79,10 +42,62 @@ const check = (add, ext, decision, kinds = []) => {
   return r;
 };
 
-let r = check({}, {}, "adopt");
+// ---- 中間判定 ----
+const look = (add, n = MID) => interim(adoptRuns({ ...good, ...add }, n));
+const gain = (op, layout = 0) => ({ all: { create: [-op, -layout] } });
+// 追加: 中間では、どれだけ速くても採用とは言わない。
+assert.equal(look(gain(0.3, 0.3)).action, "continue");
+// 境目: 境ちょうどは続け、少しでも下回れば打ち切る。create_op と合計のどちらでも打ち切る。
+const eps = 1e-6;
+assert.equal(look(gain(STOP.op + eps)).action, "continue");
+assert.equal(look(gain(STOP.op - eps)).action, "stop");
+assert.equal(look(gain(0.05, STOP.total - 0.05 + eps)).action, "continue");
+let m = look(gain(0.05, STOP.total - 0.05 - eps));
+assert.equal(m.action, "stop");
+assert.match(m.reason, /この回数では基準に届く見込みが低く、打ち切った/);
+assert.doesNotMatch(m.reason, /効果が(ない|無い)/);
+// A/A の確認が先: 打ち切りにも追加にも当たる形でも、A/A が動いていれば無効。
+for (const all of [0.3, -0.3]) assert.equal(look({ ...gain(all), "base-aa": { create: [0.015, 0] } }).action, "invalid");
+assert.equal(look({ "base-aa": { create: [0, -0.06] } }).action, "invalid");
+assert.equal(look({ "base-aa": { create: [0.013, 0] } }).action, "continue", "A/A が閾値未満なら有効");
+assert.equal(look({}, MID - 1).action, "short");
+// 中間は最初の 2 セッションだけを見る。後のセッションは結果を変えない。
+const late = (first, rest) => (k) => (k < MID ? first : rest);
+assert.equal(interim(adoptRuns({ ...good, all: { create: late([0.1, 0], [-0.3, 0]) } })).action, "stop");
+// 最後の判定も同じ中間判定を通る。打ち切り・無効は、表も中間までのデータで作る。
+let r = check({ all: { create: late([0.1, 0], [-0.3, 0]) } }, {}, "stopped");
+assert.deepEqual([r.n, r.interim.action], [MID, "stop"]);
+assert.match(r.reason, /打ち切った.*採用しない/);
+r = check({ "base-aa": { create: late([0.015, 0], [0, 0]) } }, {}, "undecided");
+assert.deepEqual([r.cause, r.n], ["aa", MID]);
+// 続けると決めた後は、最大のセッション数まで揃わなければ判定しない。
+r = adopt(adoptRuns(good, MID), ok);
+assert.deepEqual([r.decision, r.cause], ["undecided", "short"]);
+
+// ---- #4595 に進むか ----
+/** all − vanilla の合計が gap になる形。 */
+const gate = (gap, action = "continue", n = N, add = {}) => vanillaGate(adoptRuns({ "vanilla-base": { create: (k) => [-(typeof gap === "function" ? gap(k) : gap), 0] }, ...add }, n), action);
+assert.deepEqual([gate(VANILLA_CLEAR + 0.01).verdict, gate(VANILLA_CLEAR + 0.01).at], ["skip", "中間"]);
+assert.match(gate(0.3).reason, /まだ最速ではない/);
+assert.deepEqual([gate(0.05).verdict, gate(0.05).at], ["skip", "最後"], "境目は最後まで見てから決める");
+assert.equal(gate(0.05, "stop", MID).verdict, "open", "境目のまま打ち切ったら決めない");
+assert.equal(gate(0.3, "stop", MID).verdict, "skip", "打ち切りでも、明らかに遅ければ決まる");
+assert.equal(gate(0.05, "continue", MID).verdict, "open");
+assert.equal(gate(0.3, "invalid").verdict, "open");
+assert.equal(gate(0.05, "continue", N, { "base-aa": { create: [0.02, 0] } }).verdict, "open");
+for (const gap of [0, -0.2]) assert.equal(gate(gap).verdict, "rejudge");
+assert.match(gate(-0.2).reason, /最速になったとは書かない/);
+assert.equal(gate((k) => (k >= MID ? -0.01 : 0.05)).verdict, "rejudge", "セッションの向きが揃わなければ遅いとは言わない");
+assert.equal(gate((k) => (k >= MID ? -0.5 : 0.3)).verdict, "skip", "中間で決まったら変えない");
+// 採否とは独立: vanilla に負けていても、base より速ければ採用の判定は続く。
+r = check({}, {}, "adopt");
+assert.equal(r.gate.verdict, "skip");
+
+// ---- 最後の判定 ----
+r = check({}, {}, "adopt");
 assert.ok(Math.abs(r.vanilla[0].all.op.median - 0.2) < 1e-9, "vanilla との残りの差");
 // 不合格
-check({ all: { create: [-0.013, -0.1] } }, {}, "reject", ["effect"]);
+check({ all: { create: [-0.013, -0.1] } }, {}, "reject", ["effect"]); // 境は越えても基準に届かない
 check({ all: { create: [-0.1, 0.06] } }, {}, "reject", ["effect"]);
 // 合計はセッションの中央値がすべて正であること（3 つ目のセッションだけ 3 回悪い）。
 check({ all: { create: (k) => (k >= 12 ? [-0.1, 0.2] : [-0.1, 0]) } }, {}, "reject", ["effect"]);
@@ -93,6 +108,7 @@ check({}, { sizes: sizes(41572) }, "reject", ["payload"]);
 check({}, { sizes: sizes(41571) }, "adopt");
 check({}, { sizes: sizes(40000, 99999) }, "adopt"); // Brotli は合否に使わない
 check({}, { safety: "fail" }, "reject", ["safety"]);
+check({ all: { create: [0.1, 0] } }, { safety: "fail" }, "reject", ["safety"]); // 打ち切りより安全面を優先する
 // 有意でも閾値未満の悪化は合格（§69.4 と同じ）。
 check({ all: { ...good.all, update: [0.004, 0] } }, {}, "adopt");
 // 有意差は無いが悪化を否定できない（15 対中 5 対が +0.02）ときは、§69.4 と同じく合格にし、注記だけを残す。
@@ -119,50 +135,37 @@ assert.equal(safe({ ...good6, patch: null }, undefined).safety, null, "sha256 �
 check({}, safe({ ...good6, phases: { ...good6.phases, host: { rc: 101, files } } }), "reject", ["safety"]);
 check({}, safe(good6, "abc", "fail"), "reject", ["safety"]);
 assert.equal(safe(good6, "abc", null).safety, null);
-assert.equal(adopt(adoptRuns(good, 9), ok).decision, "undecided");
-assert.equal(adopt(adoptRuns(good, 10), ok).decision, "adopt");
+assert.equal(adopt(adoptRuns(good, 14), ok).decision, "undecided");
 
 // ---- 不合格の後の手順 ----
-const stage1 = { kept: ["B-handles", "D2-shrink", "F-keys"], opGain: { "B-handles": 0.04, "D2-shrink": 0.02, "F-keys": 0.03 }, gzipDelta: { "B-handles": 10, "D2-shrink": 300, "F-keys": 900 } };
-const used = { used: stage1.kept, dropped: [] };
-assert.deepEqual([nextStep(stage1, "reject", ["regression"], used).name, nextStep(stage1, "reject", ["regression", "payload"], used).name], ["D2-shrink", "D2-shrink"]);
-assert.equal(nextStep(stage1, "reject", ["payload"], used).name, "F-keys", "30,000 B/ms が最大");
-assert.equal(nextStep(stage1, "reject", ["regression", "effect"], used).action, "stop");
-assert.equal(nextStep(stage1, "reject", ["safety"], used).action, "stop");
-// 無効・未確定: 1 回だけ測り直し、2 回続いたら止める。記録が足りないだけなら測り直さない。
-const bad1 = { outcome: "invalid", cause: "aa", patches: { "A-doubling": "1" } };
-const bad2 = { outcome: "undecided", cause: "aa", patches: { all: "1" } };
-for (const b of [bad1, bad2]) {
-  assert.equal(afterUnsettled(b).action, "remeasure");
-  assert.deepEqual([afterUnsettled(b, b).action, /未確定/.test(afterUnsettled(b, b).reason)], ["stop", true]);
-}
-assert.equal(afterUnsettled({ ...bad2, cause: "input" }).action, "rejudge");
-assert.equal(afterUnsettled({ ...bad2, outcome: "adopt" }, bad2), null);
-assert.throws(() => afterUnsettled(bad2, { ...bad2, patches: { all: "2" } }), /different patches/);
-assert.throws(() => afterUnsettled(bad2, { ...bad2, outcome: "reject" }), /does not count/);
-assert.equal(nextStep(stage1, "adopt", [], used).action, "stop");
-assert.equal(nextStep(stage1, "reject", ["regression"], { used: ["F-keys"], dropped: ["D2-shrink"] }).action, "stop", "最後の 1 案は外さない");
-assert.equal(nextStep(stage1, "reject", ["regression"], { used: ["F-keys", "B-handles"], dropped: ["D2-shrink", "E-walk"] }).action, "stop", "上限");
-assert.throws(() => nextStep({ opGain: {} }, "reject", ["payload"], used), /sizes are missing/);
+const used = { used: CANDIDATES, dropped: [] };
+assert.deepEqual([nextStep("reject", ["regression"], used).name, nextStep("reject", ["regression", "payload"], used).name], ["D2-shrink", "D2-shrink"]);
+assert.equal(nextStep("reject", ["regression"], { used: CANDIDATES.filter((c) => c !== "D2-shrink"), dropped: ["D2-shrink"] }).name, "F-keys");
+assert.equal(nextStep("reject", ["payload"], used).name, "C-record");
+assert.equal(nextStep("reject", ["regression"], { used: CANDIDATES.slice(2), dropped: CANDIDATES.slice(0, 2) }).action, "stop", "上限");
+for (const [d, kinds] of [["reject", ["regression", "effect"]], ["reject", ["safety"]], ["stopped", []], ["adopt", []]]) assert.equal(nextStep(d, kinds, used).action, "stop");
+// 未確定: 1 回だけ測り直し、2 回続いたら止める（中間でも最後でも合わせて 1 回）。記録が足りないだけなら測り直さない。
+const bad = { decision: "undecided", cause: "aa", patches: { all: "1" } };
+assert.equal(afterUnsettled(bad).action, "remeasure");
+for (const cause of ["aa", "short"]) assert.deepEqual([afterUnsettled({ ...bad, cause }, bad).action, /未確定/.test(afterUnsettled({ ...bad, cause }, bad).reason)], ["stop", true]);
+assert.equal(afterUnsettled({ ...bad, cause: "input" }).action, "rejudge");
+for (const decision of ["adopt", "stopped", "reject"]) assert.equal(afterUnsettled({ ...bad, decision }, bad), null);
+assert.throws(() => afterUnsettled(bad, { ...bad, patches: { all: "2" } }), /different patches/);
+assert.throws(() => afterUnsettled(bad, { ...bad, decision: "reject" }), /does not count/);
 
 // ---- 表示と引数 ----
-const w = (a, b) => ({ op: { gc_n: a }, lay: { gc_n: b } });
-const traces = { base: [{ rows: [w(1, 0), w(3, 2)] }] };
-assert.deepEqual(gcReference(traces)[0].lay, { count: 1, rate: 0.5 });
-const sr = screen(screenRuns({ gain: { "B-handles": all(0.04) } }));
-assert.match(renderScreen(sr, { traces }), /判定: selected（残す: B-handles）/);
-assert.match(renderScreen(sr, { traces }), /GC の回数/);
-assert.match(renderScreen(sr), /この回数では確かめられなかった/);
-assert.match(renderScreen(sr, { aaIdentical: true }), /同一バイト。A\/A は、測り方と順番のばらつきの確認/);
-assert.match(renderScreen(sr, { aaIdentical: false }), /バイト列が違う/);
-assert.doesNotMatch(renderScreen(sr, { relaxed: true }), /selected|条件を満たす/, "試走では判定を出さない");
 const ar = adopt(adoptRuns(good), ok);
 assert.match(renderAdopt(ar), /判定: adopt/);
+assert.match(renderAdopt(ar), /中間判定（最初の 2 セッション）: continue/);
+assert.match(renderAdopt(ar), /#4595 に進むか: skip（中間/);
 assert.match(renderAdopt(ar), /Brotli 合計（all \/ base \/ leptos）: 34000 \/ 33700 \/ 34811 B/);
 assert.match(renderAdopt(ar), /参考: 上端/);
-assert.doesNotMatch(renderAdopt(ar, { relaxed: true }), /adopt|悪化なし/);
-assert.equal(parse(["screen", "--dir", "x", "--relaxed"]).relaxed, true);
-assert.throws(() => parse(["adopt", "--dir", "x", "--precheck", "ok"]), /--record is required/);
-assert.throws(() => parse(["adopt", "--dir", "x", "--record", "r", "--precheck", "maybe"]), /ok\|fail/);
-assert.throws(() => parse(["screen", "--unknown", "x"]), /unknown/);
+assert.match(renderAdopt(ar, { aaIdentical: true }), /同一バイト。A\/A は、測り方と順番のばらつきの確認/);
+assert.match(renderAdopt(ar, { aaIdentical: false }), /バイト列が違う/);
+assert.doesNotMatch(renderAdopt(ar, { relaxed: true }), /adopt|悪化なし|continue|skip/, "試走では判定を出さない");
+assert.equal(parse(["interim", "--dir", "x", "--rounds", "1"]).rounds, 1);
+assert.throws(() => parse(["final", "--dir", "x", "--precheck", "ok"]), /--record is required/);
+assert.throws(() => parse(["final", "--dir", "x", "--record", "r", "--precheck", "maybe"]), /ok\|fail/);
+assert.throws(() => parse(["interim", "--unknown", "x"]), /unknown/);
+assert.throws(() => parse(["screen", "--dir", "x"]), /usage/);
 console.log("ok: judge");

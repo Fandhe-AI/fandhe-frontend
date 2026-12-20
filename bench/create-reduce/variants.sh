@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # bench/create-reduce/variants.sh: create の操作時間を縮める案の構成のビルド（#4594、§70）。
 # - 固定 BASE を一時ディレクトリへ展開し、構成ごとに patches/<構成>.patch を当て、同じパスで順にビルドする。追跡ファイル・crates/ は変えない
-# - 構成の一覧は config.mjs が正。段階は screen（base・base-aa と候補 7 つ）か adopt（base・base-aa・all・vanilla-base）
+# - 構成の一覧は config.mjs が正。組は adopt（計測する base・base-aa・all・vanilla-base）か parts（案ごとの確認に使う base と 7 案。時間は測らない）
 # - base-aa は base の複製ではなく、同じソースをもう一度ビルドしたもの。中身が base と同じになったかを表示する
 # - パッチが 1 つでも無ければ、無いものをすべて表示して止まる（飛ばさない）
 #
 # 使い方:
-#   bash bench/create-reduce/variants.sh check <screen|adopt>    ビルドせず、パッチの有無・触るファイル・BASE に当たるかを確かめる
-#   bash bench/create-reduce/variants.sh build <screen|adopt>    計測用の配布物。adopt は引き継いだ行の計測アプリ（<出力>-hyd/）も作る
-#   bash bench/create-reduce/variants.sh safety <screen|adopt>   安全面の確認用アプリ（<出力>-safety/）
-#   bash bench/create-reduce/variants.sh test <screen|adopt>     パッチごとに fmt・cargo test・clippy（ホスト・wasm32）を回し、合格したパッチの sha256 を patches/TESTED へ書く
+#   bash bench/create-reduce/variants.sh check <parts|adopt>    ビルドせず、パッチの有無・触るファイル・BASE に当たるかを確かめる
+#   bash bench/create-reduce/variants.sh build <parts|adopt>    計測用の配布物。adopt は引き継いだ行の計測アプリ（<出力>-hyd/）も作る
+#   bash bench/create-reduce/variants.sh safety <parts|adopt>   安全面の確認用アプリ（<出力>-safety/）
+#   bash bench/create-reduce/variants.sh test <parts|adopt>     パッチごとに fmt・cargo test・clippy（ホスト・wasm32）を回し、合格したパッチの sha256 を patches/TESTED へ書く
 #   bash bench/create-reduce/variants.sh record adopt            all に対して、契約テスト（ホストの全テスト）とブラウザの XSS 回帰テストを手元で走らせ、結果とパッチの sha256 を patches/all.safety.json へ書く
 #                                                                CR_ONLY=base なら無変更の BASE で走らせ、基準の safety-baseline.json を作り直す
-# 出力: bench/.tmp/create-reduce/<段階>/<構成>/
+# 出力: bench/.tmp/create-reduce/<組>/<構成>/
 # 環境: CR_ONLY="<構成> ..." で絞る、CR_PATCH_DIR で別の場所のパッチを使う（どちらも手元の試走専用。session.sh が RELAXED を残す）、CR_TMPDIR でビルドの場所を決める
 # 前提: pin の wasm-bindgen / wasm-opt、bench/csr の npm ci --ignore-scripts。adopt は bench/batch-dist-effect/（#4593）が要る
 #   test・record だけは、bench の lock ではなくルートの Cargo.lock と同じ版の wasm-bindgen（BASE では 0.2.128）を PATH に置く。record は Chrome と、同じ版の chromedriver（環境変数 CHROMEDRIVER）も要る
@@ -25,12 +25,12 @@ patch_dir="${CR_PATCH_DIR:-${script_dir}/patches}"
 tested="${patch_dir}/TESTED"
 hyd_app="bench/batch-dist-effect"
 
-usage() { echo "usage: variants.sh check|build|safety|test screen|adopt, or record adopt" >&2; exit 2; }
+usage() { echo "usage: variants.sh check|build|safety|test parts|adopt, or record adopt" >&2; exit 2; }
 cmd="${1:-}"
 stage="${2:-}"
 case "${cmd}" in check | build | safety | test | record) ;; *) usage ;; esac
-case "${stage}" in screen | adopt) ;; *) usage ;; esac
-[ "${cmd}:${stage}" != record:screen ] || usage
+case "${stage}" in parts | adopt) ;; *) usage ;; esac
+[ "${cmd}:${stage}" != record:parts ] || usage
 stash_dir="${repo_root}/bench/.tmp/create-reduce/${stage}"
 
 sha() { shasum -a 256 "$1" | awk '{print $1}'; }
@@ -58,8 +58,8 @@ require_patches() {
   [ "${missing}" -eq 0 ] || { echo "error: some patches are missing; nothing was built." >&2; exit 1; }
 }
 require_hyd() {
-  [ -f "${repo_root}/${hyd_app}/app/build.sh" ] && [ -f "${repo_root}/${hyd_app}/run-hydrated.mjs" ] ||
-    { echo "error: ${hyd_app}/ (#4593) is not in this tree. Merge it before stage 2." >&2; exit 1; }
+  [ -f "${repo_root}/${hyd_app}/app/build.sh" ] && [ -f "${repo_root}/${hyd_app}/run-hydrated.mjs" ] && [ -f "${repo_root}/${hyd_app}/check-opt.mjs" ] ||
+    { echo "error: ${hyd_app}/ (#4593) is not in this tree. Merge it first (PR #4598)." >&2; exit 1; }
 }
 
 # パッチが触ってよいのは crates/ の中だけ。計測アプリ・依存・build.rs は変えさせない（構成の差を製品コードだけに保つ）。
@@ -179,7 +179,7 @@ fi
 
 case "${cmd}" in
   check)
-    [ "${stage}" = screen ] || require_hyd
+    [ "${stage}" = parts ] || require_hyd
     while IFS= read -r n; do
       if ! has_patch "${n}"; then echo "ok: ${n} (no patch)"; continue; fi
       prepare_work "${n}" "${tmp}" csr
@@ -200,7 +200,7 @@ case "${cmd}" in
       done < <(names "${stage}")
       exit 0
     fi
-    [ "${stage}" = screen ] || require_hyd
+    [ "${stage}" = parts ] || require_hyd
     while IFS= read -r n; do
       tree=csr
       [ "${n}" = vanilla-base ] && tree=vanilla
