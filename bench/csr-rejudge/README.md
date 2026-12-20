@@ -8,7 +8,7 @@
 | Phase 18 の後（#4560） | `docs/reports/perf-baseline-2026-12-phase18-rejudge.md`（§59） | `s52`（§52 の 35,925 B） | `2af6fbc41`（組 F の layout 行の表示の修正は §59.1 別記 1 のとおり後から入れた） |
 | Phase 19 の後（#4577） | `docs/reports/perf-baseline-2026-12-phase19-rejudge.md`（§66。規則のみ、計測は未実施） | `s59`（§59.5 の 36,240 B） | 計測コミット（§66.2 に記す） |
 
-合否の規則は同じで、違いは payload の基準・含まれる PR・期待する版・組 S の lit の clear の反復数（100 → 5。`run_csr.mjs --clear-reps`）だけである（差分は §66.1 末尾の表）。版は計測コミットの `Cargo.toml` から読み、固定値を持たない。新しい回で基準を足すときは `aggregate.mjs` の `BASELINES` に追記し、既存の値は変えない（§59 の出力を再現できなくなるため）。
+合否の規則は同じで、違いは payload の基準・含まれる PR・期待する版・比較相手の範囲（`SCOPE=leaders` は fandhe・vanilla・lit と payload だけ）・組 S の lit の clear の反復数（100 → 5。`run_csr.mjs --clear-reps`）だけである（差分は §66.1 末尾の表）。版は計測コミットの `Cargo.toml` から読み、固定値を持たない。新しい回で基準を足すときは `aggregate.mjs` の `BASELINES` に追記し、既存の値は変えない（§59 の出力を再現できなくなるため）。
 
 ## 構成
 
@@ -27,12 +27,12 @@
 ```bash
 node bench/csr-rejudge/aggregate.test.mjs && node bench/csr-rejudge/validate-run.test.mjs
 export BENCH_CHROMIUM=<chrome の実行ファイル>   # PATH に pin の wasm-bindgen 0.2.127 / wasm-opt 116 / node
-PAYLOAD_BASELINE=s59 MEASURE_COMMIT=<計測コミット> bash bench/csr-rejudge/session.sh <出力ディレクトリ>   # agg/aggregate.md に集計が出る（§66 は s59。必須で、未指定・未知は 2 で終える）
+SCOPE=leaders PAYLOAD_BASELINE=s59 MEASURE_COMMIT=<計測コミット> bash bench/csr-rejudge/session.sh <出力ディレクトリ>   # agg/aggregate.md に集計が出る（§66 は s59 と leaders。PAYLOAD_BASELINE は必須で、未指定・未知は 2 で終える）
 node bench/update-jitter/sanitize.mjs <出力ディレクトリ>/agg <assets のディレクトリ>   # 公開用に notes の絶対パスを除く
 ```
 
 - ビルドは `bench/csr` で `npm ci --ignore-scripts`（REQ-12）→ `fandhe/build.sh` → `node bench/csr/build.mjs` → `leptos/build.sh` → `fandhe-thin/build.sh`
-- 終了コード: 0 = 完了、2 = `PAYLOAD_BASELINE` が未指定・未知、3 = 静かさの待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗、6 = 有効なセッションが必要数に届かない（判定なし）。再開は同じ出力ディレクトリを渡す（ビルドを使い回す）。状態の引き継ぎ用の環境変数は `session.sh` の冒頭を参照
+- 終了コード: 0 = 完了、2 = `PAYLOAD_BASELINE` が未指定・未知か `SCOPE` が未知、3 = 静かさの待ちの上限、4 = ビルド失敗、5 = 回収・集計失敗、6 = 有効なセッションが必要数に届かない（判定なし）。再開は同じ出力ディレクトリを渡す（ビルドを使い回す）。状態の引き継ぎ用の環境変数は `session.sh` の冒頭を参照
 - 順序だけを確かめるには `node bench/csr-rejudge/order.mjs <試行 1〜> <ラウンド 1〜5>`（計測はしない）。§59 の再現は `node bench/csr-rejudge/aggregate.mjs docs/reports/assets/phase18-rejudge-4560`（`aggregate.md` とバイト一致）
 - 試験用の短縮（`F_RUNS`・`ROUNDS_N`・`SESSIONS_WANTED`・`GAP_S`・`GATE_PASSES`・`GATE_SLEEP_S`・`SETTLE_S`・`QUIET_ARGS`）の既定値が規則の値である。短縮した出力は報告に使わない
 - 匿名化の照合: 写した後は、出力ディレクトリに絶対パス（`/Users/`・`/home/`・`/private/`）が残っていないことを `grep -rn` で確かめる

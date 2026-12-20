@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { additivityViolations, checkComplete, fStats, fVerdict, litClearUndecided, loadRuns, locate, midMedian, outliers, passFail, pairs, payloadVerdict, pickX, rank, render, renderS, round1, standing, testPairs, PAYLOAD, baselineOf } from "./aggregate.mjs";
-import { before, FRAMEWORKS, order, ROUNDS } from "./order.mjs";
+import { before, FRAMEWORKS, order, ROUNDS, scopeOf, SCOPES } from "./order.mjs";
 
 const st = (mean_ms, p50_ms = mean_ms) => ({ iters: 100, mean_ms, p50_ms, p95_ms: mean_ms + 0.2, min_ms: 0 });
 const mkRun = (total, op, p50 = total) => {
@@ -145,6 +145,30 @@ try {
   assert.throws(() => render(dir), /invalid F-hits\.txt/);
 } finally {
   rmSync(dir, { recursive: true, force: true });
+}
+
+// SCOPE=leaders: 3 種だけの順序・完全性・集計。組 F があれば失敗し、7 種の既定では足りないとする
+assert.throws(() => scopeOf("x"), /unknown scope/);
+assert.deepEqual(order(1, 2, SCOPES.leaders), ["vanilla", "lit", "fandhe"]);
+assert.deepEqual(order(2, 1, SCOPES.leaders), ["lit", "vanilla", "fandhe"]);
+{
+  const three = reduceLit(litOut).filter((r) => SCOPES.leaders.includes(r.fw));
+  assert.throws(() => checkComplete(three));
+  checkComplete(three, SCOPES.leaders);
+  const d3 = mkdtempSync(join(tmpdir(), "csr-rejudge-test-"));
+  try {
+    for (const r of three) writeFileSync(join(d3, `s${r.session}-r${r.round}-${r.fw}.jsonl`), `${JSON.stringify(r.run)}\n`);
+    writeFileSync(join(d3, "payload.jsonl"), [{ framework: "fandhe", total_gzip: 36240 }, { framework: "leptos", total_gzip: 41572 }].map((x) => `${JSON.stringify(x)}\n`).join(""));
+    writeFileSync(join(d3, "leptos-sha.txt"), `${PAYLOAD.leptosSha}\n`);
+    const out = render(d3, baselineOf("s59"), "leaders");
+    assert.ok(out.includes("### payload") && out.includes("非退行") && out.includes("ラン 45"));
+    assert.ok(out.includes("| 異常値（順位外） | lit |"));
+    assert.throws(() => render(d3, baselineOf("s59")));
+    writeFileSync(join(d3, "csr-F1-run1.jsonl"), `${JSON.stringify({ framework: "lit" })}\n`);
+    assert.throws(() => render(d3, baselineOf("s59"), "leaders"), /does not use an F set/);
+  } finally {
+    rmSync(d3, { recursive: true, force: true });
+  }
 }
 
 // 組 F の統計

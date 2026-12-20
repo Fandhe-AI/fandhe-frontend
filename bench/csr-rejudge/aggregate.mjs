@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // create・update・clear の再判定の集計（#4560・#4577）。判定規則は報告の §59.1・§66.1 が正。
 //
-//   node bench/csr-rejudge/aggregate.mjs <ディレクトリ> [--payload-baseline <s52|s59>]
+//   node bench/csr-rejudge/aggregate.mjs <ディレクトリ> [--payload-baseline <s52|s59>] [--scope <all|leaders>]
 //
 // --payload-baseline は payload の非退行の基準（BASELINES の名前）。既定は s52 で、§59 の出力を再現できる。§66 の計測では s59 を渡す（session.sh が必須で渡す）。
+// --scope は組 S の対象（order.mjs の SCOPES。既定 all）。leaders は組 F を使わず、payload.jsonl だけを読む。
 // ディレクトリ内: 組 S = s<試行>-r<ラウンド>-<fw>.jsonl（1 ファイル 1 ラン）、組 F = csr-F<組>-run<k>.jsonl（1 ファイル 7 種）と
 // payload-F<組>.jsonl、任意で leptos-sha.txt・F-hits.txt（採った組 F の当たり数）。値は各ランの要約統計（p50_ms・p95_ms・mean_ms）から求め、個々の反復は使わない。
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -11,7 +12,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mean, median, range, readJsonl } from "../stage-timing/aggregate.mjs";
 import { signTest } from "../clear-stage-timing/aggregate.mjs";
-import { before, FRAMEWORKS, ROUNDS } from "./order.mjs";
+import { before, FRAMEWORKS, ROUNDS, scopeOf } from "./order.mjs";
 
 export const ALPHA = 0.05;
 export const ADDITIVE_TOL_MS = 1e-6;
@@ -66,19 +67,19 @@ export function loadRuns(dir) {
   return out;
 }
 
-/** ちょうど SESSIONS_REQUIRED セッション × ROUNDS ラウンド × FRAMEWORKS が過不足なく揃うこと。 */
-export function checkComplete(runs) {
+/** ちょうど SESSIONS_REQUIRED セッション × ROUNDS ラウンド × fws が過不足なく揃うこと。 */
+export function checkComplete(runs, fws = FRAMEWORKS) {
   const sessions = [...new Set(runs.map((r) => r.session))];
   if (sessions.length !== SESSIONS_REQUIRED) throw new Error(`need ${SESSIONS_REQUIRED} sessions, got ${sessions.length}`);
   const seen = new Set();
   for (const r of runs) {
-    if (!FRAMEWORKS.includes(r.fw)) throw new Error(`unknown framework ${r.fw}`);
+    if (!fws.includes(r.fw)) throw new Error(`unknown framework ${r.fw}`);
     if (!Number.isInteger(r.round) || r.round < 1 || r.round > ROUNDS) throw new Error(`bad round ${r.round} in session ${r.session}`);
     const k = `${r.session}/${r.round}/${r.fw}`;
     if (seen.has(k)) throw new Error(`duplicate run ${k}`);
     seen.add(k);
   }
-  const want = SESSIONS_REQUIRED * ROUNDS * FRAMEWORKS.length;
+  const want = SESSIONS_REQUIRED * ROUNDS * fws.length;
   if (runs.length !== want) throw new Error(`need ${want} runs, got ${runs.length}`);
 }
 
@@ -202,7 +203,7 @@ const PAIR_HEAD = ["| 系列 | d の平均 ms | 中央値 | 範囲 | セッシ�
 const STAND_TEXT = { sole: "単独 1 位", tie: "1 位と一致", worse: "1 位より大きい" };
 
 /** 系列 s の判定を markdown 行と結果で返す。 */
-export function renderSeries(runs, s) {
+export function renderSeries(runs, s, scope = FRAMEWORKS) {
   const L = [];
   const { ranking, outliers: out } = rank(runs, s);
   const stand = standing(ranking);
@@ -242,16 +243,16 @@ export function renderSeries(runs, s) {
   L.push("", `順序の感度（判定外。d = fandhe − ${x} を、fandhe が ${x} より先に走ったか後かで分ける）`, "", "| 群 | n | d の中央値 ms | 範囲 |", "|---|---|---|---|");
   const ps = pairs(runs, x, s);
   for (const [name, flag] of [["先", true], ["後", false]]) {
-    const g = ps.filter((p) => before(p.session, p.round, "fandhe", x) === flag).map((p) => p.d);
+    const g = ps.filter((p) => before(p.session, p.round, "fandhe", x, scope) === flag).map((p) => p.d);
     L.push(`| fandhe が ${name} | ${g.length} | ${g.length ? fmt(median(g)) : "-"} | ${g.length ? fmtRange(range(g)) : "-"} |`);
   }
   return { lines: L, s, x, stand, verdict: total.verdict, pf, loc, fRep: f.rep, nonFandheOutliers: out.map((o) => o.fw) };
 }
 
-export function renderS(runs) {
-  checkComplete(runs);
+export function renderS(runs, scope = FRAMEWORKS) {
+  checkComplete(runs, scope);
   const L = [`セッション ${[...new Set(runs.map((r) => r.session))].sort((a, b) => a - b).join(", ")}（試行番号）、ラン ${runs.length}`, ""];
-  const res = SERIES.map((s) => renderSeries(runs, s));
+  const res = SERIES.map((s) => renderSeries(runs, s, scope));
   L.push("| 系列 | fandhe の代表値 ms | X | 位置づけ | (C) | 合否 | 所在 |", "|---|---|---|---|---|---|---|");
   for (const r of res) L.push(`| ${r.s} | ${fmt(r.fRep, 1)} | ${r.x} | ${STAND_TEXT[r.stand]} | ${VERDICT_TEXT[r.verdict]} | ${r.pf.label} | ${r.loc.text} |`);
   for (const r of res) L.push("", ...r.lines);
@@ -324,18 +325,28 @@ export function renderF(f, payloadRows, leptosSha, hits = 0, base = PAYLOAD) {
     const flagged = part === "op" ? fs.out : []; // layout は 0 ms 前後で 10 倍則が意味を持たない
     L.push(`| ${s}_${part} | ${fs.st.map((r) => (flagged.includes(r.fw) ? `${fmt(r.rep, 1)}（異常値）` : `${fmt(r.rep, 1)}（${fmt(r.range[0], 1)}〜${fmt(r.range[1], 1)}）`)).join(" | ")} | - |`);
   }
-  if (payloadRows) {
-    const p = payloadVerdict(payloadRows, leptosSha, base);
-    L.push("", "payload（total_gzip）", "", "| FW | gzip B |", "|---|---|", ...payloadRows.map((r) => `| ${r.framework} | ${r.total_gzip} |`));
-    const pc = hits > 0 ? [`組 F が静かさに ${hits} 回当たった`, ...p.conditions] : p.conditions;
-    L.push("", `fandhe ${p.fandhe} B、leptos ${p.leptos} B。判定: ${p.pass ? "合格" : "不合格"}${pc.length ? `（条件付き: ${pc.join("、")}）` : ""}。${p.label} からの差 ${signed(p.diffBase)} B（上限 ${p.limit} B）で「${p.regression}」。${p.diffRefs.map((r) => `${r.label} の ${grouped(r.gzip)} B との差 ${signed(r.diff)} B（参考）`).join("。")}。`);
-  }
+  if (payloadRows) L.push(...payloadLines(payloadRows, leptosSha, hits, base));
   return L.join("\n");
 }
 
-export function render(dir, base = PAYLOAD) {
+/** payload の表と判定の行。 */
+export function payloadLines(payloadRows, leptosSha, hits = 0, base = PAYLOAD) {
+  const L = [];
+  const p = payloadVerdict(payloadRows, leptosSha, base);
+  L.push("", "payload（total_gzip）", "", "| FW | gzip B |", "|---|---|", ...payloadRows.map((r) => `| ${r.framework} | ${r.total_gzip} |`));
+  const pc = hits > 0 ? [`組 F が静かさに ${hits} 回当たった`, ...p.conditions] : p.conditions;
+  L.push("", `fandhe ${p.fandhe} B、leptos ${p.leptos} B。判定: ${p.pass ? "合格" : "不合格"}${pc.length ? `（条件付き: ${pc.join("、")}）` : ""}。${p.label} からの差 ${signed(p.diffBase)} B（上限 ${p.limit} B）で「${p.regression}」。${p.diffRefs.map((r) => `${r.label} の ${grouped(r.gzip)} B との差 ${signed(r.diff)} B（参考）`).join("。")}。`);
+  return L;
+}
+
+export function render(dir, base = PAYLOAD, scope = "all") {
   const parts = [];
+  const fws = scopeOf(scope);
   const f = loadF(dir);
+  if (scope !== "all") {
+    if (f) throw new Error(`scope ${scope} does not use an F set`);
+    parts.push("### payload", ...payloadLines(readJsonl(join(dir, "payload.jsonl")), readFileSync(join(dir, "leptos-sha.txt"), "utf8").trim(), 0, base));
+  }
   if (f) {
     const pf = readdirSync(dir).find((n) => /^payload-F\d+\.jsonl$/.test(n));
     const sha = existsSync(join(dir, "leptos-sha.txt")) ? readFileSync(join(dir, "leptos-sha.txt"), "utf8").trim() : undefined;
@@ -345,20 +356,20 @@ export function render(dir, base = PAYLOAD) {
     parts.push("### 組 F", "", renderF(f, pf ? readJsonl(join(dir, pf)) : null, sha, hits, base));
   }
   const runs = loadRuns(dir);
-  if (runs.length) parts.push("", "### 組 S", "", renderS(runs));
+  if (runs.length) parts.push("", "### 組 S", "", renderS(runs, fws));
   return parts.join("\n");
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const [dir, ...rest] = process.argv.slice(2);
-    if (!dir) throw new Error("usage: aggregate.mjs <dir> [--payload-baseline <s52|s59>]");
-    let name = "s52";
-    if (rest.length) {
-      if (rest.length !== 2 || rest[0] !== "--payload-baseline") throw new Error(`unexpected arguments: ${rest.join(" ")}`);
-      name = rest[1];
+    if (!dir) throw new Error("usage: aggregate.mjs <dir> [--payload-baseline <s52|s59>] [--scope <all|leaders>]");
+    const opts = { "--payload-baseline": "s52", "--scope": "all" };
+    for (let i = 0; i < rest.length; i += 2) {
+      if (!Object.hasOwn(opts, rest[i]) || rest[i + 1] === undefined) throw new Error(`unexpected arguments: ${rest.join(" ")}`);
+      opts[rest[i]] = rest[i + 1];
     }
-    console.log(render(dir, baselineOf(name)));
+    console.log(render(dir, baselineOf(opts["--payload-baseline"]), opts["--scope"]));
   } catch (e) {
     console.error(`[csr-rejudge-aggregate] ${e.message}`);
     process.exitCode = 1;
