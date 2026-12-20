@@ -60,7 +60,7 @@
 | §67 導入〜§67.4 | 一括生成の経路の create_op の差（§66）を段に分ける判定規則・計測条件・計測前の確認（#4591。規則は計測前に固定。結論は「どの群も op 差の半分に満たず、単一の段には集中しない」。(X) は未実施） | [`perf-baseline-2026-12-create-stage-batch.md`](perf-baseline-2026-12-create-stage-batch.md) |
 | §67.5・§67.10 | 同・結果の表（区間・段の寄与・群ごとの割合・JS 本体の内訳）と減らせる候補（上限のみ。採否は #4594） | [`perf-baseline-2026-12-create-stage-batch-result.md`](perf-baseline-2026-12-create-stage-batch-result.md) |
 | §68 | create の後の GC の重なりが続いているかの確認（#4592 の段階 1。layout の差 0.169 ms と GC が重なる反復の割合の差 29.0 pt が残り、続いている。原因の確保の特定〔段階 2〕は未実施） | [`perf-baseline-2026-12-create-marking-cause.md`](perf-baseline-2026-12-create-marking-cause.md) |
-| §70 | create の操作時間を縮める案の選別と採否（#4594。計測は未実施。規則は案） | [`perf-baseline-2026-12-create-reduce.md`](perf-baseline-2026-12-create-reduce.md) |
+| §70 | create の操作時間を縮める案の採否（#4594。計測は未実施。規則は案） | [`perf-baseline-2026-12-create-reduce.md`](perf-baseline-2026-12-create-reduce.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 
