@@ -1,0 +1,43 @@
+diff --git a/crates/wasm-client/src/row_batch.rs b/crates/wasm-client/src/row_batch.rs
+index 0b1e472..4461ec5 100644
+--- a/crates/wasm-client/src/row_batch.rs
++++ b/crates/wasm-client/src/row_batch.rs
+@@ -19,6 +19,13 @@ fn err(e: RecordError) -> JsValue {
+ 
+ // `ends` は Rust が文字列全体の長さを足して作るので、文字の途中を指さない（JS では値ごとの費用になるため確かめない）。
+ #[wasm_bindgen(inline_js = r#"
++let fw_last;
++export function fw_last_rows() {
++  return fw_last;
++}
++export function fw_clear_last() {
++  fw_last = undefined;
++}
+ export function fw_build_rows(proto, plan, text, ends, fragment) {
+   const nb = plan[0];
+   if (!(nb > 0) || ends.length % nb !== 0 || !(proto instanceof Element)) throw new Error("rows: bad input");
+@@ -74,10 +81,13 @@ export function fw_build_rows(proto, plan, text, ends, fragment) {
+     fragment.appendChild(root);
+   }
+   if (s !== text.length) throw new Error("rows: bad length");
++  fw_last = out;
+   return out;
+ }
+ "#)]
+ extern "C" {
++    fn fw_last_rows() -> Vec<Node>;
++    fn fw_clear_last();
+     #[wasm_bindgen(catch)]
+     fn fw_build_rows(
+         proto: &Element,
+@@ -132,6 +142,10 @@ pub(crate) fn build_run(
+         let n = chunk_len(rest.as_slice(), CHUNK_BYTES);
+         let (text, ends) = encode(rest.as_slice().get(..n).unwrap_or_default()).map_err(err)?;
+         let nodes = fw_build_rows(template.proto(), plan, &text, &ends, fragment)?;
++        for _ in 0..7 {
++            std::hint::black_box(fw_last_rows());
++        }
++        fw_clear_last();
+         template.batch_instances(nodes, rest.by_ref().take(n), &mut out)?;
+     }
+     Ok(out)
