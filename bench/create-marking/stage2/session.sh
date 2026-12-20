@@ -2,15 +2,15 @@
 # bench/create-marking/stage2/session.sh: create の後の GC の重なりの原因の確保の特定（段階 2、§68.10 以降）を、静かさの確認つきで回す計測ドライバー（#4592）。
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/create-marking/stage2/session.sh <出力ディレクトリ>
-#   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
+#   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（全構成の sha256 と wasm-opt の版を最初に照合し、セッションの前後でも sha を照合する）。build-sha.txt は DOM の一致を確かめた後にだけ書く。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
 # - 1 ラウンド 14 ラン（trace 12・plain 2）× 8 ラウンド × 2 セッション。判定は judge.mjs（§68.10 以降）
-# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と marking-stage2.md）
-# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = Chrome の版が 155 でない、7 = 構成の DOM が base と違う
+# - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と marking-stage2.md）、build-sha.txt、env.txt（Chrome・wasm-opt・node の版とコミット）
+# - 終了コード: 0 = 集計まで完了（判定の状態は events.log の JUDGE。undecided などでも 0）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = Chrome の版が 155 でない、7 = 構成の DOM が base と違う、8 = wasm-opt を省いた・版が pin と違う、9 = ビルドの sha256 が採れない・そろわない・記録と違う、10 = 有効なセッションが 2 未満（未完・未検証）
 # - 手元の動作確認だけ、MARKING_CHROME_MAJOR（Chrome のメジャー版）・MARKING_SESSIONS・MARKING_ROUNDS・MARKING_GAP_S・MARKING_ATTEMPTS・MARKING_NO_QUIET=1・MARKING_SKIP_GAP=1 で規則を緩められる（計測では設定しない。設定すると events.log に RELAXED が残る）
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書き、名前・利用者・ホスト・パスは書かない（規則は bench/quiet/README.md）
 set -uo pipefail
 
-script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd -P)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)"
 spike="${script_dir}/spike.sh"
 OUT="${1:?usage: session.sh <out-dir>}"
@@ -18,6 +18,10 @@ RAW="${OUT}/raw"
 EV="${RAW}/events.log"
 QL="${RAW}/quiet.log"
 D="${repo_root}/bench/.tmp/create-marking"
+# shellcheck source=SCRIPTDIR/../../wasm-opt-pin.sh
+. "${repo_root}/bench/wasm-opt-pin.sh"
+# 構成を絞る指定が環境に残っていると、一部だけ新しいビルドになる。計測では常に全構成を作る。
+unset SPIKE_ONLY
 WAIT_BUDGET_S=14400
 GAP_S="${MARKING_GAP_S:-1260}"
 SESSIONS="${MARKING_SESSIONS:-2}"
@@ -83,21 +87,46 @@ gate() {
   ev "QUIET_OK $1 waited=${waited}s"
 }
 
+# 構成の成果物の sha256。無い・空・計算に失敗・64 桁の hex でないときは 1 を返す。
 sha_of() {
-  local f="${D}/$1/fandhe_bench_bg.wasm"
-  [ -f "${f}" ] || f="${D}/$1/bundle.js"
-  shasum -a 256 "${f}" | awk '{print $1}'
+  local f h
+  case "$1" in
+    fandhe-*) f="${D}/$1/fandhe_bench_bg.wasm" ;;
+    *) f="${D}/$1/bundle.js" ;;
+  esac
+  [ -s "${f}" ] || return 1
+  h="$(shasum -a 256 "${f}" | awk '{print $1}')" || return 1
+  [[ "${h}" =~ ^[0-9a-f]{64}$ ]] || return 1
+  echo "${h}"
 }
 sha_all() {
-  local spec name
+  local spec name h
   for spec in "${RUNS[@]}"; do
     IFS=: read -r name _ <<<"${spec}"
-    echo "${name} $(sha_of "${name}")"
+    h="$(sha_of "${name}")" || return 1
+    echo "${name} ${h}"
   done
 }
+# 記録（build-sha.txt）と今の全構成が一致するか。今の側は全行 64 桁の hex なので、行の欠け・壊れた記録も不一致になる。
 sha_ok() {
-  if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
+  local cur
+  if ! cur="$(sha_all)"; then ev "SHA_FAIL $1"; return 1; fi
+  if [ "${cur}" = "$(cat "${OUT}/build-sha.txt")" ]; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
+}
+
+# fandhe の全構成が pin の版の wasm-opt を通っていること。build-sha.txt は meta.json を含まないので、再利用でも確かめる。
+opt_gate() {
+  local spec name mode
+  local -a names=()
+  for spec in "${RUNS[@]}"; do
+    IFS=: read -r name _ mode <<<"${spec}"
+    if [ "${mode}" = trace ] && [ "${name#fandhe-}" != "${name}" ]; then names+=("${name}"); fi
+  done
+  if ! node "${repo_root}/bench/batch-dist-effect/check-opt.mjs" "${D}" "${WASM_OPT_EXPECTED_VERSION}" "${names[@]}" > "${RAW}/opt.log" 2>&1; then
+    ev "WASM_OPT_ABORT"; exit 8
+  fi
+  ev "WASM_OPT_OK version=${WASM_OPT_EXPECTED_VERSION} configs=${#names[@]}"
 }
 
 # 無効ランの判定（judge.mjs。plain・trace の検証は layout-cause.mjs / validate-run.mjs のものを使う）。
@@ -147,7 +176,7 @@ round() {
 # 1 セッション分の元の差（fandhe-base − vanilla-base の (G1)(G2)(R)）が全ラウンドで再現するか（§68.14）。
 session_gap_ok() {
   [ "${MARKING_SKIP_GAP:-}" = 1 ] && return 0
-  local a="$1" k f label
+  local a="$1" k f i
   local -a files=("${RAW}/gap-fp.tmp" "${RAW}/gap-vp.tmp" "${RAW}/gap-ft.tmp" "${RAW}/gap-vt.tmp")
   local -a keys=("fandhe-base-plain" "vanilla-base-plain" "fandhe-base-trace" "vanilla-base-trace")
   for f in "${files[@]}"; do : > "${f}"; done
@@ -181,6 +210,9 @@ assemble() {
   done
 }
 
+# 最適化を省いたビルドは計測しない。値によらず、設定されていたら始めない。
+if [ -n "${BENCH_SKIP_WASM_OPT+x}" ]; then ev "WASM_OPT_SKIP_SET"; exit 8; fi
+
 # 計測の最初に Chrome の版を確かめる。155 でなければ、待ちもビルドも始めない（版違いのランは無効になり、数時間が無駄になる）。
 chrome_ver="$("${BENCH_CHROMIUM:?BENCH_CHROMIUM is required}" --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)"
 ev "CHROME ${chrome_ver:-unknown} want=${CHROME_WANT}"
@@ -189,18 +221,35 @@ if [ -n "${MARKING_CHROME_MAJOR:-}${MARKING_SESSIONS:-}${MARKING_ROUNDS:-}${MARK
 
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"
+  opt_gate
+  sha_ok reuse || exit 9
 else
 gate pre-build
 ev "BUILD_START"
+# 前回のビルドを計測しないよう、この道具が作る構成の置き場だけを先に消す。
+for spec in "${RUNS[@]}"; do
+  IFS=: read -r name _ <<<"${spec}"
+  rm -rf "${D:?}/${name:?}"
+done
 if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${spike}" build; } > "${RAW}/build.log" 2>&1; then
   ev "BUILD_FAIL"; exit 4
 fi
-sha_all > "${OUT}/build-sha.txt"
 ev "BUILD_DONE"
+opt_gate
+if ! shas="$(sha_all)"; then ev "SHA_FAIL build"; exit 9; fi
 # 全構成の create 後の表の HTML が、同じ種別の base と一致すること。違えば計測しない。
 if ! bash "${spike}" shape > "${RAW}/shape.log" 2>&1; then ev "SHAPE_MISMATCH"; exit 7; fi
 ev "SHAPE_OK"
+# 再利用の条件になるので、すべての確認の後に書く。
+if ! { printf '%s\n' "${shas}" > "${OUT}/build-sha.txt.tmp" && mv "${OUT}/build-sha.txt.tmp" "${OUT}/build-sha.txt"; }; then ev "SHA_FAIL write"; exit 9; fi
 fi
+{
+  echo "# 計測の環境（ホスト名・利用者名・パスは記録しない）"
+  echo "commit: $(git -C "${repo_root}" rev-parse HEAD 2>/dev/null || echo unknown)"
+  echo "chrome: ${chrome_ver}"
+  echo "wasm-opt: ${WASM_OPT_EXPECTED_VERSION}（fandhe の全構成の meta.json で確認）"
+  echo "node: $(node --version)"
+} > "${OUT}/env.txt"
 
 good=()
 start_attempt="${START_ATTEMPT:-1}"
@@ -248,12 +297,16 @@ for ((a = start_attempt; a <= MAX_ATTEMPTS; a++)); do
 done
 ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 
-if [ "${#good[@]}" -ge 2 ]; then
-  assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
-  G="${OUT}/agg"
-  node "${script_dir}/judge.mjs" --dir "${G}" > "${G}/marking-stage2.md" 2> "${G}/aggregate.stderr"
-  agg_rc=$?
-  ev "AGGREGATE rc=${agg_rc}"
-  if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
-fi
+if [ "${#good[@]}" -lt 2 ]; then ev "INSUFFICIENT_SESSIONS good=${#good[@]}"; exit 10; fi
+assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
+G="${OUT}/agg"
+# 緩めた実行は、再開で環境変数を外しても events.log に残るので、結果にも必ず出す。
+judge_args=(--dir "${G}")
+grep -q ' RELAXED ' "${EV}" && judge_args+=(--relaxed)
+node "${script_dir}/judge.mjs" "${judge_args[@]}" > "${G}/marking-stage2.md" 2> "${G}/aggregate.stderr"
+agg_rc=$?
+ev "AGGREGATE rc=${agg_rc}"
+if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
+judge_state="$(grep -Eo 'status=[a-z-]+ n=[0-9]+' "${G}/aggregate.stderr")" || { ev "AGGREGATE_FAIL (no status)"; exit 5; }
+ev "JUDGE ${judge_state}"
 ev "ALL_DONE"

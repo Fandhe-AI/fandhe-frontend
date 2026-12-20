@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // create の後の GC の重なりの原因の確保の特定（段階 2）の判定。規則は docs/reports/perf-baseline-2026-12-create-marking-stage2.md（§68.10 以降）が正。
 //
-//   node bench/create-marking/stage2/judge.mjs --dir <agg>                      判定の markdown を出す
+//   node bench/create-marking/stage2/judge.mjs --dir <agg> [--relaxed]          判定の markdown を出す（状態は標準エラーの status=）。構成・ランの妥当性・長さを検査し、合わなければ終了コード 1。--relaxed は規則を緩めた実行の印
 //   node bench/create-marking/stage2/judge.mjs --check-session <fb-plain> <vb-plain> <fb-trace> <vb-trace>   1 セッション分の元の差の再現（§68.14）。再現しなければ終了コード 1
 //   node bench/create-marking/stage2/judge.mjs --validate <file> <構成名> <plain|trace>                       無効ランなら終了コード 1
 //
@@ -9,7 +9,7 @@
 import { fileURLToPath } from "node:url";
 import { mean, median, readJsonl } from "../../stage-timing/aggregate.mjs";
 import { fmt, layoutMean, signTest } from "../../create-stage-timing/aggregate.mjs";
-import { hits, invalidReason as stage1Invalid } from "../marking-cause.mjs";
+import { chromeMajor, hits, invalidReason as stage1Invalid } from "../marking-cause.mjs";
 
 /** 重なり率の差の下限（pt）。段階 1 の差 29.0 pt の約 17%。§68.14。 */
 export const MIN_EFFECT_PT = 5;
@@ -75,15 +75,39 @@ const plainMs = (run) => layoutMean(run);
 export function invalidReason(runs, name, mode) {
   if (mode === "plain" ? !PLAIN_CONFIGS.includes(name) : !TRACE_CONFIGS.includes(name)) return `unknown config ${name} for ${mode}`;
   const reason = stage1Invalid(runs, name, mode);
-  if (reason !== null || mode !== "trace") return reason;
+  if (reason !== null) return reason;
+  if (mode === "plain") {
+    // plain のランは版を notes に「chrome 155.…」と残す。
+    const major = /^chrome (\d+)\./.exec(String(runs[0].notes ?? ""))?.[1];
+    return major === chromeMajor() ? null : `chrome in notes (${runs[0].notes}) is not ${chromeMajor()}`;
+  }
   const m = runs[0].mstart;
   const ok = m && ["n_total", "n_op", "n_lay", "n_other", "n_cppgc", "range_us"].every((k) => Number.isFinite(m[k])) && m.n_op + m.n_lay + m.n_other === m.n_total;
   return ok ? null : "marking start counts are missing or inconsistent";
 }
 
+/** ラン列の長さがすべて等しいことを確かめる。違えば対がずれているので、短い方へ切り詰めずエラーにする。lists = [名前, ラン列] の列。 */
+function assertSameLength(lists) {
+  if (new Set(lists.map(([, a]) => a?.length ?? 0)).size > 1) throw new Error(`run counts differ: ${lists.map(([k, a]) => `${k}=${a?.length ?? 0}`).join(", ")}`);
+}
+
+/** --dir の入力の問題（空なら合格）。全ランを、計測中と同じ条件（構成名の印・妥当性・Chrome の版）で検査する。 */
+export function inputProblems(runs, plain) {
+  const out = [];
+  for (const [mode, set] of [["trace", runs], ["plain", plain]]) {
+    for (const [name, list] of Object.entries(set)) {
+      list.forEach((run, i) => {
+        const reason = invalidReason([run], name, mode);
+        if (reason) out.push(`${name}-${mode} run ${i + 1}: ${reason}`);
+      });
+    }
+  }
+  return out;
+}
+
 function pairs(a, b, pick) {
-  const n = Math.min(a.length, b.length);
-  return Array.from({ length: n }, (_, i) => pick(a[i]) - pick(b[i]));
+  assertSameLength([["a", a], ["b", b]]);
+  return Array.from({ length: a.length }, (_, i) => pick(a[i]) - pick(b[i]));
 }
 
 /** Holm 法の調整 p 値（入力順を保つ）。 */
@@ -100,6 +124,7 @@ export function holm(ps) {
 
 /** 1 セッション（または全体）の元の差の再現。(G1) plain の layout_ms、(G2) trace の窓、(R) 重なり率。§68.14。 */
 export function baseGap({ fbPlain, vbPlain, fbTrace, vbTrace }) {
+  assertSameLength(Object.entries({ fbPlain, vbPlain, fbTrace, vbTrace }));
   const g1 = pairs(fbPlain, vbPlain, plainMs);
   const g2 = pairs(fbTrace, vbTrace, layMs);
   const r = pairs(fbTrace, vbTrace, rate);
@@ -131,7 +156,8 @@ const verdictOf = (c, median, adjP) => {
 
 /** 判定。runs = trace の構成名 → ラン列、plain = plain の構成名 → ラン列（セッション・ラウンド順）。 */
 export function judge(runs, plain) {
-  const n = Math.min(...TRACE_CONFIGS.map((c) => runs[c]?.length ?? 0), ...PLAIN_CONFIGS.map((c) => plain[c]?.length ?? 0));
+  assertSameLength([...TRACE_CONFIGS.map((c) => [`${c}-trace`, runs[c]]), ...PLAIN_CONFIGS.map((c) => [`${c}-plain`, plain[c]])]);
+  const n = runs[TRACE_CONFIGS[0]]?.length ?? 0;
   const out = { n };
   if (n < MIN_N) return { ...out, status: "undecided" };
   out.gap = baseGap({ fbPlain: plain["fandhe-base"], vbPlain: plain["vanilla-base"], fbTrace: runs["fandhe-base"], vbTrace: runs["vanilla-base"] });
@@ -254,10 +280,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (a[0] === "--dir") {
       const runs = Object.fromEntries(TRACE_CONFIGS.map((c) => [c, readJsonl(`${a[1]}/${c}-trace.jsonl`)]));
       const plain = Object.fromEntries(PLAIN_CONFIGS.map((c) => [c, readJsonl(`${a[1]}/${c}-plain.jsonl`)]));
-      console.log(render(judge(runs, plain)));
+      const problems = inputProblems(runs, plain);
+      if (problems.length > 0) throw new Error(`invalid input (${problems.length}): ${problems.slice(0, 5).join("; ")}`);
+      const j = judge(runs, plain);
+      if (a.includes("--relaxed") || process.env.MARKING_CHROME_MAJOR) console.log("**RELAXED: 規則を緩めた実行（手元の動作確認）で、計測ではない。以下の値を判定に使わない。**\n");
+      console.log(render(j));
+      console.error(`[marking-stage2] status=${j.status} n=${j.n}`);
       const chromes = new Set(Object.values(runs).flat().map((x) => String(x.chrome ?? "")));
       console.log(`\n- Chrome: ${[...chromes].join("、")}`);
-    } else throw new Error("usage: --dir <agg> | --check-session <fb-plain> <vb-plain> <fb-trace> <vb-trace> | --validate <file> <name> <plain|trace>");
+    } else throw new Error("usage: --dir <agg> [--relaxed] | --check-session <fb-plain> <vb-plain> <fb-trace> <vb-trace> | --validate <file> <name> <plain|trace>");
   } catch (e) {
     console.error(`[marking-stage2] ${e.message}`);
     process.exitCode = 1;

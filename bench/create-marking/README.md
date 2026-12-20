@@ -37,9 +37,10 @@ bash bench/create-marking/session.sh <出力ディレクトリ>
 | `dom-hash.mjs` | create 後の表の HTML の sha256（`shape` が使う） |
 | `marking-starts.mjs` | trace から marking の開始回数（全 100 反復の範囲を op・layout の窓・それ以外に分ける）を数える（参考値） |
 | `probe.mjs` | trace ラン（plain は `bench/stage-timing/run.mjs`。元の差の (G1) だけに使う）（段階 1 の `layout-probe.mjs --mode trace` と同じ窓・縮約）。検証は create に限る（参照を持ち帰らない構成は update を実行できないため） |
-| `session.sh` | 静かさ・Chrome の版・ビルド・DOM の一致・セッション（14 ラン〔trace 12・plain 2〕× 8 ラウンド × 2 セッション）・元の差の再現・集計まで。終了コード 7 = DOM が base と違う |
-| `judge.mjs` | 判定（対比 9 つ・Holm・単位ごとの結論）、`--check-session`（セッションの元の差の再現）、`--validate` |
-| `judge.test.mjs` | 判定の自己テスト |
+| `session.sh` | 静かさ・Chrome の版・ビルド・DOM の一致・セッション（14 ラン〔trace 12・plain 2〕× 8 ラウンド × 2 セッション）・元の差の再現・集計まで。終了コードは冒頭のコメントが正（7 = DOM が base と違う、8 = wasm-opt を省いた・版が違う、9 = ビルドの sha256 の異常、10 = 有効なセッションが 2 未満） |
+| `judge.mjs` | 判定（対比 9 つ・Holm・単位ごとの結論）、`--check-session`（セッションの元の差の再現）、`--validate`。`--dir` は構成・ランの妥当性・ラン数を検査してから集計し、状態を標準エラーに出す。`--relaxed` は緩めた実行の印 |
+| `judge.test.mjs` | 判定と入力の検査の自己テスト |
+| `session.test.mjs` | `session.sh` の止まる条件の自己テスト（ビルドとブラウザは代役。時間は測らない） |
 
 ```bash
 bash bench/create-marking/stage2/spike.sh check

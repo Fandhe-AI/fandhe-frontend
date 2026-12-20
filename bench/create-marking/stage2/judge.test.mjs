@@ -1,5 +1,10 @@
 // judge.mjs の自己テスト（素の node 実行）。
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { baseGap, CONTRASTS, holm, invalidReason, judge, REFERENCES, render, TRACE_CONFIGS, UNITS } from "./judge.mjs";
 
 const N = 16;
@@ -148,4 +153,61 @@ assert.equal(j.contrasts.find((c) => c.id === "C3").starts.reading, "どちら�
 assert.ok(render(j).includes("回数の差か時機の差か"));
 assert.match(invalidReason([valid("fandhe-x")], "fandhe-x", "trace"), /unknown config/);
 assert.match(invalidReason([valid("fandhe-noret")], "fandhe-noret", "plain"), /unknown config/);
+// 長さの違う列は切り詰めずエラーにする（短い方へ合わせると、セッション・ラウンドの対がずれる）
+{
+  const m = mk({}, { n: N + 1 });
+  m.runs["vanilla-addstr"].pop();
+  assert.throws(() => judge(m.runs, m.plain), /run counts differ.*vanilla-addstr-trace=16/);
+  const p = mk({}, { n: N + 1 });
+  p.plain["vanilla-base"].pop();
+  assert.throws(() => judge(p.runs, p.plain), /run counts differ/);
+}
+assert.throws(() => gap({ ...fb, plain: fb.plain.slice(1) }, { ...vb, plain: vb.plain.slice(1) }), /run counts differ/);
+assert.throws(() => gap({ ...fb, trace: fb.trace.slice(1) }, vb), /run counts differ/);
+// plain のランの Chrome の版（notes）
+const validPlain = (name) => ({ mode: "plain", version: `0.15.0+spike-${name}`, reps: 100, rows_ok: true, escape_ok: true, notes: "chrome 155.0.8059.80 (Google Chrome)", ops: { create: { op_ms: Array(100).fill(1), layout_ms: Array(100).fill(name === "fandhe-base" ? 5.2 : 5) } } });
+assert.equal(invalidReason([validPlain("fandhe-base")], "fandhe-base", "plain"), null);
+assert.match(invalidReason([{ ...validPlain("fandhe-base"), notes: "chrome 159.0.1.2 (Google Chrome)" }], "fandhe-base", "plain"), /not 155/);
+// --dir: 入力の検査・状態・RELAXED の表示
+{
+  const env = { ...process.env };
+  delete env.MARKING_CHROME_MAJOR;
+  const cli = (edit = () => {}, args = [], n = N) => {
+    const dir = mkdtempSync(join(tmpdir(), "judge-test-"));
+    try {
+      const m = mk({}, { n });
+      const files = {};
+      for (const c of TRACE_CONFIGS) files[`${c}-trace`] = m.runs[c].map((r) => ({ ...valid(c), mstart: r.mstart, rows: r.rows }));
+      for (const c of ["fandhe-base", "vanilla-base"]) files[`${c}-plain`] = Array.from({ length: n }, () => validPlain(c));
+      edit(files);
+      for (const [k, v] of Object.entries(files)) writeFileSync(join(dir, `${k}.jsonl`), v.map((x) => `${JSON.stringify(x)}\n`).join(""));
+      return spawnSync(process.execPath, [fileURLToPath(new URL("./judge.mjs", import.meta.url)), "--dir", dir, ...args], { encoding: "utf8", env });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const okRun = cli();
+  assert.equal(okRun.status, 0, okRun.stderr);
+  assert.match(okRun.stderr, /status=none n=16/);
+  assert.doesNotMatch(okRun.stdout, /RELAXED/);
+  const few = cli(undefined, [], 1);
+  assert.equal(few.status, 0);
+  assert.match(few.stderr, /status=undecided n=1/);
+  const relaxed = cli(undefined, ["--relaxed"]);
+  assert.match(relaxed.stdout, /^\*\*RELAXED/);
+  assert.ok(relaxed.stdout.endsWith(okRun.stdout));
+  const bad = [
+    ["構成の取り違え", (f) => { f["fandhe-noret-trace"] = f["fandhe-noout-trace"]; }, /fandhe-noret-trace run 1: version/],
+    ["無効なラン", (f) => { f["vanilla-addout-trace"][3].rows_ok = false; }, /vanilla-addout-trace run 4: rows_ok/],
+    ["trace の Chrome", (f) => { f["fandhe-base-trace"][0].chrome = "159.0.1.2"; }, /chrome 159/],
+    ["plain の Chrome", (f) => { f["vanilla-base-plain"][0].notes = "chrome 159.0.1.2"; }, /not 155/],
+    ["長さの違い", (f) => { f["fandhe-keep3-trace"].push(f["fandhe-keep3-trace"][0]); }, /run counts differ/],
+  ];
+  for (const [label, edit, re] of bad) {
+    const r = cli(edit);
+    assert.equal(r.status, 1, label);
+    assert.match(r.stderr, re, label);
+    assert.equal(r.stdout, "", label);
+  }
+}
 console.log("stage2 judge: ok");
