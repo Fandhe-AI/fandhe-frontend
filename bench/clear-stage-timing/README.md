@@ -53,7 +53,7 @@ bash bench/clear-stage-timing/spike.sh build      # pin の wasm-bindgen / wasm-
 node bench/clear-stage-timing/profile.test.mjs && node bench/clear-stage-timing/aggregate.test.mjs && node bench/clear-stage-timing/validate-run.test.mjs
 ```
 
-計測機では `bash bench/clear-stage-timing/session.sh <出力ディレクトリ>` で全体を回す（`agg/aggregate.md` に集計が出る）。中断したときは `WAITED_S`・`START_ATTEMPT`・`LAST_END` で引き継ぐ。
+計測機では `bash bench/clear-stage-timing/session.sh <出力ディレクトリ>` で全体を回す（`agg/aggregate.md` に集計が出る）。中断したときは `WAITED_S`・`START_ATTEMPT`・`LAST_END` で引き継ぐ（`LAST_END` が無ければ `events.log` から取る）。
 各 JSONL は 1 行 = 1 ラン（ラウンド順）。ラウンドごとに構成の順を回転させて回す。pin の wasm-opt が無い手元では `BENCH_SKIP_WASM_OPT=1` でスモークだけ行い、数値は報告に使わない。
 
 DOM の形の確認は `node bench/create-stage-timing/dom-shape.mjs <dist>`（create の後の `#bench-table`）。

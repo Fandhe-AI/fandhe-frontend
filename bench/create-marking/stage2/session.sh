@@ -5,7 +5,7 @@
 #   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（全構成の sha256 と wasm-opt の版を最初に照合し、セッションの前後でも sha を照合する）。build-sha.txt は DOM の一致を確かめた後にだけ書く。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch。無ければ events.log から取る）で上限と間隔を引き継ぐ
 # - 1 ラウンド 14 ラン（trace 12・plain 2）× 8 ラウンド × 2 セッション。判定は judge.mjs（§68.10 以降）
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と marking-stage2.md）、build-sha.txt、env.txt（Chrome・wasm-opt・node の版とコミット）
-# - 終了コード: 0 = 集計まで完了（判定の状態は events.log の JUDGE。undecided などでも 0）、2 = 前のセッションの終わりが分からない再開、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = Chrome の版が 155 でない、7 = 構成の DOM が base と違う、8 = wasm-opt を省いた・版が pin と違う、9 = ビルドの sha256 が採れない・そろわない・記録と違う、10 = 有効なセッションが 2 未満（未完・未検証）
+# - 終了コード: 0 = 集計まで完了（判定の状態は events.log の JUDGE。undecided などでも 0）、2 = 確かめたビルドの無い出力での再開・前のセッションの終わりが分からない再開、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、6 = Chrome の版が 155 でない、7 = 構成の DOM が base と違う、8 = wasm-opt を省いた・版が pin と違う、9 = ビルドの sha256 が採れない・そろわない・記録と違う、10 = 有効なセッションが 2 未満（未完・未検証）
 # - 手元の動作確認だけ、MARKING_CHROME_MAJOR（Chrome のメジャー版）・MARKING_SESSIONS・MARKING_ROUNDS・MARKING_GAP_S・MARKING_ATTEMPTS・MARKING_NO_QUIET=1・MARKING_SKIP_GAP=1 で規則を緩められる（計測では設定しない。設定すると events.log に RELAXED が残る）
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書き、名前・利用者・ホスト・パスは書かない（規則は bench/quiet/README.md）
 set -uo pipefail
@@ -225,6 +225,12 @@ ev "CHROME ${chrome_ver:-unknown} want=${CHROME_WANT}"
 if [ "${chrome_ver%%.*}" != "${CHROME_WANT}" ]; then ev "CHROME_MISMATCH"; exit 6; fi
 if [ -n "${MARKING_CHROME_MAJOR:-}${MARKING_SESSIONS:-}${MARKING_ROUNDS:-}${MARKING_GAP_S:-}${MARKING_ATTEMPTS:-}${MARKING_NO_QUIET:-}${MARKING_SKIP_GAP:-}" ]; then ev "RELAXED (local smoke only: not a measurement)"; fi
 
+# 前のセッションを引き継ぐのは、同じビルドを使い回すときだけ。
+if ! resume_has_build "${OUT}"; then
+  echo "error: no verified build in <out-dir>, but it has earlier sessions (use a new output directory)." >&2
+  ev "RESUME_WITHOUT_BUILD"
+  exit 2
+fi
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"
   opt_gate

@@ -37,6 +37,10 @@ try {
     writeFileSync(log, `${bad} SESSION_OK attempt=1\n`);
     assert.deepEqual(last(2), FAIL, bad);
   }
+
+  // resume_good: 始める試行より前の SESSION_OK だけを、重複なく番号順に出す。
+  writeFileSync(log, "d t SESSION_OK attempt=3 session=2\nd t SESSION_OK attempt=1 session=1\nd t SESSION_OK attempt=1 session=1\nd t SESSION_DISCARD attempt=2\nd t SESSION_OK attempt=4 session=3\n");
+  assert.equal(spawnSync("bash", ["-c", '. "$1"; resume_good "$2" 4', "_", lib, log], { encoding: "utf8" }).stdout, "1\n3\n");
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

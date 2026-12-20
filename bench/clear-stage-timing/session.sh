@@ -2,14 +2,18 @@
 # bench/clear-stage-timing/session.sh: 報告の判定規則どおりに静かさの確認・ビルド・セッションを回す計測ドライバー。
 # - 前提: 共有計測機上の本リポジトリの clone。PATH に pin の wasm-bindgen / wasm-opt / node、BENCH_CHROMIUM を設定済み
 # - 使い方: bash bench/clear-stage-timing/session.sh <出力ディレクトリ>
-#   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch）で上限と間隔を引き継ぐ
+#   再開時は同じ出力ディレクトリを渡すと build-sha.txt のビルドを使い回す（sha はセッションの前後で照合する）。WAITED_S（待った秒）・START_ATTEMPT（次の試行番号）・LAST_END（前の試行の終了 epoch。無ければ events.log から取る）で上限と間隔を引き継ぐ
 # - 出力: raw/（ランごとの JSONL・events.log・quiet.log）、agg/（採ったセッションの構成別 JSONL と aggregate.md）
-# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗
+# - 終了コード: 0 = 完了（採れたセッション数は events.log の DRIVE_DONE）、2 = 確かめたビルドの無い出力での再開・前のセッションの終わりが分からない再開、3 = 待ちの上限、4 = ビルド失敗、5 = 集計失敗、7 = ビルドの sha が採れない・再開の最初に build-sha.txt と合わない、8 = BENCH_SKIP_WASM_OPT が設定されている、10 = 有効なセッションが 2 未満（集計しない）
 # - 他の利用者のプロセスは止めない。quiet.log は規則・当たり・CPU%・ラン番号だけを書き、名前・利用者・ホスト・パスは書かない（規則は bench/quiet/README.md）
 set -uo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 repo_root="$(git -C "${script_dir}" rev-parse --show-toplevel)" || exit 1
+# shellcheck source=../dist-sha.sh
+. "${repo_root}/bench/dist-sha.sh" || exit 1
+# shellcheck source=../session-resume.sh
+. "${repo_root}/bench/session-resume.sh" || exit 1
 OUT="${1:?usage: session.sh <out-dir>}"
 RAW="${OUT}/raw"
 EV="${RAW}/events.log"
@@ -76,16 +80,19 @@ gate() {
   ev "QUIET_OK $1 waited=${waited}s"
 }
 
-# 構成の成果物（JS・wasm・ページ）をまとめて照合する。JS だけ・ページだけが違う構成も見分ける。
-sha_of() {
-  local d="${D}/$1" f
-  for f in fandhe_bench_bg.wasm fandhe_bench.js bootstrap.js bundle.js index.html; do
-    [ -f "${d}/${f}" ] && cat "${d}/${f}"
-  done | shasum -a 256 | awk '{print $1}'
+# このセッションで測る構成（重複なし）。
+run_names() {
+  local s n
+  for s in "${RUNS[@]}"; do IFS=: read -r n _ <<<"${s}"; echo "${n}"; done | awk '!seen[$0]++'
 }
-sha_all() { local spec name; for spec in "${RUNS[@]}"; do IFS=: read -r name _ <<<"${spec}"; echo "${name}"; done | sort -u | while read -r name; do echo "${name} $(sha_of "${name}")"; done; }
+# 全構成の成果物一式（wasm・glue・snippets・HTML など）の sha256。
+# shellcheck disable=SC2046 # 構成名に空白は無い
+sha_all() { dist_sha_all "${D}" $(run_names); }
+# 1 つでも sha が採れなければ、何も一致とみなさない。
 sha_ok() {
-  if sha_all | diff -q - "${OUT}/build-sha.txt" >/dev/null; then ev "SHA_OK $1"; return 0; fi
+  local cur
+  if ! cur="$(sha_all)"; then ev "SHA_FAIL $1"; return 1; fi
+  if [ "${cur}" = "$(cat "${OUT}/build-sha.txt")" ]; then ev "SHA_OK $1"; return 0; fi
   ev "SHA_MISMATCH $1"; return 1
 }
 
@@ -135,27 +142,51 @@ assemble() {
       for spec in "${RUNS[@]}"; do
         IFS=: read -r name _ mode <<<"${spec}"
         f="$(awk -v key="t${a}-r${k}-${name}-${mode}" '$1==key {f=$2} END{print f}' "${RAW}/valid.list")"
+        if [ -z "${f}" ] || [ ! -s "${f}" ]; then ev "ASSEMBLE_MISSING t${a}-r${k}-${name}-${mode}"; return 1; fi
         cat "${f}" >> "${OUT}/agg/${name}-${mode}.jsonl"
       done
     done
   done
 }
 
+# 最適化を省いたビルドは測らない。
+if [ -n "${BENCH_SKIP_WASM_OPT+x}" ]; then ev "WASM_OPT_SKIP_SET"; exit 8; fi
+# 前のセッションを引き継ぐのは、同じビルドを使い回すときだけ。
+if ! resume_has_build "${OUT}"; then
+  echo "error: no verified build in <out-dir>, but it has earlier sessions (use a new output directory)." >&2
+  ev "RESUME_WITHOUT_BUILD"
+  exit 2
+fi
 if [ -s "${OUT}/build-sha.txt" ]; then
   ev "BUILD_REUSE"
+  sha_ok reuse || exit 7
 else
 gate pre-build
 ev "BUILD_START"
+# 前の試行のビルドを測らないよう、測る構成の置き場を先に消す。
+for name in $(run_names); do rm -rf "${D:?}/${name:?}"; done
 if ! { (cd "${repo_root}/bench/csr" && npm ci --ignore-scripts) && bash "${script_dir}/spike.sh" build; } > "${RAW}/build.log" 2>&1; then
   ev "BUILD_FAIL"; exit 4
 fi
-sha_all > "${OUT}/build-sha.txt"
+if ! shas="$(sha_all)"; then ev "SHA_FAIL build"; exit 7; fi
+printf '%s\n' "${shas}" > "${OUT}/build-sha.txt"
 ev "BUILD_DONE"
 fi
 
 good=()
-last_end="${LAST_END:-0}"
-for ((a = ${START_ATTEMPT:-1}; a <= 5; a++)); do
+start_attempt="${START_ATTEMPT:-1}"
+# 再開時は、それより前の試行で採ったセッションを events.log の SESSION_OK から引き継ぐ。
+if [ "${start_attempt}" -gt 1 ]; then
+  while read -r prev; do good+=("${prev}"); done < <(resume_good "${EV}" "${start_attempt}")
+  ev "RESUME start=${start_attempt} good=[${good[*]:-}]"
+fi
+# 前のセッションの終わりが分からないまま、間隔を空けずに続けない。
+if ! last_end="$(resume_last_end "${EV}" "${start_attempt}")"; then
+  echo "error: the end of the previous session is unknown; set LAST_END (epoch seconds)." >&2
+  ev "RESUME_NO_LAST_END"
+  exit 2
+fi
+for ((a = start_attempt; a <= 5; a++)); do
   [ "${#good[@]}" -ge 3 ] && break
   if [ "${last_end}" -ne 0 ]; then
     need=$((last_end + GAP_S - $(date +%s)))
@@ -193,7 +224,7 @@ done
 ev "DRIVE_DONE good=${#good[@]} attempts=[${good[*]:-}]"
 
 if [ "${#good[@]}" -ge 2 ]; then
-  assemble "${good[@]}"
+  assemble "${good[@]}" || { ev "AGGREGATE_FAIL (assemble)"; exit 5; }
   G="${OUT}/agg"
   node "${script_dir}/aggregate.mjs" --fandhe-base "${G}/fandhe-base-plain.jsonl" --fandhe-marks "${G}/fandhe-timed-marks.jsonl" \
     --vanilla-base "${G}/vanilla-base-plain.jsonl" --vanilla-marks "${G}/vanilla-timed-marks.jsonl" \
@@ -206,5 +237,8 @@ if [ "${#good[@]}" -ge 2 ]; then
   agg_rc=$?
   ev "AGGREGATE rc=${agg_rc}"
   if [ "${agg_rc}" -ne 0 ]; then ev "AGGREGATE_FAIL"; exit 5; fi
+else
+  ev "INSUFFICIENT_SESSIONS good=${#good[@]}"
+  exit 10
 fi
 ev "ALL_DONE"
