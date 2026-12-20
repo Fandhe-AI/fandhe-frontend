@@ -14,8 +14,8 @@ use web_sys::{Document, Element};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
-/// 部品の名前にする、走査・照合で読むプロパティ名。
-const NAMES: [&str; 17] = [
+/// 部品の名前にする、走査・照合・除去で読むプロパティ名とメソッド名。
+const NAMES: [&str; 20] = [
     "firstChild",
     "nextSibling",
     "parentNode",
@@ -33,6 +33,9 @@ const NAMES: [&str; 17] = [
     "tagName",
     "localName",
     "isConnected",
+    "remove",
+    "isSameNode",
+    "isEqualNode",
 ];
 
 /// 名前ごとの雛形 4 つ。部品の名前は `name` と `id` の両方で試す。
@@ -48,7 +51,7 @@ macro_rules! shapes {
     };
 }
 
-const SHAPES: [[Template; 4]; 17] = [
+const SHAPES: [[Template; 4]; 20] = [
     shapes!("firstChild"),
     shapes!("nextSibling"),
     shapes!("parentNode"),
@@ -66,6 +69,9 @@ const SHAPES: [[Template; 4]; 17] = [
     shapes!("tagName"),
     shapes!("localName"),
     shapes!("isConnected"),
+    shapes!("remove"),
+    shapes!("isSameNode"),
+    shapes!("isEqualNode"),
 ];
 
 fn doc() -> Document {
@@ -234,8 +240,7 @@ fn hydration_adopts_form_rows_and_keeps_writing_to_the_right_nodes() {
     });
 }
 
-/// ページに `<form name="createTreeWalker">` があると、文書の `TreeWalker` を作れない。
-/// `form` を含む雛形は、誤った node へ書かず `Err` で止まる。
+/// ページに `<form name="createTreeWalker">` があっても、走査は `prototype` の getter なので失敗しない。
 fn hide_create_tree_walker() -> Host {
     let h = Host::new();
     h.0.set_inner_html(r#"<form name="createTreeWalker"></form>"#);
@@ -243,40 +248,80 @@ fn hide_create_tree_walker() -> Host {
 }
 
 #[wasm_bindgen_test]
-fn form_template_writes_nothing_when_the_document_hides_create_tree_walker() {
+fn form_templates_work_when_the_document_hides_create_tree_walker() {
     let t = SHAPES[0][2];
-    let page = hide_create_tree_walker();
-    // 前提: 実際に隠されている。
-    assert!(doc().create_tree_walker(&doc()).is_err());
+    let _page = hide_create_tree_walker();
+    // 前提: 文書のメソッドが実際に隠されている。
+    let method = js_sys::Reflect::get(&doc(), &"createTreeWalker".into()).unwrap();
+    assert!(!method.is_function());
+    // 行の作成。
     let host = Host::new();
     let ks = keys("f", 3);
-    // 雛形の作成は通ることがある（根が複数かの検査は走査しない）。行の作成は `Err` で、何も書かない。
-    if let Ok(parsed) = ParsedTemplate::new(&doc(), t) {
-        let mut list = TemplateList::new(host.0.clone(), parsed);
-        assert!(list.update(&doc(), &ks, fill(&ks, 0)).is_err());
-    }
-    assert_eq!(host.0.text_content().unwrap(), "");
-    // `form` を含まない雛形は `TreeWalker` を使わないので、影響を受けない。
-    let plain = template!("div"[("span"[text])("em"[text])]);
-    let mut list = TemplateList::new(host.0.clone(), ParsedTemplate::new(&doc(), plain).unwrap());
+    let mut list = TemplateList::new(host.0.clone(), ParsedTemplate::new(&doc(), t).unwrap());
     list.update(&doc(), &ks, fill(&ks, 0)).unwrap();
-    assert_eq!(host.0.text_content().unwrap(), expected(&plain, &ks, 0));
-    drop(page);
-}
-
-#[wasm_bindgen_test]
-fn adoption_of_form_rows_fails_when_the_document_hides_create_tree_walker() {
-    let t = SHAPES[0][2];
-    let host = Host::new();
-    let ks = keys("a", 2);
-    host.0.set_inner_html(
+    assert_eq!(host.0.text_content().unwrap(), expected(&t, &ks, 0));
+    // 採用。
+    let host2 = Host::new();
+    host2.0.set_inner_html(
         &ks.iter()
             .map(|k| render_template(&t, &bound(&t, k, 0)).unwrap())
             .collect::<String>(),
     );
-    // 雛形は `TreeWalker` が使える間に作る。その後でページが隠す。
     let parsed = ParsedTemplate::new(&doc(), t).unwrap();
-    let _page = hide_create_tree_walker();
-    let root = host.0.children().item(0).unwrap();
-    assert!(parsed.adopt(&root, &bound(&t, &ks[0], 0)).is_err());
+    let rows: Vec<TemplateInstance> = (0..host2.0.children().length())
+        .map(|j| {
+            let r = host2.0.children().item(j).unwrap();
+            parsed
+                .adopt(&r, &bound(&t, &ks[j as usize], 0))
+                .unwrap()
+                .unwrap()
+        })
+        .collect();
+    // 行 0 件の照合は、子が残るコンテナでは `Err`。
+    let empty = TemplateList::from_adopted(
+        host2.0.clone(),
+        ParsedTemplate::new(&doc(), t).unwrap(),
+        &[] as &[String],
+        Vec::new(),
+    );
+    assert!(
+        empty.is_err(),
+        "empty adoption of a non-empty container must fail"
+    );
+    assert!(TemplateList::from_adopted(host2.0.clone(), parsed, &ks, rows).is_ok());
+}
+
+/// 部品の名前が `tagName` などを隠す `form` の中の、空の `textarea`・`title` が、作り直しなしで採用される。
+#[wasm_bindgen_test]
+fn empty_rcdata_inside_a_form_is_adopted_without_rebuilding() {
+    for name in ["tagName", "nodeName", "localName", "other"] {
+        let ta = template!("div"[("form"[("button"("name" = "tagName")[]) ("textarea"[text])]) ("p"[text])]);
+        let ti = template!("div"[("form"[("button"("name" = "nodeName")[]) ("title"[text])]) ("p"[text])]);
+        let lo = template!("div"[("form"[("button"("name" = "localName")[]) ("textarea"[text])]) ("p"[text])]);
+        let ot = template!("div"[("form"[("button"("name" = "other")[]) ("textarea"[text])]) ("p"[text])]);
+        let t = match name {
+            "tagName" => ta,
+            "nodeName" => ti,
+            "localName" => lo,
+            _ => ot,
+        };
+        let host = Host::new();
+        let vals: Vec<Option<BoundValue<'_, '_>>> = t
+            .bindings()
+            .iter()
+            .enumerate()
+            .map(|(i, b)| if i == 0 { None } else { b.checked("p") })
+            .collect();
+        host.0.set_inner_html(&render_template(&t, &vals).unwrap());
+        let root = host.0.first_element_child().unwrap();
+        let parsed = ParsedTemplate::new(&doc(), t).unwrap();
+        let mut inst = parsed
+            .adopt(&root, &vals)
+            .unwrap()
+            .unwrap_or_else(|| panic!("{name}: rebuilt instead of adopted"));
+        // 採用後の書き込みは、補った空の Text へ届く。
+        assert!(inst.set(t.bindings()[0].checked("hi").unwrap()).unwrap());
+        let area = root.query_selector("textarea, title").unwrap().unwrap();
+        assert_eq!(area.text_content().unwrap(), "hi", "{name}");
+    }
 }

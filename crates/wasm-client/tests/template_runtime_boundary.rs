@@ -765,6 +765,30 @@ fn row_batch_is_the_only_js_entry_of_the_crate() {
         ("row_batch.rs", "#[wasm_bindgen(catch, method, getter)]"),
         ("row_batch.rs", "#[wasm_bindgen(method, indexing_getter)]"),
         ("row_batch.rs", "#[wasm_bindgen(catch)]"),
+        // `form` の部品の名前に隠されない `prototype` の getter・メソッドの束縛（JS ソースは持たない）。
+        ("form_safe.rs", "#[wasm_bindgen]"),
+        ("form_safe.rs", "extern \"C\" {"),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, getter, final, js_name = firstChild)]",
+        ),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, getter, final, js_name = nextSibling)]",
+        ),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, final, js_name = isSameNode)]",
+        ),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, final, js_name = isEqualNode)]",
+        ),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, getter, final, js_name = tagName)]",
+        ),
+        ("form_safe.rs", "#[wasm_bindgen(method, final)]"),
     ];
     let mut got = js_entry_lines(&src);
     got.sort();

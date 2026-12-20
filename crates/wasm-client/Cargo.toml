@@ -51,7 +51,6 @@ features = [
   "Node",
   "NodeList",
   "Text",
-  "TreeWalker",
   "Window",
   "DomTokenList",
   "console",

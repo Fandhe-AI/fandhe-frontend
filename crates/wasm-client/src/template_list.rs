@@ -7,7 +7,7 @@
 //! 行の値の書き込み口は `TemplateInstance`（`set`・`set_at`・`clear`）と一括作成の `RowRecord` の 2 つで、
 //! どちらも検証済みの `BoundValue` だけを受ける（`&str` を DOM へ直接書く口は持たない）。
 
-use crate::form_safe::{step, Dir};
+use crate::form_safe::{is_same_node, remove, step, Dir};
 use crate::key_list::KeyList;
 use crate::row_batch::{build_run, RowRecord};
 use crate::template_dom::{ParsedTemplate, TemplateInstance};
@@ -102,7 +102,7 @@ impl TemplateList {
         let mut node = step(form, &container, Dir::FirstChild);
         for row in &rows {
             match node {
-                Some(n) if n.is_same_node(Some(row.root())) => {
+                Some(n) if is_same_node(form, &n, row.root()) => {
                     node = step(form, &n, Dir::NextSibling)
                 }
                 _ => return Err(TemplateListError::Dom(err("template list: adopt mismatch"))),
@@ -419,11 +419,12 @@ where
     }
 
     fn remove(&mut self, old: usize) -> Result<(), JsValue> {
-        self.old
+        let root = self
+            .old
             .get(old)
             .ok_or_else(|| err("template list: unknown row"))?
-            .root()
-            .remove();
+            .root();
+        remove(self.template.has_form(), root);
         Ok(())
     }
 

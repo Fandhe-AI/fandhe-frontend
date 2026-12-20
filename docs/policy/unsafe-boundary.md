@@ -76,6 +76,11 @@ forbid(unsafe_code) 相当の制約下で、なお解消されず許容される
 
 `wasm-client` は連続する新規行を 1 回の JS 呼び出しで作るため、`#[wasm_bindgen(inline_js = ...)]` 付きの
 `extern "C"` ブロックを 1 つ持つ（`crates/wasm-client/src/row_batch.rs`、関数 `fw_build_rows`）。
+これとは別に、`form` を含む雛形の走査で部品の名前に隠されないよう、`Node.prototype`・`Element.prototype` の
+getter・メソッド（`firstChild`・`nextSibling`・`tagName`・`isSameNode`・`isEqualNode`・`remove`）を `final` で束縛する
+`extern "C"` ブロックを持つ（`crates/wasm-client/src/form_safe.rs`、イシュー #4602）。JS ソースは持たず、
+`inline_js` の入口は増えない。同じ契約テスト（`template_runtime_boundary.rs` の `row_batch_is_the_only_js_entry_of_the_crate`）が
+束縛の行を固定する。
 次の性質を満たす限りで許容する。`wasm-client` は `UNSAFE_ALLOWED_MEMBERS` に入っていて、`wasm-full` のような
 CI の `unsafe` 走査は受けない。担保は `#![deny(unsafe_code)]` と、extern ブロック・JS 本体・JS の入口を固定する契約テスト
 （`crates/wasm-client/tests/template_runtime_boundary.rs`、`crates/xtask/tests/inline_js_single_entry.rs`）による。
