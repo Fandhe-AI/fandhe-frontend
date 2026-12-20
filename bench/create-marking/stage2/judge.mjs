@@ -24,7 +24,7 @@ export const ALPHA = 0.05;
 export const MAX_AA_PT = 5;
 
 export const TRACE_CONFIGS = [
-  "fandhe-base", "fandhe-keep3", "fandhe-noroot", "fandhe-notext", "fandhe-noret", "fandhe-noout", "fandhe-rowstr",
+  "fandhe-base", "fandhe-keep3", "fandhe-noroot", "fandhe-notext", "fandhe-noret", "fandhe-noout", "fandhe-nowrap",
   "vanilla-base", "vanilla-addwrap", "vanilla-addtable", "vanilla-addout", "vanilla-addstr",
 ];
 /** plain で採る構成（元の差の (G1) だけに使う）。 */
@@ -32,24 +32,27 @@ export const PLAIN_CONFIGS = ["fandhe-base", "vanilla-base"];
 
 /**
  * 主要な対比（Holm の家族）。a − b の符号の期待 dir（-1: 外すと下がる、+1: 足すと上がる）。
- * cond: 比較相手が元の構成（fandhe-base・vanilla-base）でなく、隣の構成（条件つき。§68.14）。
+ * needs: 比較相手が元の構成でない対比（条件つき）が「寄与あり」になるために、同時に期待の向きで p < 0.05 かつ
+ * MIN_EFFECT_PT 以上を満たすべき、元の構成との対（REFERENCES の id。家族に足さない。§68.14）。
  */
 export const CONTRASTS = [
   { id: "C1", a: "fandhe-noroot", b: "fandhe-base", dir: -1, label: "根の参照を持ち帰らない（K1）" },
   { id: "C2", a: "fandhe-notext", b: "fandhe-base", dir: -1, label: "Text の参照を持ち帰らない（K3）" },
   { id: "C3", a: "fandhe-noret", b: "fandhe-base", dir: -1, label: "根・Text とも持ち帰らない（K1+K3、表のスロット）" },
-  { id: "C4", a: "fandhe-noout", b: "fandhe-noret", dir: -1, cond: true, label: "返す配列も作らない（K5、スロットなしの条件で）" },
+  { id: "C4", a: "fandhe-noout", b: "fandhe-noret", dir: -1, needs: "R1", label: "返す配列も作らない（K5、スロットなしの条件で）" },
   { id: "C5", a: "vanilla-addwrap", b: "vanilla-base", dir: 1, label: "vanilla へ Text の wrapper の生成を足す（K6）" },
   { id: "C6", a: "vanilla-addout", b: "vanilla-base", dir: 1, label: "vanilla へ 3 要素 × 行数の配列を足す（K5）" },
   { id: "C7", a: "vanilla-addstr", b: "vanilla-base", dir: 1, label: "vanilla へ連結した 1 本の復号文字列を足す（K2）" },
-  { id: "C8", a: "vanilla-addtable", b: "vanilla-addwrap", dir: 1, cond: true, label: "vanilla へ externref 表への登録を足す（K1+K3、wrapper がある条件で）" },
+  { id: "C8", a: "vanilla-addtable", b: "vanilla-addwrap", dir: 1, needs: "R2", label: "vanilla へ externref 表への登録を足す（K1+K3、wrapper がある条件で）" },
+  { id: "C9", a: "fandhe-nowrap", b: "fandhe-noret", dir: -1, needs: "R3", label: "Text を作らず td の textContent で書く（K6、参照を持ち帰らない条件で）" },
 ];
-/** 参考の対比（家族に含めず、単位の結論にも使わない）。 */
+/** 参考の対比（家族に含めず、調整せず、単位の結論には条件としてだけ使う）。 */
 export const REFERENCES = [
-  { id: "R1", a: "fandhe-rowstr", b: "fandhe-base", dir: -1, label: "文字列を値ごとの小さな文字列にする（K2 の形の置換。復号と view の増加を伴うので帰属に使わない）" },
-  { id: "R2", a: "vanilla-addtable", b: "vanilla-base", dir: 1, label: "vanilla へ wrapper の生成と表への登録を足す（K6+K1+K3 の合計）" },
-  { id: "R3", a: "fandhe-keep3", b: "fandhe-base", dir: 0, label: "A/A（パッチの機構。動作は元と同じ）" },
-  { id: "R4", a: "fandhe-base", b: "vanilla-base", dir: 1, label: "元の差" },
+  { id: "R1", a: "fandhe-noout", b: "fandhe-base", dir: -1, label: "C4 の元の構成との対（K1+K3+K5 の合計）" },
+  { id: "R2", a: "vanilla-addtable", b: "vanilla-base", dir: 1, label: "C8 の元の構成との対（K6+K1+K3 の合計）" },
+  { id: "R3", a: "fandhe-nowrap", b: "fandhe-base", dir: -1, label: "C9 の元の構成との対（K1+K3+K6 の合計）" },
+  { id: "R4", a: "fandhe-keep3", b: "fandhe-base", dir: 0, label: "A/A（パッチの機構。動作は元と同じ）" },
+  { id: "R5", a: "fandhe-base", b: "vanilla-base", dir: 1, label: "元の差" },
 ];
 
 /** 単位ごとの結論の対応。remove・add は対比 id（無ければ null）。 */
@@ -59,7 +62,7 @@ export const UNITS = [
   { id: "K3", label: "K3 Text の参照", remove: "C2", add: null },
   { id: "K2", label: "K2 境界を越える文字列", remove: null, add: "C7" },
   { id: "K5", label: "K5 JS の返す配列", remove: "C4", add: "C6" },
-  { id: "K6", label: "K6 JS の走査による wrapper の生成（新規）", remove: null, add: "C5" },
+  { id: "K6", label: "K6 JS の走査による wrapper の生成（新規）", remove: "C9", add: "C5" },
 ];
 
 const rate = hits("lay", "gc_n");
@@ -71,7 +74,11 @@ const plainMs = (run) => layoutMean(run);
 /** 無効の理由（有効なら null）。plain・trace の検証は段階 1（marking-cause.mjs）と同じ。 */
 export function invalidReason(runs, name, mode) {
   if (mode === "plain" ? !PLAIN_CONFIGS.includes(name) : !TRACE_CONFIGS.includes(name)) return `unknown config ${name} for ${mode}`;
-  return stage1Invalid(runs, name, mode);
+  const reason = stage1Invalid(runs, name, mode);
+  if (reason !== null || mode !== "trace") return reason;
+  const m = runs[0].mstart;
+  const ok = m && ["n_total", "n_op", "n_lay", "n_other", "n_cppgc", "range_us"].every((k) => Number.isFinite(m[k])) && m.n_op + m.n_lay + m.n_other === m.n_total;
+  return ok ? null : "marking start counts are missing or inconsistent";
 }
 
 function pairs(a, b, pick) {
@@ -102,6 +109,18 @@ export function baseGap({ fbPlain, vbPlain, fbTrace, vbTrace }) {
   return out;
 }
 
+/** marking の開始回数の差（参考値。判定に使わない）。回数の差か時機の差かの読みは §68.14 の規則による。 */
+function startsDiff(ra, rb, rateD, dir) {
+  const d = (k) => median(pairs(ra, rb, (r) => r.mstart[k]));
+  const tot = d("n_total");
+  const den = Math.max(median(ra.map((r) => r.mstart.n_total)), median(rb.map((r) => r.mstart.n_total)), 1);
+  const rel = Math.abs(tot) / den;
+  const rm = median(rateD);
+  const same = tot * rm > 0;
+  const reading = rel >= 0.25 ? (same ? "回数の差を伴う" : "回数は逆向き（回数の差では説明できない）") : rel < 0.1 ? "回数は同程度（時機の差）" : "どちらとも言えない";
+  return { total: tot, op: d("n_op"), lay: d("n_lay"), other: d("n_other"), rel, reading, dir };
+}
+
 const verdictOf = (c, median, adjP) => {
   const eff = median * c.dir;
   if (adjP >= ALPHA) return "none";
@@ -129,15 +148,23 @@ export function judge(runs, plain) {
     const msD = pairs(runs[c.a], runs[c.b], layMs);
     const ms = signTest(msD);
     return { ...c, median: median(d), range: [Math.min(...d), Math.max(...d)], ...st, share: { median: median(share), range: [Math.min(...share), Math.max(...share)] },
+      starts: startsDiff(runs[c.a], runs[c.b], d, c.dir),
       ms: { median: median(msD), p: ms.p, pos: ms.pos, neg: ms.neg, kind: ms.p < ALPHA && Math.abs(median(msD)) >= MIN_GAP_MS ? (median(msD) * c.dir > 0 ? "あり" : "逆向き") : "なし" }, inc: median(pairs(runs[c.a], runs[c.b], rateInc)), op: median(pairs(runs[c.a], runs[c.b], rateOp)) };
   };
   out.contrasts = CONTRASTS.map(calc);
+  out.refs = REFERENCES.map(calc);
   const adj = holm(out.contrasts.map((c) => c.p));
+  const refById = Object.fromEntries(out.refs.map((r) => [r.id, r]));
+  // 元の構成との対が、期待の向きで p < 0.05 かつ MIN_EFFECT_PT 以上か（調整しない。家族に含めない）。
+  const refOk = (r) => r.p < ALPHA && r.median * r.dir >= MIN_EFFECT_PT;
   out.contrasts.forEach((c, i) => {
     c.adjP = adj[i];
     c.verdict = verdictOf(c, c.median, c.adjP);
+    if (c.needs) {
+      c.needsOk = refOk(refById[c.needs]);
+      if (c.verdict === "yes" && !c.needsOk) c.verdict = "needs";
+    }
   });
-  out.refs = REFERENCES.map(calc);
   const byId = Object.fromEntries(out.contrasts.map((c) => [c.id, c]));
   out.units = UNITS.map((u) => {
     const sides = [u.remove, u.add].filter(Boolean).map((id) => byId[id].verdict);
@@ -154,6 +181,7 @@ export function judge(runs, plain) {
   const shares = out.units.filter((u) => !["K1", "K3"].includes(u.id)).map(shareOf).filter((x) => x !== null);
   out.shareTotal = shares.length === 0 ? null : shares.reduce((a, b) => a + b, 0);
   out.slotsNonlinear = byId.C3.verdict === "yes" && byId.C1.verdict !== "yes" && byId.C2.verdict !== "yes";
+  out.startsByConfig = Object.fromEntries(TRACE_CONFIGS.map((c) => [c, Object.fromEntries(["n_total", "n_op", "n_lay", "n_other", "n_cppgc", "range_us"].map((k) => [k, median(runs[c].map((r) => r.mstart[k]))]))]));
   out.mem = TRACE_CONFIGS.filter((c) => c.startsWith("fandhe")).reduce((s, c) => s + runs[c].flatMap((x) => x.mem ?? []).reduce((a, m) => a + m, 0), 0);
   if (!out.gap.ok) out.status = "gap-lost";
   else if (!out.aaOk) out.status = "control-invalid";
@@ -167,14 +195,14 @@ export function judge(runs, plain) {
 }
 
 const cell = (s, d = 1) => `${fmt(s.median, d)} [${fmt(s.range[0], d)}, ${fmt(s.range[1], d)}]`;
-const VERDICT = { yes: "寄与あり", rev: "逆向き", sub: "しきい値未満", none: "差なし" };
+const VERDICT = { yes: "寄与あり", rev: "逆向き", sub: "しきい値未満", none: "差なし", needs: "元の構成との対が条件を満たさない" };
 const KIND = { attributed: "帰属（両側）", "one-side": "片側のみ（未確定）", "single-side": "片側のみ（もう一方は構成できない。未確定）", none: "寄与は検出されない", split: "向きが割れた（未検証）" };
 const CONCLUSION = {
   single: "帰属は 1 つ。元の差に対する割合を併記する。主因とは書かず、片側のみの単位と割合の合計も併記する。",
   multi: "帰属は 2 つ以上。主因を 1 つに決めず、すべて割合つきで挙げる。",
   partial: "両側がそろう帰属はなく、片側のみの単位がある。未確定として挙げる。",
   split: "向きが割れた単位がある。未検証。",
-  none: "どの K でも説明できない（5 pt 以上の寄与は検出されない）。K 以外の要因（§68.16）を次の候補にする。",
+  none: "どの構成でも重なり率は 6 pt 以上は変わらなかった。確保量への寄与がないとは限らない（周期が変わらないだけの可能性がある。§68.17）。K 以外の要因（§68.16）を次の候補にする。",
   "gap-lost": "元の差（G1・G2・R）が全体で再現しない。段階 2 は未検証。",
   "control-invalid": "A/A の差が許容を超えた。パッチの機構そのものが重なりを変えているので、fandhe 側の結論は製品の fandhe へ読み替えない（未検証）。vanilla 側の対比だけを参考として読む。",
 };
@@ -186,7 +214,7 @@ export function render(j) {
   L.push(`- A/A（fandhe-keep3 − fandhe-base）: ${cell(j.aa)} pt（正 ${j.aa.pos} / 負 ${j.aa.neg}、p=${fmt(j.aa.p, 4)}）。${j.aaOk ? "許容内。" : `許容（${MAX_AA_PT} pt）を超えた。`}`);
   L.push(`- 結論: ${CONCLUSION[j.status]}`, "");
   L.push("| 対比 | 差 a − b（pt）中央値 [範囲] | 正/負 | p | Holm 調整 p | 期待 | 判定 | 元の差に対する割合（中央値 [範囲]） | layout の窓の差 ms（中央値、p、G2 の基準。参考） |", "|---|---|---|---|---|---|---|---|---|");
-  for (const c of j.contrasts) L.push(`| ${c.id}${c.cond ? "（条件つき）" : ""} ${c.a} − ${c.b}: ${c.label} | ${cell(c)} | ${c.pos}/${c.neg} | ${fmt(c.p, 4)} | ${fmt(c.adjP, 4)} | ${c.dir < 0 ? "下がる" : "上がる"} | ${VERDICT[c.verdict]} | ${cell(c.share, 2)} | ${fmt(c.ms.median)}（p=${fmt(c.ms.p, 4)}、${c.ms.kind}） |`);
+  for (const c of j.contrasts) L.push(`| ${c.id}${c.needs ? `（条件つき。元の構成との対 ${c.needs}: ${c.needsOk ? "条件を満たす" : "満たさない"}）` : ""} ${c.a} − ${c.b}: ${c.label} | ${cell(c)} | ${c.pos}/${c.neg} | ${fmt(c.p, 4)} | ${fmt(c.adjP, 4)} | ${c.dir < 0 ? "下がる" : "上がる"} | ${VERDICT[c.verdict]} | ${cell(c.share, 2)} | ${fmt(c.ms.median)}（p=${fmt(c.ms.p, 4)}、${c.ms.kind}） |`);
   L.push("", "| 単位 | 外す側 | 足す側 | 結論 |", "|---|---|---|---|");
   const byId = Object.fromEntries(j.contrasts.map((c) => [c.id, c]));
   for (const u of j.units) L.push(`| ${u.label} | ${u.remove ? `${u.remove}: ${VERDICT[byId[u.remove].verdict]}` : "構成できない"} | ${u.add ? `${u.add}: ${VERDICT[byId[u.add].verdict]}` : "構成できない"} | ${KIND[u.kind]} |`);
@@ -196,6 +224,15 @@ export function render(j) {
   for (const r of j.refs) L.push(`| ${r.id} ${r.a} − ${r.b}: ${r.label} | ${cell(r)} | ${r.pos}/${r.neg} | ${fmt(r.p, 4)} |`);
   L.push("", "| 対比 | gc_inc の重なり反復の差（pt、中央値） | op の窓の重なり反復の差（pt、中央値） |", "|---|---|---|");
   for (const c of j.contrasts) L.push(`| ${c.id} | ${fmt(c.inc, 1)} | ${fmt(c.op, 1)} |`);
+  L.push("", "marking の開始回数（参考値。判定に使わない。1 ラン = 計測した 100 反復の全区間、中央値）:", "", "| 構成 | 開始回数 | op の窓 | layout の窓 | それ以外 | Oilpan の開始 | 範囲の長さ（s） |", "|---|---|---|---|---|---|---|");
+  for (const [c, m] of Object.entries(j.startsByConfig)) L.push(`| ${c} | ${fmt(m.n_total, 1)} | ${fmt(m.n_op, 1)} | ${fmt(m.n_lay, 1)} | ${fmt(m.n_other, 1)} | ${fmt(m.n_cppgc, 1)} | ${fmt(m.range_us / 1e6, 2)} |`);
+  L.push("", "| 対比 | 開始回数の差 | op の窓 | layout の窓 | それ以外 | 開始回数の差 ÷ 多い方（絶対値） | 読み（重なり率の差が寄与ありのときだけ使う） |", "|---|---|---|---|---|---|---|");
+  for (const c of [...j.contrasts, ...j.refs.filter((r) => r.id === "R5")]) L.push(`| ${c.id} | ${fmt(c.starts.total, 1)} | ${fmt(c.starts.op, 1)} | ${fmt(c.starts.lay, 1)} | ${fmt(c.starts.other, 1)} | ${fmt(c.starts.rel, 2)} | ${c.starts.reading} |`);
+  const lines = [];
+  const r5 = j.refs.find((r) => r.id === "R5");
+  lines.push(`元の差: ${r5.starts.reading}（開始回数の差 ${fmt(r5.starts.total, 1)}、layout の窓 ${fmt(r5.starts.lay, 1)}）`);
+  for (const u of j.units) for (const id of [u.remove, u.add].filter(Boolean)) if (byId[id].verdict === "yes") lines.push(`${u.label}（${id}）: ${byId[id].starts.reading}`);
+  L.push("", "- 回数の差か時機の差か（寄与ありの対比と元の差だけ。開始回数の差が多い方の 10% 未満なら同程度、25% 以上なら回数の差を境にする）: " + lines.join("。 "));
   L.push("", j.mem === 0 ? "- wasm メモリの伸長: 全構成の計測した反復で 0 ページ（K4 は起きていない）。" : `- wasm メモリの伸長: 全構成の合計で ${j.mem} ページ。K4 を対象外とした前提が崩れたので、K4 は未検証。`);
   return L.join("\n");
 }

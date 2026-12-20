@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // 段階 2（§68.10 以降）の trace ラン。create-stage-timing/layout-probe.mjs の trace と同じ窓・縮約で、検証だけ create に限る。
 //   node bench/create-marking/stage2/probe.mjs <dist> [--reps 100] [--out file] [--names]   （BENCH_CHROMIUM が要る）
+// mstart: marking の開始回数（全 100 反復の範囲。marking-starts.mjs。参考値）。
 // 検証を create に限る理由: 参照を持ち帰らない構成は update を実行できない（update で例外になる）。update を含む検証は段階 1 で済んでいる。
 import { createRequire } from "node:module";
 import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { callBench, readMeta, resolveChromiumPath, settleOp, startStaticServer, warmup } from "../../csr/lib/harness.mjs";
 import { eventNames, reduceTrace } from "../../create-stage-timing/trace-attr.mjs";
+import { markingStarts, START_EVENT } from "./marking-starts.mjs";
 
 const TRACE_CATEGORIES = ["-*", "devtools.timeline", "blink.user_timing", "v8", "disabled-by-default-v8.gc", "cppgc", "blink_gc"];
 
@@ -102,12 +104,16 @@ async function main() {
     if (names) {
       console.log(eventNames(events).join("\n"));
       const found = reduceTrace(events, reps).problems;
+      const ms = markingStarts(events, reps);
+      console.log(`marking_start_event\t${START_EVENT}\t${ms === null ? "marks missing" : `n_total=${ms.n_total} n_cppgc=${ms.n_cppgc}`}`);
       console.log(`problems\t${found.length}\t${found[0] ?? ""}`);
       return;
     }
     const { rows, problems } = reduceTrace(events, reps);
     const wasm = mem.every((m) => m !== null);
-    const rec = { version: readMeta(dist).version ?? "", chrome: browser.version(), mode: "trace", reps, rows_ok: rowsOk, escape_ok: escapeOk, problems, mem: wasm ? mem : null, rows };
+    const mstart = markingStarts(events, reps);
+    if (mstart === null) problems.push("marking start counts: marks missing");
+    const rec = { version: readMeta(dist).version ?? "", chrome: browser.version(), mode: "trace", reps, rows_ok: rowsOk, escape_ok: escapeOk, problems, mem: wasm ? mem : null, mstart, rows };
     if (out) appendFileSync(out, `${JSON.stringify(rec)}\n`);
     else console.log(JSON.stringify(rec));
   } finally {

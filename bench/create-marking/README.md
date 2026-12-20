@@ -32,12 +32,13 @@ bash bench/create-marking/session.sh <出力ディレクトリ>
 
 | ファイル | 役割 |
 |---|---|
-| `*.patch` | 計測専用のパッチ。`refs`（持ち帰る参照を選べるようにする。動作は元と同じ）、`keep-*`（持ち帰る参照を減らす）、`rowstr`（文字列を値ごとに復号する）、`vanilla-add*`（vanilla へ wrapper の生成・表への登録・返す配列・復号文字列を足す）。製品コードには当てない |
+| `*.patch` | 計測専用のパッチ。`refs`（持ち帰る参照を選べるようにする。動作は元と同じ）、`keep-*`（持ち帰る参照を減らす）、`keep-nowrap`（参照を持ち帰らず、Text を作らず td の `textContent` で書く）、`vanilla-add*`（vanilla へ wrapper の生成・表への登録・返す配列・復号文字列を足す）。製品コードには当てない |
 | `spike.sh` | 12 構成（fandhe 7・vanilla 5）を一時コピーへパッチを順に当ててビルドする。`check`（当たりの確認）・`build`・`shape`（全構成の create 後の表の HTML と `dom-shape.mjs` の形が base と一致すること。BENCH_CHROMIUM が要る） |
 | `dom-hash.mjs` | create 後の表の HTML の sha256（`shape` が使う） |
+| `marking-starts.mjs` | trace から marking の開始回数（全 100 反復の範囲を op・layout の窓・それ以外に分ける）を数える（参考値） |
 | `probe.mjs` | trace ラン（plain は `bench/stage-timing/run.mjs`。元の差の (G1) だけに使う）（段階 1 の `layout-probe.mjs --mode trace` と同じ窓・縮約）。検証は create に限る（参照を持ち帰らない構成は update を実行できないため） |
 | `session.sh` | 静かさ・Chrome の版・ビルド・DOM の一致・セッション（14 ラン〔trace 12・plain 2〕× 8 ラウンド × 2 セッション）・元の差の再現・集計まで。終了コード 7 = DOM が base と違う |
-| `judge.mjs` | 判定（対比 8 つ・Holm・単位ごとの結論）、`--check-session`（セッションの元の差の再現）、`--validate` |
+| `judge.mjs` | 判定（対比 9 つ・Holm・単位ごとの結論）、`--check-session`（セッションの元の差の再現）、`--validate` |
 | `judge.test.mjs` | 判定の自己テスト |
 
 ```bash

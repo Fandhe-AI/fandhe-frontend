@@ -38,7 +38,7 @@ RUNS=(
   "fandhe-notext:-:trace"
   "fandhe-noret:-:trace"
   "fandhe-noout:-:trace"
-  "fandhe-rowstr:-:trace"
+  "fandhe-nowrap:-:trace"
   "vanilla-base:-:trace"
   "vanilla-addwrap:-:trace"
   "vanilla-addtable:-:trace"

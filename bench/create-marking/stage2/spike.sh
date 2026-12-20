@@ -19,7 +19,7 @@ VARIANTS=(
   "fandhe-notext:fandhe:refs keep-notext"
   "fandhe-noret:fandhe:refs keep-noret"
   "fandhe-noout:fandhe:refs keep-noout"
-  "fandhe-rowstr:fandhe:refs rowstr"
+  "fandhe-nowrap:fandhe:refs keep-nowrap"
   "vanilla-base:vanilla:-"
   "vanilla-addwrap:vanilla:vanilla-addwrap"
   "vanilla-addtable:vanilla:vanilla-addtable"
@@ -66,7 +66,7 @@ verify_applied() {
     fandhe-notext) grep -q 'const KEEP: u32 = 1;' "${rb}" ;;
     fandhe-noret) grep -q 'const KEEP: u32 = 0;' "${rb}" ;;
     fandhe-noout) grep -q 'const KEEP: u32 = 4;' "${rb}" ;;
-    fandhe-rowstr) grep -q 'const KEEP: u32 = 3;' "${rb}" && grep -q 'dec.decode(text.subarray' "${rb}" ;;
+    fandhe-nowrap) grep -q 'const KEEP: u32 = 8;' "${rb}" && grep -q 't.textContent = text.substring' "${rb}" ;;
     vanilla-base) ! grep -q 'sink\|refs\|decoder' "${vm}" ;;
     vanilla-addwrap) grep -q 'sink = tdId.firstChild' "${vm}" && ! grep -q 'refs' "${vm}" ;;
     vanilla-addtable) grep -q 'refs.set(used++, t2)' "${vm}" ;;
