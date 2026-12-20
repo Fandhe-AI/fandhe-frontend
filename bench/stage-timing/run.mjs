@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // CSR の create/update/clear を段階別に測るランナー（#4366、診断用。手順は README.md）。
 //
-//   node bench/stage-timing/run.mjs --mode plain|marks|full --dist <dir> [--reps 100] [--out <file>]
+//   node bench/stage-timing/run.mjs --mode plain|marks|full --dist <dir> [--reps 100] [--ops create,update,clear] [--out <file>]
 //
 // plain: 区間マークなしの base ビルドで op_ms だけを測る（負荷の基準）。
 // marks: timed ビルドの区間マークだけを記録する（import は包まない）。
@@ -62,7 +62,7 @@ const PROFILES = {
 };
 
 function parseArgs(argv) {
-  const out = { reps: 100, mode: null, dist: null, out: null, profile: "legacy" };
+  const out = { reps: 100, mode: null, dist: null, out: null, profile: "legacy", ops: ["create", "update", "clear"] };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
     const v = argv[i + 1];
@@ -71,11 +71,13 @@ function parseArgs(argv) {
     else if (k === "--dist") out.dist = v;
     else if (k === "--reps") out.reps = Number.parseInt(v, 10);
     else if (k === "--out") out.out = v;
+    else if (k === "--ops") out.ops = v.split(",");
     else if (k === "--profile") out.profile = v;
     else throw new Error(`unknown argument: ${k}`);
   }
   if (!["plain", "marks", "full"].includes(out.mode)) throw new Error("--mode must be plain|marks|full");
   if (!Object.hasOwn(PROFILES, out.profile)) throw new Error("--profile must be legacy|owned|clear|vanilla-clear|create|vanilla-create|update");
+  if (!out.ops.every((op) => ["create", "update", "clear"].includes(op))) throw new Error("--ops must be a comma-separated list of create|update|clear");
   if (!out.dist) throw new Error("--dist is required");
   if (!Number.isInteger(out.reps) || out.reps < 1) throw new Error("--reps must be a positive integer");
   return out;
@@ -321,6 +323,7 @@ async function main() {
       ["update", "create"],
       ["clear", "create"],
     ]) {
+      if (!args.ops.includes(op)) continue;
       const series = { op_ms: [], layout_ms: [], t: [], ct: [], cn: [] };
       for (let i = 0; i < args.reps; i += 1) {
         await settleOp(page, before);
