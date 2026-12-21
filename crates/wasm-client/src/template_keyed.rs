@@ -125,10 +125,6 @@ pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
         }
         return Ok(Vec::new());
     }
-    if old.is_empty() {
-        host.insert_new_run(0..new.len(), None)?;
-        return Ok(vec![None; new.len()]);
-    }
 
     let start = old.iter().zip(new).take_while(|(a, b)| same(a, b)).count();
     let new_rest = new.get(start..).unwrap_or(&[]);
@@ -798,5 +794,59 @@ mod tests {
         assert!(total > MAX_KEYED_LIST_KEY_BYTES);
         assert_eq!(total_key_bytes([0usize; 0]), 0);
         assert_eq!(total_key_bytes([3, 4]), 7);
+    }
+
+    /// host への呼び出しを順に記録するだけのホスト。
+    #[derive(Debug, PartialEq)]
+    enum Call {
+        RemoveAll,
+        Remove(usize),
+        Insert(Range<usize>, Option<Ref>),
+        Move(usize, Option<Ref>),
+    }
+
+    #[derive(Default)]
+    struct Recorder(Vec<Call>);
+
+    impl Host for Recorder {
+        type Error = ();
+        fn remove_all(&mut self) -> Result<(), ()> {
+            self.0.push(Call::RemoveAll);
+            Ok(())
+        }
+        fn remove(&mut self, old: usize) -> Result<(), ()> {
+            self.0.push(Call::Remove(old));
+            Ok(())
+        }
+        fn insert_new_run(&mut self, run: Range<usize>, anchor: Option<Ref>) -> Result<(), ()> {
+            self.0.push(Call::Insert(run, anchor));
+            Ok(())
+        }
+        fn move_before(&mut self, old: usize, anchor: Option<Ref>) -> Result<(), ()> {
+            self.0.push(Call::Move(old, anchor));
+            Ok(())
+        }
+    }
+
+    /// 前回が空のとき、host 呼び出しの列と戻り値を固定する（今回が空・1 件・複数）。
+    #[test]
+    fn empty_old_issues_one_insert_at_the_end() {
+        let record = |new: &[&str]| {
+            let new = owned(new);
+            let mut host = Recorder::default();
+            let mapping = reconcile(&mut host, &KeyList::default(), &new).unwrap();
+            (host.0, mapping)
+        };
+        assert_eq!(record(&[]), (vec![], vec![]));
+        assert_eq!(record(&["a"]), (vec![Call::Insert(0..1, None)], vec![None]));
+        assert_eq!(
+            record(&["a", "b", "c"]),
+            (vec![Call::Insert(0..3, None)], vec![None, None, None])
+        );
+        let many: Vec<String> = (0..1000).map(|i| format!("k{i}")).collect();
+        let mut host = Recorder::default();
+        let mapping = reconcile(&mut host, &KeyList::default(), &many).unwrap();
+        assert_eq!(host.0, vec![Call::Insert(0..1000, None)]);
+        assert_eq!(mapping, vec![None; 1000]);
     }
 }

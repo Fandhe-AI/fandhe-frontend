@@ -66,6 +66,7 @@
 | §69 | 行の一括生成の効果を、配線・ハイドレーション・更新箇所 2 型を含む配布物に近い wasm で確かめる（#4593。判定は confirmed: create_op 0.434 ms・create 0.427 ms 短縮、update・clear・引き継いだ行の update に有意かつ閾値以上の差は無し〔比較相手は一括のコードを残した rowwise。1 台・1 ビルド〕。§65.7 の「配布用の wasm は未検証」はこの範囲で解消。§65 は書き換えない） | [`perf-baseline-2026-12-batch-dist-effect.md`](perf-baseline-2026-12-batch-dist-effect.md) |
 | §70 導入〜§70.7・§70.9 | create の操作時間を縮める 7 案をまとめた採否の規則・構成・回数の決め方・採用時に行うこと・限界（#4594。規則は計測前に固定） | [`perf-baseline-2026-12-create-reduce.md`](perf-baseline-2026-12-create-reduce.md) |
 | §70.8 | 同・結果（判定は「採用」。7 案まとめて create_op 0.108 ms・create 0.113 ms 短縮、悪化なし、gzip 41,013 B。案ごとの効果は不明。create は vanilla より 0.328 ms 遅く、まだ最速ではない。正式な判定は §66 のまま） | [`perf-baseline-2026-12-create-reduce-result.md`](perf-baseline-2026-12-create-reduce-result.md) |
+| §71 | キー整列を併合整列 `sort_pairs` へ替える案（M1、配布サイズ削減 S1+M1）が swap・replace を遅くしないかの確認（規則は計測前に固定。base と after の fandhe だけを交互に測る。判定は M1 不採用） | [`perf-baseline-2026-12-sort-pairs.md`](perf-baseline-2026-12-sort-pairs.md) |
 
 新しい節は本ファイルへ足さず、新しい分割先ファイルを作って本索引へ 1 行足す（既存の分割先へ足すのは 30,000 B を超えない場合に限る）。
 
