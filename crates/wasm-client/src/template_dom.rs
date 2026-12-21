@@ -8,7 +8,7 @@
 //! 実行時の文字列を HTML や静的部分として受ける経路は無い（根拠は crate doc「テンプレート経路の
 //! 入力境界」の doctest と `tests/template_runtime_boundary.rs`）。
 
-use crate::form_safe::{is_equal_node, step, tag_name, Dir};
+use crate::form_safe::{append_child, is_equal_node, replace_child, step, tag_name, Dir};
 use crate::row_record::RowPrev;
 use crate::template_list::{TemplateList, TemplateListError};
 use crate::template_slot::{
@@ -322,7 +322,7 @@ impl ParsedTemplate {
                 }
             }
             let row = child.expected_with(r.as_ref())?;
-            expected_slot.append_child(row.root())?;
+            append_child(form, &expected_slot, row.root())?;
         }
         if !is_equal_node(form, root, expected.root()) {
             return Ok(None);
@@ -466,7 +466,7 @@ fn normalize_empty_text(
     match child {
         Some(c) => {
             if c.node_type() == Node::COMMENT_NODE && c.node_value().as_deref() == Some("") {
-                parent.replace_child(&document.create_text_node(""), &c)?;
+                replace_child(form, &parent, &document.create_text_node(""), &c)?;
             }
         }
         None => {
@@ -474,6 +474,7 @@ fn normalize_empty_text(
                 .dyn_ref::<Element>()
                 .is_some_and(|e| is_rcdata_tag(&tag_name(form, e)));
             if rcdata && last == 0 {
+                // 親は `textarea`・`title`（`form` ではない）ので、通常の呼び出しのまま。
                 parent.append_child(&document.create_text_node(""))?;
             }
         }

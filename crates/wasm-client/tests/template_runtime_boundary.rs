@@ -789,6 +789,19 @@ fn row_batch_is_the_only_js_entry_of_the_crate() {
             "#[wasm_bindgen(method, getter, final, js_name = tagName)]",
         ),
         ("form_safe.rs", "#[wasm_bindgen(method, final)]"),
+        // 置き場が `form` のときの `insertBefore`・`appendChild`・`replaceChild`。
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, catch, final, js_name = insertBefore)]",
+        ),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, catch, final, js_name = appendChild)]",
+        ),
+        (
+            "form_safe.rs",
+            "#[wasm_bindgen(method, catch, final, js_name = replaceChild)]",
+        ),
     ];
     let mut got = js_entry_lines(&src);
     got.sort();
