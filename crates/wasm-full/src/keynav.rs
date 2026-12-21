@@ -7419,7 +7419,7 @@ pub(crate) mod wiring {
         let Some(group_root) = closest(input, RADIO_GROUP_ROOT_SELECTOR) else {
             return;
         };
-        if !root.contains(Some(&group_root)) {
+        if !crate::form_safe::contains(root, &group_root) {
             return;
         }
         let inputs = collect_parts(&group_root, RADIO_GROUP_INPUT_SELECTOR);
@@ -7499,7 +7499,7 @@ pub(crate) mod wiring {
         let Some(group_root) = closest(changed_input, RADIO_GROUP_ROOT_SELECTOR) else {
             return;
         };
-        if !root.contains(Some(&group_root)) {
+        if !crate::form_safe::contains(root, &group_root) {
             return;
         }
         let inputs = collect_parts(&group_root, RADIO_GROUP_INPUT_SELECTOR);
@@ -8174,7 +8174,7 @@ pub(crate) mod wiring {
             let Some(target_element) = target.dyn_ref::<Element>().cloned() else {
                 return;
             };
-            if !keydown_root.contains(Some(&target_element)) {
+            if !crate::form_safe::contains(&keydown_root, &target_element) {
                 return;
             }
             let Some((scope, matched)) = matching_keydown_target(&target_element) else {

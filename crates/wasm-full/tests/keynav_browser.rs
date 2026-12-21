@@ -3534,8 +3534,8 @@ fn radio_group_readonly_click_is_suppressed_through_a_form_hiding_element_method
 
 /// readonly: 配線の root 自体が利用者の `form` で、部品の名前・id が `contains` を隠しても、
 /// readonly 項目への click は打ち消される（範囲判定の `root.contains` が例外で終わって抑止が
-/// 外れる fail-open にならない）。`wire_keynav` の capture・bubble リスナーと、
-/// `wire_readonly_click_guard` の双方を確かめる。
+/// 外れる fail-open にならない）。`wire_keynav` の click（capture・bubble）・keydown・change
+/// リスナーと、`wire_readonly_click_guard` を確かめる。
 #[wasm_bindgen_test]
 fn radio_group_readonly_click_is_suppressed_when_the_wiring_root_is_a_form_hiding_contains() {
     let document = web_sys::window().unwrap().document().unwrap();
@@ -3590,6 +3590,25 @@ fn radio_group_readonly_click_is_suppressed_when_the_wiring_root_is_a_form_hidin
                 .checked();
             if checked {
                 failed.push(format!("{case}/{wiring}: readonly item became checked"));
+            }
+
+            // keydown・change も、root が `form` で `contains` を隠していても働く
+            // （`wire_keynav` のリスナーだけが対象。guard は click のみ）。
+            if wiring == "keynav" {
+                // readonly 項目への矢印キーは、ネイティブの既定移動を打ち消す。
+                if input_b.dispatch_event(&keydown_event("ArrowDown")).unwrap() {
+                    failed.push(format!("{case}/{wiring}: keydown was not prevented"));
+                }
+                // ネイティブの `checked` に `data-state` が追随する。
+                input_b
+                    .clone()
+                    .dyn_into::<HtmlInputElement>()
+                    .unwrap()
+                    .set_checked(true);
+                input_b.dispatch_event(&change_event()).unwrap();
+                if input_b.get_attribute("data-state").as_deref() != Some("checked") {
+                    failed.push(format!("{case}/{wiring}: change did not sync data-state"));
+                }
             }
         }
     }

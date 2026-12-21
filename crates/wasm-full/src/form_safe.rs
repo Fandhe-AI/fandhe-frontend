@@ -225,8 +225,8 @@ mod tests {
         let outside = doc().get_element_by_id("fs-out").unwrap();
         assert!(contains(&form, &inside) && contains(&form, &form) && !contains(&form, &outside));
         host.remove();
-        let plain = doc().create_element("u").unwrap();
-        plain.set_attribute("data-y", "2").unwrap();
+        host.set_inner_html(r#"<u id="fs-u" data-y="2"></u>"#);
+        let plain = host.first_element_child().unwrap();
         assert_eq!(get_attribute(&plain, "data-y").as_deref(), Some("2"));
         assert!(has_attribute(&plain, "data-y") && !has_attribute(&plain, "data-z"));
         assert_eq!(tag_name(&plain), "U");
