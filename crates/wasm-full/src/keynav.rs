@@ -5251,26 +5251,27 @@ pub(crate) mod wiring {
         let mut current = Some(target.clone());
         let mut boundary_path: Vec<InteractiveBoundaryClass> = Vec::new();
         while let Some(el) = current {
-            if el.matches(RADIO_GROUP_ITEM_SELECTOR).unwrap_or(false) {
-                let readonly = el.has_attribute("data-readonly");
+            if crate::form_safe::matches(&el, RADIO_GROUP_ITEM_SELECTOR).unwrap_or(false) {
+                let readonly = crate::form_safe::has_attribute(&el, "data-readonly");
                 let boundary = super::resolve_readonly_boundary(&boundary_path);
                 return super::readonly_click_outcome(readonly, boundary);
             }
-            let is_own_part = el.get_attribute("data-scope").as_deref() == Some("radio-group")
+            let is_own_part = crate::form_safe::get_attribute(&el, "data-scope").as_deref()
+                == Some("radio-group")
                 && matches!(
-                    el.get_attribute("data-part").as_deref(),
+                    crate::form_safe::get_attribute(&el, "data-part").as_deref(),
                     Some("item-text") | Some("item-control") | Some("item-hidden-input")
                 );
             if !is_own_part {
-                let tag_name = el.tag_name();
-                let has_href = el.has_attribute("href");
-                let has_controls = el.has_attribute("controls");
-                let has_usemap = el.has_attribute("usemap");
-                let input_type = el.get_attribute("type");
-                let role = el.get_attribute("role");
-                let has_tabindex_attr = el.has_attribute("tabindex");
-                let contenteditable = el.get_attribute("contenteditable");
-                let element_scope = el.get_attribute("data-scope");
+                let tag_name = crate::form_safe::tag_name(&el);
+                let has_href = crate::form_safe::has_attribute(&el, "href");
+                let has_controls = crate::form_safe::has_attribute(&el, "controls");
+                let has_usemap = crate::form_safe::has_attribute(&el, "usemap");
+                let input_type = crate::form_safe::get_attribute(&el, "type");
+                let role = crate::form_safe::get_attribute(&el, "role");
+                let has_tabindex_attr = crate::form_safe::has_attribute(&el, "tabindex");
+                let contenteditable = crate::form_safe::get_attribute(&el, "contenteditable");
+                let element_scope = crate::form_safe::get_attribute(&el, "data-scope");
                 let probe = crate::events::BoundaryProbe {
                     tag: &tag_name,
                     has_href,

@@ -50,8 +50,8 @@ pub(crate) fn closest_matching(
         if !root.contains(Some(&element)) {
             break;
         }
-        if element.get_attribute("data-scope").as_deref() == Some(scope)
-            && element.get_attribute("data-part").as_deref() == Some(part)
+        if crate::form_safe::get_attribute(&element, "data-scope").as_deref() == Some(scope)
+            && crate::form_safe::get_attribute(&element, "data-part").as_deref() == Some(part)
         {
             return Some(element);
         }
@@ -93,7 +93,7 @@ pub(crate) fn set_dom_attribute_result(
 pub(crate) fn has_disabled_ancestor(root: &web_sys::Element, start: &web_sys::Element) -> bool {
     let mut current = Some(start.clone());
     while let Some(element) = current {
-        if element.has_attribute("data-disabled") {
+        if crate::form_safe::has_attribute(&element, "data-disabled") {
             return true;
         }
         if !root.contains(Some(&element)) || element == *root {
@@ -111,7 +111,7 @@ mod tests {
 
     wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 
-    /// `form` の部品の名前が `parentElement` を隠しても、祖先の探索は正しい親を辿り、`root` に届く。
+    /// `form` の部品の名前が `parentElement`・`getAttribute`・`hasAttribute` を隠しても、祖先の探索は正しい親を辿り、`root` に届いて属性を読む。
     #[wasm_bindgen_test]
     fn ancestor_walks_reach_the_root_through_a_form_whose_control_hides_parent_element() {
         let document = web_sys::window().unwrap().document().unwrap();
@@ -136,6 +136,11 @@ mod tests {
             r#"<input name="parentElement">"#,
             r#"<input name="parentElement"><input name="parentElement">"#,
             r#"<input name="parentElement"><input name="contains">"#,
+            // 部品の名前・id が属性の読み取りを隠す場合（1 つ・2 つ〔`RadioNodeList`〕）。
+            r#"<input name="getAttribute">"#,
+            r#"<input name="hasAttribute">"#,
+            r#"<input name="getAttribute"><input name="getAttribute">"#,
+            r#"<input id="getAttribute"><input id="hasAttribute">"#,
         ]
         .into_iter()
         .filter(|controls| probe(controls) != (true, true))

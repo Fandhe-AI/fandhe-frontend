@@ -133,7 +133,9 @@ mod wiring {
     fn has_noninteractive_ancestor(root: &Element, start: &Element) -> bool {
         let mut current = Some(start.clone());
         while let Some(element) = current {
-            if element.has_attribute("data-disabled") || element.has_attribute("data-readonly") {
+            if crate::form_safe::has_attribute(&element, "data-disabled")
+                || crate::form_safe::has_attribute(&element, "data-readonly")
+            {
                 return true;
             }
             if !root.contains(Some(&element)) || element == *root {

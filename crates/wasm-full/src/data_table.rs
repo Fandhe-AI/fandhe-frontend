@@ -591,9 +591,9 @@ mod wiring {
             if !root.contains(Some(&element)) {
                 break;
             }
-            has_explicit_action |= element.has_attribute("data-action");
-            let scope = element.get_attribute("data-scope");
-            let part = element.get_attribute("data-part");
+            has_explicit_action |= crate::form_safe::has_attribute(&element, "data-action");
+            let scope = crate::form_safe::get_attribute(&element, "data-scope");
+            let part = crate::form_safe::get_attribute(&element, "data-part");
             if let Some(kind) = trigger_kind(scope.as_deref(), part.as_deref(), has_explicit_action)
             {
                 return Some((element, kind));

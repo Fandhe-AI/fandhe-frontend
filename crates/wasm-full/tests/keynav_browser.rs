@@ -3469,6 +3469,69 @@ fn radio_group_readonly_click_does_not_change_selection() {
     );
 }
 
+/// readonly: readonly な `item` の中の `form` の部品が `getAttribute`・`hasAttribute`・`tagName`・
+/// `matches` を隠しても、readonly 項目への click は打ち消される（判定が例外で途中終了して
+/// 抑止が外れる fail-open にならない）。
+#[wasm_bindgen_test]
+fn radio_group_readonly_click_is_suppressed_through_a_form_hiding_element_methods() {
+    let document = web_sys::window().unwrap().document().unwrap();
+    let mut failed = Vec::new();
+    for (case, controls) in [
+        ("getAttribute", r#"<input name="getAttribute">"#),
+        ("hasAttribute", r#"<input name="hasAttribute">"#),
+        (
+            "getAttribute-twice",
+            r#"<input name="getAttribute"><input name="getAttribute">"#,
+        ),
+        ("id", r#"<input id="hasAttribute">"#),
+        ("tagName", r#"<input name="tagName">"#),
+        ("matches", r#"<input name="matches">"#),
+    ] {
+        let root = build_radio_group_dom(
+            &document,
+            "kn-radio-readonly-form",
+            &[("a", "A", true, false), ("b", "B", false, false)],
+            None,
+        );
+        let _cleanup = RemoveOnDrop(root.clone());
+        let input_b = document
+            .get_element_by_id("kn-radio-readonly-form-input-b")
+            .unwrap();
+        let item_b = input_b.parent_element().unwrap();
+        item_b.set_attribute("data-readonly", "").unwrap();
+        let form = document.create_element("form").unwrap();
+        form.set_inner_html(&format!(r#"{controls}<span id="kn-rf-target">t</span>"#));
+        item_b.append_child(&form).unwrap();
+        let target = document.get_element_by_id("kn-rf-target").unwrap();
+
+        wire_keynav(root.clone()).expect("wire_keynav must succeed");
+
+        // 前提: 部品が実際に名前を隠している（隠れないなら試験にならない）。
+        let hidden = ["getAttribute", "hasAttribute", "tagName", "matches"]
+            .iter()
+            .any(|name| {
+                js_sys::Reflect::get(&form, &(*name).into())
+                    .map(|v| v.is_object() && !v.is_function())
+                    .unwrap_or(false)
+            });
+        if !hidden {
+            failed.push(format!("{case}: not clobbered"));
+        }
+        if target.dispatch_event(&cancelable_click_event()).unwrap() {
+            failed.push(format!("{case}: click was not prevented"));
+        }
+        let checked = input_b
+            .clone()
+            .dyn_into::<HtmlInputElement>()
+            .unwrap()
+            .checked();
+        if checked {
+            failed.push(format!("{case}: readonly item became checked"));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:?}");
+}
+
 /// readonly: readonly な `item` の `item-text` children に置いた `<a href>`
 /// （独立した対話要素の例）へのクリックは、RadioGroup readonly のクリック抑止
 /// （`stop_propagation`/`prevent_default`）の対象にならない。
