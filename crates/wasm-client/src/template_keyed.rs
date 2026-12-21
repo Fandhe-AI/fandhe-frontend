@@ -79,13 +79,13 @@ pub(crate) fn validate_keys<K: AsRef<str>>(keys: &[K]) -> Result<(), KeyedListEr
         return Ok(());
     }
     let empty = keys.iter().position(|k| k.as_ref().is_empty());
-    let mut sorted: Vec<(&str, usize)> = keys
+    let sorted: Vec<(&str, usize)> = keys
         .iter()
         .enumerate()
         .filter(|(_, k)| !k.as_ref().is_empty())
         .map(|(i, k)| (k.as_ref(), i))
         .collect();
-    sorted.sort_unstable();
+    let sorted = sort_pairs(sorted);
     // 同じキーの最初と 2 番目の出現が隣り合う。`duplicate_index` が最小の組が最初の重複。
     let duplicate = sorted
         .windows(2)
@@ -124,10 +124,6 @@ pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
             host.remove_all()?;
         }
         return Ok(Vec::new());
-    }
-    if old.is_empty() {
-        host.insert_new_run(0..new.len(), None)?;
-        return Ok(vec![None; new.len()]);
     }
 
     let start = old.iter().zip(new).take_while(|(a, b)| same(a, b)).count();
@@ -182,11 +178,11 @@ pub(crate) fn reconcile<H: Host, K: AsRef<str>>(
         return Ok(mapping);
     }
 
-    let mut index: Vec<(&str, usize)> = old_mid
+    let index: Vec<(&str, usize)> = old_mid
         .enumerate()
         .map(|(k, key)| (key, start + k))
         .collect();
-    index.sort_unstable();
+    let index = sort_pairs(index);
     let mut used = vec![false; old_end - start];
     let mut sources: Vec<Option<usize>> = Vec::with_capacity(new_mid.len());
     for key in new_mid {
@@ -301,6 +297,33 @@ fn lis_flags(seq: &[usize]) -> Vec<bool> {
         cur = prev.get(c).copied().flatten();
     }
     flags
+}
+
+/// 下から併合する整列（キー、同じキーは位置の順）。
+fn sort_pairs(mut src: Vec<(&str, usize)>) -> Vec<(&str, usize)> {
+    let n = src.len();
+    let mut dst = Vec::with_capacity(n);
+    let mut w = 1;
+    while w < n {
+        dst.clear();
+        for pair in src.chunks(w * 2) {
+            let (mut a, mut b) = pair.split_at(w.min(pair.len()));
+            while let (Some((x, at)), Some((y, bt))) = (a.split_first(), b.split_first()) {
+                if y < x {
+                    dst.push(*y);
+                    b = bt;
+                } else {
+                    dst.push(*x);
+                    a = at;
+                }
+            }
+            dst.extend_from_slice(a);
+            dst.extend_from_slice(b);
+        }
+        std::mem::swap(&mut src, &mut dst);
+        w *= 2;
+    }
+    src
 }
 
 #[cfg(test)]
@@ -798,5 +821,108 @@ mod tests {
         assert!(total > MAX_KEYED_LIST_KEY_BYTES);
         assert_eq!(total_key_bytes([0usize; 0]), 0);
         assert_eq!(total_key_bytes([3, 4]), 7);
+    }
+
+    /// host への呼び出しを順に記録するだけのホスト。
+    #[derive(Debug, PartialEq)]
+    enum Call {
+        RemoveAll,
+        Remove(usize),
+        Insert(Range<usize>, Option<Ref>),
+        Move(usize, Option<Ref>),
+    }
+
+    #[derive(Default)]
+    struct Recorder(Vec<Call>);
+
+    impl Host for Recorder {
+        type Error = ();
+        fn remove_all(&mut self) -> Result<(), ()> {
+            self.0.push(Call::RemoveAll);
+            Ok(())
+        }
+        fn remove(&mut self, old: usize) -> Result<(), ()> {
+            self.0.push(Call::Remove(old));
+            Ok(())
+        }
+        fn insert_new_run(&mut self, run: Range<usize>, anchor: Option<Ref>) -> Result<(), ()> {
+            self.0.push(Call::Insert(run, anchor));
+            Ok(())
+        }
+        fn move_before(&mut self, old: usize, anchor: Option<Ref>) -> Result<(), ()> {
+            self.0.push(Call::Move(old, anchor));
+            Ok(())
+        }
+    }
+
+    /// 前回が空のとき、host 呼び出しの列と戻り値を固定する（今回が空・1 件・複数）。
+    #[test]
+    fn empty_old_issues_one_insert_at_the_end() {
+        let record = |new: &[&str]| {
+            let new = owned(new);
+            let mut host = Recorder::default();
+            let mapping = reconcile(&mut host, &KeyList::default(), &new).unwrap();
+            (host.0, mapping)
+        };
+        assert_eq!(record(&[]), (vec![], vec![]));
+        assert_eq!(record(&["a"]), (vec![Call::Insert(0..1, None)], vec![None]));
+        assert_eq!(
+            record(&["a", "b", "c"]),
+            (vec![Call::Insert(0..3, None)], vec![None, None, None])
+        );
+        let many: Vec<String> = (0..1000).map(|i| format!("k{i}")).collect();
+        let mut host = Recorder::default();
+        let mapping = reconcile(&mut host, &KeyList::default(), &many).unwrap();
+        assert_eq!(host.0, vec![Call::Insert(0..1000, None)]);
+        assert_eq!(mapping, vec![None; 1000]);
+    }
+
+    /// 乱数・併合幅の境界・整列済み・逆順・重複・空キーで、`sort_pairs` が `sort_unstable` と一致する。
+    #[test]
+    fn sort_pairs_matches_sort_unstable() {
+        fn check_pairs(keys: &[&str]) {
+            let pairs: Vec<(&str, usize)> = keys.iter().enumerate().map(|(i, k)| (*k, i)).collect();
+            let mut expected = pairs.clone();
+            expected.sort_unstable();
+            assert_eq!(sort_pairs(pairs), expected, "{keys:?}");
+        }
+        check_pairs(&[]);
+        check_pairs(&["a"]);
+        check_pairs(&["a", "b"]);
+        check_pairs(&["b", "a"]);
+        check_pairs(&["a", "a"]);
+        check_pairs(&["c", "a", "b"]);
+        check_pairs(&["b", "a", "b", "a", "b"]);
+        check_pairs(&["", "b", "", "a", ""]);
+        check_pairs(&["日", "a", "日本", "", "日"]);
+
+        // 整列済み・逆順・全件同じキーを、併合幅の境界（2 の冪の前後）の件数で調べる。
+        let pool: Vec<String> = (0..1100).map(|i| format!("k{i:04}")).collect();
+        for n in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 31, 32, 33, 1000] {
+            let up: Vec<&str> = pool.iter().take(n).map(String::as_str).collect();
+            let down: Vec<&str> = up.iter().rev().copied().collect();
+            let same: Vec<&str> = vec!["x"; n];
+            check_pairs(&up);
+            check_pairs(&down);
+            check_pairs(&same);
+        }
+
+        // 固定シードの乱数。キーの種類を少なくして重複を多く含め、空キーも混ぜる。
+        let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
+        for case in 0..3000 {
+            let n = (rng.next() % 70) as usize;
+            let kinds = 1 + (rng.next() % 40) as usize;
+            let owned_keys: Vec<String> = (0..n)
+                .map(|_| match rng.next() % 10 {
+                    0 => String::new(),
+                    _ => format!("{}", rng.next() as usize % kinds),
+                })
+                .collect();
+            let keys: Vec<&str> = owned_keys.iter().map(String::as_str).collect();
+            let pairs: Vec<(&str, usize)> = keys.iter().enumerate().map(|(i, k)| (*k, i)).collect();
+            let mut expected = pairs.clone();
+            expected.sort_unstable();
+            assert_eq!(sort_pairs(pairs), expected, "case {case}: {keys:?}");
+        }
     }
 }
