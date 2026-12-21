@@ -940,7 +940,7 @@ mod wiring {
 
     impl AttrSource for ElementAttrSource<'_> {
         fn attr(&self, name: &str) -> Option<String> {
-            self.0.get_attribute(name)
+            crate::form_safe::get_attribute(self.0, name)
         }
     }
 
@@ -1638,6 +1638,21 @@ mod wiring {
                 ));
                 let holder = document.get_element_by_id("ev-h2").unwrap();
                 let target = document.get_element_by_id("ev-t").unwrap();
+                // 前提: 名前を挙げた部品は、実際に `form` のメソッド・プロパティを隠している。
+                let form = holder.first_element_child().unwrap();
+                let expect_hidden = ["getAttribute", "hasAttribute", "tagName", "isSameNode"]
+                    .iter()
+                    .any(|name| controls.contains(&format!("\"{name}\"")));
+                let hidden = ["getAttribute", "hasAttribute", "tagName", "isSameNode"]
+                    .iter()
+                    .any(|name| {
+                        js_sys::Reflect::get(&form, &(*name).into())
+                            .map(|v| v.is_object() && !v.is_function())
+                            .unwrap_or(false)
+                    });
+                if expect_hidden && !hidden {
+                    failed.push(controls);
+                }
                 if foreign_action_boundary_between(&target, &holder) {
                     failed.push(controls);
                 }

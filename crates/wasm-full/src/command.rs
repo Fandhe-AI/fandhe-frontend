@@ -494,7 +494,7 @@ mod wiring {
 
     impl AttrSource for ElementAttrSource<'_> {
         fn attr(&self, name: &str) -> Option<String> {
-            self.0.get_attribute(name)
+            crate::form_safe::get_attribute(self.0, name)
         }
     }
 

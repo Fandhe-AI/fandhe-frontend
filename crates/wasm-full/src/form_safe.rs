@@ -1,5 +1,5 @@
 //! 祖先の探索で、`form` の部品の名前が `parentElement`・`getAttribute`・`hasAttribute`・`tagName`・
-//! `matches` を隠しても正しい値を得る。
+//! `matches`・`contains` を隠しても正しい値を得る。
 //!
 //! `HTMLFormElement` は、部品の名前・`id` と同じ名前のプロパティで部品を返す（`form.parentElement` が
 //! `<input name="parentElement">` になり、`form.getAttribute` が要素になって呼べなくなる）。そこで
@@ -19,6 +19,9 @@ mod proto {
 
         #[wasm_bindgen::prelude::wasm_bindgen(method, getter, final, js_name = parentElement)]
         pub fn parent_element(this: &Node) -> Option<web_sys::Element>;
+
+        #[wasm_bindgen::prelude::wasm_bindgen(method, final)]
+        pub fn contains(this: &Node, other: Option<&web_sys::Node>) -> bool;
 
         /// グローバルの `Element`。`final` の呼び出しが `Element.prototype` から直接引かれる。
         pub type Element;
@@ -51,6 +54,14 @@ pub(crate) fn parent_element(el: &Element) -> Option<Element> {
     wasm_bindgen::JsCast::unchecked_ref::<proto::Node>(el).parent_element()
 }
 
+/// `root.contains(other)` と同じ結果を、`root` が `form` で部品が `contains` を隠していても返す。
+///
+/// 配線の root が利用者の `form` のとき、抑止（`preventDefault`）を行うリスナーの先頭の範囲判定が
+/// 例外で終わると抑止が外れる（fail-open）ので、そのリスナーの判定はここを通す。
+pub(crate) fn contains(root: &Element, other: &Element) -> bool {
+    wasm_bindgen::JsCast::unchecked_ref::<proto::Node>(root).contains(Some(other))
+}
+
 /// `Element.getAttribute` と同じ結果（属性がなければ `None`）を、`el` が `form` で部品が
 /// `getAttribute` を隠していても返す。
 pub(crate) fn get_attribute(el: &Element, name: &str) -> Option<String> {
@@ -68,14 +79,16 @@ pub(crate) fn tag_name(el: &Element) -> String {
 }
 
 /// `Element.matches` と同じ結果を、`el` が `form` で部品が `matches` を隠していても返す。
-/// 不正な selector は `Err`（呼び出し側は fail-closed に `false` へ倒す）。
+///
+/// `Err`（不正な selector）は呼び出し側で `false` として扱う。呼び出し側の selector は定数なので、
+/// 実際には起きない。
 pub(crate) fn matches(el: &Element, selector: &str) -> Result<bool, wasm_bindgen::JsValue> {
     proto_element(el).matches(selector)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{get_attribute, has_attribute, matches, parent_element, tag_name};
+    use super::{contains, get_attribute, has_attribute, matches, parent_element, tag_name};
     use wasm_bindgen_test::wasm_bindgen_test;
 
     wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
@@ -203,6 +216,15 @@ mod tests {
             }
             host.remove();
         }
+        // `form` 自身が `contains` を隠しても、範囲の判定は組み込みの結果を返す。
+        let host = doc().create_element("div").unwrap();
+        doc().body().unwrap().append_child(&host).unwrap();
+        host.set_inner_html(r#"<form id="fs-c"><input name="contains"><b id="fs-in"></b></form><i id="fs-out"></i>"#);
+        let form = doc().get_element_by_id("fs-c").unwrap();
+        let inside = doc().get_element_by_id("fs-in").unwrap();
+        let outside = doc().get_element_by_id("fs-out").unwrap();
+        assert!(contains(&form, &inside) && contains(&form, &form) && !contains(&form, &outside));
+        host.remove();
         let plain = doc().create_element("u").unwrap();
         plain.set_attribute("data-y", "2").unwrap();
         assert_eq!(get_attribute(&plain, "data-y").as_deref(), Some("2"));

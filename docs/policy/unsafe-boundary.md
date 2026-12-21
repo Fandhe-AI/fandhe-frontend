@@ -63,9 +63,9 @@ forbid(unsafe_code) 相当の制約下で、なお解消されず許容される
    現れない）であり、CI 走査（ソーステキスト走査）の対象にはならない
 4. **`form_safe.rs` の `#[wasm_bindgen] extern "C"` ブロック（イシュー #4602）**:
    `crates/wasm-full/src/form_safe.rs` は、祖先の探索で `form` の部品の名前（`parentElement`・`getAttribute`・
-   `hasAttribute`・`tagName`・`matches`）に隠されないよう、`Node.prototype` の `parentElement` getter と
+   `hasAttribute`・`tagName`・`matches`・`contains`）に隠されないよう、`Node.prototype` の `parentElement` getter・`contains` と
    `Element.prototype` の `getAttribute`・`hasAttribute`・`tagName`（getter）・`matches`（`catch`）を `final` で束縛する
-   （`mod proto`、`Node`・`Element` の 2 型、5 束縛。イシュー #4607 で `Element` 側の 4 つを追加）。
+   （`mod proto`、`Node`・`Element` の 2 型、6 束縛。イシュー #4607 で `Element` 側の 4 つと `Node.prototype.contains` を追加）。
    上記 2 点目と同区分で、ソーステキストに `unsafe` は現れず、CI 走査の対象にもならない。
    JS ソースは持たない（`inline_js` ではなく、`wasm-client` の `inline_js` 入口は増えない）
 

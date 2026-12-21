@@ -6024,7 +6024,7 @@ pub(crate) mod wiring {
             if is_scrollable && candidate.scroll_height() > candidate.client_height() {
                 return Some(candidate);
             }
-            if candidate.is_same_node(Some(&boundary)) {
+            if candidate == boundary {
                 // 境界に到達。これより外側（トリガー・ページ本体を含む）
                 // は探索しない。
                 return None;
@@ -8309,7 +8309,7 @@ pub(crate) mod wiring {
                     parent
                 }
             };
-            if !capture_root.contains(Some(&target_element)) {
+            if !crate::form_safe::contains(&capture_root, &target_element) {
                 *capture_pending.borrow_mut() = None;
                 return;
             }
@@ -8374,7 +8374,7 @@ pub(crate) mod wiring {
             #[cfg(feature = "tree-view")]
             {
                 if let Some((tree, value)) = tree_click_pending.borrow_mut().take() {
-                    if click_root.contains(Some(&tree)) {
+                    if crate::form_safe::contains(&click_root, &tree) {
                         restore_tree_focus_by_value(&tree, &value);
                     }
                 }
@@ -8404,7 +8404,7 @@ pub(crate) mod wiring {
                     parent
                 }
             };
-            if !click_root.contains(Some(&target_element)) {
+            if !crate::form_safe::contains(&click_root, &target_element) {
                 return;
             }
             // RadioGroup readonly（defense-in-depth）:
@@ -8446,7 +8446,7 @@ pub(crate) mod wiring {
                 let Ok(Some(matched)) = target_element.closest(TABS_TRIGGER_SELECTOR) else {
                     return;
                 };
-                if !click_root.contains(Some(&matched)) {
+                if !crate::form_safe::contains(&click_root, &matched) {
                     return;
                 }
                 handle_trigger_click(&click_root, &matched);
@@ -8472,7 +8472,7 @@ pub(crate) mod wiring {
                 let Some(target_element) = target.dyn_ref::<Element>().cloned() else {
                     return;
                 };
-                if !change_root.contains(Some(&target_element)) {
+                if !crate::form_safe::contains(&change_root, &target_element) {
                     return;
                 }
                 if !target_element
@@ -8537,7 +8537,7 @@ pub(crate) mod wiring {
                     parent
                 }
             };
-            if !guard_root.contains(Some(&target_element)) {
+            if !crate::form_safe::contains(&guard_root, &target_element) {
                 return;
             }
             // RadioGroup readonly: `wire_keynav` から独立に登録される。
