@@ -8,7 +8,7 @@
 //! 実行時の文字列を HTML や静的部分として受ける経路は無い（根拠は crate doc「テンプレート経路の
 //! 入力境界」の doctest と `tests/template_runtime_boundary.rs`）。
 
-use crate::form_safe::{append_child, is_equal_node, replace_child, step, tag_name, Dir};
+use crate::form_safe::{insert_before, is_equal_node, replace_child, step, tag_name, Dir};
 use crate::row_record::RowPrev;
 use crate::template_list::{TemplateList, TemplateListError};
 use crate::template_slot::{
@@ -322,7 +322,7 @@ impl ParsedTemplate {
                 }
             }
             let row = child.expected_with(r.as_ref())?;
-            append_child(form, &expected_slot, row.root())?;
+            insert_before(&expected_slot, row.root(), None)?;
         }
         if !is_equal_node(form, root, expected.root()) {
             return Ok(None);
@@ -466,7 +466,7 @@ fn normalize_empty_text(
     match child {
         Some(c) => {
             if c.node_type() == Node::COMMENT_NODE && c.node_value().as_deref() == Some("") {
-                replace_child(form, &parent, &document.create_text_node(""), &c)?;
+                replace_child(&parent, &document.create_text_node(""), &c)?;
             }
         }
         None => {
