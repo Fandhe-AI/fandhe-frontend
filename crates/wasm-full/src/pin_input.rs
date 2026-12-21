@@ -615,8 +615,8 @@ mod wiring {
     type ReadBound = std::rc::Rc<dyn Fn(&str) -> Option<BoundValue>>;
 
     fn is_part(element: &Element, part: &str) -> bool {
-        element.get_attribute("data-scope").as_deref() == Some(PIN_INPUT_SCOPE)
-            && element.get_attribute("data-part").as_deref() == Some(part)
+        crate::form_safe::get_attribute(element, "data-scope").as_deref() == Some(PIN_INPUT_SCOPE)
+            && crate::form_safe::get_attribute(element, "data-part").as_deref() == Some(part)
     }
 
     /// 最寄りの PinInput Root を探す。
@@ -635,7 +635,7 @@ mod wiring {
     fn has_readonly_ancestor(start: &Element) -> bool {
         let mut current = Some(start.clone());
         while let Some(element) = current {
-            if element.has_attribute("data-readonly") {
+            if crate::form_safe::has_attribute(&element, "data-readonly") {
                 return true;
             }
             if is_part(&element, ROOT_PART) {

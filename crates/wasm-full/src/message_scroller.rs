@@ -385,9 +385,9 @@ mod wiring {
     /// 無視する）。
     fn has_disabled_ancestor(boundary: &Element, start: &Element, include_loading: bool) -> bool {
         any_ancestor(boundary, start, |element| {
-            element.has_attribute("data-disabled")
-                || element.has_attribute("disabled")
-                || (include_loading && element.has_attribute("data-loading"))
+            crate::form_safe::has_attribute(element, "data-disabled")
+                || crate::form_safe::has_attribute(element, "disabled")
+                || (include_loading && crate::form_safe::has_attribute(element, "data-loading"))
         })
     }
 
@@ -397,7 +397,7 @@ mod wiring {
     /// resolve_trigger` の `has_explicit_action` 累積判定と同じ意図）。
     fn has_explicit_action(boundary: &Element, start: &Element) -> bool {
         any_ancestor(boundary, start, |element| {
-            element.has_attribute("data-action")
+            crate::form_safe::has_attribute(element, "data-action")
         })
     }
 
@@ -788,15 +788,16 @@ mod wiring {
                 break;
             };
             // (a) ネストした別インスタンスの root を跨ぐ場合は除外。
-            if element.get_attribute("data-scope").as_deref() == Some(SCOPE)
-                && element.get_attribute("data-part").as_deref() == Some(PART_ROOT)
+            if crate::form_safe::get_attribute(&element, "data-scope").as_deref() == Some(SCOPE)
+                && crate::form_safe::get_attribute(&element, "data-part").as_deref()
+                    == Some(PART_ROOT)
             {
                 return None;
             }
             // (b) 会話リスト本体以外の LIST_ATTR を跨ぐ場合は除外
             // （会話リスト本体自身は跨いでもよい・むしろ跨ぐことが
             // ConversationList 判定の前提）。
-            if element.has_attribute(LIST_ATTR) && element != conversation {
+            if crate::form_safe::has_attribute(&element, LIST_ATTR) && element != conversation {
                 return None;
             }
             if element == *content {

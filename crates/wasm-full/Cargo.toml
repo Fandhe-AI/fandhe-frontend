@@ -1480,8 +1480,9 @@ name = "fandhe-frontend-wasm-full"
 # イシュー #4582: wasm-client 0.15.0 の `update_batched` を一覧の反映に使う。配布物に `snippets/` の JS が増え、`.js`・`.wasm` だけを配置する構成は動かなくなるためマイナーバンプ（main の 0.61.4 から 0.62.0）。
 # イシュー #4594: wasm-client 0.15.1（内部実装のみ）へ追随する patch バンプ（main の 0.62.0 から 0.62.1）。
 # イシュー #4602: 祖先の探索を `form` の部品の名前に隠されない `form_safe::parent_element` へ替え、wasm-client 0.15.2 へ追随する patch バンプ（#4594 の 0.62.1 から 0.62.2）。
-# イシュー #4608: wasm-client 0.15.3（内部実装のみ）へ追随する patch バンプ（main の 0.62.2 から 0.62.3）。
-version = "0.62.3"
+# イシュー #4607: 無効・読み取り専用などの抑止の判定が祖先方向に読む `getAttribute`・`hasAttribute`・`tagName`・`matches` を、`form` の部品の名前に隠されない `form_safe` の prototype 経由へ替える patch バンプ（#4602 の 0.62.2 から 0.62.3）。
+# イシュー #4608: wasm-client 0.15.3（内部実装のみ）へ追随する patch バンプ（main の 0.62.3 から 0.62.4）。
+version = "0.62.4"
 edition = "2021"
 description = "fandhe-frontend-wasm-full: WASM 完全方式のクライアントランタイム（イベント処理・DOM 更新を safe Rust に閉じ込める）。"
 license = "MIT OR Apache-2.0"
