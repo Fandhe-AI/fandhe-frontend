@@ -226,15 +226,16 @@ impl Drop for RemoveOnDrop {
 struct PreventDefaultAfterNav {
     document: Document,
     listener: Closure<dyn FnMut(Event)>,
-    nav_prevented: Rc<Cell<bool>>,
+    /// リスナーが走らなければ `None`（記録漏れを合格にしない）。
+    nav_prevented: Rc<Cell<Option<bool>>>,
 }
 
 impl PreventDefaultAfterNav {
     fn install(document: &Document) -> Self {
-        let nav_prevented = Rc::new(Cell::new(false));
+        let nav_prevented = Rc::new(Cell::new(None));
         let recorded = Rc::clone(&nav_prevented);
         let listener = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
-            recorded.set(event.default_prevented());
+            recorded.set(Some(event.default_prevented()));
             event.prevent_default();
         });
         document
@@ -825,8 +826,9 @@ fn non_matching_clicks_are_not_intercepted() {
     let ctrl_event = synthetic_ctrl_click_event();
     link.dispatch_event(&ctrl_event)
         .expect("dispatch_event must not fail");
-    assert!(
-        !guard.nav_prevented.get(),
+    assert_eq!(
+        guard.nav_prevented.get(),
+        Some(false),
         "Ctrl+クリックは nav に prevent_default されないこと（新規タブで開く操作を維持）"
     );
     drop(guard);
