@@ -98,12 +98,12 @@ impl TemplateList {
             return Err(TemplateListError::Dom(err("template list: adopt mismatch")));
         }
         // `form` を含む雛形は、部品の名前が `nextSibling` などを隠し得るので `prototype` の getter で辿る。
-        // 置き場が `form` のときも、置き場の `firstChild` は部品の名前に隠され得るので、最初の 1 歩は常に `prototype` 経由。
+        // 置き場が `form` のときも、置き場の `firstChild` は部品の名前に隠され得るので、最初の 1 歩と照合は常に `prototype` 経由。
         let form = template.has_form();
         let mut node = step(true, &container, Dir::FirstChild);
         for row in &rows {
             match node {
-                Some(n) if is_same_node(form, &n, row.root()) => {
+                Some(n) if is_same_node(true, &n, row.root()) => {
                     node = step(form, &n, Dir::NextSibling)
                 }
                 _ => return Err(TemplateListError::Dom(err("template list: adopt mismatch"))),
