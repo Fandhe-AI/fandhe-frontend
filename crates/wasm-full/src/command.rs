@@ -494,7 +494,7 @@ mod wiring {
 
     impl AttrSource for ElementAttrSource<'_> {
         fn attr(&self, name: &str) -> Option<String> {
-            self.0.get_attribute(name)
+            crate::form_safe::get_attribute(self.0, name)
         }
     }
 
@@ -1594,7 +1594,9 @@ mod wiring {
     fn has_disabled_ancestor(root: &Element, start: &Element) -> bool {
         let mut current = Some(start.clone());
         while let Some(element) = current {
-            if element.has_attribute("data-disabled") || element.has_attribute("disabled") {
+            if crate::form_safe::has_attribute(&element, "data-disabled")
+                || crate::form_safe::has_attribute(&element, "disabled")
+            {
                 return true;
             }
             if element == *root {

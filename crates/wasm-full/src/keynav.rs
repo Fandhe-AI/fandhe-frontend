@@ -5251,26 +5251,27 @@ pub(crate) mod wiring {
         let mut current = Some(target.clone());
         let mut boundary_path: Vec<InteractiveBoundaryClass> = Vec::new();
         while let Some(el) = current {
-            if el.matches(RADIO_GROUP_ITEM_SELECTOR).unwrap_or(false) {
-                let readonly = el.has_attribute("data-readonly");
+            if crate::form_safe::matches(&el, RADIO_GROUP_ITEM_SELECTOR).unwrap_or(false) {
+                let readonly = crate::form_safe::has_attribute(&el, "data-readonly");
                 let boundary = super::resolve_readonly_boundary(&boundary_path);
                 return super::readonly_click_outcome(readonly, boundary);
             }
-            let is_own_part = el.get_attribute("data-scope").as_deref() == Some("radio-group")
+            let is_own_part = crate::form_safe::get_attribute(&el, "data-scope").as_deref()
+                == Some("radio-group")
                 && matches!(
-                    el.get_attribute("data-part").as_deref(),
+                    crate::form_safe::get_attribute(&el, "data-part").as_deref(),
                     Some("item-text") | Some("item-control") | Some("item-hidden-input")
                 );
             if !is_own_part {
-                let tag_name = el.tag_name();
-                let has_href = el.has_attribute("href");
-                let has_controls = el.has_attribute("controls");
-                let has_usemap = el.has_attribute("usemap");
-                let input_type = el.get_attribute("type");
-                let role = el.get_attribute("role");
-                let has_tabindex_attr = el.has_attribute("tabindex");
-                let contenteditable = el.get_attribute("contenteditable");
-                let element_scope = el.get_attribute("data-scope");
+                let tag_name = crate::form_safe::tag_name(&el);
+                let has_href = crate::form_safe::has_attribute(&el, "href");
+                let has_controls = crate::form_safe::has_attribute(&el, "controls");
+                let has_usemap = crate::form_safe::has_attribute(&el, "usemap");
+                let input_type = crate::form_safe::get_attribute(&el, "type");
+                let role = crate::form_safe::get_attribute(&el, "role");
+                let has_tabindex_attr = crate::form_safe::has_attribute(&el, "tabindex");
+                let contenteditable = crate::form_safe::get_attribute(&el, "contenteditable");
+                let element_scope = crate::form_safe::get_attribute(&el, "data-scope");
                 let probe = crate::events::BoundaryProbe {
                     tag: &tag_name,
                     has_href,
@@ -6023,7 +6024,7 @@ pub(crate) mod wiring {
             if is_scrollable && candidate.scroll_height() > candidate.client_height() {
                 return Some(candidate);
             }
-            if candidate.is_same_node(Some(&boundary)) {
+            if candidate == boundary {
                 // 境界に到達。これより外側（トリガー・ページ本体を含む）
                 // は探索しない。
                 return None;
@@ -7418,7 +7419,7 @@ pub(crate) mod wiring {
         let Some(group_root) = closest(input, RADIO_GROUP_ROOT_SELECTOR) else {
             return;
         };
-        if !root.contains(Some(&group_root)) {
+        if !crate::form_safe::contains(root, &group_root) {
             return;
         }
         let inputs = collect_parts(&group_root, RADIO_GROUP_INPUT_SELECTOR);
@@ -7498,7 +7499,7 @@ pub(crate) mod wiring {
         let Some(group_root) = closest(changed_input, RADIO_GROUP_ROOT_SELECTOR) else {
             return;
         };
-        if !root.contains(Some(&group_root)) {
+        if !crate::form_safe::contains(root, &group_root) {
             return;
         }
         let inputs = collect_parts(&group_root, RADIO_GROUP_INPUT_SELECTOR);
@@ -8173,7 +8174,7 @@ pub(crate) mod wiring {
             let Some(target_element) = target.dyn_ref::<Element>().cloned() else {
                 return;
             };
-            if !keydown_root.contains(Some(&target_element)) {
+            if !crate::form_safe::contains(&keydown_root, &target_element) {
                 return;
             }
             let Some((scope, matched)) = matching_keydown_target(&target_element) else {
@@ -8308,7 +8309,7 @@ pub(crate) mod wiring {
                     parent
                 }
             };
-            if !capture_root.contains(Some(&target_element)) {
+            if !crate::form_safe::contains(&capture_root, &target_element) {
                 *capture_pending.borrow_mut() = None;
                 return;
             }
@@ -8373,7 +8374,7 @@ pub(crate) mod wiring {
             #[cfg(feature = "tree-view")]
             {
                 if let Some((tree, value)) = tree_click_pending.borrow_mut().take() {
-                    if click_root.contains(Some(&tree)) {
+                    if crate::form_safe::contains(&click_root, &tree) {
                         restore_tree_focus_by_value(&tree, &value);
                     }
                 }
@@ -8403,7 +8404,7 @@ pub(crate) mod wiring {
                     parent
                 }
             };
-            if !click_root.contains(Some(&target_element)) {
+            if !crate::form_safe::contains(&click_root, &target_element) {
                 return;
             }
             // RadioGroup readonly（defense-in-depth）:
@@ -8445,7 +8446,7 @@ pub(crate) mod wiring {
                 let Ok(Some(matched)) = target_element.closest(TABS_TRIGGER_SELECTOR) else {
                     return;
                 };
-                if !click_root.contains(Some(&matched)) {
+                if !crate::form_safe::contains(&click_root, &matched) {
                     return;
                 }
                 handle_trigger_click(&click_root, &matched);
@@ -8471,7 +8472,7 @@ pub(crate) mod wiring {
                 let Some(target_element) = target.dyn_ref::<Element>().cloned() else {
                     return;
                 };
-                if !change_root.contains(Some(&target_element)) {
+                if !crate::form_safe::contains(&change_root, &target_element) {
                     return;
                 }
                 if !target_element
@@ -8536,7 +8537,7 @@ pub(crate) mod wiring {
                     parent
                 }
             };
-            if !guard_root.contains(Some(&target_element)) {
+            if !crate::form_safe::contains(&guard_root, &target_element) {
                 return;
             }
             // RadioGroup readonly: `wire_keynav` から独立に登録される。

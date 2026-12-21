@@ -940,7 +940,7 @@ mod wiring {
 
     impl AttrSource for ElementAttrSource<'_> {
         fn attr(&self, name: &str) -> Option<String> {
-            self.0.get_attribute(name)
+            crate::form_safe::get_attribute(self.0, name)
         }
     }
 
@@ -1000,28 +1000,28 @@ mod wiring {
     /// の `item` は native `<label>` として実装され、内包する
     /// `item_hidden_input` への操作を label 経由で受ける契約）。
     fn foreign_action_boundary_between(target: &Element, holder: &Element) -> bool {
-        let holder_is_label = holder.tag_name().eq_ignore_ascii_case("label");
-        let holder_scope = holder.get_attribute("data-scope");
+        let holder_is_label = crate::form_safe::tag_name(holder).eq_ignore_ascii_case("label");
+        let holder_scope = crate::form_safe::get_attribute(holder, "data-scope");
         let mut current = Some(target.clone());
         while let Some(el) = current {
-            if el.is_same_node(Some(holder)) {
+            if el == *holder {
                 return false;
             }
-            let tag_name = el.tag_name();
+            let tag_name = crate::form_safe::tag_name(&el);
             let is_holder_own_control = holder_is_label
                 && matches!(
                     tag_name.to_ascii_lowercase().as_str(),
                     "input" | "select" | "textarea"
                 );
             if !is_holder_own_control {
-                let has_href = el.has_attribute("href");
-                let has_controls = el.has_attribute("controls");
-                let has_usemap = el.has_attribute("usemap");
-                let input_type = el.get_attribute("type");
-                let role = el.get_attribute("role");
-                let has_tabindex_attr = el.has_attribute("tabindex");
-                let contenteditable = el.get_attribute("contenteditable");
-                let element_scope = el.get_attribute("data-scope");
+                let has_href = crate::form_safe::has_attribute(&el, "href");
+                let has_controls = crate::form_safe::has_attribute(&el, "controls");
+                let has_usemap = crate::form_safe::has_attribute(&el, "usemap");
+                let input_type = crate::form_safe::get_attribute(&el, "type");
+                let role = crate::form_safe::get_attribute(&el, "role");
+                let has_tabindex_attr = crate::form_safe::has_attribute(&el, "tabindex");
+                let contenteditable = crate::form_safe::get_attribute(&el, "contenteditable");
+                let element_scope = crate::form_safe::get_attribute(&el, "data-scope");
                 let probe = BoundaryProbe {
                     tag: &tag_name,
                     has_href,
@@ -1088,30 +1088,31 @@ mod wiring {
     /// `click_root` は探索範囲を配線対象の root 内へ限定する（`root` より
     /// 外側の祖先まで走査しない）。
     fn holder_instance_is_readonly(holder: &Element, click_root: &Element) -> bool {
-        let Some(scope) = holder.get_attribute("data-scope") else {
+        let Some(scope) = crate::form_safe::get_attribute(holder, "data-scope") else {
             return false;
         };
-        let Some(part) = holder.get_attribute("data-part") else {
+        let Some(part) = crate::form_safe::get_attribute(holder, "data-part") else {
             return false;
         };
         if !is_readonly_value_changing_part(&scope, &part) {
             return false;
         }
-        if holder.has_attribute("data-readonly") {
+        if crate::form_safe::has_attribute(holder, "data-readonly") {
             return true;
         }
 
         let mut current = Some(holder.clone());
         while let Some(el) = current {
-            if el.get_attribute("data-scope").as_deref() == Some(scope.as_str()) {
-                if el.has_attribute("data-readonly") {
+            if crate::form_safe::get_attribute(&el, "data-scope").as_deref() == Some(scope.as_str())
+            {
+                if crate::form_safe::has_attribute(&el, "data-readonly") {
                     return true;
                 }
-                if el.get_attribute("data-part").as_deref() == Some("root") {
+                if crate::form_safe::get_attribute(&el, "data-part").as_deref() == Some("root") {
                     break;
                 }
             }
-            if el.is_same_node(Some(click_root)) {
+            if el == *click_root {
                 break;
             }
             current = crate::form_safe::parent_element(&el);
@@ -1579,8 +1580,24 @@ mod wiring {
 
     #[cfg(test)]
     mod form_tests {
-        use super::holder_instance_is_readonly;
+        use super::{foreign_action_boundary_between, holder_instance_is_readonly};
         use wasm_bindgen_test::wasm_bindgen_test;
+
+        /// `form` の部品が、祖先の探索で呼ぶ名前を隠す書き方（1 つ・2 つ〔`RadioNodeList`〕・`id`）。
+        const CLOBBERING_CONTROLS: [&str; 12] = [
+            r#"<input name="other">"#,
+            r#"<input name="parentElement">"#,
+            r#"<input name="parentElement"><input name="parentElement">"#,
+            r#"<input name="parentElement"><input name="contains">"#,
+            r#"<input name="getAttribute">"#,
+            r#"<input name="hasAttribute">"#,
+            r#"<input name="getAttribute"><input name="getAttribute">"#,
+            r#"<input name="hasAttribute"><input name="hasAttribute">"#,
+            r#"<input id="getAttribute">"#,
+            r#"<input id="hasAttribute">"#,
+            r#"<input name="tagName"><input name="isSameNode">"#,
+            r#"<input name="getAttribute"><input name="hasAttribute"><input name="tagName">"#,
+        ];
 
         wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
 
@@ -1591,12 +1608,7 @@ mod wiring {
             let host = document.create_element("div").unwrap();
             document.body().unwrap().append_child(&host).unwrap();
             let mut failed = Vec::new();
-            for controls in [
-                r#"<input name="other">"#,
-                r#"<input name="parentElement">"#,
-                r#"<input name="parentElement"><input name="parentElement">"#,
-                r#"<input name="parentElement"><input name="contains">"#,
-            ] {
+            for controls in CLOBBERING_CONTROLS {
                 host.set_inner_html(&format!(
                     r#"<div id="ev-r" data-scope="radio-group" data-part="root" data-readonly="">
                          <form>{controls}<button id="ev-h" data-scope="radio-group" data-part="item">x</button></form>
@@ -1610,6 +1622,43 @@ mod wiring {
             }
             host.remove();
             assert!(failed.is_empty(), "readonly was missed: {failed:?}");
+        }
+
+        /// `holder` から `target` までの途中に `form` があり、その部品の名前・id が `getAttribute`・
+        /// `hasAttribute`・`tagName`・`isSameNode` を隠しても、境界の判定は投げずに `false`（境界なし）を返す。
+        #[wasm_bindgen_test]
+        fn boundary_walk_survives_a_form_whose_control_hides_element_methods() {
+            let document = web_sys::window().unwrap().document().unwrap();
+            let host = document.create_element("div").unwrap();
+            document.body().unwrap().append_child(&host).unwrap();
+            let mut failed = Vec::new();
+            for controls in CLOBBERING_CONTROLS {
+                host.set_inner_html(&format!(
+                    r#"<div id="ev-h2" data-action="pick"><form>{controls}<span id="ev-t">x</span></form></div>"#
+                ));
+                let holder = document.get_element_by_id("ev-h2").unwrap();
+                let target = document.get_element_by_id("ev-t").unwrap();
+                // 前提: 名前を挙げた部品は、実際に `form` のメソッド・プロパティを隠している。
+                let form = holder.first_element_child().unwrap();
+                let expect_hidden = ["getAttribute", "hasAttribute", "tagName", "isSameNode"]
+                    .iter()
+                    .any(|name| controls.contains(&format!("\"{name}\"")));
+                let hidden = ["getAttribute", "hasAttribute", "tagName", "isSameNode"]
+                    .iter()
+                    .any(|name| {
+                        js_sys::Reflect::get(&form, &(*name).into())
+                            .map(|v| v.is_object() && !v.is_function())
+                            .unwrap_or(false)
+                    });
+                if expect_hidden && !hidden {
+                    failed.push(controls);
+                }
+                if foreign_action_boundary_between(&target, &holder) {
+                    failed.push(controls);
+                }
+            }
+            host.remove();
+            assert!(failed.is_empty(), "boundary walk was wrong: {failed:?}");
         }
     }
 }
