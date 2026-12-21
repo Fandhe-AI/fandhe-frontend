@@ -300,6 +300,7 @@ fn lis_flags(seq: &[usize]) -> Vec<bool> {
 }
 
 /// 下から併合する整列（キー、同じキーは位置の順）。
+/// - 前提: 添字は一意（呼び出し元が位置を入れる）。このため `sort_unstable` と同じ列を返す
 fn sort_pairs(mut src: Vec<(&str, usize)>) -> Vec<(&str, usize)> {
     let n = src.len();
     let mut dst = Vec::with_capacity(n);
@@ -924,5 +925,18 @@ mod tests {
             expected.sort_unstable();
             assert_eq!(sort_pairs(pairs), expected, "case {case}: {keys:?}");
         }
+
+        // 2 の冪から外れた大きな件数と、上限件数の整列済み・逆順・同一キー。
+        for n in [1025, 1500, 4097] {
+            let owned_keys: Vec<String> = (0..n).map(|_| format!("{}", rng.next() % 997)).collect();
+            check_pairs(&owned_keys.iter().map(String::as_str).collect::<Vec<_>>());
+        }
+        let big: Vec<String> = (0..MAX_KEYED_LIST_ITEMS)
+            .map(|i| format!("{i:05}"))
+            .collect();
+        let up: Vec<&str> = big.iter().map(String::as_str).collect();
+        check_pairs(&up);
+        check_pairs(&up.iter().rev().copied().collect::<Vec<_>>());
+        check_pairs(&vec!["x"; MAX_KEYED_LIST_ITEMS]);
     }
 }
