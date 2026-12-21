@@ -650,16 +650,19 @@ pub(crate) mod wiring {
     /// （`instance_is_readonly` と同じ境界規則。`toggle-group` は readonly
     /// 概念を持たないため常に `false` で返る）。
     fn item_is_readonly(item: &Element) -> bool {
-        let Some(scope) = item.get_attribute("data-scope") else {
+        let Some(scope) = crate::form_safe::get_attribute(item, "data-scope") else {
             return false;
         };
         let mut current = Some(item.clone());
         while let Some(element) = current {
-            if element.get_attribute("data-scope").as_deref() == Some(scope.as_str()) {
-                if element.has_attribute("data-readonly") {
+            if crate::form_safe::get_attribute(&element, "data-scope").as_deref()
+                == Some(scope.as_str())
+            {
+                if crate::form_safe::has_attribute(&element, "data-readonly") {
                     return true;
                 }
-                if element.get_attribute("data-part").as_deref() == Some("root") {
+                if crate::form_safe::get_attribute(&element, "data-part").as_deref() == Some("root")
+                {
                     break;
                 }
             }

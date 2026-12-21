@@ -806,17 +806,17 @@ mod wiring {
     /// （[`collect_part_refs`]）が事前にフィルタする前提のため、本関数は
     /// 呼ばない（`data-scope`/`data-part` 双方の存在は上位で保証される）。
     fn to_part_ref(element: &Element) -> Option<PartRef> {
-        let scope = element.get_attribute("data-scope")?;
-        let part = element.get_attribute("data-part")?;
-        let value = element.get_attribute("data-value");
-        let disabled = element.has_attribute("data-disabled");
+        let scope = crate::form_safe::get_attribute(element, "data-scope")?;
+        let part = crate::form_safe::get_attribute(element, "data-part")?;
+        let value = crate::form_safe::get_attribute(element, "data-value");
+        let disabled = crate::form_safe::has_attribute(element, "data-disabled");
         // `data-readonly`（`combobox` の参照突合で追加）は `disabled` へ
         // 折り畳まず独立フィールドで保持する（`PartRef::readonly` doc 参照）。
         // `disabled` と一律に畳み込むと
         // `action_from_parts` の列全体 `None` 判定が scope をまたいで伝播し、
         // readonly なコンポーネント内にネストした無関係な別コンポーネント
         // まで操作不能にする回帰を生む。
-        let readonly = element.has_attribute("data-readonly");
+        let readonly = crate::form_safe::has_attribute(element, "data-readonly");
         Some(PartRef {
             scope,
             part,

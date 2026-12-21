@@ -394,7 +394,7 @@ mod wiring {
 
     impl AttrSource for ElementAttrSource<'_> {
         fn attr(&self, name: &str) -> Option<String> {
-            self.0.get_attribute(name)
+            crate::form_safe::get_attribute(self.0, name)
         }
     }
 
@@ -435,12 +435,13 @@ mod wiring {
     fn has_readonly_ancestor(start: &Element) -> bool {
         let mut current = Some(start.clone());
         while let Some(element) = current {
-            if element.has_attribute("data-readonly") {
+            if crate::form_safe::has_attribute(&element, "data-readonly") {
                 return true;
             }
-            let is_own_root = element.get_attribute("data-scope").as_deref()
+            let is_own_root = crate::form_safe::get_attribute(&element, "data-scope").as_deref()
                 == Some(NUMBER_INPUT_SCOPE)
-                && element.get_attribute("data-part").as_deref() == Some(ROOT_PART);
+                && crate::form_safe::get_attribute(&element, "data-part").as_deref()
+                    == Some(ROOT_PART);
             if is_own_root {
                 break;
             }
@@ -579,8 +580,10 @@ mod wiring {
     fn find_trigger_ancestor(root: &Element, start: &Element) -> Option<Element> {
         let mut current = Some(start.clone());
         while let Some(element) = current {
-            if element.get_attribute("data-scope").as_deref() == Some(NUMBER_INPUT_SCOPE) {
-                let part = element.get_attribute("data-part");
+            if crate::form_safe::get_attribute(&element, "data-scope").as_deref()
+                == Some(NUMBER_INPUT_SCOPE)
+            {
+                let part = crate::form_safe::get_attribute(&element, "data-part");
                 if part.as_deref() == Some(INCREMENT_TRIGGER_PART)
                     || part.as_deref() == Some(DECREMENT_TRIGGER_PART)
                 {
@@ -616,8 +619,10 @@ mod wiring {
         let mut current = Some(trigger.clone());
         let mut container: Option<Element> = None;
         while let Some(element) = current {
-            if element.get_attribute("data-scope").as_deref() == Some(NUMBER_INPUT_SCOPE) {
-                let part = element.get_attribute("data-part");
+            if crate::form_safe::get_attribute(&element, "data-scope").as_deref()
+                == Some(NUMBER_INPUT_SCOPE)
+            {
+                let part = crate::form_safe::get_attribute(&element, "data-part");
                 if part.as_deref() == Some(CONTROL_PART) {
                     container = Some(element);
                     break;
@@ -678,8 +683,10 @@ mod wiring {
     fn find_nearest_root(root: &Element, start: &Element) -> Option<Element> {
         let mut current = Some(start.clone());
         while let Some(element) = current {
-            if element.get_attribute("data-scope").as_deref() == Some(NUMBER_INPUT_SCOPE)
-                && element.get_attribute("data-part").as_deref() == Some(ROOT_PART)
+            if crate::form_safe::get_attribute(&element, "data-scope").as_deref()
+                == Some(NUMBER_INPUT_SCOPE)
+                && crate::form_safe::get_attribute(&element, "data-part").as_deref()
+                    == Some(ROOT_PART)
             {
                 return Some(element);
             }

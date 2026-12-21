@@ -12,7 +12,8 @@ name = "fandhe-frontend-wasm-client"
 # イシュー #4582: 連続する新規行をまとめて作る `TemplateList::update_batched` と `RowRecord` を `#[doc(hidden)]` で追加。wasm-bindgen の出力に `snippets/` の JS が増え、`.js`・`.wasm` だけを配置する構成は動かなくなるためマイナーバンプ（main の 0.14.4 から 0.15.0）。
 # イシュー #4594: create の行の複製を倍々にし、行の記録・前回値・戻り値の受け渡し・キー検証を縮める（公開 API は不変・内部実装のみ、main の 0.15.0 から 0.15.1）。
 # イシュー #4602: `form` の部品の名前がプロパティを隠しても、走査・採用・一覧の照合が正しい node を辿る（内部実装のみ、main の 0.15.1 から 0.15.2）。
-version = "0.15.2"
+# イシュー #4608: 置き場が `form` のとき、置き場への `insertBefore`・`appendChild`・`replaceChild` を `prototype` 経由にする（内部実装のみ、main の 0.15.2 から 0.15.3）。
+version = "0.15.3"
 edition = "2021"
 description = "fandhe-frontend-wasm-client: REQ-6 最小ハイドレーション方式のクライアントランタイム。サーバー出力済み DOM を再構築せず、イベントリスナーを後付けする hydrate() と、SSR/SSG と同一関数を呼ぶ CSR 用 mount_csr() を提供する。"
 license = "MIT OR Apache-2.0"

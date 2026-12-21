@@ -1212,8 +1212,10 @@ mod wiring {
             if !root.contains(Some(&element)) {
                 break;
             }
-            if element.get_attribute("data-scope").as_deref() == Some(SIDEBAR_SCOPE) {
-                let part = element.get_attribute("data-part");
+            if crate::form_safe::get_attribute(&element, "data-scope").as_deref()
+                == Some(SIDEBAR_SCOPE)
+            {
+                let part = crate::form_safe::get_attribute(&element, "data-part");
                 if part.as_deref() == Some(ROOT_PART) || part.as_deref() == Some(PROVIDER_PART) {
                     return Some(element);
                 }
@@ -1234,9 +1236,11 @@ mod wiring {
             if !root.contains(Some(&element)) {
                 break;
             }
-            if element.get_attribute("data-scope").as_deref() == Some(SIDEBAR_SCOPE)
-                && element.get_attribute("data-part").as_deref() == Some(MENU_BUTTON_PART)
-                && element.has_attribute("aria-describedby")
+            if crate::form_safe::get_attribute(&element, "data-scope").as_deref()
+                == Some(SIDEBAR_SCOPE)
+                && crate::form_safe::get_attribute(&element, "data-part").as_deref()
+                    == Some(MENU_BUTTON_PART)
+                && crate::form_safe::has_attribute(&element, "aria-describedby")
             {
                 return Some(element);
             }

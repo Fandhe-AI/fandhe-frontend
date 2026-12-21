@@ -7,7 +7,7 @@
 //! 行の値の書き込み口は `TemplateInstance`（`set`・`set_at`・`clear`）と一括作成の `RowRecord` の 2 つで、
 //! どちらも検証済みの `BoundValue` だけを受ける（`&str` を DOM へ直接書く口は持たない）。
 
-use crate::form_safe::{is_same_node, remove, step, Dir};
+use crate::form_safe::{insert_before, is_form, is_same_node, remove, step, Dir};
 use crate::key_list::KeyList;
 use crate::row_batch::{build_run, RowRecord};
 use crate::template_dom::{ParsedTemplate, TemplateInstance};
@@ -64,6 +64,8 @@ fn err(msg: &str) -> JsValue {
 /// - [`TemplateList::from_adopted`] はハイドレーションの時だけ使う
 pub struct TemplateList {
     container: Element,
+    /// 置き場が `form` か（作成時に 1 回だけ判定。`form` の置き場は `prototype` 経由で操作する）。
+    form_container: bool,
     template: ParsedTemplate,
     keys: KeyList,
     rows: Vec<TemplateInstance>,
@@ -72,9 +74,11 @@ pub struct TemplateList {
 impl TemplateList {
     /// `container` の既存の子を `textContent` の消去で取り除き、所有する。
     pub fn new(container: Element, template: ParsedTemplate) -> Self {
+        let form_container = is_form(&container);
         container.set_text_content(Some(""));
         Self {
             container,
+            form_container,
             template,
             keys: KeyList::default(),
             rows: Vec::new(),
@@ -98,7 +102,9 @@ impl TemplateList {
             return Err(TemplateListError::Dom(err("template list: adopt mismatch")));
         }
         // `form` を含む雛形は、部品の名前が `nextSibling` などを隠し得るので `prototype` の getter で辿る。
-        let form = template.has_form();
+        // 置き場が `form` のときも、置き場の `firstChild` は部品の名前に隠され得る。
+        let form_container = is_form(&container);
+        let form = template.has_form() || form_container;
         let mut node = step(form, &container, Dir::FirstChild);
         for row in &rows {
             match node {
@@ -113,6 +119,7 @@ impl TemplateList {
         }
         Ok(Self {
             container,
+            form_container,
             template,
             keys: KeyList::from_keys(keys),
             rows,
@@ -256,6 +263,7 @@ impl TemplateList {
         let slots = if direct { 0 } else { keys.len() };
         let mut host = DomHost {
             container: &self.container,
+            form_container: self.form_container,
             document,
             template: &self.template,
             old: &old_rows,
@@ -336,6 +344,7 @@ where
 
 struct DomHost<'a, F, B> {
     container: &'a Element,
+    form_container: bool,
     document: &'a Document,
     template: &'a ParsedTemplate,
     old: &'a [TemplateInstance],
@@ -373,7 +382,7 @@ where
         let container: &Node = self.container.as_ref();
         if run.len() == 1 {
             let row = self.create(run.start)?;
-            container.insert_before(row.root(), anchor)?;
+            insert_before(self.form_container, container, row.root(), anchor)?;
             return Ok(vec![row]);
         }
         let fragment = self.document.create_document_fragment();
@@ -393,7 +402,7 @@ where
                 rows
             }
         };
-        container.insert_before(&fragment, anchor)?;
+        insert_before(self.form_container, container, &fragment, anchor)?;
         Ok(rows)
     }
 
@@ -437,7 +446,12 @@ where
         if run.len() == 1 {
             let row = self.create(run.start)?;
             let container: &Node = self.container.as_ref();
-            container.insert_before(row.root(), anchor_node.as_ref())?;
+            insert_before(
+                self.form_container,
+                container,
+                row.root(),
+                anchor_node.as_ref(),
+            )?;
             return self.store(run.start, row);
         }
         let rows = self.insert_rows(run.clone(), anchor_node.as_ref())?;
@@ -454,7 +468,7 @@ where
         };
         let node = self.node(Ref::Old(old))?;
         let container: &Node = self.container.as_ref();
-        container.insert_before(node, anchor_node.as_ref())?;
+        insert_before(self.form_container, container, node, anchor_node.as_ref())?;
         Ok(())
     }
 }
