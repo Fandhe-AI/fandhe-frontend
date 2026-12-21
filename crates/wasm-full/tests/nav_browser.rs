@@ -92,11 +92,11 @@
 //!
 //! 対策は 2 点:
 //!
-//! 1. [`non_matching_clicks_are_not_intercepted`] で、検証用アサーション
-//!    確定後に `ctrl_event.prevent_default()` をテスト側から明示的に呼び、
-//!    実ブラウザ既定動作（新規タブ生成等）そのものを発生させない
-//!    （nav モジュールが `prevent_default` を呼ばないことの検証は
-//!    アサーションが既定動作の前に完了しているため弱まらない）。
+//! 1. [`non_matching_clicks_are_not_intercepted`] で、nav のハンドラより後ろに
+//!    登録した `document` の click リスナー（`PreventDefaultAfterNav`）が、
+//!    nav の `defaultPrevented` を記録してから既定動作を止め、実ブラウザ
+//!    既定動作（遷移・新規タブ生成等）をディスパッチ完了前に発生させない
+//!    （nav が奪わないことの検証は記録値で行うため弱まらない）。
 //! 2. [`next_animation_frame`]（[`wait_until`] の内部実装）に壁時計ベースの
 //!    `setTimeout` フォールバック（[`FRAME_FALLBACK_TIMEOUT_MS`]）を置く。
 //!    rAF が発火しない未知の環境要因が残る場合に「原因不明の無限ハング」
@@ -114,7 +114,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use wasm_bindgen_test::*;
 use web_sys::{
-    Document, Element, MouseEvent, MouseEventInit, PopStateEvent, PopStateEventInit,
+    Document, Element, Event, MouseEvent, MouseEventInit, PopStateEvent, PopStateEventInit,
     ScrollRestoration,
 };
 
@@ -213,6 +213,47 @@ struct RemoveOnDrop(Element);
 impl Drop for RemoveOnDrop {
     fn drop(&mut self) {
         self.0.remove();
+    }
+}
+
+/// `document` の click に、nav のハンドラより後ろで走るリスナーを足し、nav が
+/// 立てた `defaultPrevented` を記録してから既定動作を止める。
+///
+/// 合成クリックでも `<a href>` の既定動作（遷移）はディスパッチ完了後に走るため、
+/// 実行中のページが離脱しないようにするのが目的。記録を nav の後に取るので、
+/// nav が奪ったか否かの検証は変わらない。nav のリスナーより後に登録する必要が
+/// あるため、`start_router` の後に生成する。`Drop` でリスナーを外す。
+struct PreventDefaultAfterNav {
+    document: Document,
+    listener: Closure<dyn FnMut(Event)>,
+    /// リスナーが走らなければ `None`（記録漏れを合格にしない）。
+    nav_prevented: Rc<Cell<Option<bool>>>,
+}
+
+impl PreventDefaultAfterNav {
+    fn install(document: &Document) -> Self {
+        let nav_prevented = Rc::new(Cell::new(None));
+        let recorded = Rc::clone(&nav_prevented);
+        let listener = Closure::<dyn FnMut(Event)>::new(move |event: Event| {
+            recorded.set(Some(event.default_prevented()));
+            event.prevent_default();
+        });
+        document
+            .add_event_listener_with_callback("click", listener.as_ref().unchecked_ref())
+            .expect("add_event_listener must not fail");
+        Self {
+            document: document.clone(),
+            listener,
+            nav_prevented,
+        }
+    }
+}
+
+impl Drop for PreventDefaultAfterNav {
+    fn drop(&mut self) {
+        let _ = self
+            .document
+            .remove_event_listener_with_callback("click", self.listener.as_ref().unchecked_ref());
     }
 }
 
@@ -775,6 +816,9 @@ fn non_matching_clicks_are_not_intercepted() {
     );
 
     // Ctrl+クリック（新規タブで開く操作の既定動作を壊さない）。
+    // `href` を持つ `<a>` の既定動作（遷移）でページが離脱しないよう、nav の
+    // 判定を記録した後に既定動作を止める。
+    let guard = PreventDefaultAfterNav::install(&document);
     let link = document
         .query_selector("a[data-nav=\"/items/1\"]")
         .expect("query_selector must not fail")
@@ -782,30 +826,12 @@ fn non_matching_clicks_are_not_intercepted() {
     let ctrl_event = synthetic_ctrl_click_event();
     link.dispatch_event(&ctrl_event)
         .expect("dispatch_event must not fail");
-    assert!(
-        !ctrl_event.default_prevented(),
-        "Ctrl+クリックは prevent_default されないこと（新規タブで開く操作を維持）"
+    assert_eq!(
+        guard.nav_prevented.get(),
+        Some(false),
+        "Ctrl+クリックは nav に prevent_default されないこと（新規タブで開く操作を維持）"
     );
-    // 検証対象（nav モジュールの click ハンドラが `prevent_default` を
-    // 呼ばなかったこと）は上記アサーションで既に確定している。ここから先は
-    // `link`（実 `href="/items/1"` を持つ実 DOM 要素）へのクリックのブラウザ
-    // 既定動作そのものを止める（イシュー #404 フォローアップ、CI ハング
-    // 再発調査）。`dispatch_event` は `isTrusted: false` の合成イベントだが、
-    // `<a href>` の既定動作（新規タブで開く/遷移）は cancelable な click
-    // イベントが `preventDefault` されない限り実行され得る（Web 標準の
-    // activation behavior は `isTrusted` を前提としない）。テスト実行用
-    // ページ自身（≒
-    // `wasm-bindgen-test-runner` のハーネスページ）が新規タブ生成やタブの
-    // フォーカス遷移に巻き込まれると、以後のテストが依存する
-    // `requestAnimationFrame` ベースの `wait_until`（バックグラウンドタブでは
-    // rAF が抑制されうる）が無期限に停止しかねない（CI run 29695628266・
-    // 29696865573 で `navigating_to_xss_payload_item_keeps_payload_as_text_
-    // not_element`（本テストの直後に実行される、`wasm-bindgen-test` の
-    // `Vec::pop` による LIFO 実行順）が原因不明のままハングし chromedriver が
-    // `SIGKILL` された事象と符合）。既定動作を止めても「nav モジュールが
-    // `prevent_default` を呼ばないこと」の検証には影響しない（アサーション
-    // 自体は既定動作が走る前に完了している）ため、既存の検証意図を弱めない。
-    ctrl_event.prevent_default();
+    drop(guard);
     assert_eq!(
         window.location().pathname().unwrap(),
         "/",
