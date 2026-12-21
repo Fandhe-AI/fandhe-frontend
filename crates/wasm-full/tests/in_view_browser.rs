@@ -29,6 +29,18 @@ use web_sys::{Document, Element};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
+/// 終了時（失敗でパニックした場合も）に要素を DOM から取り除く。
+/// body に残った要素が後続テストのレイアウトを押し下げ、対象が
+/// ビューポートの外へ出て交差を検出できなくなるのを防ぐ
+/// （`nav_browser.rs::RemoveOnDrop` と同じ形）。
+struct RemoveOnDrop(Element);
+
+impl Drop for RemoveOnDrop {
+    fn drop(&mut self) {
+        self.0.remove();
+    }
+}
+
 /// テスト用のスクロールコンテナを document body へ 1 個生成する。
 /// `height:100px;overflow-y:auto` のコンテナ内に spacer(300px) → target →
 /// spacer(300px) を配置し、`scroll_top == 0` では target が非交差、
@@ -180,6 +192,7 @@ async fn scroll_into_and_out_of_view_toggles_attribute() {
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let (container, target) = create_scroll_fixture(&document, "in-view-toggle", false);
+    let _cleanup = RemoveOnDrop(container.clone());
 
     wire_in_view(&container).expect("wire_in_view must not fail");
 
@@ -209,6 +222,7 @@ async fn once_attribute_keeps_state_after_scrolling_back() {
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let (container, target) = create_scroll_fixture(&document, "in-view-once", true);
+    let _cleanup = RemoveOnDrop(container.clone());
 
     wire_in_view(&container).expect("wire_in_view must not fail");
 
@@ -258,6 +272,7 @@ async fn once_element_moved_after_completion_is_not_reobserved() {
     let window = web_sys::window().expect("window must exist");
     let document = window.document().expect("document must exist");
     let (container, target) = create_scroll_fixture(&document, "in-view-once-move", true);
+    let _cleanup = RemoveOnDrop(container.clone());
 
     wire_in_view(&container).expect("wire_in_view must not fail");
 
@@ -334,6 +349,7 @@ async fn dynamically_added_element_is_observed_after_wiring() {
         .expect("document body must exist in browser test environment")
         .append_child(&container)
         .expect("append_child must not fail for a detached div");
+    let _cleanup = RemoveOnDrop(container.clone());
 
     // 追加前の候補は 0 件（`[data-in-view]` 要素なし）の状態で配線する。
     wire_in_view(&container).expect("wire_in_view must not fail");
@@ -391,7 +407,7 @@ async fn dynamically_added_element_is_observed_after_wiring() {
 /// `OwnedRuntime::mount` 経由でも `wire_in_view` が呼ばれ、同じ挙動になることを固定する
 /// （配線群統合の回帰）。
 mod runtime_integration {
-    use super::wait_for;
+    use super::{wait_for, RemoveOnDrop};
     use fandhe_frontend_core::template;
     use fandhe_frontend_interactive::Component;
     use fandhe_frontend_wasm_full::owned_dom::{OwnedRuntime, OwnedView, Region};
@@ -445,6 +461,7 @@ mod runtime_integration {
             .expect("document body must exist in browser test environment")
             .append_child(&root)
             .expect("append_child must not fail for a detached div");
+        let _cleanup = RemoveOnDrop(root.clone());
 
         let _runtime = OwnedRuntime::mount(root_id, EmptyHost).expect("mount must succeed");
         let target = document
