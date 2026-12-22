@@ -105,18 +105,11 @@ main セッションは**指揮・統合・ユーザー対話に専念**し、�
 | `ci.md` | CI 規約（runner 方針・一時領域・ツール前提の原則・YAML の規約と、分割先の索引。`paths` 付き） |
 | `ci-workflow-guide.md`・`ci-required-checks.md`・`ci-docs-site.md`・`ci-gate.md`・`ci-examples-templates.md`・`ci-release.md`・`ci-wasm-dist.md` | `ci.md` から主題別に分けた CI 規約（索引は `ci.md`。`paths` 付き） |
 | `context-budget.md` | context 予算規約 |
+| `worktree.md` | worktree を作成・削除・棚卸しする前に必ず読む（`paths:` 付き。置き場は `_/worktrees/`、操作は `manage-worktrees`） |
 
 ## Current Skills
 
-`npx skills add Fandhe-AI/agent-cli-skills` で導入（`skills-lock.json` で追跡）。
-
-- **コミット・PR**: create-commit / create-pr / implement-review / implement-review-pr
-- **Issue**: create-issue / create-issue-tree / update-issue-tree / implement-issue / implement-issue-tree
-- **計画・ドキュメント**: create-plan / update-docs / comment-code
-- **Project v2**: project-init / project-add-items / project-create-issues / project-update-items / project-view-status / project-sync-issues / project-archive-done
-- **.claude 体系**: init-claude / update-claude / sync-skills-lock / contribute-skill / update-reference / init-claude-specialist
-- **リファレンス**: rust / github-docs / commitlint / lefthook / editorconfig / make
-- **スペシャリスト**（`npx skills add Fandhe-AI/agent-specialist-skills`）: engineer-architecture
+導入済みスキルの一覧は [docs/claude-md-details.md](docs/claude-md-details.md) を参照。`skills-lock.json` で追跡。
 
 ## Conventions
 
@@ -128,6 +121,7 @@ main セッションは**指揮・統合・ユーザー対話に専念**し、�
 - **ユーザー承認フロー**: 実装は計画承認後（implement-issue）。依存クレート追加・Issue 起票は事前承認必須
 - **`docs/spec/` は編集禁止**: サブモジュール。仕様変更は fandhe-frontend-spec リポジトリで行う
 - **スコープ外事項**: 放置せず Issue 化を提案（`out-of-scope-tracking.md`）
+- **開発原則**: 設計・実装・レビュー・デバッグで判断に迷ったら、`dev-principles` の索引から場面に合う原則を選び、`references/<群>.md` の該当節だけを読む（本書と rules の規約が優先）
 
 ## hooks（settings.json）
 
