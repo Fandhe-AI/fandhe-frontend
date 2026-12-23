@@ -5,7 +5,7 @@
       "source": "Fandhe-AI/agent-reference-skills",
       "sourceType": "github",
       "skillPath": "skills/ark-ui/SKILL.md",
-      "computedHash": "c84e0c123f7519c7ab4f205bbf141ba3fca54bd5fc176dc3848f2f6440ef8e6c"
+      "computedHash": "dbd01dc84c94b3b63d71a31740f3957a43b752860db7a97372b30015e1c87926"
     },
     "better-auth": {
       "source": "Fandhe-AI/agent-reference-skills",
@@ -161,7 +161,7 @@
       "source": "Fandhe-AI/agent-cli-skills",
       "sourceType": "github",
       "skillPath": "skills/manage-worktrees/SKILL.md",
-      "computedHash": "2713b3dd53e3bb31bed78fc290c67cffa820b2c809a45ea3624ffec646a64d06"
+      "computedHash": "d160d8fb29f4858a216ca791fd989d1b25f6f7169509b05f8e66f2dbfdea3f9b"
     },
     "project-add-items": {
       "source": "Fandhe-AI/agent-cli-skills",
